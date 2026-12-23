@@ -1,0 +1,23 @@
+# Keep the build context small and free of local state/secrets.
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/data
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+docs
+sample-data
+scripts
+scratch
+tmp
+*.log
