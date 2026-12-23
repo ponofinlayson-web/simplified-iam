@@ -1,0 +1,81 @@
+"""Pydantic contracts for authentication, setup and users."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.models.user import ROLES
+
+
+class LoginRequest(BaseModel):
+    """Username + password login payload."""
+
+    username: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=512)
+
+
+class ChangePasswordRequest(BaseModel):
+    """Password change payload (requires the current password)."""
+
+    current_password: str = Field(min_length=1, max_length=512)
+    new_password: str = Field(min_length=8, max_length=512)
+
+
+class UserOut(BaseModel):
+    """Public user representation (never includes the password hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    email: str | None = None
+    role: str
+    is_active: bool
+    must_change_password: bool
+    identity_id: int | None = None
+    created_at: datetime | None = None
+
+
+class UserCreate(BaseModel):
+    """Admin-created user."""
+
+    username: str = Field(min_length=2, max_length=255, pattern=r"^[A-Za-z0-9._@-]+$")
+    email: EmailStr | None = None
+    password: str = Field(min_length=8, max_length=512)
+    role: str = Field(default="auditor")
+    must_change_password: bool = True
+
+    def validated_role(self) -> str:
+        return self.role if self.role in ROLES else "auditor"
+
+
+class UserUpdate(BaseModel):
+    """Partial user update."""
+
+    email: EmailStr | None = None
+    role: str | None = None
+    is_active: bool | None = None
+    must_change_password: bool | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=512)
+
+
+class SetupRequest(BaseModel):
+    """One-time first-run admin creation."""
+
+    username: str = Field(min_length=2, max_length=255, pattern=r"^[A-Za-z0-9._@-]+$")
+    password: str = Field(min_length=8, max_length=512)
+    email: EmailStr | None = None
+
+
+class SetupStatus(BaseModel):
+    """Whether the instance still needs its first admin."""
+
+    needs_setup: bool
+
+
+class MessageOut(BaseModel):
+    """Generic message response."""
+
+    message: str
