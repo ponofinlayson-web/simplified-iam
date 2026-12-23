@@ -124,7 +124,7 @@ export function SourceWizard() {
       case 0:
         return Boolean(sourceType);
       case 1:
-        return name.trim().length > 0 && (hasHeader || columns.length > 0 || file !== null);
+        return name.trim().length > 0 && (file !== null || columns.length > 0);
       case 2:
         return Boolean(mapping.native_id) && columns.length > 0;
       case 3:
@@ -132,7 +132,7 @@ export function SourceWizard() {
       default:
         return true;
     }
-  }, [step, sourceType, name, hasHeader, columns.length, file, mapping.native_id, criteria]);
+  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria]);
 
   const validateStep = useCallback((): boolean => {
     const errors: Record<string, string> = {};

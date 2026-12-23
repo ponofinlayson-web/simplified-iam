@@ -24,12 +24,22 @@ import { Uncorrelated } from './views/Uncorrelated';
 import { MyAccess } from './views/MyAccess';
 import { NotFound } from './views/NotFound';
 
-function RequireAuth({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
+function RequireAuth({
+  children,
+  adminOnly = false,
+  allowPasswordChange = false,
+}: {
+  children: ReactNode;
+  adminOnly?: boolean;
+  allowPasswordChange?: boolean;
+}) {
   const { user, loading } = useAuth();
   if (loading) return <PageSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
-  if (user.must_change_password) return <Navigate to="/change-password" replace />;
+  if (user.must_change_password && !allowPasswordChange) {
+    return <Navigate to="/change-password" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -42,7 +52,7 @@ export function App() {
         <Route
           path="/change-password"
           element={
-            <RequireAuth>
+            <RequireAuth allowPasswordChange>
               <ForcedPasswordChange />
             </RequireAuth>
           }
