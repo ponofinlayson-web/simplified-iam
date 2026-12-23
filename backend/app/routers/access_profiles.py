@@ -1,0 +1,256 @@
+"""Access profile endpoints: CRUD plus assignment."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.audit import append_audit
+from app.core.auth import AdminUser, ReadUser
+from app.db import get_db
+from app.models.access_profile import AccessProfile
+from app.models.entitlement import Entitlement
+from app.models.identity import Identity
+from app.schemas.domain import AccessProfileCreate, AccessProfileOut, AccessProfileUpdate
+
+router = APIRouter(prefix="/api/access-profiles", tags=["access-profiles"])
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    return forwarded.split(",")[0].strip() if forwarded else (
+        request.client.host if request.client else "unknown"
+    )
+
+
+def _out(profile: AccessProfile) -> AccessProfileOut:
+    return AccessProfileOut(
+        id=profile.id,
+        name=profile.name,
+        description=profile.description,
+        source_id=profile.source_id,
+        owner_identity_id=profile.owner_identity_id,
+        is_active=profile.is_active,
+        entitlements=[
+            {
+                "id": entitlement.id,
+                "name": entitlement.name,
+                "is_privileged": entitlement.is_privileged,
+                "entitlement_type": entitlement.entitlement_type,
+            }
+            for entitlement in profile.entitlements
+        ],
+        holder_count=len(profile.identities),
+    )
+
+
+async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[int]) -> None:
+    """Validate and attach entitlements (all from the profile's source)."""
+    if not entitlement_ids:
+        return
+    rows = (
+        await db.execute(select(Entitlement).where(Entitlement.id.in_(entitlement_ids)))
+    ).scalars().all()
+    if len(rows) != len(set(entitlement_ids)):
+        raise HTTPException(status_code=422, detail="One or more entitlements do not exist")
+    if any(row.source_id != profile.source_id for row in rows):
+        raise HTTPException(
+            status_code=422, detail="Access profile entitlements must belong to its source"
+        )
+    profile.entitlements = list(rows)
+
+@router.get("", response_model=list[AccessProfileOut])
+async def list_access_profiles(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+    source_id: int | None = None,
+    limit: int = 100,
+) -> list[AccessProfileOut]:
+    """List access profiles."""
+    query = select(AccessProfile)
+    if source_id is not None:
+        query = query.where(AccessProfile.source_id == source_id)
+    rows = (await db.execute(query.order_by(AccessProfile.name).limit(limit))).scalars().all()
+    return [_out(row) for row in rows]
+
+
+@router.post("", response_model=AccessProfileOut, status_code=201)
+async def create_access_profile(
+    payload: AccessProfileCreate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> AccessProfileOut:
+    """Create an access profile bundling entitlements from one source."""
+    profile = AccessProfile(
+        name=payload.name,
+        description=payload.description,
+        source_id=payload.source_id,
+        owner_identity_id=payload.owner_identity_id,
+        is_active=payload.is_active,
+    )
+    await _load(profile, db, payload.entitlement_ids)
+    if payload.identity_ids:
+        identities = (
+            await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids)))
+        ).scalars().all()
+        profile.identities = list(identities)
+    db.add(profile)
+    await db.flush()
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="access_profile.create",
+        entity_type="access_profile",
+        entity_id=profile.id,
+        details={
+            "name": profile.name,
+            "source_id": profile.source_id,
+            "entitlements": [entitlement.name for entitlement in profile.entitlements],
+        },
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(profile)
+    return _out(profile)
+
+
+@router.get("/{profile_id}", response_model=AccessProfileOut)
+async def get_access_profile(
+    profile_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> AccessProfileOut:
+    """Return one access profile."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    return _out(profile)
+
+
+@router.put("/{profile_id}", response_model=AccessProfileOut)
+async def update_access_profile(
+    profile_id: int,
+    payload: AccessProfileUpdate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> AccessProfileOut:
+    """Update an access profile."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    if payload.name is not None:
+        profile.name = payload.name
+    if payload.description is not None:
+        profile.description = payload.description
+    if payload.owner_identity_id is not None:
+        profile.owner_identity_id = payload.owner_identity_id
+    if payload.is_active is not None:
+        profile.is_active = payload.is_active
+    if payload.entitlement_ids is not None:
+        await _load(profile, db, payload.entitlement_ids)
+    if payload.identity_ids is not None:
+        identities = (
+            await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids)))
+        ).scalars().all()
+        profile.identities = list(identities)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="access_profile.update",
+        entity_type="access_profile",
+        entity_id=profile.id,
+        details={"name": profile.name},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(profile)
+    return _out(profile)
+
+
+@router.delete("/{profile_id}", status_code=204)
+async def delete_access_profile(
+    profile_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> None:
+    """Delete an access profile."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="access_profile.delete",
+        entity_type="access_profile",
+        entity_id=profile.id,
+        details={"name": profile.name},
+        ip_address=_client_ip(request),
+    )
+    await db.delete(profile)
+    await db.commit()
+
+
+@router.post("/{profile_id}/assign/{identity_id}", response_model=AccessProfileOut)
+async def assign_access_profile(
+    profile_id: int,
+    identity_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> AccessProfileOut:
+    """Assign an access profile to an identity."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    if identity not in profile.identities:
+        profile.identities.append(identity)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="access_profile.assign",
+        entity_type="access_profile",
+        entity_id=profile.id,
+        details={"name": profile.name, "identity": identity.username},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(profile)
+    return _out(profile)
+
+
+@router.post("/{profile_id}/unassign/{identity_id}", response_model=AccessProfileOut)
+async def unassign_access_profile(
+    profile_id: int,
+    identity_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> AccessProfileOut:
+    """Remove an access profile assignment from an identity."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    identity = await db.get(Identity, identity_id)
+    if identity is not None and identity in profile.identities:
+        profile.identities.remove(identity)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="access_profile.unassign",
+        entity_type="access_profile",
+        entity_id=profile.id,
+        details={"name": profile.name, "identity_id": identity_id},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(profile)
+    return _out(profile)

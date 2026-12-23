@@ -1,0 +1,301 @@
+"""Identity and identity-profile endpoints."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.audit import append_audit
+from app.core.auth import AdminUser, ReadUser
+from app.db import get_db
+from app.models.access_profile import AccessProfile
+from app.models.account import Account
+from app.models.entitlement import Entitlement
+from app.models.identity import Identity
+from app.schemas.domain import (
+    AccountSummary,
+    IdentityCreate,
+    IdentityList,
+    IdentityOut,
+    IdentityUpdate,
+)
+
+router = APIRouter(prefix="/api/identities", tags=["identities"])
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    return (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "unknown")
+    )
+
+
+async def _identity_out(db: AsyncSession, identity: Identity) -> IdentityOut:
+    count = await db.scalar(
+        select(func.count()).select_from(Account).where(Account.identity_id == identity.id)
+    )
+    data = IdentityOut.model_validate(identity).model_dump()
+    data["account_count"] = int(count or 0)
+    return IdentityOut(**data)
+
+
+@router.get("", response_model=IdentityList)
+async def list_identities(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+    q: str | None = Query(default=None),
+    lifecycle_state: str | None = Query(default=None),
+    source_id: int | None = Query(default=None),
+    limit: int = Query(default=25, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> IdentityList:
+    """Search identities with optional state/source filters."""
+    query = select(Identity)
+    if q:
+        pattern = f"%{q}%"
+        query = query.where(
+            Identity.username.ilike(pattern)
+            | Identity.email.ilike(pattern)
+            | Identity.display_name.ilike(pattern)
+            | Identity.first_name.ilike(pattern)
+            | Identity.last_name.ilike(pattern)
+        )
+    if lifecycle_state:
+        query = query.where(Identity.lifecycle_state == lifecycle_state)
+    if source_id:
+        query = query.where(
+            Identity.id.in_(
+                select(Account.identity_id).where(
+                    Account.source_id == source_id, Account.identity_id.is_not(None)
+                )
+            )
+        )
+    total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
+    rows = (
+        (await db.execute(query.order_by(Identity.username).limit(limit).offset(offset)))
+        .scalars()
+        .all()
+    )
+    return IdentityList(items=[await _identity_out(db, row) for row in rows], total=total)
+
+
+@router.post("", response_model=IdentityOut, status_code=201)
+async def create_identity(
+    payload: IdentityCreate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> IdentityOut:
+    """Create an identity manually."""
+    if await db.scalar(select(Identity.id).where(Identity.username == payload.username)):
+        raise HTTPException(status_code=409, detail="Username already exists")
+    identity = Identity(**payload.model_dump())
+    identity.lifecycle_state = payload.normalized_state()
+    db.add(identity)
+    await db.flush()
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="identity.create",
+        entity_type="identity",
+        entity_id=identity.id,
+        details={"username": identity.username},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(identity)
+    return await _identity_out(db, identity)
+
+
+@router.get("/{identity_id}", response_model=IdentityOut)
+async def get_identity(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> IdentityOut:
+    """Return one identity."""
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    return await _identity_out(db, identity)
+
+
+@router.put("/{identity_id}", response_model=IdentityOut)
+async def update_identity(
+    identity_id: int,
+    payload: IdentityUpdate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> IdentityOut:
+    """Update an identity."""
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    data = payload.model_dump(exclude_unset=True)
+    if "username" in data and data["username"]:
+        clash = await db.scalar(
+            select(Identity.id).where(
+                Identity.username == data["username"], Identity.id != identity.id
+            )
+        )
+        if clash:
+            raise HTTPException(status_code=409, detail="Username already exists")
+    for field, value in data.items():
+        if value is not None:
+            setattr(identity, field, value)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="identity.update",
+        entity_type="identity",
+        entity_id=identity.id,
+        details={"username": identity.username, "changes": sorted(data)},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    await db.refresh(identity)
+    return await _identity_out(db, identity)
+
+
+@router.delete("/{identity_id}", status_code=204)
+async def delete_identity(
+    identity_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> None:
+    """Delete an identity (accounts become uncorrelated)."""
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="identity.delete",
+        entity_type="identity",
+        entity_id=identity.id,
+        details={"username": identity.username},
+        ip_address=_client_ip(request),
+    )
+    await db.delete(identity)
+    await db.commit()
+
+
+@router.get("/{identity_id}/accounts", response_model=list[AccountSummary])
+async def identity_accounts(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> list[AccountSummary]:
+    """List the accounts linked to an identity."""
+    rows = (
+        (
+            await db.execute(
+                select(Account)
+                .where(Account.identity_id == identity_id)
+                .order_by(Account.source_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [AccountSummary.model_validate(row) for row in rows]
+
+
+@router.get("/{identity_id}/entitlements")
+async def identity_entitlements(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> list[dict[str, Any]]:
+    """List the entitlements held by an identity (via its accounts)."""
+    rows = (
+        await db.execute(
+            select(Entitlement, Account)
+            .join(Account.entitlements)
+            .where(Account.identity_id == identity_id)
+            .order_by(Entitlement.name)
+        )
+    ).all()
+    seen: dict[int, dict[str, Any]] = {}
+    for entitlement, account in rows:
+        seen.setdefault(
+            entitlement.id,
+            {
+                "id": entitlement.id,
+                "name": entitlement.name,
+                "display_name": entitlement.display_name,
+                "entitlement_type": entitlement.entitlement_type,
+                "is_privileged": entitlement.is_privileged,
+                "source_id": entitlement.source_id,
+                "accounts": [],
+            },
+        )
+        seen[entitlement.id]["accounts"].append(
+            {"id": account.id, "native_id": account.native_id, "source_id": account.source_id}
+        )
+    return list(seen.values())
+
+
+@router.get("/{identity_id}/access-profiles")
+async def identity_access_profiles(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> list[dict[str, Any]]:
+    """List access profiles assigned to an identity."""
+    rows = (await db.execute(select(AccessProfile).order_by(AccessProfile.name))).scalars().all()
+    return [
+        {
+            "id": profile.id,
+            "name": profile.name,
+            "description": profile.description,
+            "source_id": profile.source_id,
+            "is_active": profile.is_active,
+        }
+        for profile in rows
+        if any(identity.id == identity_id for identity in profile.identities)
+    ]
+
+
+@router.get("/{identity_id}/timeline")
+async def identity_timeline(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[dict[str, Any]]:
+    """Audit entries mentioning this identity."""
+    from app.models.audit import AuditEntry
+
+    rows = (
+        (
+            await db.execute(
+                select(AuditEntry)
+                .where(
+                    (AuditEntry.entity_type == "identity")
+                    & (AuditEntry.entity_id == str(identity_id))
+                )
+                .order_by(AuditEntry.id.desc())
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": row.id,
+            "action": row.action,
+            "actor": row.actor,
+            "details": row.details,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row in rows
+    ]
