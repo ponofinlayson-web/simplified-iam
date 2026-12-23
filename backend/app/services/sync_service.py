@@ -39,9 +39,7 @@ def _append_log(run: SyncRun, line: str) -> None:
     run.logs = (run.logs or [])[-(MAX_LOG_LINES - 1) :] + [line]
 
 
-async def _claim_run(
-    db: AsyncSession, source: DataSource, trigger: str
-) -> SyncRun | None:
+async def _claim_run(db: AsyncSession, source: DataSource, trigger: str) -> SyncRun | None:
     """Create a running SyncRun, or None when the source already has one in flight."""
     source_id = source.id
     if trigger == "schedule":
@@ -70,9 +68,7 @@ async def _claim_run(
     return run
 
 
-async def _finish(
-    db: AsyncSession, run: SyncRun, *, status: str, error: str | None = None
-) -> None:
+async def _finish(db: AsyncSession, run: SyncRun, *, status: str, error: str | None = None) -> None:
     run.status = status
     run.finished_at = utcnow()
     run.error = error
@@ -221,8 +217,10 @@ async def list_runs(
         count_query = count_query.where(SyncRun.source_id == source_id)
     total = int(await db.scalar(count_query) or 0)
     rows = (
-        await db.execute(query.order_by(SyncRun.id.desc()).limit(limit).offset(offset))
-    ).scalars().all()
+        (await db.execute(query.order_by(SyncRun.id.desc()).limit(limit).offset(offset)))
+        .scalars()
+        .all()
+    )
     return list(rows), total
 
 
@@ -230,15 +228,19 @@ async def scheduler_tick(db: AsyncSession) -> int:
     """Enqueue and run due scheduled sources. Returns the number of runs started."""
     now = utcnow()
     due = (
-        await db.execute(
-            select(DataSource).where(
-                DataSource.is_active.is_(True),
-                DataSource.sync_interval_minutes.is_not(None),
-                DataSource.next_sync_at.is_not(None),
-                DataSource.next_sync_at <= now,
+        (
+            await db.execute(
+                select(DataSource).where(
+                    DataSource.is_active.is_(True),
+                    DataSource.sync_interval_minutes.is_not(None),
+                    DataSource.next_sync_at.is_not(None),
+                    DataSource.next_sync_at <= now,
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     started = 0
     for source in due:
         try:
@@ -282,7 +284,9 @@ async def due_sources(db: AsyncSession) -> list[DataSource]:
                     DataSource.next_sync_at <= utcnow(),
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
 
 

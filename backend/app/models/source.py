@@ -31,21 +31,15 @@ class DataSource(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source_type: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="delimited_file"
-    )
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="delimited_file")
     owner_identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
     is_authoritative: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    connector_config: Mapped[dict[str, Any]] = mapped_column(
-        JSON, default=dict, nullable=False
-    )
+    connector_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     connector_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
-    account_schema: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSON, default=list, nullable=False
-    )
+    account_schema: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     correlation_config: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, nullable=False
     )

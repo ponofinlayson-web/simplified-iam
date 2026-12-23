@@ -21,8 +21,10 @@ router = APIRouter(prefix="/api/access-profiles", tags=["access-profiles"])
 
 def _client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
-    return forwarded.split(",")[0].strip() if forwarded else (
-        request.client.host if request.client else "unknown"
+    return (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "unknown")
     )
 
 
@@ -52,8 +54,10 @@ async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[
     if not entitlement_ids:
         return
     rows = (
-        await db.execute(select(Entitlement).where(Entitlement.id.in_(entitlement_ids)))
-    ).scalars().all()
+        (await db.execute(select(Entitlement).where(Entitlement.id.in_(entitlement_ids))))
+        .scalars()
+        .all()
+    )
     if len(rows) != len(set(entitlement_ids)):
         raise HTTPException(status_code=422, detail="One or more entitlements do not exist")
     if any(row.source_id != profile.source_id for row in rows):
@@ -61,6 +65,7 @@ async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[
             status_code=422, detail="Access profile entitlements must belong to its source"
         )
     profile.entitlements = list(rows)
+
 
 @router.get("", response_model=list[AccessProfileOut])
 async def list_access_profiles(
@@ -95,8 +100,10 @@ async def create_access_profile(
     await _load(profile, db, payload.entitlement_ids)
     if payload.identity_ids:
         identities = (
-            await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids)))
-        ).scalars().all()
+            (await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids))))
+            .scalars()
+            .all()
+        )
         profile.identities = list(identities)
     db.add(profile)
     await db.flush()
@@ -155,8 +162,10 @@ async def update_access_profile(
         await _load(profile, db, payload.entitlement_ids)
     if payload.identity_ids is not None:
         identities = (
-            await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids)))
-        ).scalars().all()
+            (await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids))))
+            .scalars()
+            .all()
+        )
         profile.identities = list(identities)
     await append_audit(
         db,

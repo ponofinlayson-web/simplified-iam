@@ -20,8 +20,10 @@ router = APIRouter(prefix="/api/users", tags=["users"], dependencies=[Depends(re
 
 def _client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
-    return forwarded.split(",")[0].strip() if forwarded else (
-        request.client.host if request.client else "unknown"
+    return (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "unknown")
     )
 
 

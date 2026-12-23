@@ -212,9 +212,7 @@ def parse_file(
     return records, list(columns)
 
 
-def parse_records(
-    content: bytes, filename: str, config: DelimitedFileConfig
-) -> list[MappedRecord]:
+def parse_records(content: bytes, filename: str, config: DelimitedFileConfig) -> list[MappedRecord]:
     """Parse file bytes into mapped account records (records only)."""
     return parse_file(content, filename, config)[0]
 

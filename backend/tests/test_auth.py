@@ -29,6 +29,7 @@ async def test_login_sets_httponly_cookie(admin_client: AsyncClient):
     assert "password_hash" not in body and "password" not in body
     assert "sia_session" in admin_client.cookies
 
+
 async def test_login_response_has_cookie_attributes(client: AsyncClient):
     response = await client.post(
         "/api/auth/login", json={"username": "admin", "password": "admin-password"}

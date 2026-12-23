@@ -30,9 +30,7 @@ access_profile_entitlements = Table(
         ForeignKey("access_profiles.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column(
-        "entitlement_id", ForeignKey("entitlements.id", ondelete="CASCADE"), primary_key=True
-    ),
+    Column("entitlement_id", ForeignKey("entitlements.id", ondelete="CASCADE"), primary_key=True),
 )
 
 access_profile_identities = Table(

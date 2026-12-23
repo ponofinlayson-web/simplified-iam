@@ -41,9 +41,7 @@ def profile_out(profile: IdentityProfile, identity_count: int) -> IdentityProfil
 async def count_identities(db: AsyncSession, profile_id: int) -> int:
     """Count identities owned by a profile."""
     value = await db.scalar(
-        select(func.count())
-        .select_from(Identity)
-        .where(Identity.identity_profile_id == profile_id)
+        select(func.count()).select_from(Identity).where(Identity.identity_profile_id == profile_id)
     )
     return int(value or 0)
 

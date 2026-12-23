@@ -37,8 +37,10 @@ async def list_sync_runs(
         count_query = count_query.where(SyncRun.status == status)
     total = int(await db.scalar(count_query) or 0)
     rows = (
-        await db.execute(query.order_by(SyncRun.id.desc()).limit(limit).offset(offset))
-    ).scalars().all()
+        (await db.execute(query.order_by(SyncRun.id.desc()).limit(limit).offset(offset)))
+        .scalars()
+        .all()
+    )
     return SyncRunList(items=[_out(row) for row in rows], total=total)
 
 

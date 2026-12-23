@@ -22,8 +22,10 @@ router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
 def _client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
-    return forwarded.split(",")[0].strip() if forwarded else (
-        request.client.host if request.client else "unknown"
+    return (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "unknown")
     )
 
 
@@ -66,8 +68,8 @@ async def list_accounts(
             | (Account.native_id.ilike(f"%{q}%"))
         )
     rows = (
-        await db.execute(query.order_by(Account.id).limit(limit).offset(offset))
-    ).scalars().all()
+        (await db.execute(query.order_by(Account.id).limit(limit).offset(offset))).scalars().all()
+    )
     return [_account_out(row) for row in rows]
 
 
