@@ -2,16 +2,49 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BeforeValidator, Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 APP_NAME_ENV = "SIA_APP_NAME"
 DEFAULT_SECRET = "dev-only-insecure-secret-change-me"
 DEFAULT_COOKIE = "sia_session"
+
+
+def _blank_to_none(value: object) -> object:
+    """Treat an empty env value as None (optional secrets)."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def _blank_to_default(default: str):
+    """Treat an empty env value as "not set" so the field default applies."""
+
+    def _apply(value: object) -> object:
+        return default if value is None or (isinstance(value, str) and not value.strip()) else value
+
+    return _apply
+
+
+def _csv_list(value: object) -> object:
+    """Accept ``""``, ``"a,b"`` or a JSON array for list-typed env settings."""
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not text:
+        return []
+    if text.startswith("["):
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            text = text.strip("[]")
+    return [part.strip() for part in text.split(",") if part.strip()]
 
 
 class Settings(BaseSettings):
@@ -19,10 +52,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="SIA_", env_file=".env", extra="ignore")
 
-    app_name: str = "Simplified-IAM"
-    env: str = Field(default="dev", alias="ENV")
+    app_name: str = Field(default="Simplified-IAM", validation_alias=APP_NAME_ENV)
+    env: str = "dev"
     database_url: str = "sqlite+aiosqlite:///./data/simplified-iam.db"
-    secret_key: str = DEFAULT_SECRET
+    secret_key: Annotated[str, BeforeValidator(_blank_to_default(DEFAULT_SECRET))] = DEFAULT_SECRET
     session_cookie: str = DEFAULT_COOKIE
     session_lifetime_minutes: int = 60 * 12
     max_login_attempts: int = 5
@@ -33,9 +66,13 @@ class Settings(BaseSettings):
     allow_private_urls: bool = False
     max_upload_mb: int = 50
     bootstrap_admin_username: str = "admin"
-    bootstrap_admin_password: str | None = None
-    cors_origins: list[str] = Field(default_factory=list)
-    trusted_hosts: list[str] = Field(default_factory=list)
+    bootstrap_admin_password: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_csv_list)] = Field(
+        default_factory=list
+    )
+    trusted_hosts: Annotated[list[str], NoDecode, BeforeValidator(_csv_list)] = Field(
+        default_factory=list
+    )
     frontend_dist: str = "../frontend/dist"
 
     @field_validator("database_url")
@@ -48,23 +85,19 @@ class Settings(BaseSettings):
             return value
         return value
 
-    def validate_secrets(self) -> None:
+    def validate_secrets(self, *, admin_exists: bool = False) -> None:
         """Fail fast on insecure defaults outside development."""
+        if not self.is_production:
+            return
         issues: list[str] = []
-        if self.env not in {"dev", "test"}:
-            if self.secret_key == DEFAULT_SECRET:
-                issues.append("SIA_SECRET_KEY must be set to a strong random value in production")
-            if not self.bootstrap_admin_password and not self._admin_exists_hint():
-                issues.append(
-                    "SIA_BOOTSTRAP_ADMIN_PASSWORD must be set (or create the first admin via setup)"
-                )
-        if self.secret_key == DEFAULT_SECRET and self.env == "dev":
-            issues.clear()
+        if self.secret_key == DEFAULT_SECRET:
+            issues.append("SIA_SECRET_KEY must be set to a strong random value in production")
+        if not self.bootstrap_admin_password and not admin_exists:
+            issues.append(
+                "SIA_BOOTSTRAP_ADMIN_PASSWORD must be set (or create the first admin via setup)"
+            )
         if issues:
             raise RuntimeError("Invalid configuration: " + "; ".join(issues))
-
-    def _admin_exists_hint(self) -> bool:
-        return True
 
     @property
     def is_production(self) -> bool:

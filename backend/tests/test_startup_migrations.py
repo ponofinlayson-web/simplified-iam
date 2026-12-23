@@ -29,26 +29,26 @@ async def test_startup_migrations_apply_inside_event_loop(startup_engine) -> Non
     """
     await _apply_migrations(startup_engine)
     async with startup_engine.connect() as connection:
-            tables = await connection.run_sync(
-                lambda sync_conn: set(inspect(sync_conn).get_table_names())
-            )
-            assert {
-                "users",
-                "identities",
-                "identity_profiles",
-                "data_sources",
-                "source_files",
-                "accounts",
-                "account_entitlements",
-                "entitlements",
-                "sync_runs",
-                "audit_entries",
-                "access_profiles",
-            } <= tables
-            version = (
-                await connection.execute(text("SELECT version_num FROM alembic_version"))
-            ).scalar()
-            assert version, "alembic_version should be stamped after upgrade"
+        tables = await connection.run_sync(
+            lambda sync_conn: set(inspect(sync_conn).get_table_names())
+        )
+        assert {
+            "users",
+            "identities",
+            "identity_profiles",
+            "data_sources",
+            "source_files",
+            "accounts",
+            "account_entitlements",
+            "entitlements",
+            "sync_runs",
+            "audit_entries",
+            "access_profiles",
+        } <= tables
+        version = (
+            await connection.execute(text("SELECT version_num FROM alembic_version"))
+        ).scalar()
+        assert version, "alembic_version should be stamped after upgrade"
 
 
 @pytest.mark.asyncio

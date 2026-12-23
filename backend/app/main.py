@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.bootstrap import bootstrap_admin
+from app.core.bootstrap import admin_count, bootstrap_admin
 from app.core.settings import get_settings
 from app.db import SessionLocal, engine, ping
 from app.routers import (
@@ -72,7 +72,9 @@ async def lifespan(app: FastAPI):
     await _apply_migrations()
     async with SessionLocal() as session:
         await bootstrap_admin(session)
+        admin_exists = await admin_count(session) > 0
         await ping(session)
+    settings.validate_secrets(admin_exists=admin_exists)
     scheduler = None
     if settings.scheduler_enabled:
         scheduler = start_scheduler(settings.scheduler_tick_seconds)
