@@ -219,6 +219,24 @@ def parse_records(
     return parse_file(content, filename, config)[0]
 
 
+def detect_columns(content: bytes, filename: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Detect columns and row count without requiring a field mapping."""
+    base = {key: value for key, value in config.items() if key not in ("mapping", "columns")}
+    sniff = DelimitedFileConfig.model_validate({**base, "mapping": {"native_id": "__probe__"}})
+    suffix = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if suffix in {".xlsx", ".xlsm"}:
+        table = parse_xlsx(content)
+    else:
+        text = content.decode(sniff.encoding, errors="replace")
+        table = parse_delimited_text(text, sniff)
+    return {
+        "columns": list(table.columns),
+        "row_count": table.row_count(),
+        "delimiter": sniff.delimiter,
+        "has_header": sniff.has_header,
+    }
+
+
 def preview_file(
     content: bytes, filename: str, config: DelimitedFileConfig, limit: int = 20
 ) -> dict[str, Any]:

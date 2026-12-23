@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+from alembic.config import Config
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.ext.asyncio import AsyncSession  # noqa: F401
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.bootstrap import bootstrap_admin
 from app.core.settings import get_settings
-from app.db import SessionLocal, ping
+from app.db import SessionLocal, engine, ping
 from app.routers import (
     access_profiles,
     accounts,
@@ -40,14 +42,28 @@ logger = logging.getLogger("simplified-iam")
 APP_VERSION = "0.1.0"
 
 
-async def _apply_migrations() -> None:
-    """Run Alembic migrations to head at startup (idempotent)."""
-    from alembic.config import Config
-
-    from alembic import command
-
+async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None:
+    """Run Alembic migrations to head at startup (idempotent, inside the running loop)."""
     config = Config("alembic.ini")
-    command.upgrade(config, "head")
+    target = migration_engine or engine
+    config.set_main_option("sqlalchemy.url", str(target.url).replace("sqlite+aiosqlite", "sqlite"))
+    async with target.connect() as connection:
+        await connection.run_sync(partial(_upgrade_sync, config))
+
+
+def _upgrade_sync(config: Config, connection) -> None:  # noqa: ANN001
+    """Apply all pending migrations on a synchronous connection (called via run_sync)."""
+    from alembic.runtime.environment import EnvironmentContext
+    from alembic.script import ScriptDirectory
+
+    def _run(rev, context):  # noqa: ANN001, ARG001
+        return ScriptDirectory.from_config(config)._upgrade_revs("head", rev)  # type: ignore[attr-defined]
+
+    script = ScriptDirectory.from_config(config)
+    with EnvironmentContext(config, script, fn=_run) as env:
+        env.configure(connection=connection, render_as_batch=True)
+        with env.begin_transaction():
+            env.run_migrations()
 
 
 @asynccontextmanager

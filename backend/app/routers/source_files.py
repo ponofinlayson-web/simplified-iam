@@ -28,6 +28,7 @@ from app.schemas.source import (
     PreviewOut,
     UncorrelatedAccount,
 )
+from app.services.connectors.delimited_file import detect_columns
 from app.services.correlation import account_attr_value, parse_criteria
 from app.services.sync_service import SyncError, preview_from_bytes, run_sync
 
@@ -66,6 +67,20 @@ async def _get_source(db: AsyncSession, source_id: int) -> DataSource:
     if source is None:
         raise HTTPException(status_code=404, detail="Source not found")
     return source
+
+
+@router.post("/detect-columns")
+async def detect_source_columns(
+    _: ReadUser,
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Detect columns from an uploaded file before a mapping exists (wizard step 2)."""
+    content = await file.read()
+    _validate_upload(file, content)
+    try:
+        return detect_columns(content, file.filename or "upload.csv", {})
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/{source_id}/preview", response_model=PreviewOut)
