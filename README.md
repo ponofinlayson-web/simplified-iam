@@ -13,44 +13,138 @@ Enterprise IGA is powerful but heavy: appliances, consultants, six-figure licens
 need the core loop — **connect → correlate → govern** — in something they can run on a laptop or a
 small server and actually read the source of. That is Simplified-IAM.
 
-## Features (v1 target)
+## Features
 
-- **Sources & connectors**: delimited files (CSV/TSV/XLSX), LDAP / Active Directory, Microsoft
-  Entra ID, and generic REST/Web APIs.
-- **Authentication**: local passwords, **LDAP/AD pass-through** (bind with your directory
-  password), **Microsoft Entra OIDC SSO**.
-- **Aggregation**: scheduled or manual sync with run history, stats, and a deletion guard.
-- **Correlation**: ordered attribute criteria linking accounts to identities, with an
-  uncorrelated-accounts worklist.
-- **Identity profiles**: authoritative sources, attribute mappings, lifecycle states.
-- **Access model**: entitlements (groups, roles, permissions, app roles) and access profiles.
-- **Governance**: certification campaigns with approve/revoke decisions and reports.
-- **Audit**: append-only hash-chained log with verification and CSV export.
-- **Beautiful UI**: calm, dense-where-it-helps dashboard and wizards; light + dark themes.
+### Available in Phase A (v0.1.0)
+
+- **Local authentication** — bcrypt passwords, httpOnly cookie sessions, lockout after repeated
+  failures, forced password change on first login, one-time `/setup` or bootstrap admin from env.
+- **Delimited-file sources** — CSV, TSV and XLSX uploads with delimiter/encoding/header/comment
+  handling, column auto-detection, preview, column mapping and multi-value entitlement columns.
+  Five-step source wizard (type → connection → mapping → correlation → review & test).
+- **Aggregation** — upload or scheduled sync with run history and per-run stats; a **deletion
+  guard** aborts the run before any write when too many accounts disappear; accounts absent from
+  a snapshot are flagged inactive.
+- **Correlation** — ordered attribute criteria (first match wins, case-insensitive by default)
+  link accounts to identities; manual link/unlink; an uncorrelated-accounts worklist.
+- **Identity profiles** — authoritative sources create identities through attribute mappings with
+  transforms (lower/upper/trim) and profile priority.
+- **Identities & access** — identity list/detail with accounts and access by source, lifecycle
+  state, entitlements with a privileged toggle and holder counts, access profiles (bundles of
+  entitlements from one source).
+- **Audit chain** — every write is appended in the same transaction; `sha256(prev_hash +
+  canonical_json)` makes the log tamper-evident. Verify and CSV export from the UI/API.
+- **Dashboard** — identities / sources / accounts / uncorrelated / entitlements / privileged KPIs,
+  30-day sync activity chart, latest runs, top entitlements, recent audit.
+- **Admin** — users & roles (admin / auditor / reviewer) with RBAC on every route, runtime
+  settings (session, lockout, scheduler, deletion guard).
+- **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
+  toasts, skeleton loading, empty states, 404 and error boundaries.
+
+### Roadmap
+
+- LDAP / Active Directory sync + pass-through authentication (Phase B)
+- Microsoft Entra ID sync + OIDC SSO (Phase C)
+- Generic REST / Web API sources (Phase D)
+- Certification campaigns, access-request workflow, polish (Phase E)
 
 ## Quick start
 
-```bash
-# with Docker
-docker compose up -d --build        # http://localhost:8095
+### Docker (recommended)
 
-# or local development
-cd backend && uv sync && uv run uvicorn app.main:app --reload --port 8095
-cd frontend && npm install && npm run dev   # http://localhost:5173
+```bash
+git clone <repo-url> simplified-iam && cd simplified-iam
+cp .env.example .env                  # optional — defaults work for a local trial
+docker compose up -d --build
 ```
 
-First run: open the app, create the bootstrap admin (or set `SIA_BOOTSTRAP_ADMIN_PASSWORD`).
+Open **http://localhost:8095**. On first boot with `SIA_ENV=dev` and no
+`SIA_BOOTSTRAP_ADMIN_PASSWORD`, the app creates `admin` / `admin` and asks you to change the
+password at first login. For anything beyond a local trial set a strong `SIA_SECRET_KEY` and
+`SIA_BOOTSTRAP_ADMIN_PASSWORD` (or leave the password empty and create the admin through the
+setup screen).
+
+Postgres instead of SQLite:
+
+```bash
+SIA_DATABASE_URL=postgresql+asyncpg://sia:sia@db:5432/simplified_iam \
+  docker compose --profile postgres up -d --build
+```
+
+### Local development
+
+Requirements: Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 20+.
+
+```bash
+# terminal 1 — API on http://localhost:8095 (serves the built SPA too)
+cd backend && uv sync
+uv run uvicorn app.main:app --reload --port 8095
+
+# terminal 2 — Vite dev server on http://localhost:5173 (proxies /api → 8095)
+cd frontend && npm install && npm run dev
+```
+
+Alembic migrations run automatically at startup. API docs: http://localhost:8095/api/docs.
+
+### Verify
+
+```bash
+cd backend && uv run pytest -q            # backend test suite
+cd frontend && npm run build              # tsc -b && vite build
+./scripts/smoke.sh                        # end-to-end smoke against localhost:8095
+python3 scripts/acceptance_evidence.py    # deletion guard, correlation, audit tamper proof
+```
+
+The smoke test needs a running instance and defaults to `admin` / `admin`; override with
+`SIA_SMOKE_USERNAME` / `SIA_SMOKE_PASSWORD` if the password has been rotated.
+
+## Configuration
+
+All settings are environment variables prefixed `SIA_` (see [`.env.example`](.env.example)).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SIA_ENV` | `dev` | `dev` / `test` / `production`. Outside dev/test a strong `SIA_SECRET_KEY` is mandatory. |
+| `SIA_SECRET_KEY` | dev default | Session-signing secret. `openssl rand -base64 48` |
+| `SIA_BOOTSTRAP_ADMIN_USERNAME` | `admin` | First-run admin username. |
+| `SIA_BOOTSTRAP_ADMIN_PASSWORD` | _unset_ | First-run admin password. Empty in dev → `admin` with forced change; empty elsewhere → use the setup screen. |
+| `SIA_DATABASE_URL` | `sqlite+aiosqlite:///./data/simplified-iam.db` | SQLAlchemy async URL. Postgres: `postgresql+asyncpg://user:pass@host/db` |
+| `SIA_SESSION_LIFETIME_MINUTES` | `720` | Cookie session lifetime. |
+| `SIA_MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before lockout. |
+| `SIA_LOCKOUT_DURATION_MINUTES` | `15` | Lockout window. |
+| `SIA_SCHEDULER_ENABLED` | `true` | Background scheduler for sources with a sync interval. |
+| `SIA_SCHEDULER_TICK_SECONDS` | `30` | Scheduler poll interval. |
+| `SIA_DELETE_GUARD_PERCENT` | `10` | Default share of missing accounts that aborts a run. |
+| `SIA_CORS_ORIGINS` | _empty_ | Comma-separated allowed origins (empty = no CORS middleware). |
+| `SIA_TRUSTED_HOSTS` | _empty_ | Comma-separated allowed Host headers (empty = allow all). |
+| `SIA_MAX_UPLOAD_MB` | `50` | Upload size limit. |
+| `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow loopback/private targets for Web API sources (SSRF guard). |
+
+## Screenshots
+
+Phase A screens live in [`docs/screenshots/`](docs/screenshots): login, dashboard (light and
+dark), sources, every wizard step, source detail tabs, identities, identity detail, entitlements
+and audit.
+
+| | |
+|---|---|
+| ![Login](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/03-dashboard.png) |
+| ![Wizard](docs/screenshots/08-wizard-step3-mapping.png) | ![Identities](docs/screenshots/15-identities.png) |
 
 ## Documentation
 
 - [Product specification](docs/SPEC.md) — domain model, features, architecture, API, security.
 - [SailPoint IdentityNow research](docs/research/sailpoint-identitynow-research.md) — the domain
   study behind the design.
+- [Admin guide](docs/admin-guide.md) — setup, first source, correlation, audit.
+- [Decisions](docs/decisions.md) — notable choices with rationale.
 - [Changelog](CHANGELOG.md)
 
 ## Status
 
-v0.1.0 — foundation. See [TASKS.md](TASKS.md) for the roadmap.
+v0.1.0 — Phase A complete: foundation, local auth, delimited-file sources, aggregation,
+correlation, identities, entitlements, access profiles, audit chain, dashboard. See
+[TASKS.md](TASKS.md) for the roadmap.
 
 ## License
 
