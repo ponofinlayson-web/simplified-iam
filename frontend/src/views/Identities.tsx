@@ -1,0 +1,210 @@
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { UserPlus } from 'lucide-react';
+import { identitiesApi, sourcesApi } from '../api';
+import type { Identity } from '../api/types';
+import { useAsync } from '../hooks/useAsync';
+import { Badge, Button, DataTable, Modal, PageSkeleton, Select, statusTone, Field, Input, useToast } from '../components/ui';
+import type { Column } from '../components/ui';
+import { useAuth } from '../auth/AuthContext';
+import { errorMessage } from '../hooks/useAsync';
+
+const STATES = ['active', 'inactive', 'leave', 'prehire', 'terminated'];
+
+export function initials(identity: Identity): string {
+  const source = (identity.display_name ?? identity.username).trim();
+  const parts = source.split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+}
+
+const AVATAR_TONES = [
+  'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300',
+  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  'bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+  'bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
+];
+
+export function Avatar({ identity, size = 'md' }: { identity: Identity; size?: 'sm' | 'md' | 'lg' }) {
+  const tone = AVATAR_TONES[identity.id % AVATAR_TONES.length];
+  const sizing = size === 'lg' ? 'h-16 w-16 text-xl' : size === 'sm' ? 'h-7 w-7 text-[10px]' : 'h-9 w-9 text-xs';
+  return <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${tone} ${sizing}`}>{initials(identity)}</span>;
+}
+
+export function Identities() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const isAdmin = user?.role === 'admin';
+  const [query, setQuery] = useState('');
+  const [state, setState] = useState('');
+  const [source, setSource] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const identities = useAsync(() => identitiesApi.list({ q: query || undefined, lifecycle_state: state || undefined, source_id: source ? Number(source) : undefined, limit: 200 }), [query, state, source]);
+  const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
+
+  const columns = useMemo<Column<Identity>[]>(
+    () => [
+      {
+        key: 'name',
+        header: 'Identity',
+        sortValue: (row) => row.display_name ?? row.username,
+        render: (row) => (
+          <div className="flex items-center gap-3">
+            <Avatar identity={row} />
+            <div className="min-w-0">
+              <Link to={`/identities/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400">
+                {row.display_name ?? row.username}
+              </Link>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{row.title ?? row.department ?? '—'}</p>
+            </div>
+          </div>
+        ),
+      },
+      { key: 'username', header: 'Username', sortValue: (row) => row.username, render: (row) => <span className="font-mono text-xs">{row.username}</span> },
+      { key: 'email', header: 'Email', sortValue: (row) => row.email ?? '', render: (row) => row.email ?? '—' },
+      { key: 'department', header: 'Department', sortValue: (row) => row.department ?? '', render: (row) => row.department ?? '—' },
+      {
+        key: 'state',
+        header: 'Lifecycle',
+        sortValue: (row) => row.lifecycle_state,
+        render: (row) => (
+          <Badge tone={statusTone(row.lifecycle_state)} dot>
+            {row.lifecycle_state}
+          </Badge>
+        ),
+      },
+      { key: 'accounts', header: 'Accounts', sortValue: (row) => row.account_count, render: (row) => row.account_count },
+    ],
+    [],
+  );
+
+  return (
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Identities</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">People in your organization, correlated from authoritative sources.</p>
+        </div>
+        <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setCreating(true)} disabled={!isAdmin}>
+          New identity
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="search" className="input w-64" placeholder="Search name, username, email…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search identities" />
+        <Select value={state} onChange={(event) => setState(event.target.value)} className="w-40">
+          <option value="">All states</option>
+          {STATES.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </Select>
+        <Select value={source} onChange={(event) => setSource(event.target.value)} className="w-56">
+          <option value="">All sources</option>
+          {(sources.data?.items ?? []).map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      {identities.loading && !identities.data ? (
+        <PageSkeleton />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={identities.data?.items ?? []}
+          loading={identities.loading}
+          rowKey={(row) => row.id}
+          onRowClick={(row) => navigate(`/identities/${row.id}`)}
+          emptyTitle={query || state || source ? 'No identities match your filters' : 'No identities yet'}
+          emptyDescription="Identities are created when an authoritative source aggregates accounts, or you can add one manually."
+          emptyAction={
+            !query && !state && !source ? (
+              <Button variant="secondary" onClick={() => setCreating(true)} disabled={!isAdmin}>
+                Create identity
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+
+      <CreateIdentityModal open={creating} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); void identities.reload(); toast('success', 'Identity created'); }} />
+    </div>
+  );
+}
+
+function CreateIdentityModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [department, setDepartment] = useState('');
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await identitiesApi.create({
+        username,
+        email: email || null,
+        display_name: displayName || null,
+        department: department || null,
+        title: title || null,
+      });
+      onCreated();
+      setUsername('');
+      setEmail('');
+      setDisplayName('');
+      setDepartment('');
+      setTitle('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      title="Create identity"
+      description="Manual identities are useful for people who have not arrived via a source yet."
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button loading={saving} onClick={() => void submit()}>Create</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Username" hint="Must be unique">
+          <Input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus />
+        </Field>
+        <Field label="Email">
+          <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        </Field>
+        <Field label="Display name">
+          <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Department">
+            <Input value={department} onChange={(event) => setDepartment(event.target.value)} />
+          </Field>
+          <Field label="Title">
+            <Input value={title} onChange={(event) => setTitle(event.target.value)} />
+          </Field>
+        </div>
+        {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
+      </div>
+    </Modal>
+  );
+}

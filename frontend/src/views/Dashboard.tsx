@@ -1,0 +1,238 @@
+import { Link } from 'react-router-dom';
+import {
+  Activity,
+  AlertTriangle,
+  Database,
+  KeyRound,
+  Link2,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { dashboardApi } from '../api';
+import type { Dashboard as DashboardData, SyncRun } from '../api/types';
+import { useAsync } from '../hooks/useAsync';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  PageSkeleton,
+  statusTone,
+  Stat,
+} from '../components/ui';
+
+const TONES = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#8b5cf6'];
+
+function shortDate(iso: string): string {
+  const date = new Date(`${iso}T00:00:00`);
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function SyncChart({ data }: { data: DashboardData['sync_activity'] }) {
+  return (
+    <div className="h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <defs>
+            <linearGradient id="runsFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25} />
+              <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(148 163 184 / 0.25)" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval={4} />
+          <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+          <Tooltip
+            labelFormatter={(label) => shortDate(String(label))}
+            contentStyle={{ borderRadius: 10, borderColor: 'rgb(148 163 184 / 0.4)', fontSize: 12 }}
+          />
+          <Area type="monotone" dataKey="runs" name="Runs" stroke="#4f46e5" strokeWidth={2} fill="url(#runsFill)" />
+          <Area type="monotone" dataKey="failed" name="Failed" stroke="#f43f5e" strokeWidth={2} fill="transparent" />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function TopEntitlementsChart({ data }: { data: DashboardData['top_entitlements'] }) {
+    return (
+      <div className="h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="rgb(148 163 184 / 0.25)" horizontal={false} />
+            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <Tooltip contentStyle={{ borderRadius: 10, borderColor: 'rgb(148 163 184 / 0.4)', fontSize: 12 }} />
+            <Bar dataKey="holders" name="Holders" radius={[0, 6, 6, 0]}>
+              {data.map((entry, index) => (
+                <Cell key={entry.id} fill={entry.privileged ? '#f43f5e' : TONES[index % TONES.length]} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    );
+}
+
+export function Dashboard() {
+  const { data, loading } = useAsync(() => dashboardApi.get(), []);
+  if (loading || !data) return <PageSkeleton />;
+
+  const kpi = (key: string, fallback: number) => data.kpis?.[key]?.value ?? fallback;
+  const uncorrelatedCount = Number(
+    (data.uncorrelated as { count?: number; total?: number } | undefined)?.count ??
+      (data.uncorrelated as { total?: number } | undefined)?.total ??
+      0,
+  );
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Stat label="Identities" value={kpi('identities', 0)} icon={<Users className="h-5 w-5" />} hint="Correlated people" />
+        <Stat label="Sources" value={kpi('sources', 0)} icon={<Database className="h-5 w-5" />} tone="sky" hint={`${Object.keys(data.sources_by_type ?? {}).length} type(s)`} />
+        <Stat label="Accounts" value={kpi('accounts', 0)} icon={<Activity className="h-5 w-5" />} tone="violet" hint="Aggregated across sources" />
+        <Stat label="Entitlements" value={kpi('entitlements', 0)} icon={<KeyRound className="h-5 w-5" />} tone="amber" hint={`${kpi('privileged', 0)} privileged`} />
+        <Stat label="Uncorrelated" value={uncorrelatedCount || kpi('uncorrelated', 0)} icon={<Link2 className="h-5 w-5" />} tone={uncorrelatedCount > 0 ? 'rose' : 'emerald'} hint="Accounts without an identity" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card title="Sync activity" description="Runs over the last 30 days" className="xl:col-span-2">
+          {data.sync_activity.some((point) => point.runs > 0) ? (
+            <SyncChart data={data.sync_activity} />
+          ) : (
+            <EmptyState
+              icon={<Activity className="h-5 w-5" />}
+              title="No sync activity yet"
+              description="Upload a file to a source or trigger a sync to see activity here."
+            />
+          )}
+        </Card>
+        <Card title="Top entitlements" description="By holder count">
+          {data.top_entitlements.length > 0 ? (
+            <TopEntitlementsChart data={data.top_entitlements} />
+          ) : (
+            <EmptyState
+              icon={<KeyRound className="h-5 w-5" />}
+              title="No entitlement data"
+              description="Entitlements appear once a source has aggregated accounts with groups or roles."
+            />
+          )}
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card
+          title="Latest sync runs"
+          className="xl:col-span-2"
+          actions={
+            <Link to="/syncs" className="link text-sm">
+              View all
+            </Link>
+          }
+        >
+          {data.latest_runs.length > 0 ? (
+            <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+              <table className="table-base">
+                <thead>
+                  <tr>
+                    <th>Run</th>
+                    <th>Status</th>
+                    <th>Trigger</th>
+                    <th>Seen</th>
+                    <th>Created</th>
+                    <th>Linked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.latest_runs.map((run: SyncRun) => (
+                    <tr key={run.id}>
+                      <td className="font-mono text-xs text-slate-500">#{run.id}</td>
+                      <td>
+                        <Badge tone={statusTone(run.status)} dot>
+                          {run.status}
+                        </Badge>
+                      </td>
+                      <td className="capitalize">{run.trigger}</td>
+                      <td>{run.stats?.accounts_seen ?? 0}</td>
+                      <td>{run.stats?.identities_created ?? 0}</td>
+                      <td>{run.stats?.accounts_linked ?? 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Activity className="h-5 w-5" />}
+              title="No sync runs yet"
+              description="Create a source and upload a file to kick off the first aggregation."
+              action={
+                <Link to="/sources/new" className="btn-primary">
+                  New source
+                </Link>
+              }
+            />
+          )}
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
+                {uncorrelatedCount > 0 ? <ShieldAlert className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {uncorrelatedCount > 0
+                    ? `${uncorrelatedCount} account${uncorrelatedCount === 1 ? '' : 's'} need linking`
+                    : 'All accounts correlated'}
+                </p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  {uncorrelatedCount > 0
+                    ? 'These accounts have no identity yet. Review and link them from the worklist.'
+                    : 'Every aggregated account is linked to an identity.'}
+                </p>
+                <Link to="/uncorrelated" className="link mt-3 inline-block text-sm">
+                  Open worklist →
+                </Link>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Recent audit">
+            {data.recent_audit.length > 0 ? (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {data.recent_audit.slice(0, 6).map((entry) => (
+                  <li key={entry.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{entry.action}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {entry.actor} · {entry.entity_type}#{entry.entity_id}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs text-slate-400">
+                      {entry.created_at ? new Date(entry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">No audit entries yet.</p>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

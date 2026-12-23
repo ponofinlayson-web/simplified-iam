@@ -1,0 +1,57 @@
+import { useEffect } from 'react';
+import type { ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { Button } from './Button';
+
+interface ModalProps {
+  open: boolean;
+  title: string;
+  description?: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  size?: 'md' | 'lg' | 'xl';
+}
+
+const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+
+export function Modal({ open, title, description, onClose, children, footer, size = 'md' }: ModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`relative w-full ${SIZES[size]} animate-fade-in rounded-xl border border-slate-200 bg-white shadow-pop dark:border-slate-800 dark:bg-slate-900`}
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            {description ? <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{description}</p> : null}
+          </div>
+          <Button variant="ghost" onClick={onClose} className="-mr-2 px-2" aria-label="Close">
+            <X className="h-4 w-4" />
+          </Button>
+        </header>
+        <div className="max-h-[70vh] overflow-y-auto px-6 py-5">{children}</div>
+        {footer ? (
+          <footer className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
+            {footer}
+          </footer>
+        ) : null}
+      </div>
+    </div>
+  );
+}

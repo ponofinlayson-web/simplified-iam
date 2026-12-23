@@ -1,0 +1,567 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  Database,
+  FileSpreadsheet,
+  Globe,
+  Link2,
+  Network,
+  Play,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { entitlementsApi, sourcesApi, syncsApi } from '../api';
+import type { Account, CorrelationCriterion, Source, SyncRun, UncorrelatedAccount } from '../api/types';
+import { useAsync } from '../hooks/useAsync';
+import { useAuth } from '../auth/AuthContext';
+import {
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  Drawer,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  PageSkeleton,
+  Skeleton,
+  Stat,
+  statusTone,
+  Tabs,
+  Textarea,
+  Toggle,
+  useToast,
+} from '../components/ui';
+import type { Column } from '../components/ui';
+
+type TabKey = 'overview' | 'accounts' | 'entitlements' | 'correlation' | 'sync' | 'settings';
+
+const TYPE_ICON: Record<string, typeof Database> = {
+  delimited_file: FileSpreadsheet,
+  ldap: Network,
+  entra: Globe,
+  web_api: Database,
+};
+
+function formatTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function duration(run: SyncRun): string {
+  if (!run.started_at || !run.finished_at) return '—';
+  const seconds = (new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000;
+  return `${seconds.toFixed(2)}s`;
+}
+
+export function SourceDetail() {
+  const { id } = useParams();
+  const sourceId = Number(id);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const isAdmin = user?.role === 'admin';
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [run, setRun] = useState<SyncRun | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [criteriaDraft, setCriteriaDraft] = useState<CorrelationCriterion[] | null>(null);
+
+  const source = useAsync(() => sourcesApi.get(sourceId), [sourceId]);
+  const runs = useAsync(() => syncsApi.list({ source_id: sourceId, limit: 50 }), [sourceId]);
+  const accounts = useAsync(() => sourcesApi.accounts(sourceId, { limit: 200 }), [sourceId]);
+  const uncorrelated = useAsync(() => sourcesApi.uncorrelated(sourceId), [sourceId]);
+  const correlation = useAsync(() => sourcesApi.correlationPreview(sourceId), [sourceId]);
+  const entitlements = useAsync(() => entitlementsApi.list({ source_id: sourceId, limit: 200 }), [sourceId]);
+
+  const reloadAll = useCallback(() => {
+    void source.reload();
+    void runs.reload();
+    void accounts.reload();
+    void uncorrelated.reload();
+    void correlation.reload();
+    void entitlements.reload();
+  }, [source, runs, accounts, uncorrelated, correlation, entitlements]);
+
+  const onUpload = async (selected: File) => {
+    setUploading(true);
+    try {
+      const result = await sourcesApi.upload(sourceId, selected);
+      if (result.status === 'failed') {
+        toast('error', 'Sync failed', result.error ?? 'The run did not complete.');
+      } else {
+        toast('success', 'Upload accepted', `Sync run #${result.run_id} finished with status ${result.status}.`);
+      }
+      reloadAll();
+      setTab('sync');
+    } catch (err) {
+      toast('error', 'Upload failed', err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const onSync = async () => {
+    setSyncing(true);
+    try {
+      const result = await sourcesApi.sync(sourceId);
+      if (result.status === 'failed') {
+        toast('error', 'Sync failed', result.error ?? 'The run did not complete.');
+      } else {
+        toast('success', 'Sync complete', `Run #${result.run_id} · ${result.stats?.accounts_seen ?? 0} accounts seen.`);
+      }
+      reloadAll();
+    } catch (err) {
+      toast('error', 'Sync failed', err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const onDelete = async () => {
+    try {
+      await sourcesApi.remove(sourceId);
+      toast('success', 'Source deleted');
+      navigate('/sources');
+    } catch (err) {
+      toast('error', 'Delete failed', err instanceof Error ? err.message : 'Unexpected error');
+    }
+  };
+
+  const onSaveCriteria = async () => {
+    if (!criteriaDraft) return;
+    try {
+      await sourcesApi.update(sourceId, { correlation_config: criteriaDraft });
+      toast('success', 'Correlation rules saved');
+      setCriteriaDraft(null);
+      reloadAll();
+    } catch (err) {
+      toast('error', 'Save failed', err instanceof Error ? err.message : 'Unexpected error');
+    }
+  };
+
+  const accountColumns = useMemo<Column<Account>[]>(
+    () => [
+      { key: 'native_id', header: 'Native ID', sortValue: (row) => row.native_id, render: (row) => <span className="font-mono text-xs">{row.native_id}</span> },
+      { key: 'name', header: 'Account', sortValue: (row) => row.account_name ?? '', render: (row) => row.account_name ?? row.display_name ?? '—' },
+      { key: 'email', header: 'Email', sortValue: (row) => row.email ?? '', render: (row) => row.email ?? '—' },
+      {
+        key: 'identity',
+        header: 'Identity',
+        render: (row) =>
+          row.identity_id ? (
+            <Link to={`/identities/${row.identity_id}`} className="link text-xs">
+              Linked · #{row.identity_id}
+            </Link>
+          ) : (
+            <Badge tone="amber" dot>
+              Uncorrelated
+            </Badge>
+          ),
+      },
+      { key: 'status', header: 'Active', render: (row) => (row.is_active ? <Badge tone="emerald">Active</Badge> : <Badge tone="slate">Inactive</Badge>) },
+      {
+        key: 'entitlements',
+        header: 'Entitlements',
+        render: (row) => (
+          <div className="flex flex-wrap gap-1">
+            {row.entitlements.slice(0, 3).map((name) => (
+              <Badge key={name} tone="slate">
+                {name}
+              </Badge>
+            ))}
+            {row.entitlements.length > 3 ? <Badge tone="slate">+{row.entitlements.length - 3}</Badge> : null}
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const uncorrelatedColumns = useMemo<Column<UncorrelatedAccount>[]>(
+    () => [
+      { key: 'native_id', header: 'Native ID', render: (row) => <span className="font-mono text-xs">{row.native_id}</span> },
+      { key: 'name', header: 'Account', render: (row) => row.account_name ?? row.display_name ?? '—' },
+      { key: 'email', header: 'Email', render: (row) => row.email ?? '—' },
+      { key: 'last_seen', header: 'Last seen', render: (row) => formatTime(row.last_seen_at) },
+    ],
+    [],
+  );
+
+  if (source.loading && !source.data) return <PageSkeleton />;
+  if (!source.data) {
+    return (
+      <EmptyState
+        icon={<Database className="h-5 w-5" />}
+        title="Source not found"
+        description="It may have been deleted."
+        action={
+          <Button variant="secondary" onClick={() => navigate('/sources')}>
+            Back to sources
+          </Button>
+        }
+      />
+    );
+  }
+
+  const data: Source = source.data;
+  const Icon = TYPE_ICON[data.source_type] ?? Database;
+  const latest = runs.data?.items[0];
+  const runItems = runs.data?.items ?? [];
+  const uncorrelatedItems = uncorrelated.data ?? [];
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+            <Icon className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{data.name}</h2>
+              <Badge tone="slate" className="capitalize">
+                {data.source_type.replace('_', ' ')}
+              </Badge>
+              {data.is_authoritative ? <Badge tone="indigo">Authoritative</Badge> : null}
+              {!data.is_active ? <Badge tone="amber">Inactive</Badge> : null}
+            </div>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {data.description ?? 'No description.'} ·{' '}
+              {data.sync_interval_minutes ? `Syncs every ${data.sync_interval_minutes} min` : 'Manual sync'} · Guard {data.delete_guard_percent}%
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="btn-secondary cursor-pointer">
+            <Upload className="h-4 w-4" />
+            {uploading ? 'Uploading…' : 'Upload file'}
+            <input type="file" accept=".csv,.tsv,.txt,.xlsx" className="sr-only" onChange={(event) => { const f = event.target.files?.[0]; if (f) void onUpload(f); event.target.value = ''; }} disabled={!isAdmin} />
+          </label>
+          <Button icon={<Play className="h-4 w-4" />} loading={syncing} onClick={() => void onSync()} disabled={!isAdmin}>
+            Sync now
+          </Button>
+        </div>
+      </div>
+
+      <Tabs<TabKey>
+        defaultTab="overview"
+        onChange={setTab}
+        tabs={[
+          { key: 'overview', label: 'Overview' },
+          { key: 'accounts', label: 'Accounts', count: data.account_count },
+          { key: 'entitlements', label: 'Entitlements', count: data.entitlement_count },
+          { key: 'correlation', label: 'Correlation', count: uncorrelatedItems.length },
+          { key: 'sync', label: 'Sync', count: runItems.length },
+          { key: 'settings', label: 'Settings' },
+        ]}
+      />
+
+      {tab === 'overview' ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="Accounts" value={data.account_count} icon={<Database className="h-5 w-5" />} />
+          <Stat label="Entitlements" value={data.entitlement_count} icon={<Link2 className="h-5 w-5" />} tone="amber" />
+          <Stat
+            label="Last sync"
+            value={latest?.status ? latest.status : 'Never'}
+            hint={formatTime(data.last_sync_at)}
+            icon={<RefreshCw className="h-5 w-5" />}
+            tone={latest?.status === 'failed' ? 'rose' : 'emerald'}
+          />
+          <Stat label="Delete guard" value={`${data.delete_guard_percent}%`} hint="Missing accounts abort the run" icon={<FileSpreadsheet className="h-5 w-5" />} tone="sky" />
+        </div>
+      ) : null}
+
+      {tab === 'overview' ? (
+        <Card title="Configuration" description="How this source is parsed and mapped">
+          <pre className="overflow-x-auto rounded-lg bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+            {JSON.stringify(data.connector_config, null, 2)}
+          </pre>
+        </Card>
+      ) : null}
+
+      {tab === 'accounts' ? (
+        <DataTable
+          columns={accountColumns}
+          rows={accounts.data ?? []}
+          loading={accounts.loading}
+          rowKey={(row) => row.id}
+          emptyTitle="No accounts yet"
+          emptyDescription="Upload a file to aggregate accounts from this source."
+        />
+      ) : null}
+
+      {tab === 'entitlements' ? (
+        <DataTable
+          columns={[
+            { key: 'name', header: 'Name', sortValue: (row) => row.name, render: (row) => <span className="font-medium">{row.display_name ?? row.name}</span> },
+            { key: 'type', header: 'Type', sortValue: (row) => row.entitlement_type, render: (row) => <Badge tone="slate" className="capitalize">{row.entitlement_type.replace('_', ' ')}</Badge> },
+            { key: 'privileged', header: 'Privileged', render: (row) => (row.is_privileged ? <Badge tone="rose">Privileged</Badge> : <span className="text-slate-400">—</span>) },
+            { key: 'holders', header: 'Holders', sortValue: (row) => row.holder_count },
+          ]}
+          rows={entitlements.data?.items ?? []}
+          loading={entitlements.loading}
+          rowKey={(row) => row.id}
+          emptyTitle="No entitlements"
+          emptyDescription="Entitlements appear once accounts carry groups or roles."
+        />
+      ) : null}
+
+      {tab === 'correlation' ? (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <Card
+            title="Correlation rules"
+            description="Ordered, first match wins"
+            actions={
+              <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => setCriteriaDraft(data.correlation_config)} disabled={!isAdmin}>
+                Edit
+              </Button>
+            }
+          >
+            {correlation.loading ? (
+              <Skeleton className="h-32" />
+            ) : (
+              <>
+                <div className="mb-4 grid grid-cols-3 gap-3">
+                  <div className="rounded-lg bg-slate-50 p-3 text-center dark:bg-slate-800">
+                    <p className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{correlation.data?.total ?? 0}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Accounts</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 p-3 text-center dark:bg-emerald-500/10">
+                    <p className="text-2xl font-semibold text-emerald-700 dark:text-emerald-300">{correlation.data?.matched ?? 0}</p>
+                    <p className="text-xs text-emerald-700/70 dark:text-emerald-300/70">Matched</p>
+                  </div>
+                  <div className="rounded-lg bg-amber-50 p-3 text-center dark:bg-amber-500/10">
+                    <p className="text-2xl font-semibold text-amber-700 dark:text-amber-300">{correlation.data?.unmatched ?? 0}</p>
+                    <p className="text-xs text-amber-700/70 dark:text-amber-300/70">Unmatched</p>
+                  </div>
+                </div>
+                <ol className="space-y-2">
+                  {(data.correlation_config ?? []).map((criterion, index) => (
+                    <li key={index} className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
+                        {index + 1}
+                      </span>
+                      <span className="font-mono text-xs">{criterion.account_attr}</span>
+                      <span className="text-slate-400">→</span>
+                      <span className="font-mono text-xs">{criterion.identity_attr}</span>
+                      {criterion.ignore_case ? <Badge tone="slate">Aa</Badge> : <Badge tone="slate">exact</Badge>}
+                    </li>
+                  ))}
+                  {(data.correlation_config ?? []).length === 0 ? (
+                    <li className="text-sm text-slate-500 dark:text-slate-400">No rules configured.</li>
+                  ) : null}
+                </ol>
+              </>
+            )}
+          </Card>
+          <Card title="Uncorrelated accounts" description="Accounts on this source without an identity">
+            <DataTable
+              columns={uncorrelatedColumns}
+              rows={uncorrelatedItems}
+              loading={uncorrelated.loading}
+              rowKey={(row) => row.id}
+              pageSize={10}
+              maxHeight="max-h-96"
+              emptyTitle="All accounts correlated"
+              emptyDescription="Every account on this source links to an identity."
+            />
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === 'sync' ? (
+        <Card
+          title="Sync runs"
+          description="Newest first"
+          padded={false}
+        >
+          <DataTable
+            columns={[
+              { key: 'id', header: 'Run', render: (row) => <span className="font-mono text-xs">#{row.id}</span> },
+              { key: 'status', header: 'Status', sortValue: (row) => row.status, render: (row) => <Badge tone={statusTone(row.status)} dot>{row.status}</Badge> },
+              { key: 'trigger', header: 'Trigger', sortValue: (row) => row.trigger, render: (row) => <span className="capitalize">{row.trigger}</span> },
+              { key: 'started', header: 'Started', sortValue: (row) => row.started_at ?? '', render: (row) => formatTime(row.started_at) },
+              { key: 'duration', header: 'Duration', render: (row) => duration(row) },
+              { key: 'seen', header: 'Seen', render: (row) => row.stats?.accounts_seen ?? 0 },
+              { key: 'linked', header: 'Linked', render: (row) => row.stats?.accounts_linked ?? 0 },
+              { key: 'error', header: 'Error', render: (row) => row.error ? <span className="text-rose-600 dark:text-rose-400">{row.error}</span> : <span className="text-slate-400">—</span> },
+            ]}
+            rows={runItems}
+            loading={runs.loading}
+            rowKey={(row) => row.id}
+            onRowClick={(row) => setRun(row)}
+            emptyTitle="No sync runs"
+            emptyDescription="Upload a file or press Sync now to start the first run."
+          />
+        </Card>
+      ) : null}
+
+      {tab === 'settings' ? (
+        <SourceSettings source={data} onSaved={() => { void source.reload(); toast('success', 'Source updated'); }} onDelete={() => setConfirmDelete(true)} />
+      ) : null}
+
+      <Drawer
+        open={run !== null}
+        title={run ? `Sync run #${run.id}` : ''}
+        subtitle={run ? `${run.status} · ${run.trigger} · ${formatTime(run.started_at)}` : undefined}
+        onClose={() => setRun(null)}
+      >
+        {run ? (
+          <div className="space-y-5">
+            {run.error ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                {run.error}
+              </div>
+            ) : null}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {Object.entries(run.stats ?? {}).map(([key, value]) => (
+                <div key={key} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">{key.replace(/_/g, ' ')}</p>
+                  <p className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-slate-50">{value}</p>
+                </div>
+              ))}
+            </div>
+            <div>
+              <p className="label">Logs</p>
+              <div className="max-h-64 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200">
+                {run.logs.length > 0 ? run.logs.map((line, index) => <div key={index}>{line}</div>) : <span className="text-slate-500">No log lines recorded.</span>}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
+
+      <Modal
+        open={criteriaDraft !== null}
+        title="Edit correlation rules"
+        description="Rules are evaluated in order. The first match links the account."
+        onClose={() => setCriteriaDraft(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCriteriaDraft(null)}>Cancel</Button>
+            <Button onClick={() => void onSaveCriteria()}>Save rules</Button>
+          </>
+        }
+      >
+        {criteriaDraft ? (
+          <div className="space-y-3">
+            {criteriaDraft.map((criterion, index) => (
+              <div key={index} className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <Field label="Account attr" className="flex-1">
+                  <Input value={criterion.account_attr} onChange={(event) => setCriteriaDraft((draft) => draft?.map((item, i) => i === index ? { ...item, account_attr: event.target.value } : item) ?? draft)} />
+                </Field>
+                <Field label="Identity attr" className="flex-1">
+                  <Input value={criterion.identity_attr} onChange={(event) => setCriteriaDraft((draft) => draft?.map((item, i) => i === index ? { ...item, identity_attr: event.target.value } : item) ?? draft)} />
+                </Field>
+                <label className="mb-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                  <Toggle checked={criterion.ignore_case} onChange={(checked) => setCriteriaDraft((draft) => draft?.map((item, i) => i === index ? { ...item, ignore_case: checked } : item) ?? draft)} label="Ignore case" />
+                  Ignore case
+                </label>
+                <Button variant="ghost" className="mb-2" onClick={() => setCriteriaDraft((draft) => draft?.filter((_, i) => i !== index) ?? draft)}>Remove</Button>
+              </div>
+            ))}
+            <Button variant="secondary" onClick={() => setCriteriaDraft((draft) => [...(draft ?? []), { account_attr: 'email', identity_attr: 'email', ignore_case: true }])}>
+              Add rule
+            </Button>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={confirmDelete}
+        title="Delete this source?"
+        description="Accounts, entitlements and sync history for this source will be removed. Identities created from it remain."
+        onClose={() => setConfirmDelete(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => void onDelete()}>Delete source</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          You are about to delete <span className="font-semibold">{data.name}</span>. This cannot be undone.
+        </p>
+      </Modal>
+    </div>
+  );
+}
+
+function SourceSettings({
+  source,
+  onSaved,
+  onDelete,
+}: {
+  source: Source;
+  onSaved: () => void;
+  onDelete: () => void;
+}) {
+  const { user } = useAuth();
+  const [name, setName] = useState(source.name);
+  const [description, setDescription] = useState(source.description ?? '');
+  const [interval, setInterval] = useState(source.sync_interval_minutes?.toString() ?? '');
+  const [guard, setGuard] = useState(source.delete_guard_percent);
+  const [active, setActive] = useState(source.is_active);
+  const [authoritative, setAuthoritative] = useState(source.is_authoritative);
+  const [saving, setSaving] = useState(false);
+  const isAdmin = user?.role === 'admin';
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await sourcesApi.update(source.id, {
+        name,
+        description: description || null,
+        sync_interval_minutes: interval ? Number(interval) : null,
+        delete_guard_percent: guard,
+        is_active: active,
+        is_authoritative: authoritative,
+      });
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card title="Source settings" description="Changes are audited.">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Name">
+          <Input value={name} onChange={(event) => setName(event.target.value)} disabled={!isAdmin} />
+        </Field>
+        <Field label="Sync interval (minutes)" hint="Empty = manual only">
+          <Input type="number" min={5} value={interval} onChange={(event) => setInterval(event.target.value)} disabled={!isAdmin} />
+        </Field>
+        <Field label="Description" className="sm:col-span-2">
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} disabled={!isAdmin} />
+        </Field>
+        <Field label="Delete guard (%)" hint="Abort the run when more accounts than this disappear">
+          <Input type="number" min={0} max={100} value={guard} onChange={(event) => setGuard(Number(event.target.value))} disabled={!isAdmin} />
+        </Field>
+        <div className="space-y-3 sm:pt-6">
+          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+            <Toggle checked={active} onChange={setActive} label="Active" disabled={!isAdmin} />
+            Source active
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+            <Toggle checked={authoritative} onChange={setAuthoritative} label="Authoritative" disabled={!isAdmin} />
+            Authoritative (creates identities)
+          </label>
+        </div>
+      </div>
+      <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
+        <Button variant="danger" onClick={onDelete} disabled={!isAdmin} icon={<Trash2 className="h-4 w-4" />}>
+          Delete source
+        </Button>
+        <Button loading={saving} onClick={() => void save()} disabled={!isAdmin}>
+          Save changes
+        </Button>
+      </div>
+    </Card>
+  );
+}

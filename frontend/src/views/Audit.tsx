@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { Download, ShieldCheck, ShieldX } from 'lucide-react';
+import { auditApi } from '../api';
+import type { AuditEntry, AuditVerify } from '../api/types';
+import { useAsync } from '../hooks/useAsync';
+import { Badge, Button, Card, DataTable, Input, useToast } from '../components/ui';
+import type { Column } from '../components/ui';
+
+function shortHash(value: string): string {
+  return `${value.slice(0, 10)}…${value.slice(-6)}`;
+}
+
+export function Audit() {
+  const { toast } = useToast();
+  const [action, setAction] = useState('');
+  const [actor, setActor] = useState('');
+  const [entityType, setEntityType] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [verify, setVerify] = useState<AuditVerify | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
+  const list = useAsync(
+    () =>
+      auditApi.list({
+        action: action || undefined,
+        actor: actor || undefined,
+        entity_type: entityType || undefined,
+        date_from: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+        date_to: dateTo ? new Date(`${dateTo}T23:59:59`).toISOString() : undefined,
+        limit: 200,
+      }),
+    [action, actor, entityType, dateFrom, dateTo],
+  );
+
+  const runVerify = async () => {
+    setVerifying(true);
+    try {
+      setVerify(await auditApi.verify());
+    } catch (err) {
+      toast('error', 'Verification failed', err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const columns: Column<AuditEntry>[] = [
+    { key: 'id', header: 'ID', sortValue: (row) => row.id, render: (row) => <span className="font-mono text-xs text-slate-500">#{row.id}</span> },
+    { key: 'created', header: 'When', sortValue: (row) => row.created_at ?? '', render: (row) => (row.created_at ? new Date(row.created_at).toLocaleString() : '—') },
+    { key: 'actor', header: 'Actor', sortValue: (row) => row.actor, render: (row) => <span className="font-medium">{row.actor}</span> },
+    { key: 'action', header: 'Action', sortValue: (row) => row.action, render: (row) => <Badge tone="indigo">{row.action}</Badge> },
+    { key: 'entity', header: 'Entity', sortValue: (row) => `${row.entity_type}:${row.entity_id}`, render: (row) => <span className="font-mono text-xs">{row.entity_type}#{row.entity_id}</span> },
+    { key: 'ip', header: 'IP', sortValue: (row) => row.ip_address ?? '', render: (row) => row.ip_address ?? '—' },
+    { key: 'hash', header: 'Hash', sortValue: (row) => row.hash, render: (row) => <span className="font-mono text-xs text-slate-500" title={row.hash}>{shortHash(row.hash)}</span> },
+  ];
+
+  return (
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Audit log</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Append-only, hash-chained record of every write.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" icon={<ShieldCheck className="h-4 w-4" />} loading={verifying} onClick={() => void runVerify()}>
+            Verify chain
+          </Button>
+          <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => auditApi.exportCsv()}>
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {verify ? (
+        <div
+          className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${
+            verify.ok
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+              : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+          }`}
+          role="status"
+        >
+          {verify.ok ? <ShieldCheck className="h-5 w-5" /> : <ShieldX className="h-5 w-5" />}
+          <div>
+            <p className="text-sm font-semibold">
+              {verify.ok ? 'Chain verified' : `Chain broken at entry #${verify.first_bad_id}`}
+            </p>
+            <p className="text-sm opacity-80">{verify.checked} entries checked</p>
+          </div>
+        </div>
+      ) : null}
+
+      <Card>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <label className="label">Action</label>
+            <Input value={action} onChange={(event) => setAction(event.target.value)} placeholder="source.create" />
+          </div>
+          <div>
+            <label className="label">Actor</label>
+            <Input value={actor} onChange={(event) => setActor(event.target.value)} placeholder="admin" />
+          </div>
+          <div>
+            <label className="label">Entity type</label>
+            <Input value={entityType} onChange={(event) => setEntityType(event.target.value)} placeholder="identity" />
+          </div>
+          <div>
+            <label className="label">From</label>
+            <Input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+          </div>
+          <div>
+            <label className="label">To</label>
+            <Input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+          </div>
+        </div>
+      </Card>
+
+      <DataTable
+        columns={columns}
+        rows={list.data?.items ?? []}
+        loading={list.loading}
+        rowKey={(row) => row.id}
+        emptyTitle="No audit entries match"
+        emptyDescription="Adjust the filters above."
+      />
+    </div>
+  );
+}

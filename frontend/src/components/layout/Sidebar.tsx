@@ -1,0 +1,138 @@
+import { NavLink } from 'react-router-dom';
+import {
+  Activity,
+  ScrollText,
+  Database,
+  FileSpreadsheet,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  Link2,
+  Settings,
+  Shield,
+  Users,
+} from 'lucide-react';
+import type { ComponentType } from 'react';
+import { useAuth } from '../../auth/AuthContext';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+}
+
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const GROUPS: NavGroup[] = [
+  {
+    label: 'Overview',
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Identity',
+    items: [
+      { to: '/identities', label: 'Identities', icon: Users },
+      { to: '/identities/profiles', label: 'Identity Profiles', icon: FileSpreadsheet },
+    ],
+  },
+  {
+    label: 'Sources',
+    items: [
+      { to: '/sources', label: 'Sources', icon: Database },
+      { to: '/syncs', label: 'Sync Runs', icon: Activity },
+      { to: '/uncorrelated', label: 'Uncorrelated Accounts', icon: Link2 },
+    ],
+  },
+  {
+    label: 'Access',
+    items: [
+      { to: '/entitlements', label: 'Entitlements', icon: KeyRound },
+      { to: '/access-profiles', label: 'Access Profiles', icon: Layers },
+    ],
+  },
+  {
+    label: 'Compliance',
+    items: [{ to: '/audit', label: 'Audit Log', icon: ScrollText }],
+  },
+  {
+    label: 'Admin',
+    items: [
+      { to: '/users', label: 'Users & Roles', icon: Shield, adminOnly: true },
+      { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
+    ],
+  },
+];
+
+export function Sidebar({ collapsed }: { collapsed: boolean }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
+  return (
+    <aside
+      className={`flex h-full flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900 ${
+        collapsed ? 'w-[68px]' : 'w-60'
+      }`}
+    >
+      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-4 dark:border-slate-800">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-card">
+          <Shield className="h-5 w-5" />
+        </div>
+        {!collapsed ? (
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">Simplified-IAM</p>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">Identity Governance</p>
+          </div>
+        ) : null}
+      </div>
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        {GROUPS.map((group) => {
+          const items = group.items.filter((item) => !item.adminOnly || isAdmin);
+          if (items.length === 0) return null;
+          return (
+            <div key={group.label}>
+              {collapsed ? (
+                <div className="mx-auto my-2 h-px w-6 bg-slate-200 dark:bg-slate-800" />
+              ) : (
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </p>
+              )}
+              <ul className="space-y-0.5">
+                {items.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.to === '/'}
+                      title={item.label}
+                      className={({ isActive }) =>
+                        `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                        } ${collapsed ? 'justify-center' : ''}`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive ? (
+                            <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-indigo-600 dark:bg-indigo-400" />
+                          ) : null}
+                          <item.icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : ''}`} />
+                          {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+}

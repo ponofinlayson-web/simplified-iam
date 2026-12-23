@@ -1,0 +1,181 @@
+import { api } from './client';
+import type { Query } from './client';
+import type {
+  AccessProfile,
+  Account,
+  AppSettings,
+  AuditList,
+  AuditVerify,
+  Dashboard,
+  Entitlement,
+  EntitlementList,
+  Holder,
+  Identity,
+  IdentityAccessProfile,
+  IdentityEntitlement,
+  IdentityList,
+  IdentityProfile,
+  PreviewOut,
+  SetupStatus,
+  Source,
+  SourceList,
+  SyncRunList,
+  UncorrelatedAccount,
+  User,
+} from './types';
+
+export interface ListParams extends Query {
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditParams extends ListParams {
+  action?: string;
+  actor?: string;
+  entity_type?: string;
+  entity_id?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+export const authApi = {
+  me: () => api.get<User>('/api/auth/me'),
+  login: (username: string, password: string) =>
+    api.post<User>('/api/auth/login', { username, password }),
+  logout: () => api.post<{ message: string }>('/api/auth/logout'),
+  changePassword: (current_password: string, new_password: string) =>
+    api.post<{ message: string }>('/api/auth/change-password', {
+      current_password,
+      new_password,
+    }),
+};
+
+export const setupApi = {
+  status: () => api.get<SetupStatus>('/api/setup/status'),
+  create: (username: string, password: string, email?: string) =>
+    api.post<User>('/api/setup', { username, password, email: email || null }),
+};
+
+export const sourcesApi = {
+  list: (params?: ListParams & { source_type?: string }) =>
+    api.get<SourceList>('/api/sources', params),
+  get: (id: number) => api.get<Source>(`/api/sources/${id}`),
+  create: (body: Record<string, unknown>) => api.post<Source>('/api/sources', body),
+  update: (id: number, body: Record<string, unknown>) => api.put<Source>(`/api/sources/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/sources/${id}`),
+  detectColumns: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<{ columns: string[]; row_count: number; delimiter: string; has_header: boolean }>(
+      '/api/sources/detect-columns',
+      form,
+    );
+  },
+  validateConfig: (source_type: string, connector_config: Record<string, unknown>) =>
+    api.post<{ ok: boolean; message: string }>('/api/sources/validate-config', {
+      source_type,
+      connector_config,
+    }),
+  test: (id: number) => api.post<{ ok: boolean; message: string }>(`/api/sources/${id}/test`),
+  preview: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<PreviewOut>(`/api/sources/${id}/preview`, form);
+  },
+  upload: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<{
+      source_id: number;
+      file: string;
+      run_id: number | null;
+      status: string;
+      stats?: Record<string, number>;
+      error?: string;
+    }>(`/api/sources/${id}/upload`, form);
+  },
+  sync: (id: number) =>
+    api.post<{ run_id: number | null; status: string; stats?: Record<string, number>; error?: string }>(
+      `/api/sources/${id}/sync`,
+    ),
+  accounts: (id: number, params?: ListParams & { is_active?: boolean }) =>
+    api.get<Account[]>(`/api/sources/${id}/accounts`, params),
+  uncorrelated: (id: number, limit = 100) =>
+    api.get<UncorrelatedAccount[]>(`/api/sources/${id}/uncorrelated`, { limit }),
+  correlationPreview: (id: number) =>
+    api.get<{ total: number; matched: number; unmatched: number }>(
+      `/api/sources/${id}/correlation-preview`,
+    ),
+};
+
+export const accountsApi = {
+  link: (id: number, identity_id: number) =>
+    api.post<Account>(`/api/accounts/${id}/link`, { identity_id }),
+  unlink: (id: number) => api.post<Account>(`/api/accounts/${id}/unlink`),
+};
+
+export const identitiesApi = {
+  list: (params?: ListParams & { lifecycle_state?: string; source_id?: number }) =>
+    api.get<IdentityList>('/api/identities', params),
+  get: (id: number) => api.get<Identity>(`/api/identities/${id}`),
+  create: (body: Record<string, unknown>) => api.post<Identity>('/api/identities', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<Identity>(`/api/identities/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/identities/${id}`),
+  accounts: (id: number) => api.get<import('./types').AccountSummary[]>(`/api/identities/${id}/accounts`),
+  entitlements: (id: number) => api.get<IdentityEntitlement[]>(`/api/identities/${id}/entitlements`),
+  accessProfiles: (id: number) =>
+    api.get<IdentityAccessProfile[]>(`/api/identities/${id}/access-profiles`),
+  timeline: (id: number) => api.get<import('./types').TimelineEntry[]>(`/api/identities/${id}/timeline`),
+};
+
+export const profilesApi = {
+  list: () => api.get<IdentityProfile[]>('/api/identity-profiles'),
+  create: (body: Record<string, unknown>) => api.post<IdentityProfile>('/api/identity-profiles', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<IdentityProfile>(`/api/identity-profiles/${id}`, body),
+};
+
+export const entitlementsApi = {
+  list: (params?: ListParams & { source_id?: number; privileged?: boolean }) =>
+    api.get<EntitlementList>('/api/entitlements', params),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<Entitlement>(`/api/entitlements/${id}`, body),
+  holders: (id: number) => api.get<Holder[]>(`/api/entitlements/${id}/holders`),
+};
+
+export const accessProfilesApi = {
+  list: (source_id?: number) =>
+    api.get<AccessProfile[]>('/api/access-profiles', { source_id }),
+  create: (body: Record<string, unknown>) => api.post<AccessProfile>('/api/access-profiles', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<AccessProfile>(`/api/access-profiles/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/access-profiles/${id}`),
+};
+
+export const syncsApi = {
+  list: (params?: ListParams & { source_id?: number }) =>
+    api.get<SyncRunList>('/api/syncs', params),
+};
+
+export const auditApi = {
+  list: (params?: AuditParams) => api.get<AuditList>('/api/audit', params),
+  verify: () => api.get<AuditVerify>('/api/audit/verify'),
+  exportCsv: () => window.open('/api/audit/export', '_blank'),
+};
+
+export const usersApi = {
+  list: () => api.get<{ items: User[]; total: number }>('/api/users'),
+  create: (body: Record<string, unknown>) => api.post<User>('/api/users', body),
+  update: (id: number, body: Record<string, unknown>) => api.put<User>(`/api/users/${id}`, body),
+};
+
+export const settingsApi = {
+  get: () => api.get<AppSettings>('/api/settings'),
+  update: (body: Record<string, unknown>) => api.put<AppSettings>('/api/settings', body),
+};
+
+export const dashboardApi = {
+  get: () => api.get<Dashboard>('/api/dashboard'),
+};

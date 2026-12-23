@@ -1,0 +1,329 @@
+export type Role = 'admin' | 'auditor' | 'reviewer';
+
+export type SourceType = 'delimited_file' | 'ldap' | 'entra' | 'web_api';
+
+export interface User {
+  id: number;
+  username: string;
+  email: string | null;
+  role: Role;
+  is_active: boolean;
+  must_change_password: boolean;
+  identity_id: number | null;
+  created_at: string | null;
+}
+
+export interface SetupStatus {
+  needs_setup: boolean;
+}
+
+export interface CorrelationCriterion {
+  account_attr: string;
+  identity_attr: string;
+  ignore_case: boolean;
+}
+
+export interface AttributeMapping {
+  identity_attr: string;
+  source_attr: string;
+  transform: 'none' | 'lower' | 'upper' | 'trim';
+}
+
+export interface SchemaAttribute {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'date' | 'json';
+  is_entitlement: boolean;
+  is_multi_valued: boolean;
+}
+
+export interface FileMapping {
+  native_id: string;
+  account_name?: string | null;
+  display_name?: string | null;
+  email?: string | null;
+  manager?: string | null;
+  department?: string | null;
+  title?: string | null;
+  location?: string | null;
+  entitlements: string[];
+}
+
+export interface DelimitedFileConfig {
+  delimiter: string;
+  has_header: boolean;
+  encoding: string;
+  skip_lines: number;
+  comment_char: string | null;
+  multi_value_sep: string;
+  columns: string[];
+  mapping: FileMapping;
+}
+
+export interface Source {
+  id: number;
+  name: string;
+  description: string | null;
+  source_type: SourceType;
+  owner_identity_id: number | null;
+  is_authoritative: boolean;
+  is_active: boolean;
+  connector_config: DelimitedFileConfig | Record<string, unknown>;
+  account_schema: SchemaAttribute[];
+  correlation_config: CorrelationCriterion[];
+  sync_interval_minutes: number | null;
+  next_sync_at: string | null;
+  last_sync_at: string | null;
+  delete_guard_percent: number;
+  has_secret: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+  account_count: number;
+  entitlement_count: number;
+  identity_profile_id: number | null;
+}
+
+export interface SourceList {
+  items: Source[];
+  total: number;
+}
+
+export interface PreviewRecord {
+  native_id: string | null;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  manager: string | null;
+  department: string | null;
+  title: string | null;
+  location: string | null;
+  entitlements: string[];
+  attributes: Record<string, unknown>;
+}
+
+export interface PreviewOut {
+  columns: string[];
+  row_count: number;
+  preview: PreviewRecord[];
+  delimiter: string;
+  has_header: boolean;
+}
+
+export interface Account {
+  id: number;
+  source_id: number;
+  native_id: string;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  is_active: boolean;
+  is_orphan: boolean;
+  identity_id: number | null;
+  last_seen_at: string | null;
+  entitlements: string[];
+}
+
+export interface UncorrelatedAccount {
+  id: number;
+  source_id: number;
+  native_id: string;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  is_active: boolean;
+  last_seen_at: string | null;
+}
+
+export interface Identity {
+  id: number;
+  username: string;
+  email: string | null;
+  display_name: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  manager_identity_id: number | null;
+  department: string | null;
+  title: string | null;
+  location: string | null;
+  lifecycle_state: string;
+  identity_profile_id: number | null;
+  attributes: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+  account_count: number;
+}
+
+export interface IdentityList {
+  items: Identity[];
+  total: number;
+}
+
+export interface AccountSummary {
+  id: number;
+  source_id: number;
+  native_id: string;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  is_active: boolean;
+}
+
+export interface IdentityEntitlement {
+  id: number;
+  name: string;
+  display_name: string | null;
+  entitlement_type: string;
+  is_privileged: boolean;
+  source_id: number;
+  accounts: { id: number; native_id: string; source_id: number }[];
+}
+
+export interface IdentityAccessProfile {
+  id: number;
+  name: string;
+  description: string | null;
+  source_id: number;
+  is_active: boolean;
+}
+
+export interface TimelineEntry {
+  id: number;
+  action: string;
+  actor: string;
+  details: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface IdentityProfile {
+  id: number;
+  name: string;
+  source_id: number;
+  priority: number;
+  auth_mode: string;
+  auth_source_id: number | null;
+  attribute_mappings: AttributeMapping[];
+  is_active: boolean;
+  identity_count: number;
+}
+
+export interface Entitlement {
+  id: number;
+  source_id: number;
+  name: string;
+  display_name: string | null;
+  description: string | null;
+  entitlement_type: string;
+  is_privileged: boolean;
+  attributes: Record<string, unknown>;
+  holder_count: number;
+}
+
+export interface EntitlementList {
+  items: Entitlement[];
+  total: number;
+}
+
+export interface Holder {
+  id: number;
+  native_id: string;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  identity_id: number | null;
+}
+
+export interface AccessProfile {
+  id: number;
+  name: string;
+  description: string | null;
+  source_id: number;
+  owner_identity_id: number | null;
+  is_active: boolean;
+  entitlements: { id: number; name: string; is_privileged: boolean; entitlement_type: string }[];
+  holder_count: number;
+}
+
+export interface SyncRun {
+  id: number;
+  source_id: number;
+  status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled';
+  trigger: string;
+  started_at: string | null;
+  finished_at: string | null;
+  stats: Record<string, number>;
+  error: string | null;
+  logs: string[];
+  created_at: string | null;
+}
+
+export interface SyncRunList {
+  items: SyncRun[];
+  total: number;
+}
+
+export interface AuditEntry {
+  id: number;
+  actor: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown>;
+  ip_address: string | null;
+  created_at: string | null;
+  prev_hash: string;
+  hash: string;
+}
+
+export interface AuditList {
+  items: AuditEntry[];
+  total: number;
+}
+
+export interface AuditVerify {
+  ok: boolean;
+  checked: number;
+  first_bad_id: number | null;
+}
+
+export interface Kpi {
+  label: string;
+  value: number;
+  hint: string;
+}
+
+export interface SyncDayPoint {
+  date: string;
+  runs: number;
+  success: number;
+  failed: number;
+}
+
+export interface TopEntitlement {
+  id: number;
+  name: string;
+  source: string;
+  holders: number;
+  privileged: boolean;
+}
+
+export interface Dashboard {
+  kpis: Record<string, Kpi>;
+  sources_by_type: Record<string, number>;
+  sync_activity: SyncDayPoint[];
+  latest_runs: SyncRun[];
+  top_entitlements: TopEntitlement[];
+  uncorrelated: Record<string, unknown>;
+  recent_audit: AuditEntry[];
+}
+
+export interface AppSettings {
+  app_name: string;
+  session_lifetime_minutes: number;
+  scheduler_enabled: boolean;
+  delete_guard_percent: number;
+  max_login_attempts: number;
+  lockout_duration_minutes: number;
+  env: string;
+  database_url_masked: string;
+  version: string;
+}

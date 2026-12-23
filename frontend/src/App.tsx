@@ -1,0 +1,91 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { AppShell } from './components/layout/AppShell';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PageSkeleton } from './components/ui';
+import { useAuth } from './auth/AuthContext';
+import { Login } from './views/Login';
+import { Setup } from './views/Setup';
+import { ForcedPasswordChange } from './views/ForcedPasswordChange';
+import { Dashboard } from './views/Dashboard';
+import { Sources } from './views/Sources';
+import { SourceWizard } from './views/SourceWizard';
+import { SourceDetail } from './views/SourceDetail';
+import { Identities } from './views/Identities';
+import { IdentityDetail } from './views/IdentityDetail';
+import { IdentityProfiles } from './views/IdentityProfiles';
+import { Entitlements } from './views/Entitlements';
+import { AccessProfiles } from './views/AccessProfiles';
+import { Audit } from './views/Audit';
+import { Users } from './views/Users';
+import { Settings } from './views/Settings';
+import { SyncRuns } from './views/SyncRuns';
+import { Uncorrelated } from './views/Uncorrelated';
+import { MyAccess } from './views/MyAccess';
+import { NotFound } from './views/NotFound';
+
+function RequireAuth({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageSkeleton />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
+  if (user.must_change_password) return <Navigate to="/change-password" replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/setup" element={<Setup />} />
+        <Route
+          path="/change-password"
+          element={
+            <RequireAuth>
+              <ForcedPasswordChange />
+            </RequireAuth>
+          }
+        />
+        <Route
+          element={
+            <RequireAuth>
+              <AppShell />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<Dashboard />} />
+          <Route path="sources" element={<Sources />} />
+          <Route path="sources/new" element={<SourceWizard />} />
+          <Route path="sources/:id" element={<SourceDetail />} />
+          <Route path="identities" element={<Identities />} />
+          <Route path="identities/profiles" element={<IdentityProfiles />} />
+          <Route path="identities/:id" element={<IdentityDetail />} />
+          <Route path="entitlements" element={<Entitlements />} />
+          <Route path="access-profiles" element={<AccessProfiles />} />
+          <Route path="audit" element={<Audit />} />
+          <Route
+            path="users"
+            element={
+              <RequireAuth adminOnly>
+                <Users />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="settings"
+            element={
+              <RequireAuth adminOnly>
+                <Settings />
+              </RequireAuth>
+            }
+          />
+          <Route path="syncs" element={<SyncRuns />} />
+          <Route path="uncorrelated" element={<Uncorrelated />} />
+          <Route path="profile" element={<MyAccess />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </ErrorBoundary>
+  );
+}
