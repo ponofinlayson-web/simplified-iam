@@ -138,7 +138,8 @@ write-only: API returns `has_secret: true/false`, never the value.
   account_name, display_name, email, manager, department, entitlements[]). **Preview**: parse the
   first N rows and show the mapped result before saving. Each upload/sync replaces the snapshot
   (accounts missing from the new file are flagged, guarded by delete_guard_percent).
-- **F2.2 LDAP/AD**: config `url` (ldap/ldaps), `host`, `port`, `use_tls`, `bind_dn`, `base_dn`,
+- **F2.2 LDAP/AD**: config `url` (ldap/ldaps), `host`, `port`, `use_tls`, `start_tls`, `tls_ca_pem`,
+  `tls_verify` (transport security: LDAPS or StartTLS with certificate verification), `bind_dn`, `base_dn`,
   `scope` (subtree/one/base), `filter` (default `(objectClass=person)`), `page_size` (default
   1000, paged control), `account_attr` (sAMAccountName/uid/mail), `entitlements_attr` (memberOf),
   `group_base_dn?`, `group_filter?`. Fetch accounts with attributes; groups → entitlements;
@@ -254,7 +255,8 @@ accessibility, responsive to 1280px (desktop-first, usable at 1024), consistent 
                "email": "email", "manager": "manager", "department": "department",
                "entitlements": ["groups"] } }
 
-// ldap
+// ldap (LDAPS). For StartTLS instead: "url": "ldap://dc01.corp.example:389", "start_tls": true,
+// optionally "tls_ca_pem": "<path or inline PEM>"; "tls_verify" defaults to true.
 { "url": "ldaps://dc01.corp.example:636", "bind_dn": "cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com",
   "base_dn": "dc=corp,dc=example,dc=com", "scope": "subtree",
   "filter": "(&(objectClass=person)(objectCategory=person))",
@@ -328,6 +330,10 @@ GET  /api/dashboard                                  GET /api/health
 - Secrets write-only; never in responses, logs, or audit details (mask).
 - OIDC: state + nonce + PKCE; validate iss/aud/exp/signature.
 - LDAP: user PTA binds use the user's own credentials; service account only for sync.
+- LDAP transport: LDAPS or StartTLS (`start_tls`) with certificate verification (`tls_ca_pem`,
+  `tls_verify` default true); a StartTLS failure never falls back to plaintext; a user bind is never
+  sent on a non-upgraded connection; plaintext LDAP is rejected in production unless
+  `SIA_LDAP_ALLOW_PLAINTEXT=true`.
 - RBAC on every route; audit on every write; audit chain tamper-evident.
 - SSRF guard for Web API base_url: block loopback/private IPs unless `SIA_ALLOW_PRIVATE_URLS=true`.
 - Upload limits (50 MB) and content-type sniffing; filenames sanitized.
@@ -354,7 +360,7 @@ A phase is done when **all** hold:
 | Phase | Scope | Brief |
 |---|---|---|
 | **A** | Scaffold, auth (local), core domain, delimited-file source, aggregation + correlation, identities, entitlements, dashboard, UI shell + wizard | docs/briefs/phase-a.md |
-| **B** | LDAP/AD connector sync + PTA login; identity profiles auth wiring; UI | docs/briefs/phase-b.md |
+| **B** | LDAP/AD connector sync + PTA login; StartTLS/LDAPS transport security; identity profiles auth wiring; UI | docs/briefs/phase-b.md |
 | **C** | Entra connector sync + OIDC SSO; UI | docs/briefs/phase-c.md |
 | **D** | Generic Web API source (auth types, pagination, mapping, entitlements); UI | docs/briefs/phase-d.md |
 | **E** | Campaigns, access profiles, audit UI, polish, docs, release prep | docs/briefs/phase-e.md |
