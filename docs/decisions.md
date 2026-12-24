@@ -218,3 +218,22 @@ One line per notable choice, with rationale. Newest last.
 - **Version bump to `0.4.0` across `pyproject.toml`, `package.json` and the fallback constant.**
   The existing release-hygiene test asserts all three agree with `/api/health`, so the bump cannot
   half-land.
+
+## Phase E — Governance, campaigns and the polish pass
+
+- **The audit chain head is a one-row compare-and-swap table, not a process-wide lock.** The Phase D
+  host run proved the race: `append_audit` read the last hash and inserted, but the commit belonged
+  to the caller, so two requests in the same second read the same predecessor and
+  `GET /api/audit/verify` reported `first_bad_id`. An `asyncio.Lock` would not fix it — it does not
+  survive `--workers > 1` and the commit still happens outside the lock. `audit_chain_head
+  (id = 1, head_hash)` is claimed with `UPDATE ... WHERE id = 1 AND head_hash = :expected` *before*
+  the entry is inserted, inside the caller's transaction, so row order keeps following chain order
+  and a rolled-back caller leaves head and chain untouched. A losing writer re-reads and recomputes
+  (bounded, 5 attempts, then raises: a lost entry is better than a corrupt chain). Migration 0003
+  seeds the head from the current tail, so an upgraded deployment keeps verifying; the same seeding
+  runs lazily for databases created without the migration. Explicit ids (the hash covers `id`) are
+  reserved from `max(id) + 1` under the CAS, so contention leaves no gaps; on PostgreSQL the
+  sequence is bumped to match. Covered by `tests/test_audit_chain_concurrency.py` (25 writers via
+  `asyncio.gather`, repeated rounds, rollback, upgrade, exhausted retries).
+- **`append_audit` sets `created_at` explicitly.** The hash is computed before the insert, so the
+  column default has not run yet; `verify_chain` must see the same value the hash covered.

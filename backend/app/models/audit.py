@@ -11,6 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 from app.models.mixins import utcnow
 
+GENESIS_HASH = "0" * 64
+
 
 class AuditEntry(Base):
     """Single audit record; each row's hash chains to the previous row."""
@@ -31,3 +33,19 @@ class AuditEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+
+
+class AuditChainHead(Base):
+    """Single-row compare-and-swap target that serialises chain appends.
+
+    The commit belongs to the caller, so ``append_audit`` cannot hold a lock across the write.
+    Claiming the head with ``UPDATE ... WHERE head_hash = :expected`` inside the caller's
+    transaction makes exactly one writer win a given predecessor; the loser retries against the
+    new head. Works on SQLite and Postgres and needs no process-wide state, so it is correct
+    with more than one worker process.
+    """
+
+    __tablename__ = "audit_chain_head"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    head_hash: Mapped[str] = mapped_column(String(64), nullable=False, default=GENESIS_HASH)

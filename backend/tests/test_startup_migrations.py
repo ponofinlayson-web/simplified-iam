@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import func, inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.audit import append_audit, verify_chain
 from app.db import create_engine_for
 from app.main import _apply_migrations
 from app.models.user import User
@@ -43,6 +44,7 @@ async def test_startup_migrations_apply_inside_event_loop(startup_engine) -> Non
             "entitlements",
             "sync_runs",
             "audit_entries",
+            "audit_chain_head",
             "access_profiles",
         } <= tables
         version = (
@@ -59,3 +61,50 @@ async def test_startup_migrations_are_idempotent(startup_engine) -> None:
     maker = async_sessionmaker(startup_engine, expire_on_commit=False, class_=AsyncSession)
     async with maker() as session:
         assert await session.scalar(func.count(User.id)) == 0
+
+
+@pytest.mark.asyncio
+async def test_chain_head_seeded_from_existing_tail_on_upgrade(tmp_path: Path) -> None:
+    """An upgraded deployment with audit rows gets a head that continues the chain.
+
+    Migration 0003 must adopt the current tail rather than GENESIS, otherwise every row written
+    before the upgrade would fail verification afterwards.
+    """
+    target = create_engine_for(f"sqlite+aiosqlite:///{tmp_path / 'upgrade.db'}")
+    await _apply_migrations(target)
+    maker = async_sessionmaker(target, expire_on_commit=False, class_=AsyncSession)
+    async with maker() as session:
+        legacy = []
+        for index in range(3):
+            legacy.append(
+                await append_audit(
+                    session,
+                    actor="legacy",
+                    action="legacy.action",
+                    entity_type="thing",
+                    entity_id=index,
+                )
+            )
+        await session.commit()
+        # Rewind to the pre-0003 shape: a valid chain, but no head table.
+        await session.execute(text("DROP TABLE audit_chain_head"))
+        await session.execute(text("UPDATE alembic_version SET version_num = '0002_ldap_pta'"))
+        await session.commit()
+    await target.dispose()
+
+    # Re-open and re-run the migration path: 0003 now upgrades an existing chain.
+    target = create_engine_for(f"sqlite+aiosqlite:///{tmp_path / 'upgrade.db'}")
+    await _apply_migrations(target)
+    maker = async_sessionmaker(target, expire_on_commit=False, class_=AsyncSession)
+    async with maker() as session:
+        head = await session.scalar(text("SELECT head_hash FROM audit_chain_head WHERE id = 1"))
+        appended = await append_audit(
+            session, actor="admin", action="after.upgrade", entity_type="thing", entity_id=9
+        )
+        await session.commit()
+        result = await verify_chain(session)
+    await target.dispose()
+
+    assert head == legacy[-1].hash, head
+    assert appended.prev_hash == legacy[-1].hash
+    assert result == {"ok": True, "checked": 4, "first_bad_id": None}

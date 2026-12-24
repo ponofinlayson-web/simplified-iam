@@ -2,7 +2,7 @@
 
 from app.models.access_profile import AccessProfile
 from app.models.account import Account, AccountEntitlement
-from app.models.audit import AuditEntry
+from app.models.audit import AuditChainHead, AuditEntry
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
@@ -14,6 +14,7 @@ __all__ = [
     "AccessProfile",
     "Account",
     "AccountEntitlement",
+    "AuditChainHead",
     "AuditEntry",
     "DataSource",
     "Entitlement",
