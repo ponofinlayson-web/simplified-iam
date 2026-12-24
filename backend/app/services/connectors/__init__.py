@@ -4,31 +4,95 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.schemas.source import DelimitedFileConfig
+from app.schemas.source import DelimitedFileConfig, LDAPConfig
 from app.services.connectors.delimited_file import FileParseError
+from app.services.connectors.ldap_directory import (
+    LDAPConnectorError,
+    fetch as ldap_fetch,
+    validate as ldap_validate,
+)
 
 
 class ConnectorError(ValueError):
     """Raised when connector configuration is invalid or a test fails."""
 
 
-def validate_config(source_type: str, connector_config: dict[str, Any]) -> None:
+def validate_config(
+    source_type: str, connector_config: dict[str, Any], secret: str | None = None
+) -> None:
     """Validate connector configuration for a source type (raises ConnectorError)."""
     if source_type == "delimited_file":
         try:
             DelimitedFileConfig.model_validate(connector_config)
         except Exception as exc:
-            raise ConnectorError(str(exc)) from exc
+            raise ConnectorError(_pydantic_message(exc)) from exc
         return
-    if source_type in {"ldap", "entra", "web_api"}:
+    if source_type == "ldap":
+        try:
+            LDAPConfig.model_validate(connector_config)
+        except Exception as exc:
+            raise ConnectorError(_pydantic_message(exc)) from exc
+        return
+    if source_type in {"entra", "web_api"}:
         raise ConnectorError(f"Connector type '{source_type}' is not available until a later phase")
     raise ConnectorError(f"Unknown source type '{source_type}'")
 
 
-async def test_connection(source_type: str, connector_config: dict[str, Any]) -> dict[str, Any]:
-    """Run a validation check for a source configuration."""
-    validate_config(source_type, connector_config)
+def _pydantic_message(exc: Exception) -> str:
+    """Flatten a pydantic validation error into a single readable line."""
+    errors = getattr(exc, "errors", None)
+    if callable(errors):
+        parts = []
+        for item in errors():
+            location = ".".join(str(piece) for piece in item.get("loc", ()))
+            message = item.get("msg", "")
+            parts.append(f"{location}: {message}" if location else message)
+        if parts:
+            return "; ".join(parts)
+    return str(exc).replace("\n", " ")[:500]
+
+
+async def test_connection(
+    source_type: str, connector_config: dict[str, Any], secret: str | None = None
+) -> dict[str, Any]:
+    """Run a live validation check for a source configuration.
+
+    File sources are validated structurally (nothing to dial); directory sources are
+    probed with a service bind plus a one-entry search.
+    """
+    validate_config(source_type, connector_config, secret)
+    if source_type == "ldap":
+        try:
+            return await ldap_validate(connector_config, secret)
+        except LDAPConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
     return {"ok": True, "message": "Configuration is valid", "checked": source_type}
 
 
-__all__ = ["ConnectorError", "FileParseError", "test_connection", "validate_config"]
+async def fetch_snapshot(
+    source_type: str, connector_config: dict[str, Any], secret: str | None = None
+) -> dict[str, Any]:
+    """Fetch a full snapshot from a connector (never inside a DB transaction)."""
+    if source_type == "ldap":
+        try:
+            snapshot = await ldap_fetch(connector_config, secret)
+        except LDAPConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        return {
+            "accounts": list(snapshot.accounts),
+            "entitlements": list(snapshot.entitlements),
+            "entries_skipped": snapshot.entries_skipped,
+            "bind_account_skipped": snapshot.bind_account_skipped,
+            "pages": snapshot.pages,
+        }
+    raise ConnectorError(f"Source type '{source_type}' does not support live aggregation")
+
+
+__all__ = [
+    "ConnectorError",
+    "FileParseError",
+    "LDAPConnectorError",
+    "fetch_snapshot",
+    "test_connection",
+    "validate_config",
+]

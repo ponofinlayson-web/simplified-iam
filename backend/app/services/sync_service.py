@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.models.source import DataSource, SourceFile
 from app.models.sync import EMPTY_STATS, SyncRun
 from app.schemas.source import DelimitedFileConfig
 from app.services.aggregation import AggregationError, apply_snapshot
+from app.services.connectors import ConnectorError, fetch_snapshot
 from app.services.connectors.delimited_file import parse_records as parse_file
 from app.services.connectors.delimited_file import preview_file
 from app.services.correlation import correlate_source
@@ -92,6 +94,41 @@ async def _load_snapshot(source: DataSource, db: AsyncSession) -> tuple[list[Any
     return records, source_file.filename
 
 
+@dataclass
+class SnapshotFetch:
+    """A fetched snapshot plus connector counters that belong in the run stats."""
+
+    records: list[Any]
+    label: str
+    entitlement_catalog: list[dict[str, Any]] = field(default_factory=list)
+    entries_skipped: int = 0
+    bind_account_skipped: int = 0
+    pages: int = 0
+
+
+async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> SnapshotFetch:
+    """Fetch a source snapshot.
+
+    Directory reads happen over the network with **no transaction held**: callers commit
+    the claimed run first, so a slow or hanging directory never blocks writers and never
+    leaves a half-applied run behind. File snapshots are read from the local database.
+    """
+    if source.source_type == "ldap":
+        payload = await fetch_snapshot(
+            "ldap", dict(source.connector_config or {}), source.connector_secret
+        )
+        return SnapshotFetch(
+            records=list(payload["accounts"]),
+            label="directory",
+            entitlement_catalog=list(payload["entitlements"]),
+            entries_skipped=int(payload.get("entries_skipped", 0)),
+            bind_account_skipped=int(payload.get("bind_account_skipped", 0)),
+            pages=int(payload.get("pages", 0)),
+        )
+    records, filename = await _load_snapshot(source, db)
+    return SnapshotFetch(records=records, label=filename)
+
+
 async def run_sync(
     db: AsyncSession,
     source: DataSource,
@@ -100,18 +137,42 @@ async def run_sync(
     actor: str = "system",
     ip_address: str | None = None,
 ) -> SyncRun:
-    """Execute one aggregation run for a source (records SyncRun + audit entry)."""
+    """Execute one aggregation run for a source (records SyncRun + audit entry).
+
+    The claimed run is committed before the snapshot is fetched so that directory reads
+    never run inside a database transaction.
+    """
     run = await _claim_run(db, source, trigger)
     if run is None:
         raise SyncError("A sync run is already in progress for this source")
     _append_log(run, f"Started {trigger} sync for source '{source.name}'")
+    await db.commit()
+    # Capture plain values now: after a rollback the ORM instance can no longer be read.
+    run_id = run.id
+    source_id, source_name, started_at = source.id, source.name, run.started_at
+    initial_logs = list(run.logs or [])
     try:
-        records, filename = await _load_snapshot(source, db)
-        _append_log(run, f"Parsed {len(records)} records from {filename}")
-        result = await apply_snapshot(db, source, records, run_id=run.id)
+        snapshot = await fetch_source_snapshot(source, db)
+        _append_log(
+            run,
+            f"Parsed {len(snapshot.records)} records from {snapshot.label}"
+            + (f" ({snapshot.pages} page(s))" if snapshot.pages else ""),
+        )
+        result = await apply_snapshot(
+            db,
+            source,
+            snapshot.records,
+            entitlement_catalog=snapshot.entitlement_catalog,
+            run_id=run.id,
+        )
         linked = await correlate_source(db, source.id, source.correlation_config)
         result.accounts_linked += linked
+        result.entries_skipped += snapshot.entries_skipped
         _append_log(run, f"Correlated {linked} account(s)")
+        if snapshot.bind_account_skipped:
+            _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")
+        if snapshot.entries_skipped:
+            _append_log(run, f"Skipped {snapshot.entries_skipped} entries without an account id")
         run.stats = result.as_stats()
         for line in result.logs:
             _append_log(run, line)
@@ -142,41 +203,84 @@ async def run_sync(
         return run
     except AggregationError as exc:
         error = str(exc)
-        await _fail(db, run, error, actor, trigger, source)
+        await _fail(
+            db,
+            run_id,
+            initial_logs,
+            error,
+            actor,
+            trigger,
+            source_id,
+            source_name,
+            started_at,
+        )
+        raise SyncError(error) from exc
+    except (ConnectorError, SyncError) as exc:
+        error = str(exc)
+        await _fail(
+            db,
+            run_id,
+            initial_logs,
+            error,
+            actor,
+            trigger,
+            source_id,
+            source_name,
+            started_at,
+        )
         raise SyncError(error) from exc
     except Exception as exc:
         error = str(exc) or exc.__class__.__name__
-        await _fail(db, run, error, actor, trigger, source)
+        await _fail(
+            db,
+            run_id,
+            initial_logs,
+            error,
+            actor,
+            trigger,
+            source_id,
+            source_name,
+            started_at,
+        )
         raise
 
 
 async def _fail(
     db: AsyncSession,
-    run: SyncRun,
+    run_id: int | None,
+    initial_logs: list[str],
     error: str,
     actor: str,
     trigger: str,
-    source: DataSource,
+    source_id: int,
+    source_name: str,
+    started_at: Any,
 ) -> None:
-    """Roll back the failed transaction and record a failed run + audit entry."""
-    source_id = source.id
-    source_name = source.name
-    started_at = run.started_at
-    logs = list(run.logs or [])[-MAX_LOG_LINES:]
+    """Roll back the failed transaction and record a failed run + audit entry.
+
+    The claimed run row was already committed (the directory is read without a
+    transaction), so the existing row is updated rather than duplicated. Only plain
+    values captured before the rollback are used, because the ORM instance is expired.
+    """
     await db.rollback()
     try:
-        failed = SyncRun(
-            source_id=source_id,
-            status="failed",
-            trigger=trigger,
-            started_at=started_at or utcnow(),
-            finished_at=utcnow(),
-            stats=dict(EMPTY_STATS),
-            error=error,
-            logs=logs,
-        )
-        db.add(failed)
-        await db.flush()
+        if run_id is not None:
+            existing = await db.get(SyncRun, run_id)
+            if existing is not None:
+                existing.status = "failed"
+                existing.finished_at = utcnow()
+                existing.error = error
+                existing.logs = list(initial_logs)[-MAX_LOG_LINES:]
+                if not existing.started_at:
+                    existing.started_at = started_at or utcnow()
+                await db.flush()
+                failed = existing
+            else:  # pragma: no cover - defensive
+                failed = await _new_failed_run(
+                    db, source_id, trigger, started_at, error, initial_logs
+                )
+        else:  # pragma: no cover - defensive
+            failed = await _new_failed_run(db, source_id, trigger, started_at, error, initial_logs)
         await append_audit(
             db,
             actor=actor,
@@ -196,6 +300,30 @@ async def _fail(
     except Exception:
         await db.rollback()
         logger.exception("Could not record failed sync run for source %s", source_id)
+
+
+async def _new_failed_run(
+    db: AsyncSession,
+    source_id: int,
+    trigger: str,
+    started_at: Any,
+    error: str,
+    logs: list[str],
+) -> SyncRun:
+    """Insert a failed run row (only used when no run was claimed)."""
+    failed = SyncRun(
+        source_id=source_id,
+        status="failed",
+        trigger=trigger,
+        started_at=started_at or utcnow(),
+        finished_at=utcnow(),
+        stats=dict(EMPTY_STATS),
+        error=error,
+        logs=list(logs)[-MAX_LOG_LINES:],
+    )
+    db.add(failed)
+    await db.flush()
+    return failed
 
 
 async def preview_from_bytes(

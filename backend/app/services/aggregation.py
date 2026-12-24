@@ -178,6 +178,7 @@ async def apply_snapshot(
     records: list[MappedRecord],
     *,
     entitlement_type: str = "group",
+    entitlement_catalog: list[dict[str, Any]] | None = None,
     run_id: int | None = None,
 ) -> ApplyResult:
     """Apply a full account snapshot for a source inside one transaction."""
@@ -241,6 +242,30 @@ async def apply_snapshot(
                 entitlement_by_name[name] = entitlement
                 result.entitlements_created += 1
             entitlement.last_seen_at = now
+    for entry in entitlement_catalog or []:
+        name = str(entry.get("name") or "").strip()
+        if not name:
+            continue
+        seen_entitlements.add(name)
+        entitlement = entitlement_by_name.get(name)
+        if entitlement is None:
+            entitlement = Entitlement(
+                source_id=source.id,
+                name=name,
+                display_name=str(entry.get("display_name") or name),
+                description=entry.get("description"),
+                entitlement_type=entitlement_type,
+                attributes={"dn": entry.get("dn")} if entry.get("dn") else {},
+                first_seen_at=now,
+            )
+            db.add(entitlement)
+            entitlement_by_name[name] = entitlement
+            result.entitlements_created += 1
+        if not entitlement.display_name or entitlement.display_name == entitlement.name:
+            entitlement.display_name = str(entry.get("display_name") or entitlement.name)
+        if entry.get("description") and not entitlement.description:
+            entitlement.description = str(entry["description"])
+        entitlement.last_seen_at = now
     await db.flush()
     result.entitlements_seen = len(seen_entitlements)
 

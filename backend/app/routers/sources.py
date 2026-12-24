@@ -330,10 +330,12 @@ async def test_source(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: ReadUser,
 ) -> dict[str, Any]:
-    """Validate the stored configuration for a source."""
+    """Validate the stored configuration for a source (uses the stored secret)."""
     source = await _get_source(db, source_id)
     try:
-        result = await test_connection(source.source_type, source.connector_config)
+        result = await test_connection(
+            source.source_type, source.connector_config, source.connector_secret
+        )
     except ConnectorError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
@@ -347,8 +349,9 @@ async def validate_source_config(
     """Validate a connector configuration without saving it (wizard test step)."""
     source_type = str(payload.get("source_type", "delimited_file"))
     config = payload.get("connector_config") or payload.get("config") or {}
+    secret = payload.get("connector_secret") or None
     try:
-        result = await test_connection(source_type, config)
+        result = await test_connection(source_type, config, secret)
     except ConnectorError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result

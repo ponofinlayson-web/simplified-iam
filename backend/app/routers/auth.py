@@ -22,6 +22,12 @@ from app.core.settings import get_settings
 from app.db import get_db
 from app.models.user import User
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, MessageOut, UserOut
+from app.services.auth_service import (
+    ResolvedAuth,
+    authenticate_with_directory,
+    directory_login_available,
+    resolve_auth_mode,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -53,7 +59,12 @@ async def login(
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UserOut:
-    """Authenticate with username + password; issues an httpOnly session cookie."""
+    """Authenticate with username + password; issues an httpOnly session cookie.
+
+    When the username belongs to an identity whose profile uses directory sign-in, the
+    password is verified by binding to the LDAP directory as that user (PTA) instead of
+    against a local hash. The bootstrap admin always authenticates locally.
+    """
     settings = get_settings()
     ip = _client_ip(request)
     username = payload.username.strip()
@@ -62,8 +73,25 @@ async def login(
             status_code=status.HTTP_423_LOCKED,
             detail=f"Account locked. Try again in {settings.lockout_duration_minutes} minutes.",
         )
+    resolution = await resolve_auth_mode(db, username)
+    if resolution.mode == "ldap":
+        return await _login_with_directory(
+            db, request, response, resolution, username, payload.password, ip
+        )
+    return await _login_local(db, request, response, username, payload.password, ip)
+
+
+async def _login_local(
+    db: AsyncSession,
+    request: Request,
+    response: Response,
+    username: str,
+    password: str,
+    ip: str,
+) -> UserOut:
+    """Verify a local bcrypt password and issue a session."""
     user = await db.scalar(select(User).where(User.username == username))
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if user is None or not verify_password(password, user.password_hash):
         record_failed_login(username, ip)
         await append_audit(
             db,
@@ -76,9 +104,73 @@ async def login(
         )
         await db.commit()
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    return await _finish_login(db, request, response, user, ip)
+
+
+async def _login_with_directory(
+    db: AsyncSession,
+    request: Request,
+    response: Response,
+    resolution: ResolvedAuth,
+    username: str,
+    password: str,
+    ip: str,
+) -> UserOut:
+    """Verify the password against the directory, then issue a normal session."""
+    from app.services.pta import PTAError
+
+    try:
+        outcome = await authenticate_with_directory(db, resolution, username, password)
+    except PTAError as exc:
+        record_failed_login(username, ip)
+        await db.rollback()
+        await append_audit(
+            db,
+            actor=username,
+            action="pta_login_failed",
+            entity_type="identity",
+            entity_id=resolution.identity.id if resolution.identity else None,
+            details={"username": username, "ip": ip, "reason": "directory_rejected"},
+            ip_address=ip,
+        )
+        await db.commit()
+        raise HTTPException(status_code=401, detail="Invalid username or password") from exc
+    user: User = outcome["user"]
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
     clear_failed_logins(username, ip)
+    token = create_session_token(user_id=user.id, username=user.username, role=user.role)
+    _set_session_cookie(response, token)
+    await append_audit(
+        db,
+        actor=user.username,
+        action="pta_login_success",
+        entity_type="user",
+        entity_id=user.id,
+        details={
+            "username": user.username,
+            "role": user.role,
+            "identity_id": outcome["identity"].id if outcome["identity"] else None,
+            "auth_source_id": resolution.auth_source.id if resolution.auth_source else None,
+        },
+        ip_address=ip,
+    )
+    await db.commit()
+    await db.refresh(user)
+    return UserOut.model_validate(user)
+
+
+async def _finish_login(
+    db: AsyncSession,
+    request: Request,
+    response: Response,
+    user: User,
+    ip: str,
+) -> UserOut:
+    """Issue a session for an authenticated local user."""
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Account is disabled")
+    clear_failed_logins(user.username, ip)
     token = create_session_token(user_id=user.id, username=user.username, role=user.role)
     _set_session_cookie(response, token)
     await append_audit(
@@ -91,7 +183,20 @@ async def login(
         ip_address=ip,
     )
     await db.commit()
+    await db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@router.get("/options")
+async def auth_options(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, object]:
+    """Public auth capabilities for the login screen (directory hint, SSO buttons)."""
+    directory = await directory_login_available(db)
+    return {
+        "pta_enabled": directory,
+        "entra_enabled": False,
+        "local_enabled": True,
+        "auto_provision": get_settings().pta_auto_provision,
+    }
 
 
 @router.post("/logout", response_model=MessageOut)
