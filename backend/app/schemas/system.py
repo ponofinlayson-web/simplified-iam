@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -59,6 +60,42 @@ class TopEntitlement(BaseModel):
     privileged: bool
 
 
+class TopAccessProfile(BaseModel):
+    """Access profile ranked by holder count."""
+
+    id: int
+    name: str
+    source: str
+    holders: int
+    entitlements: int
+    is_active: bool
+
+
+class CampaignHealth(BaseModel):
+    """Campaign activity across the whole portfolio."""
+
+    active: int = 0
+    draft: int = 0
+    completed: int = 0
+    items_pending: int = 0
+    items_total: int = 0
+    completion_percent: float = 0
+    due_soon: int = 0
+    overdue: int = 0
+
+
+class UpcomingCampaign(BaseModel):
+    """A campaign with a due date worth surfacing on the dashboard."""
+
+    id: int
+    name: str
+    status: str
+    due_at: datetime | None
+    reviewer: str | None
+    pending: int
+    completion_percent: float
+
+
 class DashboardOut(BaseModel):
     """Dashboard payload."""
 
@@ -67,5 +104,8 @@ class DashboardOut(BaseModel):
     sync_activity: list[SyncDayPoint]
     latest_runs: list[dict[str, Any]]
     top_entitlements: list[TopEntitlement]
+    top_access_profiles: list[TopAccessProfile] = Field(default_factory=list)
+    campaign_health: CampaignHealth = Field(default_factory=CampaignHealth)
+    upcoming_campaigns: list[UpcomingCampaign] = Field(default_factory=list)
     uncorrelated: dict[str, Any]
     recent_audit: list[dict[str, Any]]

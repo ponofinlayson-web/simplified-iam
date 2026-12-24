@@ -46,6 +46,7 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=512)
     role: str = Field(default="auditor")
     must_change_password: bool = True
+    identity_id: int | None = None
 
     def validated_role(self) -> str:
         return self.role if self.role in ROLES else "auditor"
@@ -59,6 +60,7 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     must_change_password: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=512)
+    identity_id: int | None = None
 
 
 class SetupRequest(BaseModel):

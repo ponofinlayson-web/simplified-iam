@@ -87,7 +87,8 @@ async def test_chain_head_seeded_from_existing_tail_on_upgrade(tmp_path: Path) -
             )
         await session.commit()
         # Rewind to the pre-0003 shape: a valid chain, but no head table.
-        await session.execute(text("DROP TABLE audit_chain_head"))
+        for table in ("campaign_items", "campaigns", "audit_chain_head"):
+            await session.execute(text(f"DROP TABLE {table}"))
         await session.execute(text("UPDATE alembic_version SET version_num = '0002_ldap_pta'"))
         await session.commit()
     await target.dispose()

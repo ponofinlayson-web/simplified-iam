@@ -78,6 +78,7 @@ async def create_user(
         role=role or "auditor",
         is_active=True,
         must_change_password=payload.must_change_password,
+        identity_id=payload.identity_id,
     )
     db.add(user)
     await db.flush()
@@ -116,6 +117,9 @@ async def update_user(
     if payload.role is not None:
         user.role = _validate_role(payload.role)
         changes["role"] = user.role
+    if payload.identity_id is not None:
+        user.identity_id = payload.identity_id
+        changes["identity_id"] = payload.identity_id
     if payload.password:
         user.password_hash = hash_password(payload.password)
         changes["password"] = "***"

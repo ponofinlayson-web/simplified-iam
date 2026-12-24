@@ -237,3 +237,22 @@ One line per notable choice, with rationale. Newest last.
   `asyncio.gather`, repeated rounds, rollback, upgrade, exhausted retries).
 - **`append_audit` sets `created_at` explicitly.** The hash is computed before the insert, so the
   column default has not run yet; `verify_chain` must see the same value the hash covered.
+- **Campaign item generation is idempotent per campaign and only ever replaces *pending* rows.** A
+  reviewer's decisions are the expensive artefact of a campaign; regenerating after a sync must not
+  discard them. `generate_items` diffs held (identity, entitlement) pairs against existing items,
+  inserts the missing ones and deletes pending items the identity no longer holds. Decided rows are
+  kept even when the entitlement is gone, so the exported report remains a faithful record.
+- **A campaign auto-completes when its last pending item is decided, and admins may complete one
+  manually at any time.** This mirrors SailPoint's campaign closure behaviour and keeps the
+  "completed" list meaningful without a scheduled job. `reopen` is offered for cancelled campaigns
+  only — a completed campaign's decisions are an audit record and must not be rewritten.
+- **`revoked` decisions require a non-empty comment (HTTP 400, not 422).** The brief specifies 400;
+  enforcing it in the service (rather than a pydantic validator) keeps the contract stable and gives
+  the UI an actionable error string.
+- **Reviewer authorization is `campaign.reviewer_identity_id == user.identity_id` or admin.** Login
+  accounts are linked to identities via `User.identity_id` (now settable through the users API), so
+  a reviewer only sees and decides campaigns assigned to their identity. Reviewers can read
+  campaigns (their landing page needs it) but every write route other than `decide` is admin-only.
+- **The dashboard's campaign card and "top access profiles" are computed with grouped aggregates**,
+  not per-row loads, so adding campaigns does not turn the dashboard into an N+1 query. A campaign
+  counts as "due soon" when its due date is within seven days; overdue is reported separately.

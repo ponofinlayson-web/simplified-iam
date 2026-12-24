@@ -26,6 +26,7 @@ from app.routers import (
     accounts,
     audit,
     auth,
+    campaigns,
     dashboard,
     entitlements,
     entra_auth,
@@ -38,6 +39,7 @@ from app.routers import (
     users,
 )
 from app.routers import settings as settings_router
+from app.services.campaign_errors import CampaignError
 from app.services.sync_service import start_scheduler
 
 logger = logging.getLogger("simplified-iam")
@@ -130,6 +132,12 @@ async def validation_exception_handler(
     return JSONResponse(status_code=422, content={"detail": errors})
 
 
+@app.exception_handler(CampaignError)
+async def campaign_error_handler(request: Request, exc: CampaignError) -> JSONResponse:
+    """Map campaign rule violations to their HTTP status with the documented {detail} shape."""
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Normalize unexpected errors to the documented {detail} shape."""
@@ -149,6 +157,8 @@ app.include_router(syncs.router)
 app.include_router(identities.router)
 app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
+app.include_router(campaigns.router)
+app.include_router(campaigns.reviews)
 app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(settings_router.router)

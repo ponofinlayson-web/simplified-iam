@@ -181,13 +181,21 @@ async def test_access_profile_crud_and_assignment(admin_client: AsyncClient):
     assert listed.json()[0]["name"] == "Engineering baseline"
 
     assigned = await admin_client.post(
-        f"/api/access-profiles/{profile['id']}/assign/{identities[1]['id']}"
+        f"/api/access-profiles/{profile['id']}/assign", json={"identity_id": identities[1]["id"]}
     )
-    assert assigned.status_code == 200
+    assert assigned.status_code == 200, assigned.text
     assert assigned.json()["holder_count"] == 2
 
+    holders = await admin_client.get(f"/api/access-profiles/{profile['id']}/holders")
+    assert holders.status_code == 200
+    assert {row["id"] for row in holders.json()} == {
+        identities[0]["id"],
+        identities[1]["id"],
+    }
+
     unassigned = await admin_client.post(
-        f"/api/access-profiles/{profile['id']}/unassign/{identities[1]['id']}"
+        f"/api/access-profiles/{profile['id']}/unassign",
+        json={"identity_id": identities[1]["id"]},
     )
     assert unassigned.status_code == 200
     assert unassigned.json()["holder_count"] == 1

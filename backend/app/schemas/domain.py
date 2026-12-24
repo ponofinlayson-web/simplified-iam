@@ -253,6 +253,23 @@ class AccessProfileOut(BaseModel):
     is_active: bool
     entitlements: list[dict[str, Any]] = Field(default_factory=list)
     holder_count: int = 0
+    source_name: str | None = None
+
+
+class AssignIn(BaseModel):
+    """Assign / unassign payload for an access profile."""
+
+    identity_id: int
+
+
+class ProfileHolder(BaseModel):
+    """Identity holding an access profile."""
+
+    id: int
+    username: str
+    display_name: str | None = None
+    email: str | None = None
+    lifecycle_state: str
 
 
 class SyncRunOut(BaseModel):

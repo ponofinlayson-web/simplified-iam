@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import append_audit
 from app.core.auth import AdminUser, ReadUser
@@ -14,7 +15,14 @@ from app.db import get_db
 from app.models.access_profile import AccessProfile
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
-from app.schemas.domain import AccessProfileCreate, AccessProfileOut, AccessProfileUpdate
+from app.models.source import DataSource
+from app.schemas.domain import (
+    AccessProfileCreate,
+    AccessProfileOut,
+    AccessProfileUpdate,
+    AssignIn,
+    ProfileHolder,
+)
 
 router = APIRouter(prefix="/api/access-profiles", tags=["access-profiles"])
 
@@ -28,7 +36,7 @@ def _client_ip(request: Request) -> str:
     )
 
 
-def _out(profile: AccessProfile) -> AccessProfileOut:
+def _out(profile: AccessProfile, source_names: dict[int, str] | None = None) -> AccessProfileOut:
     return AccessProfileOut(
         id=profile.id,
         name=profile.name,
@@ -46,7 +54,13 @@ def _out(profile: AccessProfile) -> AccessProfileOut:
             for entitlement in profile.entitlements
         ],
         holder_count=len(profile.identities),
+        source_name=source_names.get(profile.source_id) if source_names else None,
     )
+
+
+async def _source_names(db: AsyncSession) -> dict[int, str]:
+    rows = await db.execute(select(DataSource.id, DataSource.name))
+    return {row.id: row.name for row in rows}
 
 
 async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[int]) -> None:
@@ -75,11 +89,12 @@ async def list_access_profiles(
     limit: int = 100,
 ) -> list[AccessProfileOut]:
     """List access profiles."""
-    query = select(AccessProfile)
+    query = select(AccessProfile).options(selectinload(AccessProfile.identities))
     if source_id is not None:
         query = query.where(AccessProfile.source_id == source_id)
     rows = (await db.execute(query.order_by(AccessProfile.name).limit(limit))).scalars().all()
-    return [_out(row) for row in rows]
+    names = await _source_names(db)
+    return [_out(row, names) for row in rows]
 
 
 @router.post("", response_model=AccessProfileOut, status_code=201)
@@ -205,21 +220,23 @@ async def delete_access_profile(
     await db.commit()
 
 
-@router.post("/{profile_id}/assign/{identity_id}", response_model=AccessProfileOut)
+@router.post("/{profile_id}/assign", response_model=AccessProfileOut)
 async def assign_access_profile(
     profile_id: int,
-    identity_id: int,
+    payload: AssignIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: AdminUser,
 ) -> AccessProfileOut:
-    """Assign an access profile to an identity."""
+    """Assign an access profile to an identity (manual in v1; no provisioning)."""
     profile = await db.get(AccessProfile, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Access profile not found")
-    identity = await db.get(Identity, identity_id)
+    identity = await db.get(Identity, payload.identity_id)
     if identity is None:
         raise HTTPException(status_code=404, detail="Identity not found")
+    if not profile.is_active:
+        raise HTTPException(status_code=409, detail="Inactive access profiles cannot be assigned")
     if identity not in profile.identities:
         profile.identities.append(identity)
     await append_audit(
@@ -236,10 +253,10 @@ async def assign_access_profile(
     return _out(profile)
 
 
-@router.post("/{profile_id}/unassign/{identity_id}", response_model=AccessProfileOut)
+@router.post("/{profile_id}/unassign", response_model=AccessProfileOut)
 async def unassign_access_profile(
     profile_id: int,
-    identity_id: int,
+    payload: AssignIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: AdminUser,
@@ -248,7 +265,7 @@ async def unassign_access_profile(
     profile = await db.get(AccessProfile, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Access profile not found")
-    identity = await db.get(Identity, identity_id)
+    identity = await db.get(Identity, payload.identity_id)
     if identity is not None and identity in profile.identities:
         profile.identities.remove(identity)
     await append_audit(
@@ -257,9 +274,31 @@ async def unassign_access_profile(
         action="access_profile.unassign",
         entity_type="access_profile",
         entity_id=profile.id,
-        details={"name": profile.name, "identity_id": identity_id},
+        details={"name": profile.name, "identity_id": payload.identity_id},
         ip_address=_client_ip(request),
     )
     await db.commit()
     await db.refresh(profile)
     return _out(profile)
+
+
+@router.get("/{profile_id}/holders", response_model=list[ProfileHolder])
+async def list_access_profile_holders(
+    profile_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> list[ProfileHolder]:
+    """Identities currently holding the profile."""
+    profile = await db.get(AccessProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Access profile not found")
+    return [
+        ProfileHolder(
+            id=identity.id,
+            username=identity.username,
+            display_name=identity.display_name,
+            email=identity.email,
+            lifecycle_state=identity.lifecycle_state,
+        )
+        for identity in profile.identities
+    ]

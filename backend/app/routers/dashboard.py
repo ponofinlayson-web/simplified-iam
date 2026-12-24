@@ -11,14 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import ReadUser
 from app.db import get_db
+from app.models.access_profile import AccessProfile
 from app.models.account import Account
 from app.models.audit import AuditEntry
+from app.models.campaign import Campaign, CampaignItem
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.mixins import utcnow
 from app.models.source import DataSource
 from app.models.sync import SyncRun
-from app.schemas.system import DashboardOut, SyncDayPoint, TopEntitlement
+from app.schemas.system import (
+    CampaignHealth,
+    DashboardOut,
+    SyncDayPoint,
+    TopAccessProfile,
+    TopEntitlement,
+    UpcomingCampaign,
+)
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -117,6 +126,31 @@ async def dashboard(
         for entitlement, holders in holder_rows
     ]
 
+    # Access profiles by holder count: one aggregate over the junction, no per-profile load.
+    profile_rows = (
+        await db.execute(
+            select(AccessProfile, func.count(Identity.id).label("holders"))
+            .join(AccessProfile.identities)
+            .group_by(AccessProfile.id)
+            .order_by(func.count(Identity.id).desc())
+            .limit(5)
+        )
+    ).all()
+    top_access_profiles = [
+        TopAccessProfile(
+            id=profile.id,
+            name=profile.name,
+            source=source_names.get(profile.source_id, f"#{profile.source_id}"),
+            holders=int(holders),
+            entitlements=len(profile.entitlements),
+            is_active=profile.is_active,
+        )
+        for profile, holders in profile_rows
+    ]
+
+    campaign_health = await _campaign_health(db)
+    upcoming = await _upcoming_campaigns(db, limit=5)
+
     recent = (
         (await db.execute(select(AuditEntry).order_by(AuditEntry.id.desc()).limit(8)))
         .scalars()
@@ -141,7 +175,11 @@ async def dashboard(
         "uncorrelated": {"label": "Uncorrelated accounts", "value": uncorrelated},
         "entitlements": {"label": "Entitlements", "value": entitlements},
         "privileged": {"label": "Privileged entitlements", "value": privileged},
-        "campaigns_due": {"label": "Campaigns due", "value": 0},
+        "campaigns_due": {
+            "label": "Campaigns due",
+            "value": campaign_health.due_soon,
+            "hint": f"{campaign_health.active} active",
+        },
     }
     return DashboardOut(
         kpis=kpis,
@@ -149,6 +187,116 @@ async def dashboard(
         sync_activity=days,
         latest_runs=latest_runs,
         top_entitlements=top_entitlements,
+        top_access_profiles=top_access_profiles,
+        campaign_health=campaign_health,
+        upcoming_campaigns=upcoming,
         uncorrelated={"count": uncorrelated, "total": accounts},
         recent_audit=recent_audit,
     )
+
+
+async def _campaign_health(db: AsyncSession) -> CampaignHealth:
+    """Aggregate campaign counts and completion across open campaigns."""
+    status_counts = {
+        status: int(count)
+        for status, count in (
+            await db.execute(select(Campaign.status, func.count()).group_by(Campaign.status))
+        ).all()
+    }
+    decision_counts = {
+        decision: int(count)
+        for decision, count in (
+            await db.execute(
+                select(CampaignItem.decision, func.count())
+                .join(Campaign, Campaign.id == CampaignItem.campaign_id)
+                .where(Campaign.status == "active")
+                .group_by(CampaignItem.decision)
+            )
+        ).all()
+    }
+    total = sum(decision_counts.values())
+    pending = decision_counts.get("pending", 0)
+    now = utcnow()
+    horizon = now + timedelta(days=7)
+    due_rows = (
+        (await db.execute(select(Campaign.due_at).where(Campaign.status == "active")))
+        .scalars()
+        .all()
+    )
+    due_soon = 0
+    overdue = 0
+    for due_at in due_rows:
+        if not isinstance(due_at, datetime):
+            continue
+        if due_at < now:
+            overdue += 1
+        elif due_at <= horizon:
+            due_soon += 1
+    return CampaignHealth(
+        active=status_counts.get("active", 0),
+        draft=status_counts.get("draft", 0),
+        completed=status_counts.get("completed", 0),
+        items_pending=pending,
+        items_total=total,
+        completion_percent=round(100 * (total - pending) / total, 1) if total else 0.0,
+        due_soon=due_soon,
+        overdue=overdue,
+    )
+
+
+async def _upcoming_campaigns(db: AsyncSession, limit: int = 5) -> list[UpcomingCampaign]:
+    """Open campaigns ordered by due date, soonest and overdue first."""
+    rows = (
+        (
+            await db.execute(
+                select(Campaign)
+                .where(Campaign.status.in_(("active", "draft")))
+                .order_by(Campaign.due_at.is_(None), Campaign.due_at, Campaign.id)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return []
+    reviewer_ids = {row.reviewer_identity_id for row in rows if row.reviewer_identity_id}
+    reviewers = {
+        row.id: (row.display_name or row.username)
+        for row in (
+            await db.execute(
+                select(Identity.id, Identity.username, Identity.display_name).where(
+                    Identity.id.in_(reviewer_ids)
+                )
+            )
+        ).all()
+    }
+    pending_rows = (
+        await db.execute(
+            select(CampaignItem.campaign_id, CampaignItem.decision, func.count())
+            .where(CampaignItem.campaign_id.in_([row.id for row in rows]))
+            .group_by(CampaignItem.campaign_id, CampaignItem.decision)
+        )
+    ).all()
+    counts: dict[int, dict[str, int]] = {}
+    for campaign_id, decision, count in pending_rows:
+        counts.setdefault(int(campaign_id), {})[decision] = int(count)
+    upcoming = []
+    for row in rows:
+        per_decision = counts.get(row.id, {})
+        total = sum(per_decision.values())
+        pending = per_decision.get("pending", 0)
+        upcoming.append(
+            UpcomingCampaign(
+                id=row.id,
+                name=row.name,
+                status=row.status,
+                due_at=row.due_at,
+                reviewer=reviewers.get(row.reviewer_identity_id)
+                if row.reviewer_identity_id
+                else None,
+                pending=pending,
+                completion_percent=round(100 * (total - pending) / total, 1) if total else 0.0,
+            )
+        )
+    return upcoming
