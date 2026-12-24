@@ -96,17 +96,27 @@ def rotate_if_forced(page: Page, current: str, new: str) -> None:
 
 
 def admin_login(page: Page) -> str:
-    """Log in as the bootstrap admin; returns the working password."""
+    """Log in as the bootstrap admin; returns the password that actually works.
+
+    A fresh dev boot only forces a change when SIA_BOOTSTRAP_ADMIN_PASSWORD is unset. The demo
+    overlays default it to ``admin``, so ``admin`` usually keeps working and nothing rotates;
+    the returned value must reflect that, or every later re-login fails with 401.
+    """
     page.goto(f"{BASE}/login")
     page.wait_for_selector("input[autocomplete=username]")
     for password in ("admin", NEW_PASSWORD):
         login(page, "admin", password)
         if "/login" in page.url:
-            continue
+            continue  # rejected: try the rotated password
+        if "/change-password" not in page.url:
+            return password
         rotate_if_forced(page, password, NEW_PASSWORD)
+        if "/change-password" in page.url:
+            continue  # the rotation did not take
         if "/login" in page.url:
             login(page, "admin", NEW_PASSWORD)
-        return NEW_PASSWORD if "/login" not in page.url and password == "admin" else password
+        if "/login" not in page.url:
+            return NEW_PASSWORD
     raise SystemExit("could not log in as admin with 'admin' or the rotated password")
 
 
