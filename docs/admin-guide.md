@@ -39,7 +39,8 @@ change is audited.
 
 ## 2. Your first source (the wizard)
 
-1. **Sources → New source**. Choose *Delimited file* (other connector types arrive in later phases).
+1. **Sources → New source**. Choose *Delimited file* (LDAP / Active Directory is covered below;
+   Entra ID and Web API arrive in later phases).
 2. **Connection & file**: name the source, pick delimiter/encoding, toggle "first row is a header",
    and upload a sample CSV/TSV/XLSX. Columns are detected automatically. *Continue* stays disabled
    until a file has been analysed.
@@ -52,6 +53,53 @@ change is audited.
 
 A fresh fixture lives at `sample-data/employees.csv` (25 rows: id, name, email, manager,
 department, title, location, groups).
+
+### Connecting an LDAP / Active Directory source
+
+1. **Sources → New source → LDAP / Active Directory**.
+2. **Connection**: pick the encryption first — *None (plain)* is refused in production, so use
+   *StartTLS* (upgrade on port 389 before any password is sent) or *LDAPS* (TLS from the first
+   byte, port 636). Enter the host, the **service account DN** and its **bind password** (required;
+   anonymous binds are never sent), the **base DN** to search under, the scope, and the search
+   filter. *Directory flavour* switches the default filter: Active Directory uses
+   `(&(objectClass=person)(objectCategory=person))`, other directories use `(objectClass=person)`.
+3. **Certificate**: for an internal CA paste the PEM (or pick the file). *Verify certificate* is on
+   by default — leave it on; switching it off shows a warning and the same warning is written to
+   the validate result and audit details.
+4. **Accounts & entitlements**: choose the attribute that holds the login name (`sAMAccountName`
+   for AD, `uid` for OpenLDAP), the membership attribute (`memberOf`), and optionally a **group
+   base DN** so groups with no members are still listed as entitlements. The service account is
+   excluded from aggregation by default.
+5. **Review & test**: *Test configuration* binds with the service account and runs a one-entry
+   search. **Create source** starts the first sync; later runs follow the source's sync interval,
+   or **Sync now** from the source page.
+
+### Letting users sign in with their directory password (PTA)
+
+1. **Identities → Profiles → New profile** (or edit one): set **Auth mode** to *Directory*, pick the
+   LDAP source as the **auth source**, and optionally override the **username attribute** (defaults
+   to the source's account attribute).
+2. The login form does not change. A user whose identity belongs to a Directory profile is
+   authenticated by resolving their DN with the service account and then binding **as the user**;
+   a wrong password gives the same generic error as an unknown user, and the usual lockout applies.
+3. On the first successful directory login the app creates its own user row (role `reviewer` by
+   default) so the session has a role. Set `SIA_PTA_AUTO_PROVISION=false` to require an existing
+   user instead, and `SIA_PTA_DEFAULT_ROLE` to change the role.
+4. The bootstrap `admin` account always signs in locally, even when every profile uses the
+   directory — a misconfigured directory can never lock you out.
+
+### Trying it with the demo directory
+
+```bash
+docker compose --profile directory up -d --build   # adds the glauth LDAP v3 server
+./scripts/live_ldap_smoke.sh                       # plain LDAP + LDAPS sync, PTA login as jdoe
+```
+
+Host ports are `13890` (LDAP) and `1636` (LDAPS). Service account
+`cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe`, `asmith`, … with
+password `jdoepass`. In the wizard use host `directory`, base DN `dc=corp,dc=example,dc=com`,
+flavour *OpenLDAP / other*, account attribute `uid`, and for LDAPS the CA from
+`deploy/glauth/directory-ca.pem`.
 
 ## 3. Aggregation and the deletion guard
 
