@@ -32,6 +32,7 @@ from app.routers import (
     entra_auth,
     identities,
     identity_profiles,
+    reviews,
     setup,
     source_files,
     sources,
@@ -158,7 +159,7 @@ app.include_router(identities.router)
 app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
 app.include_router(campaigns.router)
-app.include_router(campaigns.reviews)
+app.include_router(reviews.router)
 app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(settings_router.router)

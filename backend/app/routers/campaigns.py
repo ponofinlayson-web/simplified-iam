@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,26 +15,21 @@ from app.core.audit import append_audit
 from app.core.auth import AdminUser, CurrentUser
 from app.db import get_db
 from app.models.campaign import Campaign, CampaignItem
-from app.models.entitlement import Entitlement
 from app.models.identity import Identity
+from app.routers.campaign_serializers import campaign_out, item_out
 from app.schemas.campaign import (
     CampaignCreate,
     CampaignItemList,
     CampaignList,
-    CampaignMetrics,
     CampaignOut,
     CampaignUpdate,
     DecisionIn,
     GenerateOut,
-    ReviewQueue,
-    ReviewQueueCounts,
-    ReviewQueueItem,
 )
 from app.services import campaign_service as service
 from app.services.campaign_errors import CampaignError
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
-reviews = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
 
 def _client_ip(request: Request) -> str:
@@ -45,58 +41,6 @@ def _client_ip(request: Request) -> str:
     )
 
 
-async def _campaign_out(
-    db: AsyncSession, campaign: Campaign, metrics: CampaignMetrics | None = None
-) -> CampaignOut:
-    names = await service.reviewer_names(
-        db, {campaign.reviewer_identity_id} if campaign.reviewer_identity_id else set()
-    )
-    return CampaignOut(
-        id=campaign.id,
-        name=campaign.name,
-        description=campaign.description,
-        status=campaign.status,
-        scope=dict(campaign.scope or {}),
-        reviewer_identity_id=campaign.reviewer_identity_id,
-        reviewer_name=names.get(campaign.reviewer_identity_id)
-        if campaign.reviewer_identity_id
-        else None,
-        due_at=campaign.due_at,
-        created_by=campaign.created_by,
-        created_at=campaign.created_at,
-        updated_at=campaign.updated_at,
-        completed_at=campaign.completed_at,
-        metrics=metrics if metrics is not None else await service.metrics_for(db, campaign),
-    )
-
-
-def _item_out(item: CampaignItem, source_names: dict[int, str] | None = None) -> dict[str, Any]:
-    identity: Identity | None = item.identity
-    entitlement: Entitlement | None = item.entitlement
-    return {
-        "id": item.id,
-        "campaign_id": item.campaign_id,
-        "identity_id": item.identity_id,
-        "identity_name": (identity.display_name if identity else None)
-        or (identity.username if identity else None),
-        "identity_username": identity.username if identity else None,
-        "identity_email": identity.email if identity else None,
-        "entitlement_id": item.entitlement_id,
-        "entitlement_name": entitlement.name if entitlement else None,
-        "entitlement_type": entitlement.entitlement_type if entitlement else None,
-        "is_privileged": bool(entitlement.is_privileged) if entitlement else False,
-        "source_id": entitlement.source_id if entitlement else None,
-        "source_name": source_names.get(entitlement.source_id)
-        if entitlement and source_names
-        else None,
-        "decision": item.decision,
-        "comment": item.comment,
-        "decided_at": item.decided_at,
-        "decided_by": item.decided_by,
-        "created_at": item.created_at,
-    }
-
-
 async def _load_campaign_with_items(db: AsyncSession, campaign_id: int) -> Campaign:
     campaign = await db.get(
         Campaign,
@@ -106,6 +50,25 @@ async def _load_campaign_with_items(db: AsyncSession, campaign_id: int) -> Campa
     if campaign is None:
         raise CampaignError(404, "Campaign not found")
     return campaign
+
+
+async def _audit(
+    db: AsyncSession,
+    request: Request,
+    admin: AdminUser,
+    action: str,
+    campaign: Campaign,
+    **details: Any,
+) -> None:
+    await append_audit(
+        db,
+        actor=admin.username,
+        action=f"campaign.{action}",
+        entity_type="campaign",
+        entity_id=campaign.id,
+        details={"name": campaign.name, **details},
+        ip_address=_client_ip(request),
+    )
 
 
 @router.get("", response_model=CampaignList)
@@ -134,7 +97,7 @@ async def list_campaigns(
     metrics = await service.metrics_for_many(db, [row.id for row in rows])
     items = []
     for row in rows:
-        out = await _campaign_out(db, row, metrics.get(row.id))
+        out = await campaign_out(db, row, metrics.get(row.id))
         out.reviewer_name = (
             names.get(row.reviewer_identity_id) if row.reviewer_identity_id else None
         )
@@ -164,18 +127,10 @@ async def create_campaign(
     )
     db.add(campaign)
     await db.flush()
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.create",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name, "scope": campaign.scope},
-        ip_address=_client_ip(request),
-    )
+    await _audit(db, request, admin, "create", campaign, scope=campaign.scope)
     await db.commit()
     await db.refresh(campaign)
-    return await _campaign_out(db, campaign)
+    return await campaign_out(db, campaign)
 
 
 @router.get("/{campaign_id}", response_model=CampaignOut)
@@ -185,7 +140,7 @@ async def get_campaign(
     _: CurrentUser,
 ) -> CampaignOut:
     """Return one campaign with its metrics."""
-    return await _campaign_out(db, await service.get_campaign(db, campaign_id))
+    return await campaign_out(db, await service.get_campaign(db, campaign_id))
 
 
 @router.put("/{campaign_id}", response_model=CampaignOut)
@@ -204,18 +159,10 @@ async def update_campaign(
     ):
         raise HTTPException(status_code=422, detail="Reviewer identity does not exist")
     await service.update_draft(db, campaign, payload)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.update",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name},
-        ip_address=_client_ip(request),
-    )
+    await _audit(db, request, admin, "update", campaign)
     await db.commit()
     await db.refresh(campaign)
-    return await _campaign_out(db, campaign)
+    return await campaign_out(db, campaign)
 
 
 @router.delete("/{campaign_id}", status_code=204)
@@ -227,15 +174,7 @@ async def delete_campaign(
 ) -> None:
     """Delete a campaign; its items go with it."""
     campaign = await service.get_campaign(db, campaign_id)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.delete",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name, "status": campaign.status},
-        ip_address=_client_ip(request),
-    )
+    await _audit(db, request, admin, "delete", campaign, status=campaign.status)
     await db.delete(campaign)
     await db.commit()
 
@@ -256,21 +195,34 @@ async def generate_campaign_items(
     if campaign.status not in ("draft", "active"):
         raise CampaignError(409, f"Cannot generate items for a {campaign.status} campaign")
     result = await service.generate_items(db, campaign)
-    await append_audit(
+    await _audit(
         db,
-        actor=admin.username,
-        action="campaign.generate",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={
-            "generated": result["generated"],
-            "total": result["total"],
-            "replaced_pending": result["replaced_pending"],
-        },
-        ip_address=_client_ip(request),
+        request,
+        admin,
+        "generate",
+        campaign,
+        generated=result["generated"],
+        total=result["total"],
+        replaced_pending=result["replaced_pending"],
     )
     await db.commit()
     return GenerateOut(campaign_id=campaign.id, **result)
+
+
+async def _transition(
+    db: AsyncSession,
+    request: Request,
+    admin: AdminUser,
+    campaign_id: int,
+    action: str,
+    transition: Callable[[AsyncSession, Campaign], Awaitable[None]],
+) -> CampaignOut:
+    """Apply a lifecycle transition, audit it and return the refreshed campaign."""
+    campaign = await _load_campaign_with_items(db, campaign_id)
+    await transition(db, campaign)
+    await _audit(db, request, admin, action, campaign)
+    await db.commit()
+    return await campaign_out(db, campaign)
 
 
 @router.post("/{campaign_id}/start", response_model=CampaignOut)
@@ -281,19 +233,7 @@ async def start_campaign(
     admin: AdminUser,
 ) -> CampaignOut:
     """Activate a draft campaign that has review items."""
-    campaign = await _load_campaign_with_items(db, campaign_id)
-    await service.start_campaign(db, campaign)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.start",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name},
-        ip_address=_client_ip(request),
-    )
-    await db.commit()
-    return await _campaign_out(db, campaign)
+    return await _transition(db, request, admin, campaign_id, "start", service.start_campaign)
 
 
 @router.post("/{campaign_id}/complete", response_model=CampaignOut)
@@ -304,19 +244,7 @@ async def complete_campaign(
     admin: AdminUser,
 ) -> CampaignOut:
     """Close a campaign manually."""
-    campaign = await _load_campaign_with_items(db, campaign_id)
-    await service.complete_campaign(db, campaign)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.complete",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name},
-        ip_address=_client_ip(request),
-    )
-    await db.commit()
-    return await _campaign_out(db, campaign)
+    return await _transition(db, request, admin, campaign_id, "complete", service.complete_campaign)
 
 
 @router.post("/{campaign_id}/cancel", response_model=CampaignOut)
@@ -327,19 +255,7 @@ async def cancel_campaign(
     admin: AdminUser,
 ) -> CampaignOut:
     """Cancel an open campaign; the record is kept for its report."""
-    campaign = await _load_campaign_with_items(db, campaign_id)
-    await service.cancel_campaign(db, campaign)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.cancel",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name},
-        ip_address=_client_ip(request),
-    )
-    await db.commit()
-    return await _campaign_out(db, campaign)
+    return await _transition(db, request, admin, campaign_id, "cancel", service.cancel_campaign)
 
 
 @router.post("/{campaign_id}/reopen", response_model=CampaignOut)
@@ -350,19 +266,7 @@ async def reopen_campaign(
     admin: AdminUser,
 ) -> CampaignOut:
     """Return a cancelled campaign to draft."""
-    campaign = await _load_campaign_with_items(db, campaign_id)
-    await service.reopen_as_draft(db, campaign)
-    await append_audit(
-        db,
-        actor=admin.username,
-        action="campaign.reopen",
-        entity_type="campaign",
-        entity_id=campaign.id,
-        details={"name": campaign.name},
-        ip_address=_client_ip(request),
-    )
-    await db.commit()
-    return await _campaign_out(db, campaign)
+    return await _transition(db, request, admin, campaign_id, "reopen", service.reopen_as_draft)
 
 
 @router.get("/{campaign_id}/items", response_model=CampaignItemList)
@@ -397,7 +301,7 @@ async def list_campaign_items(
         .all()
     )
     source_names = await service._source_names(db)
-    return CampaignItemList(items=[_item_out(row, source_names) for row in rows], total=total)
+    return CampaignItemList(items=[item_out(row, source_names) for row in rows], total=total)
 
 
 @router.post("/{campaign_id}/items/{item_id}/decide", response_model=CampaignOut)
@@ -443,7 +347,7 @@ async def decide_campaign_item(
     )
     await db.commit()
     await db.refresh(campaign)
-    return await _campaign_out(db, campaign)
+    return await campaign_out(db, campaign)
 
 
 @router.get("/{campaign_id}/export")
@@ -491,45 +395,3 @@ async def export_campaign(
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename=campaign-{campaign.id}.csv"},
     )
-
-
-@reviews.get("/queue", response_model=ReviewQueue)
-async def review_queue(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
-    campaign_id: int | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-) -> ReviewQueue:
-    """Pending items the current user may decide, across active campaigns."""
-    result = await service.reviewer_queue(
-        db,
-        reviewer_identity_id=user.identity_id,
-        is_admin=user.role == "admin",
-        campaign_id=campaign_id,
-        limit=limit,
-        offset=offset,
-    )
-    items = [
-        ReviewQueueItem(
-            campaign_id=row["campaign_id"],
-            campaign_name=row["campaign_name"],
-            campaign_status=row["campaign_status"],
-            campaign_due_at=row["campaign_due_at"],
-            item=_item_out(row["item"], row["source_names"]),
-        )
-        for row in result["items"]
-    ]
-    return ReviewQueue(items=items, total=result["total"], campaigns=result["campaigns"])
-
-
-@reviews.get("/counts", response_model=ReviewQueueCounts)
-async def review_counts(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
-) -> ReviewQueueCounts:
-    """Badge counts for the current user's review queue."""
-    counts = await service.queue_counts(
-        db, reviewer_identity_id=user.identity_id, is_admin=user.role == "admin"
-    )
-    return ReviewQueueCounts(**counts)
