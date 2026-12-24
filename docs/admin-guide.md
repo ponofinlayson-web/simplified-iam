@@ -323,7 +323,12 @@ python3 scripts/acceptance_evidence.py
 ## 5. Entitlements, access profiles, identities
 
 - **Entitlements**: per-source names, privileged flag, holder count; detail drawer lists holders.
-- **Access profiles**: a named bundle of entitlements from a single source, with holder count.
+- **Access profiles**: a named bundle of entitlements from a single source. The list shows how
+  many identities hold each profile; open one to see its entitlements and holders, then **Assign**
+  to grant the whole bundle to an identity (search by name, username or email) or **Remove** to
+  take it away again. Both actions are audited (`access_profile.assign` / `.unassign`).
+  Assignment is manual in v1 — it records who should have the bundle; it does not provision the
+  connected system.
 - **Identities**: list with source/state/search filters; detail shows accounts per source, access
   (entitlements + profiles) and the audit timeline.
 
@@ -332,11 +337,34 @@ python3 scripts/acceptance_evidence.py
 Every write is recorded with actor, action, entity, IP and before/after details, and hashed into a
 chain (`sha256(prev_hash + canonical_json)`).
 
-- **Audit Log** page: filter by action/actor/entity/date; **Verify chain** shows the first bad row;
-  **Export CSV** streams the log.
+- **Audit Log** page: quick date ranges (24 h / 7 d / 30 d) plus action (type-ahead from the loaded
+  rows), actor and entity-type filters; **Verify chain** shows the first bad row; **Export CSV**
+  streams the log.
 - API: `GET /api/audit`, `GET /api/audit/verify` → `{ok, checked, first_bad_id}`,
   `GET /api/audit/export`.
 - Tampering with any row (even directly in the database) makes `/verify` fail from that row onward.
+
+### Verifying the chain
+
+The chain head is a single row claimed with a compare-and-swap before each insert, so concurrent
+writers (two admins, the scheduler, several uvicorn workers) cannot fork it. To verify:
+
+1. Open **Audit Log** and click **Verify chain**. A green banner reports how many entries were
+   checked; a red one names the first bad row.
+2. Or from the shell: `curl -b cookiejar -s http://localhost:8095/api/audit/verify` — expect
+   `{"ok": true, ...}`.
+3. If it ever reports `ok: false`, treat the log from `first_bad_id` onward as untrustworthy and
+   restore from backup; do not "fix" rows in place.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `verify` says `ok: false` after a restore | Rows restored without their head | Restore `audit_chain_head` from the same backup, or re-seed it from the last row's hash. |
+| Reviewer does not see a campaign | The user is not linked to the campaign's reviewer identity | Users & Roles → edit the reviewer → pick the **Linked identity**; or change the campaign's reviewer. |
+| A reviewer lands on My Reviews instead of the dashboard | By design — reviewers only see their own queue | Sign in as admin or auditor for the dashboard. |
+| Campaign has fewer items than expected | Items only exist for access the identity *currently* holds; the short-page stop or the deletion guard may have skipped records | Check the source's last sync run and regenerate the campaign. |
+| Revoke is rejected | A comment is mandatory for revocation | Enter a reason in the decision dialog. |
 
 ## 7. Users and roles
 
@@ -344,12 +372,44 @@ chain (`sha256(prev_hash + canonical_json)`).
 |---|---|
 | `admin` | Everything, including users, settings, source create/update/delete. |
 | `auditor` | Read-only access to all data and the audit log; no writes. |
-| `reviewer` | Own profile and access view only (Phase A). |
+| `reviewer` | Own profile, **My Reviews** (campaigns assigned to their identity) and the campaigns list; no configuration. |
 
-Users are managed on **Users & Roles** (admin). The last admin cannot be deleted (HTTP 409).
-_Demotion of the last admin is not yet blocked — tracked for a follow-up._
+Users are managed on **Users & Roles** (admin). The list shows role badges, account status, the
+must-change-password flag and the last sign-in; create or edit with the modal, set a new password,
+toggle the account, and **link an identity** so a reviewer can be assigned campaigns. The last
+admin cannot be deleted (HTTP 409). _Demotion of the last admin is not yet blocked — tracked for a
+follow-up._
 
-## 8. Backups
+## 8. Run a certification campaign
+
+A certification campaign asks a reviewer to confirm, item by item, that an identity still needs
+each entitlement it holds. Revoked decisions are the evidence for removing access.
+
+1. **Create** — **Campaigns → New campaign**. Give it a name, pick the scope (specific sources,
+   entitlement types, or everything), choose the reviewer (search by name; they must have a linked
+   identity) and a due date. The wizard shows a live estimate of how many review items the scope
+   will produce before you save.
+2. **Generate** — open the draft and click **Generate items** (or **Start**, which generates if the
+   campaign is empty). One item is created per (identity, entitlement) pair the identity currently
+   holds. Generation is idempotent: regenerating only touches *pending* items and never discards a
+   decision.
+3. **Start** — the campaign becomes **active** and appears in the reviewer's **My Reviews** queue
+   (and in the bell in the top bar, with the pending count).
+4. **Review** — the reviewer opens an item and chooses **Approve** or **Revoke**. A revoke needs a
+   comment; the dialog will not let it through without one. Admins may decide items in any
+   campaign; a reviewer only in campaigns assigned to them.
+5. **Complete** — when the last pending item is decided the campaign completes automatically; an
+   admin may also complete it early. **Cancel** closes a campaign without decisions (it can be
+   reopened); a *completed* campaign cannot be reopened because its decisions are the audit record.
+6. **Report** — the **Report** tab (or `GET /api/campaigns/{id}/export`) downloads a CSV with one
+   row per item: campaign, identity, source, entitlement, decision, comment, decided at, decided by.
+   The dashboard's **Campaign health** card tracks active campaigns, pending and overdue items and
+   overall completion; **Upcoming due** lists the campaigns closest to their due date.
+
+Every lifecycle action and every decision is audited (`campaign.create`, `.generate`, `.start`,
+`.complete`, `.cancel`, `.reopen`, `campaign_decision.approved` / `.revoked`).
+
+## 9. Backups
 
 SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
 Uploaded source files are stored in the database, so a single backup covers everything.

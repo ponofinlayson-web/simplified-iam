@@ -60,9 +60,32 @@ small server and actually read the source of. That is Simplified-IAM.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 
+### Available in Phase E (v0.5.0)
+
+- **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
+  everything), a reviewer and a due date; the wizard shows a live estimate of review items. Generate
+  one item per (identity, entitlement) pair the identity holds; regenerate only replaces *pending*
+  items and never discards a decision. Start, review, auto-complete on the last decision, cancel
+  and reopen; CSV report with decisions and comments. Every step is audited.
+- **My Reviews** — a reviewer's landing page with a focused queue (identity, entitlement, source),
+  approve or revoke with a mandatory reason, a "All caught up" state, and a pending-count bell in
+  the top bar. Reviewers only see campaigns assigned to their linked identity; admins may decide
+  anywhere.
+- **Access-profile assignment** — profiles list their holder counts; a detail drawer shows the
+  bundled entitlements and current holders, with an assign modal (identity search) and remove.
+  Audited, manual assignment (no provisioning in v1).
+- **Dashboard governance** — campaign health (active, pending, overdue, completion %), top access
+  profiles by holders and an upcoming-due list join the existing KPI cards.
+- **Audit & admin UX** — the audit log gets quick date ranges, action and entity filters, a chain
+  verification banner and CSV export. Users & Roles shows role badges, last sign-in, must-change
+  and a **linked identity** picker (a reviewer needs one to receive campaigns).
+- **Polish** — live global search over identities and campaigns (300 ms debounce), modal focus
+  trap with Esc and focus restore, skip-to-content link, reviewer-scoped navigation, empty/error
+  states with retry throughout, and a light/dark audit of every screen.
+
 ### Roadmap
 
-- Certification campaigns, access-request workflow, polish (Phase E)
+- Access-request workflow with approvals
 
 ## Quick start
 
@@ -72,6 +95,13 @@ small server and actually read the source of. That is Simplified-IAM.
 git clone <repo-url> simplified-iam && cd simplified-iam
 cp .env.example .env                  # optional — defaults work for a local trial
 docker compose up -d --build
+```
+
+Then try governance end to end:
+
+```bash
+./scripts/smoke.sh                                   # 35 checks incl. a full campaign lifecycle
+/tmp/pw/bin/python scripts/phase_e_screenshots.py    # UI walkthrough, fails on console errors
 ```
 
 Open **http://localhost:8095**. On first boot with `SIA_ENV=dev` and no

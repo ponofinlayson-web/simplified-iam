@@ -5,6 +5,67 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+Phase E — Access governance: certification campaigns, access-profile assignment, a first-class
+audit and admin experience, and a product-level polish pass. This closes the v1 arc:
+connect → correlate → govern.
+
+### Added
+- **Certification campaigns**: `campaigns` + `campaign_items` tables (migration `0004`);
+  scope `{source_ids?, all_sources, entitlement_types?}`, reviewer identity, due date;
+  draft → active → completed / cancelled state machine with `start`, `complete`, `cancel`,
+  `reopen`. Generation creates one item per held (identity, entitlement) pair, is idempotent and
+  only replaces *pending* rows. Decisions (`approved` / `revoked`) carry a comment and
+  `decided_at` / `decided_by`; `revoked` requires a non-empty comment (HTTP 400). A campaign
+  auto-completes on its last decision.
+- `GET /api/campaigns` (status / name filter), `POST /api/campaigns`, `GET/PUT/DELETE
+  /api/campaigns/{id}`, `POST .../generate|start|complete|cancel|reopen|decide`,
+  `GET .../items`, `GET .../export` (CSV), and `POST /api/campaigns/estimate` for the wizard's
+  live item count.
+- **Review queue** (`/api/reviews`): the signed-in reviewer's pending items across active
+  campaigns with identity / entitlement / source context, plus a counts endpoint for badges.
+  Reviewer authorization is `campaign.reviewer_identity_id == user.identity_id` or admin.
+- **Access-profile assignment**: `POST /api/access-profiles/{id}/assign|unassign`, a holders
+  view and holder counts in the listing; audited.
+- `users.last_login_at` (migration `0005`, idempotent) and a **linked identity** on users so a
+  reviewer can be assigned campaigns.
+- **Frontend**: Campaigns list (status, progress, due, reviewer, scope) and create wizard with a
+  live estimate; Campaign detail with Overview / Review queue / Items / Report tabs and admin
+  lifecycle actions; **My Reviews** with inline approve / revoke-with-reason and an "All caught
+  up" state; access-profile detail drawer with holders and an assign modal (identity search);
+  audit log with date presets, action / entity filters and a chain-verify banner; Users & Roles
+  with role badges, last sign-in and an identity picker; dashboard campaign-health card, top
+  access profiles and upcoming-due list; live global search (identities + campaigns, 300 ms
+  debounce); pending-reviews bell; reviewer-scoped sidebar; modal focus trap, skip-to-content.
+- `scripts/phase_e_screenshots.py`: Playwright walkthrough of every page that fails on console
+  errors or failed API calls and captures the Phase E screenshots.
+
+### Fixed
+- **Audit chain no longer forks under concurrent writers.** The Phase D host run showed two rows
+  with the same `prev_hash`. `append_audit` now claims a one-row compare-and-swap head
+  (`audit_chain_head`, migration `0003`, seeded from the existing tail) *before* inserting, inside
+  the caller's transaction; a losing writer re-reads and recomputes (bounded). A rolled-back
+  caller leaves head and chain untouched. Correct on SQLite and Postgres and with
+  `--workers > 1`; a process-wide lock would not have been.
+
+### Changed
+- The users API accepts `identity_id` on create and update.
+- Dashboard payload adds `campaign_health` and `upcoming_campaigns`; the campaign card and top
+  access profiles are computed with grouped aggregates (no N+1).
+- `ProgressBar` moved into the shared UI kit.
+
+### Verified
+- `uv run pytest`: 408 passed. `npm run build`: green. `./scripts/smoke.sh`: 35 checks OK
+  including estimate → create → generate → start → decide → auto-complete → export.
+- UI walkthrough (`scripts/phase_e_screenshots.py`): 11 pages, 0 console errors, 0 failed API
+  calls (light + dark screenshots).
+- Audit chain: the `asyncio.gather` reproduction test (`tests/test_audit_chain_concurrency.py`,
+  25 writers) passes, and a live parallel run of `live_webapi_smoke.py` + `live_entra_smoke.py`
+  left `GET /api/audit/verify` at `{"ok": true, "checked": 394, "first_bad_id": null}`.
+- Live smokes: Web API 25 checks, Entra 22 checks, LDAP 18 checks — all passing on 0.5.0.
+
+
 ## [0.4.0] - 2026-12-24
 
 Phase D — Generic Web API sources: any REST API with JSON responses as an identity source.
