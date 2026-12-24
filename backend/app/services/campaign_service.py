@@ -44,7 +44,7 @@ async def reviewer_names(db: AsyncSession, ids: set[int]) -> dict[int, str]:
     return {row.id: row.display_name or row.username for row in rows}
 
 
-async def _source_names(db: AsyncSession) -> dict[int, str]:
+async def source_names(db: AsyncSession) -> dict[int, str]:
     rows = await db.execute(select(DataSource.id, DataSource.name))
     return {row.id: row.name for row in rows}
 
@@ -109,6 +109,37 @@ def _in_scope(entitlement: Entitlement, scope: CampaignScope) -> bool:
     return not (
         scope.entitlement_types and entitlement.entitlement_type not in scope.entitlement_types
     )
+
+
+async def estimate_items(db: AsyncSession, scope: CampaignScope) -> dict[str, Any]:
+    """Count held (identity, entitlement) pairs in a scope without writing anything.
+
+    Powers the wizard's "estimated items" preview; the real generation may differ slightly if
+    access changes between the estimate and the generate call.
+    """
+    source_ids = scope.source_id_set()
+    entitlement_query = select(Entitlement.id)
+    if source_ids is not None:
+        entitlement_query = entitlement_query.where(Entitlement.source_id.in_(source_ids))
+    if scope.entitlement_types:
+        entitlement_query = entitlement_query.where(
+            Entitlement.entitlement_type.in_(scope.entitlement_types)
+        )
+    scoped = set((await db.execute(entitlement_query)).scalars().all())
+    if not scoped:
+        return {"total": 0, "identities": 0, "sources": 0}
+
+    junction = (
+        await db.execute(
+            select(Account.identity_id, Entitlement.id, Entitlement.source_id)
+            .join(Account.entitlements)
+            .where(Account.identity_id.is_not(None), Entitlement.id.in_(scoped))
+        )
+    ).all()
+    pairs = {(int(identity_id), int(entitlement_id)) for identity_id, entitlement_id, _ in junction}
+    identities = {identity_id for identity_id, _ in pairs}
+    sources = {int(source_id) for _, _, source_id in junction}
+    return {"total": len(pairs), "identities": len(identities), "sources": len(sources)}
 
 
 async def generate_items(
@@ -354,7 +385,7 @@ async def reviewer_queue(
     )
     by_id = {row.id: row for row in campaign_rows}
 
-    source_names = await _source_names(db)
+    source_label = await source_names(db)
     items = []
     for item in rows:
         parent = by_id.get(item.campaign_id)
@@ -365,7 +396,7 @@ async def reviewer_queue(
                 "campaign_status": parent.status if parent else "unknown",
                 "campaign_due_at": parent.due_at if parent else None,
                 "item": item,
-                "source_names": source_names,
+                "source_names": source_label,
             }
         )
     return {"items": items, "total": total, "campaigns": len(campaigns)}

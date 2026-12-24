@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -24,6 +23,8 @@ from app.schemas.campaign import (
     CampaignOut,
     CampaignUpdate,
     DecisionIn,
+    EstimateIn,
+    EstimateOut,
     GenerateOut,
 )
 from app.services import campaign_service as service
@@ -103,6 +104,16 @@ async def list_campaigns(
         )
         items.append(out)
     return CampaignList(items=items, total=total)
+
+
+@router.post("/estimate", response_model=EstimateOut)
+async def estimate_campaign(
+    payload: EstimateIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: AdminUser,
+) -> EstimateOut:
+    """Preview how many review items a scope would produce (read-only, admin)."""
+    return EstimateOut(**await service.estimate_items(db, payload.scope))
 
 
 @router.post("", response_model=CampaignOut, status_code=201)
@@ -300,7 +311,7 @@ async def list_campaign_items(
         .scalars()
         .all()
     )
-    source_names = await service._source_names(db)
+    source_names = await service.source_names(db)
     return CampaignItemList(items=[item_out(row, source_names) for row in rows], total=total)
 
 
@@ -348,50 +359,3 @@ async def decide_campaign_item(
     await db.commit()
     await db.refresh(campaign)
     return await campaign_out(db, campaign)
-
-
-@router.get("/{campaign_id}/export")
-async def export_campaign(
-    campaign_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _: CurrentUser,
-) -> Response:
-    """Stream the campaign report as CSV."""
-    campaign = await service.get_campaign(db, campaign_id)
-    rows = (
-        (
-            await db.execute(
-                select(CampaignItem)
-                .where(CampaignItem.campaign_id == campaign.id)
-                .options(
-                    selectinload(CampaignItem.identity), selectinload(CampaignItem.entitlement)
-                )
-                .order_by(CampaignItem.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    source_names = await service._source_names(db)
-    records = []
-    for item in rows:
-        identity = item.identity
-        entitlement = item.entitlement
-        records.append(
-            {
-                "campaign": campaign.name,
-                "identity": identity.username if identity else str(item.identity_id),
-                "source": source_names.get(entitlement.source_id, "") if entitlement else "",
-                "entitlement": entitlement.name if entitlement else str(item.entitlement_id),
-                "entitlement_type": entitlement.entitlement_type if entitlement else "",
-                "decision": item.decision,
-                "comment": item.comment,
-                "decided_at": item.decided_at,
-                "decided_by": item.decided_by,
-            }
-        )
-    return Response(
-        content=service.to_csv(records),
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=campaign-{campaign.id}.csv"},
-    )

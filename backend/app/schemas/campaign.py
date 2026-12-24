@@ -119,6 +119,20 @@ class DecisionIn(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
 
 
+class EstimateIn(BaseModel):
+    """Scope preview request: what a campaign would cover, before it exists."""
+
+    scope: CampaignScope = Field(default_factory=CampaignScope)
+
+
+class EstimateOut(BaseModel):
+    """Estimated review item count for a scope."""
+
+    total: int
+    identities: int
+    sources: int
+
+
 class GenerateOut(BaseModel):
     """Result of item generation."""
 

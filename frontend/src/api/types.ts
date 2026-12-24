@@ -442,6 +442,38 @@ export interface Dashboard {
   top_entitlements: TopEntitlement[];
   uncorrelated: Record<string, unknown>;
   recent_audit: AuditEntry[];
+  campaign_health: CampaignHealth;
+  upcoming_campaigns: CampaignSummary[];
+  top_access_profiles: TopAccessProfile[];
+}
+
+export interface CampaignHealth {
+  active: number;
+  draft: number;
+  completed: number;
+  items_pending: number;
+  completion_percent: number;
+  due_soon: number;
+  overdue: number;
+}
+
+export interface CampaignSummary {
+  id: number;
+  name: string;
+  status: string;
+  due_at: string | null;
+  reviewer_name: string | null;
+  total: number;
+  pending: number;
+  completion_percent: number;
+}
+
+export interface TopAccessProfile {
+  id: number;
+  name: string;
+  source_name: string | null;
+  holder_count: number;
+  entitlement_count: number;
 }
 
 export interface AppSettings {
@@ -454,4 +486,84 @@ export interface AppSettings {
   env: string;
   database_url_masked: string;
   version: string;
+}
+
+
+export type CampaignStatus = 'draft' | 'active' | 'completed' | 'cancelled';
+export type CampaignDecision = 'pending' | 'approved' | 'revoked';
+
+export interface CampaignScope {
+  all_sources?: boolean;
+  source_ids?: number[] | null;
+  entitlement_types?: string[] | null;
+}
+
+export interface CampaignMetrics {
+  total: number;
+  pending: number;
+  approved: number;
+  revoked: number;
+  completion_percent: number;
+}
+
+export interface Campaign {
+  id: number;
+  name: string;
+  description: string | null;
+  status: CampaignStatus;
+  scope: CampaignScope;
+  reviewer_identity_id: number | null;
+  reviewer_name: string | null;
+  due_at: string | null;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  completed_at: string | null;
+  metrics: CampaignMetrics;
+}
+
+export interface CampaignItem {
+  id: number;
+  campaign_id: number;
+  identity_id: number;
+  identity_name: string | null;
+  identity_username: string | null;
+  identity_email: string | null;
+  entitlement_id: number;
+  entitlement_name: string | null;
+  entitlement_type: string | null;
+  is_privileged: boolean;
+  source_id: number | null;
+  source_name: string | null;
+  decision: CampaignDecision;
+  comment: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  created_at: string | null;
+}
+
+export interface ReviewQueueEntry {
+  campaign_id: number;
+  campaign_name: string;
+  campaign_status: string;
+  campaign_due_at: string | null;
+  item: CampaignItem;
+}
+
+export interface ReviewQueue {
+  items: ReviewQueueEntry[];
+  total: number;
+  campaigns: number;
+}
+
+export interface ReviewCounts {
+  pending: number;
+  campaigns: number;
+  due_soon: number;
+}
+
+export interface GenerateResult {
+  generated: number;
+  total: number;
+  replaced_pending: number;
 }

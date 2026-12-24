@@ -343,3 +343,21 @@ async def test_dashboard_reflects_campaigns_and_profiles(admin_client: AsyncClie
     assert payload["upcoming_campaigns"][0]["id"] == campaign["id"]
     assert payload["top_access_profiles"][0]["name"] == "Baseline"
     assert payload["kpis"]["campaigns_due"]["value"] == 0
+
+
+async def test_estimate_counts_held_pairs_without_writing(admin_client: AsyncClient):
+    await seed_two_sources(admin_client)
+    sources = (await admin_client.get("/api/sources")).json()["items"]
+    scoped = await admin_client.post(
+        "/api/campaigns/estimate",
+        json={"scope": {"all_sources": False, "source_ids": [sources[0]["id"]]}},
+    )
+    assert scoped.status_code == 200, scoped.text
+    assert scoped.json() == {"total": 2, "identities": 1, "sources": 1}
+
+    everything = await admin_client.post(
+        "/api/campaigns/estimate", json={"scope": {"all_sources": True}}
+    )
+    assert everything.json()["total"] == 3
+    # Estimating must not create a campaign or any items.
+    assert (await admin_client.get("/api/campaigns")).json()["total"] == 0

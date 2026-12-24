@@ -6,7 +6,11 @@ import type {
   AppSettings,
   AuditList,
   AuditVerify,
+  Campaign,
+  CampaignItem,
+  CampaignStatus,
   Dashboard,
+  GenerateResult,
   Entitlement,
   EntitlementList,
   Holder,
@@ -20,6 +24,8 @@ import type {
   SetupStatus,
   Source,
   SourceList,
+  ReviewCounts,
+  ReviewQueue,
   SyncRunList,
   UncorrelatedAccount,
   User,
@@ -168,6 +174,46 @@ export const accessProfilesApi = {
   update: (id: number, body: Record<string, unknown>) =>
     api.put<AccessProfile>(`/api/access-profiles/${id}`, body),
   remove: (id: number) => api.delete<void>(`/api/access-profiles/${id}`),
+  assign: (id: number, identity_id: number) =>
+    api.post<AccessProfile>(`/api/access-profiles/${id}/assign`, { identity_id }),
+  unassign: (id: number, identity_id: number) =>
+    api.post<AccessProfile>(`/api/access-profiles/${id}/unassign`, { identity_id }),
+  holders: (id: number) =>
+    api.get<
+      {
+        id: number;
+        username: string | null;
+        display_name: string | null;
+        email: string | null;
+        assigned_at: string | null;
+      }[]
+    >(`/api/access-profiles/${id}/holders`),
+};
+
+export const campaignsApi = {
+  list: (params?: { status?: CampaignStatus; limit?: number; offset?: number }) =>
+    api.get<{ items: Campaign[]; total: number }>('/api/campaigns', params),
+  get: (id: number) => api.get<Campaign>(`/api/campaigns/${id}`),
+  create: (body: Record<string, unknown>) => api.post<Campaign>('/api/campaigns', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<Campaign>(`/api/campaigns/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/campaigns/${id}`),
+  generate: (id: number) => api.post<GenerateResult>(`/api/campaigns/${id}/generate`),
+  start: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/start`),
+  complete: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/complete`),
+  cancel: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/cancel`),
+  reopen: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/reopen`),
+  items: (id: number, params?: { decision?: string; limit?: number; offset?: number }) =>
+    api.get<{ items: CampaignItem[]; total: number }>(`/api/campaigns/${id}/items`, params),
+  decide: (id: number, itemId: number, decision: 'approved' | 'revoked', comment?: string) =>
+    api.post<Campaign>(`/api/campaigns/${id}/items/${itemId}/decide`, { decision, comment }),
+  exportCsv: (id: number) => window.open(`/api/campaigns/${id}/export`, '_blank'),
+};
+
+export const reviewsApi = {
+  queue: (params?: { campaign_id?: number; limit?: number; offset?: number }) =>
+    api.get<ReviewQueue>('/api/reviews/queue', params),
+  counts: () => api.get<ReviewCounts>('/api/reviews/counts'),
 };
 
 export const syncsApi = {
