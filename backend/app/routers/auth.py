@@ -192,11 +192,12 @@ async def _finish_login(
 
 @router.get("/options")
 async def auth_options(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, object]:
-    """Public auth capabilities for the login screen (directory hint, SSO buttons)."""
+    """Public auth capabilities for the login screen (kept for older clients)."""
     directory = await directory_login_available(db)
     return {
         "pta_enabled": directory,
-        "entra_enabled": False,
+        "pta_hint": directory,
+        "entra_enabled": get_settings().entra_oidc_enabled,
         "local_enabled": True,
         "auto_provision": get_settings().pta_auto_provision,
     }
