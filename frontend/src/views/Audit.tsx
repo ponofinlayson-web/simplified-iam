@@ -3,7 +3,7 @@ import { Download, ShieldCheck, ShieldX } from 'lucide-react';
 import { auditApi } from '../api';
 import type { AuditEntry, AuditVerify } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
-import { Badge, Button, Card, DataTable, Input, useToast } from '../components/ui';
+import { Badge, Button, Card, DataTable, Input, Select, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 
 function shortHash(value: string): string {
@@ -19,6 +19,23 @@ export function Audit() {
   const [dateTo, setDateTo] = useState('');
   const [verify, setVerify] = useState<AuditVerify | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [preset, setPreset] = useState('');
+
+  const applyPreset = (value: string) => {
+    setPreset(value);
+    const now = new Date();
+    const from = new Date(now);
+    if (value === '24h') from.setDate(now.getDate() - 1);
+    else if (value === '7d') from.setDate(now.getDate() - 7);
+    else if (value === '30d') from.setDate(now.getDate() - 30);
+    else {
+      setDateFrom('');
+      setDateTo('');
+      return;
+    }
+    setDateFrom(from.toISOString().slice(0, 10));
+    setDateTo(now.toISOString().slice(0, 10));
+  };
 
   const list = useAsync(
     () =>
@@ -91,10 +108,56 @@ export function Audit() {
       ) : null}
 
       <Card>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Quick range:</span>
+          {[
+            { value: '', label: 'All time' },
+            { value: '24h', label: 'Last 24 hours' },
+            { value: '7d', label: 'Last 7 days' },
+            { value: '30d', label: 'Last 30 days' },
+          ].map((option) => (
+            <button
+              key={option.value || 'all'}
+              type="button"
+              onClick={() => applyPreset(option.value)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                preset === option.value
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setAction('');
+              setActor('');
+              setEntityType('');
+              applyPreset('');
+            }}
+            className="ml-auto text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+          >
+            Clear filters
+          </button>
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label className="label">Action</label>
-            <Input value={action} onChange={(event) => setAction(event.target.value)} placeholder="source.create" />
+            <Input
+              value={action}
+              onChange={(event) => setAction(event.target.value)}
+              placeholder="source.create"
+              list="audit-actions"
+            />
+            <datalist id="audit-actions">
+              {[...new Set((list.data?.items ?? []).map((entry) => entry.action))]
+                .sort()
+                .map((value) => (
+                  <option key={value} value={value} />
+                ))}
+            </datalist>
           </div>
           <div>
             <label className="label">Actor</label>
@@ -102,7 +165,16 @@ export function Audit() {
           </div>
           <div>
             <label className="label">Entity type</label>
-            <Input value={entityType} onChange={(event) => setEntityType(event.target.value)} placeholder="identity" />
+            <Select value={entityType} onChange={(event) => setEntityType(event.target.value)}>
+              <option value="">All types</option>
+              {[...new Set((list.data?.items ?? []).map((entry) => entry.entity_type))]
+                .sort()
+                .map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+            </Select>
           </div>
           <div>
             <label className="label">From</label>
