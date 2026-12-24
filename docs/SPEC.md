@@ -105,6 +105,18 @@ many entitlements.
 - **AuditEntry**: append-only; `actor`, `action`, `entity_type`, `entity_id`, `details` JSON,
   `created_at`, `prev_hash`, `hash` (SHA-256 chain). `GET /api/audit/verify` walks the chain.
 
+### 3.8 SaaS role catalog (Phase F)
+
+- **CatalogVendor / CatalogRole**: shipped, versioned data — vendor, product, docs URL, licence
+  note, reviewed date; role `key` (stable across refreshes), `name`, vendor `description`,
+  `category`, `tier` (owner/admin/member/other), `privileged` + `privileged_basis`
+  (`vendor_marked | sensitive_action | curated`) + `privileged_detail`, `source_url`, `actions`
+  (Entra), `is_default`.
+- **CatalogRoleOverride**: tenant-level `privileged` override; shipped data is never edited.
+- **EntitlementCatalogLink**: at most one catalog role per entitlement; `link_method`
+  (auto/manual/pattern), `confidence`, `dismissed`. A link never downgrades `is_privileged` and
+  fills an empty entitlement description from the vendor text.
+
 ## 4. Functional requirements
 
 ### F1 — Authentication & sessions
@@ -244,6 +256,20 @@ toggle, user menu). Sidebar groups:
 **Quality bar**: loading skeletons, empty states with a call to action, error boundaries, keyboard
 accessibility, responsive to 1280px (desktop-first, usable at 1024), consistent toasts.
 
+### F9 — SaaS role catalog (Phase F)
+
+- Shipped catalog of the built-in roles of common SaaS/cloud platforms (Microsoft Entra ID first,
+  then Google Workspace, Okta, GitHub, Slack), each with the vendor's description, a category and
+  tier, and a **privileged flag that is explainable** (`privileged_basis` + detail). Data is
+  versioned, source-linked and dated; it is refreshed by re-seeding, never by runtime calls.
+- Entitlements link to catalog roles automatically (connector-provided key, exact name) or through
+  admin naming patterns and manual links. A linked entitlement inherits the privileged flag (never
+  downgraded) and a description when it has none.
+- The catalog is shown where decisions are made: entitlement detail, certification items, access
+  profiles, the dashboard. Tenant overrides never edit shipped data.
+- Licensing: vendor descriptions verbatim only where the terms permit (CC BY 4.0 with
+  attribution); otherwise a short summary with the source link.
+
 ## 5. Connector config reference (JSON shapes)
 
 ```jsonc
@@ -342,10 +368,14 @@ GET  /api/dashboard                                  GET /api/health
 - Upload limits (50 MB) and content-type sniffing; filenames sanitized.
 - Rate-limit login attempts (in-memory, per-IP+username).
 
-## 9. Non-goals (v1)
+## 9. Non-goals
 
-Provisioning/write-back, SAML SSO, password management/MFA integrations, delta aggregation,
-workflow engine, custom rules, AI features, multi-tenancy, SCIM server.
+**v1 (phases A–E):** provisioning/write-back, SAML SSO, password management/MFA integrations, delta
+aggregation, workflow engine, custom rules, AI features, multi-tenancy, SCIM server.
+
+**F–J:** provisioning/write-back stays out of scope ("not yet" — owner's decision, 2026-12-24);
+live SaaS discovery through vendor OAuth APIs (the catalog is shipped data); everything else on
+the v1 list unchanged.
 
 ## 10. Acceptance criteria (definition of done)
 
@@ -367,3 +397,8 @@ A phase is done when **all** hold:
 | **C** | Entra connector sync + OIDC SSO; UI | docs/briefs/phase-c.md |
 | **D** | Generic Web API source (auth types, pagination, mapping, entitlements); UI | docs/briefs/phase-d.md |
 | **E** | Campaigns, access profiles, audit UI, polish, docs, release prep | docs/briefs/phase-e.md |
+| **F** | SaaS role catalog + explainable privileged classification (Entra directory-role ingestion, entitlement links, overrides) | docs/briefs/phase-f.md |
+| **G** | Email: SMTP integration (one settings modal for any provider), notification outbox with retries, certification notifications | docs/briefs/phase-g.md |
+| **H** | Access requests & approvals (routing, comments, in-app + email notifications) | docs/briefs/phase-h.md |
+| **I** | Policies: separation of duties, violations, preventive checks; risk signals (dormant accounts, privileged exposure, service accounts) | docs/briefs/phase-i.md |
+| **J** | Governance automation (campaign templates, recurrence, reminders/escalation), scheduled reports, production readiness (Postgres live, multi-worker, backup/upgrade, metrics, hardening) — 1.0.0 | docs/briefs/phase-j.md |
