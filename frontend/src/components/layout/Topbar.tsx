@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, KeyRound, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, KeyRound, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Badge } from '../ui/Badge';
+import type { Campaign, Identity } from '../../api/types';
+import { campaignsApi, identitiesApi, reviewsApi } from '../../api';
 
 function titleFromPath(pathname: string): { title: string; section?: string } {
   if (pathname === '/' || pathname === '') return { title: 'Dashboard' };
@@ -20,6 +23,8 @@ function titleFromPath(pathname: string): { title: string; section?: string } {
   const names: Record<string, string> = {
     entitlements: 'Entitlements',
     'access-profiles': 'Access profiles',
+    campaigns: 'Campaigns',
+    reviews: 'My reviews',
     audit: 'Audit log',
     users: 'Users & roles',
     settings: 'Settings',
@@ -34,10 +39,59 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<{ identities: Identity[]; campaigns: Campaign[] } | null>(null);
+  const [searching, setSearching] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
   const { title, section } = titleFromPath(location.pathname);
 
+  useEffect(() => {
+    reviewsApi
+      .counts()
+      .then((counts) => setPending(counts.pending))
+      .catch(() => setPending(0));
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      setResults(null);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      Promise.all([
+        identitiesApi.list({ q: query.trim(), limit: 5 }),
+        campaignsApi.list({ q: query.trim(), limit: 5 }),
+      ])
+        .then(([identities, campaigns]) => {
+          if (!cancelled) setResults({ identities: identities.items, campaigns: campaigns.items });
+        })
+        .catch(() => {
+          if (!cancelled) setResults({ identities: [], campaigns: [] });
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
   useEffect(() => setMenuOpen(false), [location.pathname]);
+
+  useEffect(() => {
+    if (!results) return;
+    const onClick = (event: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) setResults(null);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [results]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -64,15 +118,70 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         {section ? <p className="truncate text-xs text-slate-500 dark:text-slate-400">{section}</p> : null}
         <h1 className="truncate text-base font-semibold text-slate-900 dark:text-slate-50">{title}</h1>
       </div>
-      <div className="relative hidden w-72 md:block">
+      <div className="relative hidden w-80 md:block" ref={searchRef}>
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
-          placeholder="Search… (stub)"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search identities and campaigns…"
           className="input pl-9"
           aria-label="Global search"
         />
+        {query.trim().length >= 2 ? (
+          <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-pop dark:border-slate-800 dark:bg-slate-900">
+            {searching && !results ? (
+              <p className="px-4 py-2 text-xs text-slate-500">Searching…</p>
+            ) : results && results.identities.length + results.campaigns.length === 0 ? (
+              <p className="px-4 py-2 text-xs text-slate-500">No matches.</p>
+            ) : (
+              <>
+                {results?.identities.map((identity) => (
+                  <Link
+                    key={`i-${identity.id}`}
+                    to={`/identities/${identity.id}`}
+                    onClick={() => {
+                      setResults(null);
+                      setQuery('');
+                    }}
+                    className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <span className="truncate">{identity.display_name || identity.username}</span>
+                    <span className="text-xs text-slate-400">Identity</span>
+                  </Link>
+                ))}
+                {results?.campaigns.map((campaign) => (
+                  <Link
+                    key={`c-${campaign.id}`}
+                    to={`/campaigns/${campaign.id}`}
+                    onClick={() => {
+                      setResults(null);
+                      setQuery('');
+                    }}
+                    className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <span className="truncate">{campaign.name}</span>
+                    <span className="text-xs text-slate-400">Campaign</span>
+                  </Link>
+                ))}
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
+      <Link
+        to="/reviews"
+        className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        aria-label={pending > 0 ? `${pending} reviews pending` : 'My reviews'}
+        title="My reviews"
+      >
+        <Bell className="h-5 w-5" />
+        {pending > 0 ? (
+          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[11px] font-semibold text-white">
+            {pending}
+          </span>
+        ) : null}
+      </Link>
       <button
         type="button"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}

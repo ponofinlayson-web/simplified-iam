@@ -8,6 +8,7 @@ export { Modal } from './Modal';
 export { DataTable } from './DataTable';
 export type { Column } from './DataTable';
 export { Tabs, Skeleton, PageSkeleton, EmptyState, Stat } from './Misc';
+export { ProgressBar } from './Progress';
 export { Drawer } from './Drawer';
 export { ToastProvider, useToast } from './Toast';
 export type { ToastKind } from './Toast';

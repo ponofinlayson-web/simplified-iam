@@ -77,15 +77,19 @@ async def list_campaigns(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: CurrentUser,
     status: str | None = Query(default=None),
+    q: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> CampaignList:
-    """List campaigns, optionally filtered by status."""
+    """List campaigns, optionally filtered by status and name."""
     query = select(Campaign)
     count_query = select(func.count()).select_from(Campaign)
     if status:
         query = query.where(Campaign.status == status)
         count_query = count_query.where(Campaign.status == status)
+    if q:
+        query = query.where(Campaign.name.ilike(f"%{q}%"))
+        count_query = count_query.where(Campaign.name.ilike(f"%{q}%"))
     total = int(await db.scalar(count_query) or 0)
 
     rows = (

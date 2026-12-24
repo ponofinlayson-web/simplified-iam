@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  ClipboardCheck,
   Database,
   KeyRound,
+  Layers,
   Link2,
   ShieldAlert,
   Users,
@@ -23,11 +25,13 @@ import {
 import { dashboardApi } from '../api';
 import type { Dashboard as DashboardData, SyncRun } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
+
 import {
   Badge,
   Card,
   EmptyState,
   PageSkeleton,
+  ProgressBar,
   statusTone,
   Stat,
 } from '../components/ui';
@@ -88,6 +92,9 @@ function TopEntitlementsChart({ data }: { data: DashboardData['top_entitlements'
 export function Dashboard() {
   const { data, loading } = useAsync(() => dashboardApi.get(), []);
   if (loading || !data) return <PageSkeleton />;
+  const health = data.campaign_health;
+  const upcoming = data.upcoming_campaigns ?? [];
+  const topProfiles = data.top_access_profiles ?? [];
 
   const kpi = (key: string, fallback: number) => data.kpis?.[key]?.value ?? fallback;
   const uncorrelatedCount = Number(
@@ -104,6 +111,79 @@ export function Dashboard() {
         <Stat label="Accounts" value={kpi('accounts', 0)} icon={<Activity className="h-5 w-5" />} tone="violet" hint="Aggregated across sources" />
         <Stat label="Entitlements" value={kpi('entitlements', 0)} icon={<KeyRound className="h-5 w-5" />} tone="amber" hint={`${kpi('privileged', 0)} privileged`} />
         <Stat label="Uncorrelated" value={uncorrelatedCount || kpi('uncorrelated', 0)} icon={<Link2 className="h-5 w-5" />} tone={uncorrelatedCount > 0 ? 'rose' : 'emerald'} hint="Accounts without an identity" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card
+          title="Campaign health"
+          description="Open certification campaigns"
+          className="xl:col-span-2"
+        >
+          {health.active + health.draft + health.completed === 0 ? (
+            <EmptyState
+              icon={<ClipboardCheck className="h-5 w-5" />}
+              title="No campaigns yet"
+              description="Create a certification campaign to have reviewers approve or revoke access."
+              action={
+                <Link to="/campaigns" className="link text-sm">
+                  Open campaigns →
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Active</p>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-50">{health.active}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{health.draft} draft</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Pending items</p>
+                <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-50">{health.items_pending}</p>
+                {health.overdue > 0 ? (
+                  <Badge tone="rose">{health.overdue} overdue</Badge>
+                ) : health.due_soon > 0 ? (
+                  <Badge tone="amber">{health.due_soon} due soon</Badge>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Nothing overdue</p>
+                )}
+              </div>
+              <div className="col-span-2">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="uppercase tracking-wide">Completion</span>
+                  <span>{health.completion_percent}%</span>
+                </div>
+                <ProgressBar percent={health.completion_percent} className="mt-2" />
+              </div>
+            </div>
+          )}
+        </Card>
+
+        <Card title="Top access profiles" description="By holder count">
+          {topProfiles.length > 0 ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {topProfiles.slice(0, 5).map((profile) => (
+                <li key={profile.id} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <Link to="/access-profiles" className="truncate text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                      {profile.name}
+                    </Link>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {profile.source_name ?? `Source #?`} · {profile.entitlement_count} entitlements
+                    </p>
+                  </div>
+                  <Badge tone="slate">{profile.holder_count}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              icon={<Layers className="h-5 w-5" />}
+              title="No access profiles"
+              description="Bundle entitlements into a profile, then assign it to identities."
+            />
+          )}
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -187,6 +267,33 @@ export function Dashboard() {
         </Card>
 
         <div className="space-y-6">
+          <Card title="Upcoming due" description="Campaigns closest to their due date">
+            {upcoming.length > 0 ? (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {upcoming.map((campaign) => (
+                  <li key={campaign.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <Link
+                        to={`/campaigns/${campaign.id}`}
+                        className="block truncate text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        {campaign.name}
+                      </Link>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {campaign.pending} pending · {campaign.completion_percent}%
+                      </p>
+                    </div>
+                    <Badge tone={campaign.status === 'active' && campaign.due_at && new Date(campaign.due_at).getTime() < Date.now() ? 'rose' : 'slate'}>
+                      {campaign.due_at ? new Date(campaign.due_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'No due date'}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">No open campaigns.</p>
+            )}
+          </Card>
+
           <Card>
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">

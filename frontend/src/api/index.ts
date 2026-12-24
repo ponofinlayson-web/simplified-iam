@@ -192,7 +192,7 @@ export const accessProfilesApi = {
 };
 
 export const campaignsApi = {
-  list: (params?: { status?: CampaignStatus; limit?: number; offset?: number }) =>
+  list: (params?: { status?: CampaignStatus; q?: string; limit?: number; offset?: number }) =>
     api.get<{ items: Campaign[]; total: number }>('/api/campaigns', params),
   estimate: (scope: CampaignScope) =>
     api.post<{ total: number; identities: number; sources: number }>('/api/campaigns/estimate', {

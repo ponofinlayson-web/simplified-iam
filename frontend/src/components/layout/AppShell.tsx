@@ -15,10 +15,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="flex h-full overflow-hidden bg-slate-50 dark:bg-slate-950">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       <Sidebar collapsed={collapsed} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onToggleSidebar={toggle} />
-        <main className="flex-1 overflow-y-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
             {children ?? <Outlet />}
           </div>
