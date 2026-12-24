@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.bootstrap import admin_count, bootstrap_admin
 from app.core.settings import get_settings
+from app.core.version import get_version
 from app.db import SessionLocal, engine, ping
 from app.routers import (
     access_profiles,
@@ -26,6 +27,7 @@ from app.routers import (
     auth,
     dashboard,
     entitlements,
+    entra_auth,
     identities,
     identity_profiles,
     setup,
@@ -39,7 +41,7 @@ from app.services.sync_service import start_scheduler
 
 logger = logging.getLogger("simplified-iam")
 
-APP_VERSION = "0.1.0"
+APP_VERSION = get_version()
 
 
 async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None:
@@ -114,6 +116,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 app.include_router(auth.router)
+app.include_router(entra_auth.router)
 app.include_router(setup.router)
 app.include_router(dashboard.router)
 app.include_router(sources.router)

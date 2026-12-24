@@ -11,12 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import append_audit
 from app.core.auth import AdminUser, ReadUser
 from app.core.settings import get_settings
+from app.core.version import get_version
 from app.db import get_db
 from app.schemas.system import SettingsIn, SettingsOut
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
-APP_VERSION = "0.1.0"
+APP_VERSION = get_version()
 
 
 def _mask_database_url(url: str) -> str:

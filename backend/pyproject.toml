@@ -1,8 +1,7 @@
 [project]
 name = "simplified-iam-backend"
-version = "0.1.0"
+version = "0.3.0"
 description = "Simplified-IAM - self-hosted identity governance & administration API"
-readme = "../README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
@@ -20,6 +19,7 @@ dependencies = [
     "openpyxl>=3.1",
     "httpx>=0.27",
     "ldap3>=2.9.1",
+    "cryptography>=51.0.1",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +32,10 @@ dev = [
     "pytest-asyncio>=0.23",
     "httpx>=0.27",
 ]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = { find = { include = ["app*"] } }
