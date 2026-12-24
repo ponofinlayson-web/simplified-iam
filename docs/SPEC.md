@@ -270,6 +270,34 @@ accessibility, responsive to 1280px (desktop-first, usable at 1024), consistent 
 - Licensing: vendor descriptions verbatim only where the terms permit (CC BY 4.0 with
   attribution); otherwise a short summary with the source link.
 
+### F10 - Email & notifications (Phase G)
+
+- One settings modal configures any SMTP setup: provider presets that pre-fill fields, custom
+  mode with connection security (none / STARTTLS / implicit TLS), authentication (none / password
+  / OAuth2 client credentials), write-only secrets, TLS verification with optional CA, from/reply-to,
+  HELO, timeout, headers, dev sink; test connection and test message from the same modal.
+- Settings persist in the database (singleton) or come from the environment (read-only in the UI).
+- A durable outbox delivers with retries/backoff, dedupe, a delivery log and resend; the scheduler
+  pumps it. Certification notifications go by mail (launched, reminders, overdue/escalation,
+  completed, cancelled) through a generic `notify()` path later phases reuse.
+- Internal relay hosts and private IPs are allowed by design for SMTP; secrets never appear in
+  errors, logs, audit details or the outbox.
+
+### F11 - Access requests & approvals (Phase H)
+
+- Any signed-in user with a linked identity requests an **access profile** (for themselves, or a
+  manager for direct reports, or an administrator for anyone); inactive or non-requestable profiles
+  and access the recipient already holds are refused; duplicates and volume caps are enforced.
+- Routing: manager of the recipient, owner of the profile, administrators as fallback; modes per
+  profile (`default | none | manager | owner | manager_and_owner`), all required approvals in
+  parallel, a rejection ends the request, rejection needs a comment, and **nobody approves their own
+  submission**. Profiles with privileged entitlements are never auto-approved.
+- In-app notifications (bell, unread) and email through the outbox for submitted, approved,
+  rejected, cancelled, fulfilled and "ready to fulfil".
+- **No write-back**: approved requests are fulfilled by an administrator (checklist, mark
+  fulfilled) or detected automatically when a sync shows the recipient holds every entitlement of
+  the profile. Every state change is audited.
+
 ## 5. Connector config reference (JSON shapes)
 
 ```jsonc
