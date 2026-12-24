@@ -11,7 +11,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-FALLBACK_VERSION = "0.3.0"
+FALLBACK_VERSION = "0.4.0"
 DISTRIBUTION = "simplified-iam-backend"
 
 
