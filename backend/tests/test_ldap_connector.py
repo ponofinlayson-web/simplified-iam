@@ -448,11 +448,22 @@ def test_connector_type_ldap_rejects_unknown_extra_shape():
 
 
 def test_connector_type_entra_is_registered():
-    """Phase C: the Entra connector replaces the old 'later phase' stub."""
+    """Phase C: the Entra connector replaced the old 'later phase' stub."""
     validate_config("entra", {"tenant_id": "t", "client_id": "c"})
     with pytest.raises(ConnectorError, match="tenant"):
         validate_config("entra", {"tenant_id": "", "client_id": "c"})
-    with pytest.raises(ConnectorError, match="not available until a later phase"):
+
+
+def test_connector_type_web_api_is_registered():
+    """Phase D: the generic Web API connector replaced the old 'later phase' stub."""
+    validate_config(
+        "web_api",
+        {
+            "base_url": "https://api.example.com",
+            "accounts": {"endpoint": "/v1/users", "field_map": {"native_id": "id"}},
+        },
+    )
+    with pytest.raises(ConnectorError, match="base_url"):
         validate_config("web_api", {})
 
 

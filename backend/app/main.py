@@ -10,6 +10,7 @@ from typing import Any
 
 from alembic.config import Config
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -106,6 +107,27 @@ if get_settings().cors_origins:
     )
 if get_settings().trusted_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().trusted_hosts)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Return actionable validation errors without echoing the rejected input.
+
+    Pydantic's default body includes ``input``, which for a source payload can contain a
+    connector secret pasted into the wrong field. Only the location and the message are
+    returned, in the ``{detail: [{loc, msg, type}]}`` shape the SPA already renders.
+    """
+    errors = [
+        {
+            "loc": [str(part) for part in item.get("loc", ())],
+            "msg": item.get("msg", "Invalid value"),
+            "type": item.get("type", "value_error"),
+        }
+        for item in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.exception_handler(Exception)

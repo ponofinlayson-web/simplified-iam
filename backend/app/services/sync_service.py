@@ -140,6 +140,17 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
             app_roles=int(payload.get("app_roles", 0)),
             membership_mode=str(payload.get("membership_mode") or ""),
         )
+    if source.source_type == "web_api":
+        payload = await fetch_snapshot(
+            "web_api", dict(source.connector_config or {}), source.connector_secret
+        )
+        return SnapshotFetch(
+            records=list(payload["accounts"]),
+            label="Web API",
+            entitlement_catalog=list(payload["entitlements"]),
+            entries_skipped=int(payload.get("entries_skipped", 0)),
+            pages=int(payload.get("pages", 0)),
+        )
     records, filename = await _load_snapshot(source, db)
     return SnapshotFetch(records=records, label=filename)
 
@@ -211,6 +222,8 @@ async def run_sync(
         if snapshot.membership_mode:
             _append_log(run, f"Group membership resolved via {snapshot.membership_mode}")
         run.stats = result.as_stats()
+        run.stats["pages_fetched"] = snapshot.pages
+        run.stats["records_mapped"] = len(snapshot.records)
         for line in result.logs:
             _append_log(run, line)
         await _finish(db, run, status="success")

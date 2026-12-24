@@ -25,6 +25,9 @@ EMPTY_STATS: dict[str, int] = {
     "identities_updated": 0,
     "accounts_linked": 0,
     "entries_skipped": 0,
+    # Connector-level counters (0 for file sources, which read a single local snapshot).
+    "pages_fetched": 0,
+    "records_mapped": 0,
 }
 
 

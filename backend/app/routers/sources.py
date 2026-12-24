@@ -26,12 +26,16 @@ from app.models.identity_profile import IdentityProfile
 from app.models.source import DataSource
 from app.schemas.source import (
     CorrelationCriterion,
+    PreviewRecord,
     SourceCreate,
     SourceList,
     SourceOut,
     SourceUpdate,
+    WebApiPreviewOut,
+    WebApiPreviewRequest,
 )
 from app.services.connectors import ConnectorError, test_connection, validate_config
+from app.services.connectors import web_api as web_api_connector
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
 
@@ -355,3 +359,46 @@ async def validate_source_config(
     except ConnectorError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
+
+
+@router.post("/web-api/preview", response_model=WebApiPreviewOut)
+async def preview_web_api(
+    payload: WebApiPreviewRequest,
+    _: AdminUser,
+) -> WebApiPreviewOut:
+    """Fetch page 1 of a Web API source and return the mapped sample rows.
+
+    Works before the source exists, so the wizard can show exactly what a sync would
+    aggregate. The secret is used for this request only and is never echoed back.
+    """
+    try:
+        result = await web_api_connector.preview(payload.connector_config, payload.connector_secret)
+    except ValueError as exc:  # pydantic validation of the connector config
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WebApiPreviewOut(
+        ok=result.ok,
+        status_code=result.status_code,
+        latency_ms=result.latency_ms,
+        message=result.message,
+        sample_count=result.sample_count,
+        total_seen=result.total_seen,
+        skipped=result.skipped,
+        pages=result.pages,
+        records=[
+            PreviewRecord(
+                native_id=record.native_id,
+                account_name=record.account_name,
+                display_name=record.display_name,
+                email=record.email,
+                manager=record.manager,
+                department=record.department,
+                title=record.title,
+                location=record.location,
+                entitlements=list(record.entitlements),
+                attributes=dict(record.attributes),
+            )
+            for record in result.records
+        ],
+        skipped_reasons=list(result.skipped_reasons),
+        warnings=[],
+    )

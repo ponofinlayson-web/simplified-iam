@@ -340,6 +340,256 @@ class EntraConfig(BaseModel):
         )
 
 
+WEB_API_AUTH_TYPES = ("none", "basic", "bearer", "api_key", "oauth2_client_credentials")
+WEB_API_PAGINATION_TYPES = ("none", "limit_offset", "cursor", "next_link")
+WEB_API_ENTITLEMENT_MODES = ("account_field", "endpoint")
+WEB_API_METHODS = ("GET", "POST")
+# Account fields a Web API response path can be mapped onto. ``is_active`` is accepted too:
+# it lands in the record attributes, which is where the apply pipeline reads the flag from.
+WEB_API_FIELD_MAP_TARGETS = (
+    "native_id",
+    "account_name",
+    "display_name",
+    "email",
+    "manager",
+    "department",
+    "title",
+    "location",
+    "first_name",
+    "last_name",
+    "is_active",
+)
+WEB_API_MAX_RESPONSE_MB = 50
+WEB_API_MAX_PAGES = 200
+WEB_API_PREVIEW_ROWS = 10
+
+
+class WebApiAuth(BaseModel):
+    """Outbound authentication for a Web API source.
+
+    Only non-secret values live here. The single secret (bearer token, API key, password or
+    OAuth2 client secret) is stored in ``DataSource.connector_secret`` and never in this config.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field(
+        default="none", pattern=r"^(none|basic|bearer|api_key|oauth2_client_credentials)$"
+    )
+    username: str | None = Field(default=None, max_length=255)
+    header_name: str | None = Field(default=None, max_length=128)
+    token_url: str | None = Field(default=None, max_length=512)
+    client_id: str | None = Field(default=None, max_length=255)
+    scope: str | None = Field(default=None, max_length=1024)
+    audience: str | None = Field(default=None, max_length=1024)
+
+    @field_validator("header_name")
+    @classmethod
+    def _header_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        text = value.strip()
+        if not text:
+            return None
+        if any(character.isspace() for character in text) or ":" in text:
+            raise ValueError("header_name must be a single HTTP header name")
+        return text
+
+    @field_validator("token_url")
+    @classmethod
+    def _token_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        text = value.strip()
+        if not text.lower().startswith(("http://", "https://")):
+            raise ValueError("token_url must start with http:// or https://")
+        return text
+
+    @model_validator(mode="after")
+    def _check_requirements(self) -> WebApiAuth:
+        if self.type == "basic" and not (self.username or "").strip():
+            raise ValueError("basic auth needs a username")
+        if self.type == "api_key" and not self.header_name:
+            raise ValueError("api_key auth needs header_name")
+        if self.type == "oauth2_client_credentials":
+            if not self.token_url:
+                raise ValueError("oauth2_client_credentials needs token_url")
+            if not (self.client_id or "").strip():
+                raise ValueError("oauth2_client_credentials needs client_id")
+        return self
+
+
+class WebApiAccounts(BaseModel):
+    """The account aggregation request and its record extraction rules."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    endpoint: str = Field(min_length=1, max_length=2048)
+    method: str = Field(default="GET", pattern=r"^(GET|POST)$")
+    request_body: dict[str, Any] = Field(default_factory=dict)
+    record_path: str = Field(default="", max_length=512)
+    field_map: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("endpoint")
+    @classmethod
+    def _endpoint(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("endpoint must not be empty")
+        if any(character.isspace() for character in text):
+            raise ValueError("endpoint must not contain whitespace")
+        return text
+
+    @field_validator("field_map")
+    @classmethod
+    def _field_map(cls, value: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for target, path in value.items():
+            target_text = str(target).strip()
+            path_text = str(path).strip()
+            if not target_text or not path_text:
+                continue
+            if target_text not in WEB_API_FIELD_MAP_TARGETS:
+                raise ValueError(
+                    f"field_map target '{target_text}' is not one of "
+                    f"{', '.join(WEB_API_FIELD_MAP_TARGETS)}"
+                )
+            cleaned[target_text] = path_text
+        if "native_id" not in cleaned:
+            raise ValueError("field_map must map native_id")
+        return cleaned
+
+
+class WebApiEntitlements(BaseModel):
+    """How entitlement names are obtained: from an account field, or a catalog endpoint.
+
+    ``mode`` selects the source of the *names* on accounts; ``mode="endpoint"`` additionally
+    fetches a catalog that enriches each entitlement with a display name and description, but
+    memberships still come from the account field (the apply pipeline is account-driven).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: str = Field(default="account_field", pattern=r"^(account_field|endpoint)$")
+    field: str | None = Field(default=None, max_length=255)
+    separator: str = Field(default="|", max_length=8)
+    endpoint: str | None = Field(default=None, max_length=2048)
+    record_path: str = Field(default="", max_length=512)
+    name_field: str = Field(default="name", max_length=255)
+    type_field: str | None = Field(default=None, max_length=255)
+    description_field: str | None = Field(default=None, max_length=255)
+    type: str = Field(default="role", min_length=1, max_length=64)
+
+    @field_validator("endpoint")
+    @classmethod
+    def _endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if text and any(character.isspace() for character in text):
+            raise ValueError("entitlements.endpoint must not contain whitespace")
+        return text or None
+
+    @model_validator(mode="after")
+    def _check_requirements(self) -> WebApiEntitlements:
+        if not self.field:
+            raise ValueError("entitlements.field is required (memberships come from accounts)")
+        if self.mode == "endpoint" and not self.endpoint:
+            raise ValueError("entitlements.mode 'endpoint' needs an endpoint")
+        return self
+
+
+class WebApiPagination(BaseModel):
+    """Paging strategy for the accounts (and entitlement catalog) request.
+
+    ``limit_offset`` needs to know whether the offset parameter counts **records**
+    (``?limit=100&offset=200``) or **pages** (``?per_page=100&page=3``). ``offset_unit``
+    selects the unit and ``offset_start`` the first value sent (0 for record offsets, 1 for
+    the usual 1-based page numbering).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field(default="none", pattern=r"^(none|limit_offset|cursor|next_link)$")
+    page_size: int = Field(default=100, ge=1, le=10_000)
+    limit_param: str | None = Field(default=None, max_length=128)
+    offset_param: str | None = Field(default=None, max_length=128)
+    offset_unit: str = Field(default="records", pattern=r"^(records|pages)$")
+    offset_start: int | None = Field(default=None, ge=0, le=100_000)
+    cursor_param: str | None = Field(default=None, max_length=128)
+    next_link_path: str | None = Field(default=None, max_length=255)
+    cursor_path: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def _check_requirements(self) -> WebApiPagination:
+        if self.type == "limit_offset" and not self.offset_param:
+            raise ValueError("limit_offset pagination needs offset_param")
+        if self.type == "cursor" and not (self.cursor_param and self.cursor_path):
+            raise ValueError("cursor pagination needs cursor_param and cursor_path")
+        if self.type == "next_link" and not self.next_link_path:
+            raise ValueError("next_link pagination needs next_link_path")
+        return self
+
+    def offset_value(self, index: int) -> int:
+        """The offset parameter value for the zero-based page ``index``."""
+        start = self.offset_start
+        if self.offset_unit == "pages":
+            return (index + 1) if start is None else (start + index)
+        return (index * self.page_size) if start is None else (start + index * self.page_size)
+
+
+class WebApiConfig(BaseModel):
+    """Connector configuration for a generic REST/Web API source."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_url: str = Field(min_length=1, max_length=2048)
+    auth: WebApiAuth = Field(default_factory=WebApiAuth)
+    headers: dict[str, str] = Field(default_factory=dict)
+    accounts: WebApiAccounts
+    entitlements: WebApiEntitlements | None = None
+    pagination: WebApiPagination = Field(default_factory=WebApiPagination)
+    allowed_hosts: list[str] = Field(default_factory=list)
+    timeout_seconds: float = Field(default=20, ge=1, le=120)
+    max_pages: int = Field(default=WEB_API_MAX_PAGES, ge=1, le=10_000)
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        text = value.strip().rstrip("/")
+        if not text.lower().startswith(("http://", "https://")):
+            raise ValueError("base_url must start with http:// or https://")
+        return text
+
+    @field_validator("headers")
+    @classmethod
+    def _headers(cls, value: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for name, header_value in value.items():
+            text = str(name).strip()
+            if not text or ":" in text or any(character.isspace() for character in text):
+                raise ValueError(f"invalid header name '{name}'")
+            cleaned[text] = str(header_value)
+        return cleaned
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def _allowed_hosts(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            text = str(item).strip().lower().strip("/")
+            if text and text not in cleaned:
+                cleaned.append(text)
+        return cleaned
+
+    @property
+    def resolved_allowed_hosts(self) -> set[str]:
+        """Hosts a ``next_link`` may point at: the base host plus any configured extras."""
+        hosts = {urlparse(self.base_url).hostname or ""}
+        hosts.update(self.allowed_hosts)
+        return {host for host in hosts if host}
+
+
 class SourceBase(BaseModel):
     """Fields shared by source create and update."""
 
@@ -373,6 +623,8 @@ class SourceBase(BaseModel):
             LDAPConfig.model_validate(self.connector_config)
         elif self.source_type == "entra":
             EntraConfig.model_validate(self.connector_config)
+        elif self.source_type == "web_api":
+            WebApiConfig.model_validate(self.connector_config)
         return self
 
 
@@ -405,6 +657,8 @@ class SourceUpdate(BaseModel):
                 LDAPConfig.model_validate(self.connector_config)
             elif self.source_type == "entra":
                 EntraConfig.model_validate(self.connector_config)
+            elif self.source_type == "web_api":
+                WebApiConfig.model_validate(self.connector_config)
         return self
 
 
@@ -465,6 +719,29 @@ class PreviewRecord(BaseModel):
     location: str | None
     entitlements: list[str]
     attributes: dict[str, Any]
+
+
+class WebApiPreviewRequest(BaseModel):
+    """Pre-creation preview payload: config + optional secret, nothing is persisted."""
+
+    connector_config: dict[str, Any] = Field(default_factory=dict)
+    connector_secret: str | None = Field(default=None, max_length=4096)
+
+
+class WebApiPreviewOut(BaseModel):
+    """Mapped sample rows from a live Web API request (secrets are never echoed)."""
+
+    ok: bool
+    status_code: int
+    latency_ms: int
+    message: str
+    sample_count: int
+    total_seen: int
+    skipped: int
+    pages: int
+    records: list[PreviewRecord]
+    skipped_reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class PreviewOut(BaseModel):
