@@ -84,14 +84,29 @@ def login(page: Page, username: str, password: str) -> None:
     page.wait_for_timeout(2200)
 
 
+def rotate_if_forced(page: Page, current: str, new: str) -> None:
+    """Complete the forced password change a fresh dev boot triggers."""
+    if "/change-password" not in page.url:
+        return
+    page.fill("input[type=password] >> nth=0", current)
+    page.fill("input[type=password] >> nth=1", new)
+    page.fill("input[type=password] >> nth=2", new)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(2200)
+
+
 def admin_login(page: Page) -> str:
     """Log in as the bootstrap admin; returns the working password."""
     page.goto(f"{BASE}/login")
     page.wait_for_selector("input[autocomplete=username]")
     for password in ("admin", NEW_PASSWORD):
         login(page, "admin", password)
-        if "/login" not in page.url:
-            return password
+        if "/login" in page.url:
+            continue
+        rotate_if_forced(page, password, NEW_PASSWORD)
+        if "/login" in page.url:
+            login(page, "admin", NEW_PASSWORD)
+        return NEW_PASSWORD if "/login" not in page.url and password == "admin" else password
     raise SystemExit("could not log in as admin with 'admin' or the rotated password")
 
 
@@ -260,16 +275,27 @@ def main() -> None:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
         page = ctx.new_page()
         page.set_default_timeout(25_000)
+        # Chromium logs "Failed to load resource" for every non-2xx response; those are
+        # already tracked (with URLs) by the response listener below.
         page.on(
             "console",
-            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+            lambda msg: (
+                console_errors.append(msg.text)
+                if msg.type == "error" and "Failed to load resource" not in msg.text
+                else None
+            ),
         )
         page.on("pageerror", lambda exc: console_errors.append(f"pageerror: {exc}"))
+        # /auth/me 401 is the expected unauthenticated boot probe; the first login attempt
+        # with the bootstrap password is expected to fail once it has been rotated.
+        expected = ("/api/auth/me", "/api/auth/login")
         page.on(
             "response",
             lambda resp: (
                 api_failures.append(f"{resp.status} {resp.url}")
-                if resp.status >= 400 and "/api/" in resp.url
+                if resp.status >= 400
+                and "/api/" in resp.url
+                and not any(resp.url.split("?")[0].endswith(path) for path in expected)
                 else None
             ),
         )
@@ -333,12 +359,7 @@ def main() -> None:
         page.goto(f"{BASE}/login")
         page.wait_for_selector("input[autocomplete=username]")
         login(page, "reviewer-e", REVIEWER_PASSWORD)
-        if "/change-password" in page.url:
-            page.fill("input[type=password] >> nth=0", REVIEWER_PASSWORD)
-            page.fill("input[type=password] >> nth=1", "Reviewer-Pass-2027!")
-            page.fill("input[type=password] >> nth=2", "Reviewer-Pass-2027!")
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(2000)
+        rotate_if_forced(page, REVIEWER_PASSWORD, REVIEWER_PASSWORD)
         page.goto(f"{BASE}/reviews")
         page.wait_for_selector("text=Q1 access certification")
         shot(page, "57-my-reviews")

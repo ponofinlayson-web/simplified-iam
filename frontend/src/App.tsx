@@ -47,6 +47,11 @@ function RequireAuth({
   return <>{children}</>;
 }
 
+function HomeOrReviews() {
+  const { user } = useAuth();
+  return user?.role === 'reviewer' ? <Navigate to="/reviews" replace /> : <Dashboard />;
+}
+
 export function App() {
   return (
     <ErrorBoundary>
@@ -69,7 +74,7 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route index element={<Dashboard />} />
+          <Route index element={<HomeOrReviews />} />
           <Route path="sources" element={<Sources />} />
           <Route path="sources/new" element={<SourceWizard />} />
           <Route path="sources/:id" element={<SourceDetail />} />

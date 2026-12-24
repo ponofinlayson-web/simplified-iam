@@ -16,10 +16,12 @@ import {
 import type { ComponentType } from 'react';
 import { Inbox } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
+import type { Role } from '../../api/types';
 
 interface NavItem {
   to: string;
   label: string;
+  roles?: Role[];
   icon: ComponentType<{ className?: string }>;
   adminOnly?: boolean;
 }
@@ -37,31 +39,31 @@ const GROUPS: NavGroup[] = [
   {
     label: 'Identity',
     items: [
-      { to: '/identities', label: 'Identities', icon: Users },
-      { to: '/identities/profiles', label: 'Identity Profiles', icon: FileSpreadsheet },
+      { to: '/identities', label: 'Identities', icon: Users, roles: ['admin', 'auditor'] },
+      { to: '/identities/profiles', label: 'Identity Profiles', icon: FileSpreadsheet, roles: ['admin', 'auditor'] },
     ],
   },
   {
     label: 'Sources',
     items: [
-      { to: '/sources', label: 'Sources', icon: Database },
-      { to: '/syncs', label: 'Sync Runs', icon: Activity },
-      { to: '/uncorrelated', label: 'Uncorrelated Accounts', icon: Link2 },
+      { to: '/sources', label: 'Sources', icon: Database, roles: ['admin', 'auditor'] },
+      { to: '/syncs', label: 'Sync Runs', icon: Activity, roles: ['admin', 'auditor'] },
+      { to: '/uncorrelated', label: 'Uncorrelated Accounts', icon: Link2, roles: ['admin', 'auditor'] },
     ],
   },
   {
     label: 'Access',
     items: [
-      { to: '/entitlements', label: 'Entitlements', icon: KeyRound },
-      { to: '/access-profiles', label: 'Access Profiles', icon: Layers },
+      { to: '/entitlements', label: 'Entitlements', icon: KeyRound, roles: ['admin', 'auditor'] },
+      { to: '/access-profiles', label: 'Access Profiles', icon: Layers, roles: ['admin', 'auditor'] },
     ],
   },
   {
     label: 'Compliance',
     items: [
-      { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck },
+      { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck, roles: ['admin', 'auditor'] },
       { to: '/reviews', label: 'My Reviews', icon: Inbox },
-      { to: '/audit', label: 'Audit Log', icon: ScrollText },
+      { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['admin', 'auditor'] },
     ],
   },
   {
@@ -76,6 +78,7 @@ const GROUPS: NavGroup[] = [
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const role = user?.role ?? 'auditor';
 
   return (
     <aside
@@ -96,7 +99,9 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {GROUPS.map((group) => {
-          const items = group.items.filter((item) => !item.adminOnly || isAdmin);
+          const items = group.items.filter(
+            (item) => (!item.adminOnly || isAdmin) && (!item.roles || item.roles.includes(role)),
+          );
           if (items.length === 0) return null;
           return (
             <div key={group.label}>
