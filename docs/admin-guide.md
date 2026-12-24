@@ -98,8 +98,9 @@ docker compose --profile directory up -d --build   # adds the glauth LDAP v3 ser
 Host ports are `13890` (LDAP) and `1636` (LDAPS). Service account
 `cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe`, `asmith`, … with
 password `jdoepass`. In the wizard use host `directory`, base DN `dc=corp,dc=example,dc=com`,
-flavour *OpenLDAP / other*, account attribute `uid`, and for LDAPS the CA from
-`deploy/glauth/directory-ca.pem`.
+filter `(objectClass=posixAccount)` (glauth is POSIX-flavoured, so neither the Active Directory
+nor the generic `person` default matches), account attribute `uid`, membership attribute
+`memberOf`, and for LDAPS the CA from `deploy/glauth/directory-ca.pem`.
 
 ## 3. Aggregation and the deletion guard
 
