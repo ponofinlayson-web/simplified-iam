@@ -6,21 +6,30 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Database,
   FileSpreadsheet,
   Globe,
   KeyRound,
   Network,
   Upload,
+  Webhook,
   XCircle,
 } from 'lucide-react';
 import { sourcesApi } from '../api';
-import type { CorrelationCriterion, FileMapping } from '../api/types';
+import type { CorrelationCriterion, FileMapping, PreviewRecord } from '../api/types';
 import {
   EntraConnectionFields,
   buildEntraConfig,
   initialEntraState,
 } from '../components/entra/EntraConnection';
+import {
+  WebApiConnectionFields,
+  WebApiSchemaFields,
+  buildWebApiConfig,
+  initialWebApiState,
+  validateWebApiConnection,
+  validateWebApiSchema,
+  webApiSecret,
+} from '../components/webapi/WebApiConnection';
 import {
   LdapConnectionFields,
   LdapEncryptionBadge,
@@ -39,7 +48,7 @@ const SOURCE_TYPES = [
   { value: 'delimited_file', label: 'Delimited file', description: 'CSV, TSV or XLSX upload', icon: FileSpreadsheet, enabled: true },
   { value: 'ldap', label: 'LDAP / Active Directory', description: 'Sync users and groups, sign in with directory passwords', icon: Network, enabled: true },
   { value: 'entra', label: 'Microsoft Entra ID', description: 'Sync users, groups and app roles from Microsoft Graph', icon: Globe, enabled: true },
-  { value: 'web_api', label: 'Web API', description: 'Coming in Phase D', icon: Database, enabled: false },
+  { value: 'web_api', label: 'Web API', description: 'Any REST API with JSON responses', icon: Webhook, enabled: true },
 ];
 
 const ACCOUNT_FIELDS: { key: keyof FileMapping; label: string; required?: boolean }[] = [
@@ -54,6 +63,14 @@ const ACCOUNT_FIELDS: { key: keyof FileMapping; label: string; required?: boolea
 ];
 
 const IDENTITY_ATTRS = ['username', 'email', 'display_name', 'first_name', 'last_name', 'department', 'title', 'location'];
+
+const WEB_API_AUTH_LABELS: Record<string, string> = {
+  none: 'none',
+  basic: 'basic',
+  bearer: 'bearer token',
+  api_key: 'API key header',
+  oauth2_client_credentials: 'OAuth2 client credentials',
+};
 
 function StepDots({ current }: { current: StepIndex }) {
   return (
@@ -123,6 +140,8 @@ export function SourceWizard() {
 
   const [ldap, setLdap] = useState(initialLdapState);
   const [entra, setEntra] = useState(initialEntraState);
+  const [webApi, setWebApi] = useState(initialWebApiState);
+  const [webApiPreviewRows, setWebApiPreviewRows] = useState<PreviewRecord[]>([]);
 
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -135,6 +154,7 @@ export function SourceWizard() {
   const columns = detected?.columns ?? [];
   const isLdap = sourceType === 'ldap';
   const isEntra = sourceType === 'entra';
+  const isWebApi = sourceType === 'web_api';
 
   const canNext = useMemo(() => {
     switch (step) {
@@ -147,16 +167,20 @@ export function SourceWizard() {
         if (isEntra) {
           return Boolean(name.trim() && entra.tenantId.trim() && entra.clientId.trim() && entra.clientSecret);
         }
+        if (isWebApi) {
+          return Boolean(name.trim() && webApi.baseUrl.trim() && webApi.accountsEndpoint.trim());
+        }
         return name.trim().length > 0 && (file !== null || columns.length > 0);
       case 2:
         if (isLdap || isEntra) return true;
+        if (isWebApi) return Boolean(webApi.fieldMap.native_id?.trim());
         return Boolean(mapping.native_id) && columns.length > 0;
       case 3:
         return criteria.every((criterion) => criterion.account_attr && criterion.identity_attr);
       default:
         return true;
     }
-  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, isEntra, ldap, entra]);
+  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
 
   const validateStep = useCallback((): boolean => {
     const errors: Record<string, string> = {};
@@ -182,20 +206,27 @@ export function SourceWizard() {
         if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 999) {
           errors.pageSize = 'Page size must be between 1 and 999';
         }
+      } else if (isWebApi) {
+        Object.assign(errors, validateWebApiConnection(webApi));
       } else if (!file && columns.length === 0) {
         errors.file = 'Upload a sample file to detect columns';
       }
     }
     if (step === 2 && !isLdap && !isEntra) {
-      if (!mapping.native_id) errors.native_id = 'Map a column to Native ID';
+      if (isWebApi) {
+        Object.assign(errors, validateWebApiSchema(webApi));
+      } else if (!mapping.native_id) {
+        errors.native_id = 'Map a column to Native ID';
+      }
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [step, name, file, columns.length, mapping.native_id, isLdap, isEntra, ldap, entra]);
+  }, [step, name, file, columns.length, mapping.native_id, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
 
   const buildConfig = useCallback((): Record<string, unknown> => {
     if (isLdap) return buildLdapConfig(ldap) as unknown as Record<string, unknown>;
     if (isEntra) return buildEntraConfig(entra);
+    if (isWebApi) return buildWebApiConfig(webApi) as unknown as Record<string, unknown>;
     const fileMapping: Record<string, unknown> = {};
     for (const [key, column] of Object.entries(mapping)) {
       if (column) fileMapping[key] = column;
@@ -211,7 +242,7 @@ export function SourceWizard() {
       columns,
       mapping: fileMapping,
     };
-  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, ldap, entra]);
+  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
 
   const runPreview = async (selected: File) => {
     setPreviewing(true);
@@ -274,6 +305,15 @@ export function SourceWizard() {
         const parts = [result.message];
         if (result.tenant_id) parts.push(`tenant=${result.tenant_id}`);
         setTestResult({ ok: true, message: parts.join(' · ') });
+      } else if (isWebApi) {
+        // The Web API test *is* the preview: it fetches page 1 with the secret and returns the
+        // mapped rows, so the admin sees exactly what a sync would ingest.
+        const result = await sourcesApi.previewWebApi(
+          buildConfig(),
+          webApiSecret(webApi),
+        );
+        setWebApiPreviewRows(result.sample ?? []);
+        setTestResult({ ok: true, message: result.message });
       } else {
         const result = await sourcesApi.validateConfig('delimited_file', buildConfig());
         setTestResult({ ok: true, message: result.message || 'Configuration is valid' });
@@ -298,14 +338,15 @@ export function SourceWizard() {
         connector_config: buildConfig(),
         ...(isLdap ? { connector_secret: ldap.bindPassword } : {}),
         ...(isEntra ? { connector_secret: entra.clientSecret } : {}),
+        ...(isWebApi ? { connector_secret: webApiSecret(webApi) } : {}),
         correlation_config: criteria,
         sync_interval_minutes: syncInterval ? Number(syncInterval) : null,
         delete_guard_percent: deleteGuard,
       });
-      if (isLdap || isEntra) {
+      if (isLdap || isEntra || isWebApi) {
         await sourcesApi.sync(source.id);
       }
-      if (file && !isLdap && !isEntra) {
+      if (file && !isLdap && !isEntra && !isWebApi) {
         await sourcesApi.upload(source.id, file);
       }
       toast(
@@ -313,9 +354,11 @@ export function SourceWizard() {
         'Source created',
         isLdap || isEntra
           ? 'First sync started from the directory.'
-          : file
-            ? 'First sync started from the uploaded file.'
-            : 'You can upload a file from the source page.',
+          : isWebApi
+            ? 'First sync started from the API.'
+            : file
+              ? 'First sync started from the uploaded file.'
+              : 'You can upload a file from the source page.',
       );
       navigate(`/sources/${source.id}`);
     } catch (err) {
@@ -342,7 +385,7 @@ export function SourceWizard() {
       ) : null}
 
       {step === 0 ? (
-        <StepPanel step={0} title="Choose a source type" description="Delimited files, LDAP / Active Directory and Microsoft Entra ID are available now.">
+        <StepPanel step={0} title="Choose a source type" description="Delimited files, LDAP / Active Directory, Microsoft Entra ID and generic Web APIs are available now.">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SOURCE_TYPES.map((type) => {
               const Icon = type.icon;
@@ -355,13 +398,29 @@ export function SourceWizard() {
                   onClick={() => setSourceType(type.value)}
                   className={`rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     selected
-                      ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20 dark:border-indigo-400 dark:bg-indigo-500/10'
+                      ? type.value === 'web_api'
+                        ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-500/20 dark:border-teal-400 dark:bg-teal-500/10'
+                        : 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20 dark:border-indigo-400 dark:bg-indigo-500/10'
                       : 'border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <Icon className={`h-6 w-6 ${selected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} />
-                    {selected ? <CheckCircle2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" /> : null}
+                    <Icon
+                      className={`h-6 w-6 ${
+                        selected
+                          ? type.value === 'web_api'
+                            ? 'text-teal-600 dark:text-teal-400'
+                            : 'text-indigo-600 dark:text-indigo-400'
+                          : 'text-slate-400'
+                      }`}
+                    />
+                    {selected ? (
+                      <CheckCircle2
+                        className={`h-5 w-5 ${
+                          type.value === 'web_api' ? 'text-teal-600 dark:text-teal-400' : 'text-indigo-600 dark:text-indigo-400'
+                        }`}
+                      />
+                    ) : null}
                   </div>
                   <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">{type.label}</p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{type.description}</p>
@@ -412,6 +471,46 @@ export function SourceWizard() {
                 state={entra}
                 errors={fieldErrors}
                 onChange={(patch) => setEntra((current) => ({ ...current, ...patch }))}
+              />
+            </div>
+          </StepPanel>
+        ) : isWebApi ? (
+          <StepPanel
+            step={1}
+            title="API connection"
+            description="Point at a REST API that returns JSON, choose how to authenticate and how to page."
+          >
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Source name" error={fieldErrors.name}>
+                  <Input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="SaaS user directory"
+                    autoFocus
+                  />
+                </Field>
+                <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                  <Input
+                    type="number"
+                    min={5}
+                    value={syncInterval}
+                    onChange={(event) => setSyncInterval(event.target.value)}
+                    placeholder="e.g. 60"
+                  />
+                </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <Input
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Users and roles from the SaaS admin API"
+                  />
+                </Field>
+              </div>
+              <WebApiConnectionFields
+                state={webApi}
+                errors={fieldErrors}
+                onChange={(patch) => setWebApi((current) => ({ ...current, ...patch }))}
               />
             </div>
           </StepPanel>
@@ -488,6 +587,18 @@ export function SourceWizard() {
         isLdap ? (
           <StepPanel step={2} title="Accounts & entitlements" description="Choose which LDAP attributes become account fields and group memberships.">
             <LdapSchemaFields state={ldap} onChange={(patch) => setLdap((current) => ({ ...current, ...patch }))} />
+          </StepPanel>
+        ) : isWebApi ? (
+          <StepPanel
+            step={2}
+            title="Records & mapping"
+            description="Extract the account records from each response and map their fields."
+          >
+            <WebApiSchemaFields
+              state={webApi}
+              errors={fieldErrors}
+              onChange={(patch) => setWebApi((current) => ({ ...current, ...patch }))}
+            />
           </StepPanel>
         ) : isEntra ? (
           <StepPanel step={2} title="Accounts & entitlements" description="Entra accounts come from Graph with a fixed field mapping.">
@@ -593,7 +704,9 @@ export function SourceWizard() {
                   >
                     {(isLdap
                       ? [...new Set(['email', 'account_name', 'native_id', ldap.accountAttr])]
-                      : [...new Set([...Object.values(mapping).filter(Boolean), 'email', 'account_name', 'native_id'])]
+                      : isWebApi
+                        ? ['email', 'account_name', 'native_id']
+                        : [...new Set([...Object.values(mapping).filter(Boolean), 'email', 'account_name', 'native_id'])]
                     ).map((column) => (
                       <option key={column} value={column}>
                         {column}
@@ -685,7 +798,7 @@ export function SourceWizard() {
               </div>
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {isLdap ? 'Directory' : isEntra ? 'Entra tenant' : 'Mapping'}
+                  {isLdap ? 'Directory' : isEntra ? 'Entra tenant' : isWebApi ? 'API' : 'Mapping'}
                 </p>
                 {isLdap ? (
                   <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
@@ -733,6 +846,40 @@ export function SourceWizard() {
                       {entra.includeGroups && entra.groupTypes.length > 0 ? ` (${entra.groupTypes.join(', ')})` : ''}
                     </li>
                   </ul>
+                ) : isWebApi ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Base URL:</span>{' '}
+                      <span className="font-mono text-xs">{webApi.baseUrl}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Accounts:</span>{' '}
+                      <span className="font-mono text-xs">
+                        {webApi.accountsMethod} {webApi.accountsEndpoint}
+                      </span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Auth:</span>{' '}
+                      {WEB_API_AUTH_LABELS[webApi.authType]}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Pagination:</span>{' '}
+                      {webApi.paginationType === 'none' ? 'single page' : webApi.paginationType.replace('_', ' ')}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Record path:</span>{' '}
+                      <span className="font-mono text-xs">{webApi.recordPath || '(whole payload)'}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Mapped fields:</span>{' '}
+                      {Object.values(webApi.fieldMap).filter(Boolean).length}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Entitlements:</span>{' '}
+                      <span className="font-mono text-xs">{webApi.entitlementsField}</span>
+                      {webApi.entitlementsMode === 'endpoint' ? ` + catalog ${webApi.entitlementsEndpoint}` : ''}
+                    </li>
+                  </ul>
                 ) : (
                   <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
                     {ACCOUNT_FIELDS.filter((field) => mapping[field.key]).map((field) => (
@@ -778,6 +925,37 @@ export function SourceWizard() {
                 </div>
               ) : null}
             </div>
+
+            {isWebApi && webApiPreviewRows.length > 0 ? (
+              <div>
+                <p className="label">Sample records from page 1</p>
+                <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+                  These are the mapped rows a sync would ingest — exactly what the API returned.
+                </p>
+                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                    <thead className="bg-slate-50 dark:bg-slate-900">
+                      <tr>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Native ID</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Account</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Email</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Entitlements</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {webApiPreviewRows.map((row, index) => (
+                        <tr key={`${row.native_id}-${index}`}>
+                          <td className="px-3 py-2 font-mono text-xs">{row.native_id ?? '—'}</td>
+                          <td className="px-3 py-2">{row.account_name ?? row.display_name ?? '—'}</td>
+                          <td className="px-3 py-2">{row.email ?? '—'}</td>
+                          <td className="px-3 py-2 text-xs">{row.entitlements.join(', ') || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
           </div>
         </StepPanel>
       ) : null}

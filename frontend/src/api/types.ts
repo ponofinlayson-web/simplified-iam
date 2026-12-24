@@ -95,6 +95,94 @@ export interface LdapTestResult {
   graph_base?: string;
 }
 
+export type WebApiAuthType = 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2_client_credentials';
+
+export interface WebApiAuth {
+  type: WebApiAuthType;
+  username?: string;
+  header_name?: string;
+  token_url?: string;
+  client_id?: string;
+  scope?: string;
+}
+
+export type WebApiPaginationType = 'none' | 'limit_offset' | 'cursor' | 'next_link';
+
+export interface WebApiPagination {
+  type: WebApiPaginationType;
+  page_size?: number;
+  limit_param?: string;
+  offset_param?: string;
+  offset_unit?: 'records' | 'pages';
+  offset_start?: number;
+  cursor_param?: string;
+  cursor_path?: string;
+  next_link_path?: string;
+}
+
+export interface WebApiFieldMap {
+  native_id?: string;
+  account_name?: string;
+  display_name?: string;
+  email?: string;
+  manager?: string;
+  department?: string;
+  title?: string;
+  location?: string;
+  first_name?: string;
+  last_name?: string;
+  is_active?: string;
+  [key: string]: string | undefined;
+}
+
+export interface WebApiEndpoint {
+  endpoint: string;
+  method?: 'GET' | 'POST';
+  request_body?: unknown;
+  record_path?: string;
+  field_map?: WebApiFieldMap;
+  /** Entitlement names when `mode` is "field" on the entitlements block. */
+  name_field?: string;
+  description_field?: string;
+  type_field?: string;
+  type?: string;
+}
+
+export interface WebApiEntitlements {
+  /** `account_field` reads names off each account; `endpoint` also fetches a catalog. */
+  mode: 'account_field' | 'endpoint';
+  /** Account-record path holding the entitlement names. Always required. */
+  field: string;
+  separator?: string;
+  endpoint?: string;
+  record_path?: string;
+  name_field?: string;
+  description_field?: string;
+  type_field?: string;
+  type?: string;
+}
+
+export interface WebApiConfig {
+  base_url: string;
+  auth: WebApiAuth;
+  headers?: Record<string, string>;
+  accounts: WebApiEndpoint;
+  pagination?: WebApiPagination;
+  entitlements?: WebApiEntitlements;
+  timeout_seconds?: number;
+  max_pages?: number;
+  allowed_hosts?: string[];
+}
+
+export interface WebApiPreview {
+  ok: boolean;
+  message: string;
+  sample_count: number;
+  total_seen: number;
+  pages: number;
+  sample: PreviewRecord[];
+}
+
 /** Open-shape config for sources whose type has no dedicated interface (e.g. Entra). */
 export type ConnectorConfig = Record<string, unknown>;
 

@@ -12,8 +12,16 @@ import {
   Upload,
 } from 'lucide-react';
 import { entitlementsApi, sourcesApi, syncsApi } from '../api';
-import type { Account, CorrelationCriterion, Source, SyncRun, UncorrelatedAccount } from '../api/types';
+import type {
+  Account,
+  CorrelationCriterion,
+  Source,
+  SyncRun,
+  UncorrelatedAccount,
+  WebApiConfig,
+} from '../api/types';
 import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
+import { WebApiConfigCard } from '../components/webapi/WebApiConfigCard';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -243,7 +251,7 @@ export function SourceDetail() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!isLdap ? (
+          {!isLdap && data.source_type !== 'web_api' ? (
             <label className="btn-secondary cursor-pointer">
               <Upload className="h-4 w-4" />
               {uploading ? 'Uploading…' : 'Upload file'}
@@ -384,6 +392,8 @@ export function SourceDetail() {
               </div>
             </dl>
           </Card>
+        ) : data.source_type === 'web_api' ? (
+          <WebApiConfigCard config={data.connector_config as unknown as WebApiConfig} hasSecret={data.has_secret} />
         ) : (
           <Card title="Configuration" description="How this source is parsed and mapped">
             <pre className="overflow-x-auto rounded-lg bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">

@@ -23,6 +23,7 @@ import type {
   SyncRunList,
   UncorrelatedAccount,
   User,
+  WebApiPreview,
 } from './types';
 
 export interface ListParams extends Query {
@@ -83,6 +84,12 @@ export const sourcesApi = {
   validateConfig: (source_type: string, connector_config: Record<string, unknown>, connector_secret?: string) =>
     api.post<LdapTestResult>('/api/sources/validate-config', {
       source_type,
+      connector_config,
+      ...(connector_secret ? { connector_secret } : {}),
+    }),
+  /** Fetch page 1 of a Web API config and return the mapped sample rows. */
+  previewWebApi: (connector_config: Record<string, unknown>, connector_secret?: string) =>
+    api.post<WebApiPreview>('/api/sources/web-api/preview', {
       connector_config,
       ...(connector_secret ? { connector_secret } : {}),
     }),
