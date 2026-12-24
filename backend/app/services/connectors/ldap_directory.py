@@ -131,19 +131,21 @@ def _as_list(value: Any) -> list[str]:
 def dn_to_cn(dn: str) -> str:
     """Extract the first RDN value of a DN (``cn=admins,ou=groups,…`` → ``admins``).
 
-    Falls back to the whole DN when no attribute value can be extracted.
+    Quoted values (``cn="Doe, Jane",…``) keep their embedded commas. Falls back to the
+    whole DN when no attribute value can be extracted.
     """
     if not dn:
         return ""
-    first = dn.split(",")[0].strip()
-    if "=" in first:
-        _, _, value = first.partition("=")
-        value = value.strip()
-        if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
-            value = value[1:-1]
-        if value:
-            return value
-    return dn
+    text = dn.strip()
+    if "=" not in text:
+        return dn
+    _, _, value = text.partition("=")
+    value = value.lstrip()
+    if value.startswith('"'):
+        end = value.find('"', 1)
+        if end > 0:
+            return value[1:end]
+    return value.split(",", 1)[0].strip() or dn
 
 
 def _entry_account_value(entry: Any, account_attr: str) -> str | None:
@@ -247,7 +249,9 @@ def _fetch_accounts_sync(
             if not cookie:
                 break
             if pages >= settings.ldap_max_pages:
-                logger.warning("LDAP paged search stopped at %s pages", pages)
+                logger.warning(
+                    "LDAP paged search stopped after %s page(s) (ldap_max_pages)", pages
+                )
                 break
     finally:
         _safe_unbind(connection)
@@ -258,6 +262,9 @@ def _page_cookie(connection: ldap3.Connection) -> str | None:
     """Read the paged-results cookie from the last search, if any."""
     controls = getattr(connection.result, "controls", None) or {}
     paged = controls.get("1.2.840.113556.1.4.319")
+    if not paged and controls:
+        # some servers return the control under a different key
+        paged = next((value for value in controls.values() if value), None)
     if not paged:
         return None
     value = paged.get("value") if isinstance(paged, dict) else getattr(paged, "value", None)
@@ -393,7 +400,7 @@ def _map_exception(exc: Exception) -> LDAPConnectorError:
     text = str(exc)
     if isinstance(exc, ldap3.core.exceptions.LDAPBindError):
         return LDAPConnectorError("Service account bind failed: invalid credentials")
-    if isinstance(exc, ldap3.core.exceptions.LDAPInvalidDNError):
+    if isinstance(exc, ldap3.core.exceptions.LDAPInvalidDnError):
         return LDAPConnectorError(f"Invalid distinguished name: {text}")
     if "unreachable" in text.lower() or "getaddrinfo" in text.lower() or isinstance(
         exc, OSError
