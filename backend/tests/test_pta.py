@@ -360,3 +360,58 @@ async def test_pta_login_rejected_by_directory_returns_401(
     audit = await db.scalar(select(AuditEntry).where(AuditEntry.action == "pta_login_failed"))
     assert audit is not None
     assert audit.details["reason"] == "directory_rejected"
+
+
+async def test_pta_lockout_after_max_wrong_passwords(
+    client, db, ldap_source, directory_identity, monkeypatch: pytest.MonkeyPatch
+):
+    """Max-login-attempts wrong directory passwords lock the identity out like a local login."""
+    from ldap3.core.exceptions import LDAPInvalidCredentialsResult
+
+    from app.core.security import clear_failed_logins
+    from app.core.settings import get_settings
+
+    entry = FakeEntry("cn=jdoe,ou=people,dc=corp,dc=example,dc=com", {"uid": ["jdoe"]})
+    connection = FakePtaConnection([entry])
+
+    def bind_rejects_users():
+        if connection.user and connection.user.startswith("cn=svc-iam"):
+            return True
+        raise LDAPInvalidCredentialsResult("invalidCredentials")
+
+    connection.bind = bind_rejects_users  # type: ignore[method-assign]
+    _install_connections(monkeypatch, connection)
+    await db.commit()
+    clear_failed_logins("jdoe", "testclient")
+
+    limit = get_settings().max_login_attempts
+    for _ in range(limit):
+        response = await client.post(
+            "/api/auth/login", json={"username": "jdoe", "password": "wrong-password"}
+        )
+        assert response.status_code == 401
+
+    # The correct password must now be refused without ever reaching the directory.
+    response = await client.post(
+        "/api/auth/login", json={"username": "jdoe", "password": "jdoepass"}
+    )
+    assert response.status_code == 423
+    assert "locked" in response.json()["detail"].lower()
+    clear_failed_logins("jdoe", "testclient")
+
+
+async def test_ldap_source_secret_is_write_only(admin_client, db, ldap_source):
+    """No LDAP API response ever carries the bind password: only `has_secret`."""
+    source, _profile = ldap_source
+    await db.commit()
+
+    listed = await admin_client.get("/api/sources")
+    assert listed.status_code == 200
+    item = next(s for s in listed.json()["items"] if s["id"] == source.id)
+    assert item["has_secret"] is True
+    assert "connector_secret" not in item
+    assert "iamsecret" not in listed.text
+
+    detail = await admin_client.get(f"/api/sources/{source.id}")
+    assert detail.status_code == 200
+    assert "iamsecret" not in detail.text

@@ -55,7 +55,7 @@ Phase B — LDAP v3 / Active Directory: directory sync and pass-through authenti
 - `scripts/live_ldap_smoke.py` / `.sh`: plain LDAP sync, LDAPS sync through the demo CA with
   `tls_verify=true`, and a PTA login as `jdoe`; every assertion printed, non-zero exit on failure.
 - `scripts/ldap_screenshots.py`: captures the Phase B screens (`20-…` to `30-…`).
-- 61 new backend tests (LDAP connector, StartTLS ordering and fail-closed, plaintext guard, bind
+- 63 new backend tests (LDAP connector, StartTLS ordering and fail-closed, plaintext guard, bind
   password, PTA including the bootstrap-admin escape hatch, validate-config, auth options).
 
 ### Changed
