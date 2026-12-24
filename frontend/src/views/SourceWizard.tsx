@@ -16,6 +16,13 @@ import {
 } from 'lucide-react';
 import { sourcesApi } from '../api';
 import type { CorrelationCriterion, FileMapping } from '../api/types';
+import {
+  LdapConnectionFields,
+  LdapEncryptionBadge,
+  LdapSchemaFields,
+  buildLdapConfig,
+  initialLdapState,
+} from '../components/ldap/LdapConnection';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, Card, Field, Input, Select, Toggle, useToast } from '../components/ui';
@@ -25,7 +32,7 @@ type StepIndex = 0 | 1 | 2 | 3 | 4;
 
 const SOURCE_TYPES = [
   { value: 'delimited_file', label: 'Delimited file', description: 'CSV, TSV or XLSX upload', icon: FileSpreadsheet, enabled: true },
-  { value: 'ldap', label: 'LDAP / Active Directory', description: 'Coming in Phase B', icon: Network, enabled: false },
+  { value: 'ldap', label: 'LDAP / Active Directory', description: 'Sync users and groups, sign in with directory passwords', icon: Network, enabled: true },
   { value: 'entra', label: 'Microsoft Entra ID', description: 'Coming in Phase C', icon: Globe, enabled: false },
   { value: 'web_api', label: 'Web API', description: 'Coming in Phase D', icon: Database, enabled: false },
 ];
@@ -109,6 +116,8 @@ export function SourceWizard() {
   const [entitlementColumns, setEntitlementColumns] = useState<string[]>([]);
   const [criteria, setCriteria] = useState<CorrelationCriterion[]>([{ account_attr: 'email', identity_attr: 'email', ignore_case: true }]);
 
+  const [ldap, setLdap] = useState(initialLdapState);
+
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -118,36 +127,56 @@ export function SourceWizard() {
 
   const isAdmin = user?.role === 'admin';
   const columns = detected?.columns ?? [];
+  const isLdap = sourceType === 'ldap';
 
   const canNext = useMemo(() => {
     switch (step) {
       case 0:
         return Boolean(sourceType);
       case 1:
+        if (isLdap) {
+          return Boolean(name.trim() && ldap.host.trim() && ldap.bindDn.trim() && ldap.bindPassword && ldap.baseDn.trim());
+        }
         return name.trim().length > 0 && (file !== null || columns.length > 0);
       case 2:
+        if (isLdap) return Boolean(ldap.accountAttr && ldap.baseDn.trim());
         return Boolean(mapping.native_id) && columns.length > 0;
       case 3:
         return criteria.every((criterion) => criterion.account_attr && criterion.identity_attr);
       default:
         return true;
     }
-  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria]);
+  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, ldap]);
 
   const validateStep = useCallback((): boolean => {
     const errors: Record<string, string> = {};
     if (step === 1) {
       if (!name.trim()) errors.name = 'Name is required';
-      if (!file && columns.length === 0) errors.file = 'Upload a sample file to detect columns';
+      if (isLdap) {
+        if (!ldap.host.trim()) errors.host = 'Directory host is required';
+        if (!ldap.bindDn.trim()) errors.bindDn = 'Service account DN is required';
+        // Mirrors the backend rule: no anonymous/empty simple binds, ever.
+        if (!ldap.bindPassword) errors.bindPassword = 'Bind password is required';
+        if (!ldap.baseDn.trim()) errors.baseDn = 'Base DN is required';
+        // The URL is derived from the encryption select, so start_tls + ldaps cannot both be
+        // picked here; this guards against a hand-edited connector_config reaching the wizard.
+        const built = buildLdapConfig(ldap);
+        if (built.start_tls && built.url?.startsWith('ldaps://')) {
+          errors.encryption = 'StartTLS cannot be combined with LDAPS';
+        }
+      } else if (!file && columns.length === 0) {
+        errors.file = 'Upload a sample file to detect columns';
+      }
     }
-    if (step === 2) {
+    if (step === 2 && !isLdap) {
       if (!mapping.native_id) errors.native_id = 'Map a column to Native ID';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [step, name, file, columns.length, mapping.native_id]);
+  }, [step, name, file, columns.length, mapping.native_id, isLdap, ldap]);
 
   const buildConfig = useCallback((): Record<string, unknown> => {
+    if (isLdap) return buildLdapConfig(ldap) as unknown as Record<string, unknown>;
     const fileMapping: Record<string, unknown> = {};
     for (const [key, column] of Object.entries(mapping)) {
       if (column) fileMapping[key] = column;
@@ -163,7 +192,7 @@ export function SourceWizard() {
       columns,
       mapping: fileMapping,
     };
-  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns]);
+  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, ldap]);
 
   const runPreview = async (selected: File) => {
     setPreviewing(true);
@@ -215,8 +244,16 @@ export function SourceWizard() {
     setTesting(true);
     setTestResult(null);
     try {
-      const result = await sourcesApi.validateConfig('delimited_file', buildConfig());
-      setTestResult({ ok: true, message: result.message || 'Configuration is valid' });
+      if (isLdap) {
+        const result = await sourcesApi.validateConfig('ldap', buildConfig(), ldap.bindPassword);
+        const parts = [result.message];
+        if (result.encryption) parts.push(`encryption=${result.encryption}`);
+        if (result.tls_verify === false) parts.push('TLS verification disabled');
+        setTestResult({ ok: true, message: parts.join(' · ') });
+      } else {
+        const result = await sourcesApi.validateConfig('delimited_file', buildConfig());
+        setTestResult({ ok: true, message: result.message || 'Configuration is valid' });
+      }
     } catch (err) {
       setTestResult({ ok: false, message: errorMessage(err) });
     } finally {
@@ -235,14 +272,22 @@ export function SourceWizard() {
         is_authoritative: isAuthoritative,
         is_active: true,
         connector_config: buildConfig(),
+        ...(isLdap ? { connector_secret: ldap.bindPassword } : {}),
         correlation_config: criteria,
         sync_interval_minutes: syncInterval ? Number(syncInterval) : null,
         delete_guard_percent: deleteGuard,
       });
-      if (file) {
+      if (isLdap) {
+        await sourcesApi.sync(source.id);
+      }
+      if (file && !isLdap) {
         await sourcesApi.upload(source.id, file);
       }
-      toast('success', 'Source created', file ? 'First sync started from the uploaded file.' : 'You can upload a file from the source page.');
+      toast(
+        'success',
+        'Source created',
+        isLdap ? 'First sync started from the directory.' : file ? 'First sync started from the uploaded file.' : 'You can upload a file from the source page.',
+      );
       navigate(`/sources/${source.id}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -268,7 +313,7 @@ export function SourceWizard() {
       ) : null}
 
       {step === 0 ? (
-        <StepPanel step={0} title="Choose a source type" description="Delimited files are available now. Directory and API connectors arrive in later phases.">
+        <StepPanel step={0} title="Choose a source type" description="Delimited files and LDAP / Active Directory are available now.">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SOURCE_TYPES.map((type) => {
               const Icon = type.icon;
@@ -299,122 +344,151 @@ export function SourceWizard() {
       ) : null}
 
       {step === 1 ? (
-        <StepPanel step={1} title="Connection & file" description="Name the source and upload a sample file so we can detect its columns.">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Source name" error={fieldErrors.name}>
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Corporate HR feed" autoFocus />
-            </Field>
-            <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
-              <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
-            </Field>
-            <Field label="Description" className="sm:col-span-2">
-              <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Nightly export from HR" />
-            </Field>
-            <Field label="Delimiter">
-              <Select value={delimiter} onChange={(event) => setDelimiter(event.target.value)}>
-                <option value=",">Comma (,)</option>
-                <option value=";">Semicolon (;)</option>
-                <option value={'\t'}>Tab</option>
-                <option value="|">Pipe (|)</option>
-              </Select>
-            </Field>
-            <Field label="Encoding">
-              <Select value={encoding} onChange={(event) => setEncoding(event.target.value)}>
-                <option value="utf-8">UTF-8</option>
-                <option value="utf-8-sig">UTF-8 with BOM</option>
-                <option value="latin-1">Latin-1</option>
-                <option value="cp1252">Windows-1252</option>
-              </Select>
-            </Field>
-            <Field label="Multi-value separator" hint="For entitlement columns with several values">
-              <Input value={multiValueSep} maxLength={1} onChange={(event) => setMultiValueSep(event.target.value)} />
-            </Field>
-            <Field label="First row is a header">
-              <div className="flex h-[38px] items-center">
-                <Toggle checked={hasHeader} onChange={setHasHeader} label="First row is a header" />
+        isLdap ? (
+          <StepPanel step={1} title="Directory connection" description="Point at the LDAP or Active Directory server with a read-only service account.">
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Source name" error={fieldErrors.name}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Corporate directory" autoFocus />
+                </Field>
+                <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                  <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
+                </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Users and groups from AD" />
+                </Field>
               </div>
-            </Field>
-            <Field label="Sample file" error={fieldErrors.file} className="sm:col-span-2">
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 px-6 py-8 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-500/5">
-                <Upload className="h-6 w-6 text-slate-400" />
-                <span className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                  {file ? file.name : 'Click to choose a CSV, TSV or XLSX file'}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">Up to 50 MB</span>
-                <input
-                  type="file"
-                  accept=".csv,.tsv,.txt,.xlsx"
-                  className="sr-only"
-                  onChange={(event) => {
-                    const selected = event.target.files?.[0] ?? null;
-                    setFile(selected);
-                    setDetected(null);
-                    if (selected) void runPreview(selected);
-                  }}
-                />
-              </label>
-            </Field>
-            {previewing ? <p className="text-sm text-slate-500 sm:col-span-2">Detecting columns…</p> : null}
-            {detected ? (
-              <div className="sm:col-span-2">
-                <Badge tone="emerald" dot>
-                  {detected.row_count} rows · {detected.columns.length} columns detected
-                </Badge>
-              </div>
-            ) : null}
-          </div>
+              <LdapConnectionFields
+                state={ldap}
+                errors={fieldErrors}
+                onChange={(patch) => setLdap((current) => ({ ...current, ...patch }))}
+              />
+            </div>
+          </StepPanel>
+        ) : (
+          <StepPanel step={1} title="Connection & file" description="Name the source and upload a sample file so we can detect its columns.">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Source name" error={fieldErrors.name}>
+                <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Corporate HR feed" autoFocus />
+              </Field>
+              <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
+              </Field>
+              <Field label="Description" className="sm:col-span-2">
+                <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Nightly export from HR" />
+              </Field>
+              <Field label="Delimiter">
+                <Select value={delimiter} onChange={(event) => setDelimiter(event.target.value)}>
+                  <option value=",">Comma (,)</option>
+                  <option value=";">Semicolon (;)</option>
+                  <option value={'\t'}>Tab</option>
+                  <option value="|">Pipe (|)</option>
+                </Select>
+              </Field>
+              <Field label="Encoding">
+                <Select value={encoding} onChange={(event) => setEncoding(event.target.value)}>
+                  <option value="utf-8">UTF-8</option>
+                  <option value="utf-8-sig">UTF-8 with BOM</option>
+                  <option value="latin-1">Latin-1</option>
+                  <option value="cp1252">Windows-1252</option>
+                </Select>
+              </Field>
+              <Field label="Multi-value separator" hint="For entitlement columns with several values">
+                <Input value={multiValueSep} maxLength={1} onChange={(event) => setMultiValueSep(event.target.value)} />
+              </Field>
+              <Field label="First row is a header">
+                <div className="flex h-[38px] items-center">
+                  <Toggle checked={hasHeader} onChange={setHasHeader} label="First row is a header" />
+                </div>
+              </Field>
+              <Field label="Sample file" error={fieldErrors.file} className="sm:col-span-2">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 px-6 py-8 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-500/5">
+                  <Upload className="h-6 w-6 text-slate-400" />
+                  <span className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                    {file ? file.name : 'Click to choose a CSV, TSV or XLSX file'}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">Up to 50 MB</span>
+                  <input
+                    type="file"
+                    accept=".csv,.tsv,.txt,.xlsx"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const selected = event.target.files?.[0] ?? null;
+                      setFile(selected);
+                      setDetected(null);
+                      if (selected) void runPreview(selected);
+                    }}
+                  />
+                </label>
+              </Field>
+              {previewing ? <p className="text-sm text-slate-500 sm:col-span-2">Detecting columns…</p> : null}
+              {detected ? (
+                <div className="sm:col-span-2">
+                  <Badge tone="emerald" dot>
+                    {detected.row_count} rows · {detected.columns.length} columns detected
+                  </Badge>
+                </div>
+              ) : null}
+            </div>
         </StepPanel>
+        )
       ) : null}
 
       {step === 2 ? (
-        <StepPanel step={2} title="Schema & mapping" description="Map file columns to account fields and pick which columns carry entitlements.">
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {ACCOUNT_FIELDS.map((field) => (
-                <Field key={field.key} label={field.label} error={field.key === 'native_id' ? fieldErrors.native_id : undefined}>
-                  <Select
-                    value={mapping[field.key] ?? ''}
-                    onChange={(event) => setMapping((current) => ({ ...current, [field.key]: event.target.value }))}
-                  >
-                    <option value="">— not mapped —</option>
-                    {columns.map((column) => (
-                      <option key={column} value={column}>
-                        {column}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ))}
-            </div>
-            <div>
-              <p className="label">Entitlement columns</p>
-              <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">Multi-valued columns are split on “{multiValueSep}”.</p>
-              <div className="flex flex-wrap gap-2">
-                {columns.map((column) => {
-                  const selected = entitlementColumns.includes(column);
-                  return (
-                    <button
-                      key={column}
-                      type="button"
-                      onClick={() =>
-                        setEntitlementColumns((current) =>
-                          current.includes(column) ? current.filter((item) => item !== column) : [...current, column],
-                        )
-                      }
-                      className={`rounded-full border px-3 py-1.5 text-sm ${
-                        selected
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/10 dark:text-indigo-300'
-                          : 'border-slate-300 text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300'
-                      }`}
+        isLdap ? (
+          <StepPanel step={2} title="Accounts & entitlements" description="Choose which LDAP attributes become account fields and group memberships.">
+            <LdapSchemaFields state={ldap} onChange={(patch) => setLdap((current) => ({ ...current, ...patch }))} />
+          </StepPanel>
+        ) : (
+          <StepPanel step={2} title="Schema & mapping" description="Map file columns to account fields and pick which columns carry entitlements.">
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {ACCOUNT_FIELDS.map((field) => (
+                  <Field key={field.key} label={field.label} error={field.key === 'native_id' ? fieldErrors.native_id : undefined}>
+                    <Select
+                      value={mapping[field.key] ?? ''}
+                      onChange={(event) => setMapping((current) => ({ ...current, [field.key]: event.target.value }))}
                     >
-                      {column}
-                    </button>
-                  );
-                })}
+                      <option value="">— not mapped —</option>
+                      {columns.map((column) => (
+                        <option key={column} value={column}>
+                          {column}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </div>
+              <div>
+                <p className="label">Entitlement columns</p>
+                <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">Multi-valued columns are split on “{multiValueSep}”.</p>
+                <div className="flex flex-wrap gap-2">
+                  {columns.map((column) => {
+                    const selected = entitlementColumns.includes(column);
+                    return (
+                      <button
+                        key={column}
+                        type="button"
+                        onClick={() =>
+                          setEntitlementColumns((current) =>
+                            current.includes(column) ? current.filter((item) => item !== column) : [...current, column],
+                          )
+                        }
+                        className={`rounded-full border px-3 py-1.5 text-sm ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/10 dark:text-indigo-300'
+                            : 'border-slate-300 text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {column}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
         </StepPanel>
+        )
       ) : null}
 
       {step === 3 ? (
@@ -432,7 +506,10 @@ export function SourceWizard() {
                       )
                     }
                   >
-                    {[...new Set([...Object.values(mapping).filter(Boolean), 'email', 'account_name', 'native_id'])].map((column) => (
+                    {(isLdap
+                      ? [...new Set(['email', 'account_name', 'native_id', ldap.accountAttr])]
+                      : [...new Set([...Object.values(mapping).filter(Boolean), 'email', 'account_name', 'native_id'])]
+                    ).map((column) => (
                       <option key={column} value={column}>
                         {column}
                       </option>
@@ -522,18 +599,48 @@ export function SourceWizard() {
                 </Field>
               </div>
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Mapping</p>
-                <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
-                  {ACCOUNT_FIELDS.filter((field) => mapping[field.key]).map((field) => (
-                    <li key={field.key}>
-                      <span className="text-slate-500 dark:text-slate-400">{field.label}:</span> {mapping[field.key]}
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  {isLdap ? 'Directory' : 'Mapping'}
+                </p>
+                {isLdap ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">URL:</span>{' '}
+                      <span className="font-mono text-xs">{buildLdapConfig(ldap).url}</span>
                     </li>
-                  ))}
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Bind DN:</span>{' '}
+                      <span className="font-mono text-xs">{ldap.bindDn}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Base DN:</span>{' '}
+                      <span className="font-mono text-xs">{ldap.baseDn}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Account attribute:</span> {ldap.accountAttr}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Entitlements:</span> {ldap.entitlementsAttr}
+                      {ldap.groupBaseDn ? ` + groups under ${ldap.groupBaseDn}` : ''}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Filter:</span>{' '}
+                      <span className="font-mono text-xs">{ldap.filter}</span>
+                    </li>
+                  </ul>
+                ) : (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                    {ACCOUNT_FIELDS.filter((field) => mapping[field.key]).map((field) => (
+                      <li key={field.key}>
+                        <span className="text-slate-500 dark:text-slate-400">{field.label}:</span> {mapping[field.key]}
+                      </li>
+                    ))}
                   <li>
                     <span className="text-slate-500 dark:text-slate-400">Entitlements:</span>{' '}
                     {entitlementColumns.join(', ') || <span className="text-slate-400">none</span>}
                   </li>
-                </ul>
+                  </ul>
+                )}
               </div>
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Correlation</p>
@@ -552,9 +659,10 @@ export function SourceWizard() {
               <Button variant="secondary" loading={testing} onClick={() => void runTest()} icon={<CheckCircle2 className="h-4 w-4" />}>
                 Test configuration
               </Button>
+              {isLdap ? <LdapEncryptionBadge encryption={ldap.encryption} /> : null}
               {testResult ? (
                 <div
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
                     testResult.ok
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
                       : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'

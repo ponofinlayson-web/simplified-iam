@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Shield } from 'lucide-react';
+import { KeyRound, Shield } from 'lucide-react';
+import { authApi } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 import { Button, Field, Input } from '../components/ui';
@@ -14,6 +15,20 @@ export function Login() {
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [directoryHint, setDirectoryHint] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi
+      .options()
+      .then((options) => {
+        if (!cancelled) setDirectoryHint(Boolean(options.pta_enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (user) return <Navigate to="/" replace />;
   if (needsSetup) return <Navigate to="/setup" replace />;
@@ -88,6 +103,15 @@ export function Login() {
           </div>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Sign in</h2>
           <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">Use your local administrator account.</p>
+          {directoryHint ? (
+            <p className="mt-3 flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">
+              <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Directory sign-in is enabled — use your <span className="font-medium">directory password</span> for accounts synced from LDAP or
+                Active Directory.
+              </span>
+            </p>
+          ) : null}
           <form onSubmit={submit} className="mt-8 space-y-4">
             <Field label="Username">
               <Input

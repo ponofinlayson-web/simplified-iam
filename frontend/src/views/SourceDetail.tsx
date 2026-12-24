@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { entitlementsApi, sourcesApi, syncsApi } from '../api';
 import type { Account, CorrelationCriterion, Source, SyncRun, UncorrelatedAccount } from '../api/types';
+import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -213,6 +214,10 @@ export function SourceDetail() {
   const latest = runs.data?.items[0];
   const runItems = runs.data?.items ?? [];
   const uncorrelatedItems = uncorrelated.data ?? [];
+  const isLdap = data.source_type === 'ldap';
+  const ldapConfig = isLdap
+    ? ldapStateFromConfig(data.connector_config as Record<string, unknown>)
+    : null;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -227,6 +232,7 @@ export function SourceDetail() {
               <Badge tone="slate" className="capitalize">
                 {data.source_type.replace('_', ' ')}
               </Badge>
+              {ldapConfig ? <LdapEncryptionBadge encryption={ldapConfig.encryption} /> : null}
               {data.is_authoritative ? <Badge tone="indigo">Authoritative</Badge> : null}
               {!data.is_active ? <Badge tone="amber">Inactive</Badge> : null}
             </div>
@@ -237,11 +243,13 @@ export function SourceDetail() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <label className="btn-secondary cursor-pointer">
-            <Upload className="h-4 w-4" />
-            {uploading ? 'Uploading…' : 'Upload file'}
-            <input type="file" accept=".csv,.tsv,.txt,.xlsx" className="sr-only" onChange={(event) => { const f = event.target.files?.[0]; if (f) void onUpload(f); event.target.value = ''; }} disabled={!isAdmin} />
-          </label>
+          {!isLdap ? (
+            <label className="btn-secondary cursor-pointer">
+              <Upload className="h-4 w-4" />
+              {uploading ? 'Uploading…' : 'Upload file'}
+              <input type="file" accept=".csv,.tsv,.txt,.xlsx" className="sr-only" onChange={(event) => { const f = event.target.files?.[0]; if (f) void onUpload(f); event.target.value = ''; }} disabled={!isAdmin} />
+            </label>
+          ) : null}
           <Button icon={<Play className="h-4 w-4" />} loading={syncing} onClick={() => void onSync()} disabled={!isAdmin}>
             Sync now
           </Button>
@@ -277,11 +285,56 @@ export function SourceDetail() {
       ) : null}
 
       {tab === 'overview' ? (
-        <Card title="Configuration" description="How this source is parsed and mapped">
-          <pre className="overflow-x-auto rounded-lg bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-            {JSON.stringify(data.connector_config, null, 2)}
-          </pre>
-        </Card>
+        ldapConfig ? (
+          <Card title="Directory connection" description="How this source connects to the directory">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">URL</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{(data.connector_config as Record<string, unknown>).url as string}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Bind DN (service account)</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{ldapConfig.bindDn}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Base DN</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{ldapConfig.baseDn}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Filter</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{ldapConfig.filter}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Account attribute</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{ldapConfig.accountAttr}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Entitlements</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  <span className="font-mono text-xs">{ldapConfig.entitlementsAttr}</span>
+                  {ldapConfig.groupBaseDn ? <span className="text-slate-500"> + group search</span> : null}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Encryption</dt>
+                <dd className="mt-0.5">
+                  <LdapEncryptionBadge encryption={ldapConfig.encryption} />
+                  {ldapConfig.tlsVerify ? null : <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">certificate verification disabled</span>}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Bind password</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{data.has_secret ? '•••••••• (stored, write-only)' : 'not set'}</dd>
+              </div>
+            </dl>
+          </Card>
+        ) : (
+          <Card title="Configuration" description="How this source is parsed and mapped">
+            <pre className="overflow-x-auto rounded-lg bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+              {JSON.stringify(data.connector_config, null, 2)}
+            </pre>
+          </Card>
+        )
       ) : null}
 
       {tab === 'accounts' ? (
@@ -291,7 +344,7 @@ export function SourceDetail() {
           loading={accounts.loading}
           rowKey={(row) => row.id}
           emptyTitle="No accounts yet"
-          emptyDescription="Upload a file to aggregate accounts from this source."
+          emptyDescription={isLdap ? 'Run a sync to aggregate accounts from the directory.' : 'Upload a file to aggregate accounts from this source.'}
         />
       ) : null}
 
@@ -396,7 +449,7 @@ export function SourceDetail() {
             rowKey={(row) => row.id}
             onRowClick={(row) => setRun(row)}
             emptyTitle="No sync runs"
-            emptyDescription="Upload a file or press Sync now to start the first run."
+            emptyDescription={isLdap ? 'Press Sync now to read the directory.' : 'Upload a file or press Sync now to start the first run.'}
           />
         </Card>
       ) : null}

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Database, FileSpreadsheet, LayoutGrid, List, Plus } from 'lucide-react';
+import { Database, FileSpreadsheet, LayoutGrid, List, Network, Plus } from 'lucide-react';
 import { sourcesApi } from '../api';
 import type { Source } from '../api/types';
+import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, DataTable, EmptyState, PageSkeleton } from '../components/ui';
 import type { Column } from '../components/ui';
@@ -14,7 +15,7 @@ function sourceStatus(source: Source): { label: string; tone: 'slate' | 'emerald
 }
 
 function TypeIcon({ type }: { type: string }) {
-  const icon = type === 'delimited_file' ? FileSpreadsheet : Database;
+  const icon = type === 'delimited_file' ? FileSpreadsheet : type === 'ldap' ? Network : Database;
   return (
     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
       {(() => {
@@ -23,6 +24,11 @@ function TypeIcon({ type }: { type: string }) {
       })()}
     </div>
   );
+}
+
+function LdapBadge({ source }: { source: Source }) {
+  if (source.source_type !== 'ldap') return null;
+  return <LdapEncryptionBadge encryption={ldapStateFromConfig(source.connector_config as Record<string, unknown>).encryption} />;
 }
 
 const COLUMNS: Column<Source>[] = [
@@ -43,6 +49,11 @@ const COLUMNS: Column<Source>[] = [
     ),
   },
   { key: 'type', header: 'Type', sortValue: (row) => row.source_type, render: (row) => <span className="capitalize">{row.source_type.replace('_', ' ')}</span> },
+  {
+    key: 'encryption',
+    header: 'Encryption',
+    render: (row) => (row.source_type === 'ldap' ? <LdapBadge source={row} /> : <span className="text-slate-400">—</span>),
+  },
   {
     key: 'status',
     header: 'Status',
@@ -154,6 +165,11 @@ export function Sources() {
                   </Badge>
                 </div>
                 {source.description ? <p className="mt-3 line-clamp-2 text-sm text-slate-500 dark:text-slate-400">{source.description}</p> : null}
+                {source.source_type === 'ldap' ? (
+                  <div className="mt-3">
+                    <LdapBadge source={source} />
+                  </div>
+                ) : null}
                 <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
                   <div>
                     <dt className="text-xs text-slate-500 dark:text-slate-400">Accounts</dt>

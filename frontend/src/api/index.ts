@@ -15,6 +15,7 @@ import type {
   IdentityEntitlement,
   IdentityList,
   IdentityProfile,
+  LdapTestResult,
   PreviewOut,
   SetupStatus,
   Source,
@@ -44,6 +45,8 @@ export const authApi = {
   login: (username: string, password: string) =>
     api.post<User>('/api/auth/login', { username, password }),
   logout: () => api.post<{ message: string }>('/api/auth/logout'),
+  options: () =>
+    api.get<{ pta_enabled: boolean; entra_enabled: boolean; local_enabled: boolean }>('/api/auth/options'),
   changePassword: (current_password: string, new_password: string) =>
     api.post<{ message: string }>('/api/auth/change-password', {
       current_password,
@@ -72,12 +75,13 @@ export const sourcesApi = {
       form,
     );
   },
-  validateConfig: (source_type: string, connector_config: Record<string, unknown>) =>
-    api.post<{ ok: boolean; message: string }>('/api/sources/validate-config', {
+  validateConfig: (source_type: string, connector_config: Record<string, unknown>, connector_secret?: string) =>
+    api.post<LdapTestResult>('/api/sources/validate-config', {
       source_type,
       connector_config,
+      ...(connector_secret ? { connector_secret } : {}),
     }),
-  test: (id: number) => api.post<{ ok: boolean; message: string }>(`/api/sources/${id}/test`),
+  test: (id: number) => api.post<LdapTestResult>(`/api/sources/${id}/test`),
   preview: (id: number, file: File) => {
     const form = new FormData();
     form.append('file', file);

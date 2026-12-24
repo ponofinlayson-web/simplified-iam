@@ -59,6 +59,38 @@ export interface DelimitedFileConfig {
   mapping: FileMapping;
 }
 
+export type LdapEncryption = 'none' | 'start_tls' | 'ldaps';
+
+export interface LdapConfig {
+  url?: string;
+  host?: string;
+  port?: number;
+  use_tls?: boolean;
+  start_tls?: boolean;
+  tls_ca_pem?: string;
+  tls_verify?: boolean;
+  bind_dn: string;
+  base_dn: string;
+  scope?: 'subtree' | 'one' | 'base';
+  filter?: string;
+  page_size?: number;
+  account_attr?: string;
+  entitlements_attr?: string;
+  group_base_dn?: string;
+  group_filter?: string;
+  group_member_attr?: string;
+  ignore_bind_account?: boolean;
+}
+
+export interface LdapTestResult {
+  ok: boolean;
+  message: string;
+  encryption?: string;
+  tls_verify?: boolean;
+  warnings?: string[];
+  sample_count?: number;
+}
+
 export interface Source {
   id: number;
   name: string;
@@ -201,6 +233,7 @@ export interface IdentityProfile {
   priority: number;
   auth_mode: string;
   auth_source_id: number | null;
+  pta_username_attr?: string | null;
   attribute_mappings: AttributeMapping[];
   is_active: boolean;
   identity_count: number;
