@@ -31,7 +31,7 @@ class ParsedTable:
 
 @dataclass
 class MappedRecord:
-    """One account mapped from a file row."""
+    """One account mapped from a source row."""
 
     native_id: str
     account_name: str | None = None
@@ -41,7 +41,11 @@ class MappedRecord:
     department: str | None = None
     title: str | None = None
     location: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
     entitlements: list[str] = field(default_factory=list)
+    # Entitlement name → type override; connectors that mix groups and app roles use it.
+    entitlement_types: dict[str, str] = field(default_factory=dict)
     attributes: dict[str, Any] = field(default_factory=dict)
 
 
