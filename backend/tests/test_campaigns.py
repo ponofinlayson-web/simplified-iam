@@ -342,6 +342,18 @@ async def test_dashboard_reflects_campaigns_and_profiles(admin_client: AsyncClie
     assert payload["campaign_health"]["items_pending"] == 3
     assert payload["upcoming_campaigns"][0]["id"] == campaign["id"]
     assert payload["top_access_profiles"][0]["name"] == "Baseline"
+    # The dashboard card renders these keys directly (frontend TopAccessProfile); a rename on
+    # either side shows up as "Source #?" and an empty holder badge in the UI.
+    assert set(payload["top_access_profiles"][0]) == {
+        "id",
+        "name",
+        "source",
+        "holders",
+        "entitlements",
+        "is_active",
+    }
+    assert payload["top_access_profiles"][0]["holders"] == 1
+    assert payload["top_access_profiles"][0]["entitlements"] == 1
     assert payload["kpis"]["campaigns_due"]["value"] == 0
 
 

@@ -169,10 +169,10 @@ export function Dashboard() {
                       {profile.name}
                     </Link>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      {profile.source_name ?? `Source #?`} · {profile.entitlement_count} entitlements
+                      {profile.source} · {profile.entitlements} entitlement{profile.entitlements === 1 ? '' : 's'}
                     </p>
                   </div>
-                  <Badge tone="slate">{profile.holder_count}</Badge>
+                  <Badge tone="slate">{profile.holders}</Badge>
                 </li>
               ))}
             </ul>

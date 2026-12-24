@@ -348,8 +348,10 @@ export function CampaignDetail() {
       <Tabs
         tabs={[
           { key: 'overview', label: 'Overview' },
-          { key: 'queue', label: 'Review queue', count: pending.length },
-          { key: 'items', label: 'Items', count: items.length },
+          // Counts come from the server metrics: items load lazily per tab, so on the
+          // Overview tab `pending` is still empty, and a decision filter narrows `items`.
+          { key: 'queue', label: 'Review queue', count: campaign.metrics.pending },
+          { key: 'items', label: 'Items', count: campaign.metrics.total },
           { key: 'report', label: 'Report' },
         ]}
         defaultTab="overview"
@@ -381,8 +383,8 @@ export function CampaignDetail() {
               ) : null}
               {campaign.status === 'active' ? (
                 <li>
-                  {pending.length} item{pending.length === 1 ? '' : 's'} awaiting a decision. The campaign
-                  completes automatically when none are left.
+                  {campaign.metrics.pending} item{campaign.metrics.pending === 1 ? '' : 's'} awaiting a
+                  decision. The campaign completes automatically when none are left.
                 </li>
               ) : null}
               {campaign.status === 'completed' ? (

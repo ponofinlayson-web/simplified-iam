@@ -469,12 +469,15 @@ export interface CampaignSummary {
   completion_percent: number;
 }
 
+/** Mirrors backend `TopAccessProfile` (schemas/system.py): the dashboard's top-profiles card. */
 export interface TopAccessProfile {
   id: number;
   name: string;
-  source_name: string | null;
-  holder_count: number;
-  entitlement_count: number;
+  /** Source name, or `#<id>` when the source row is gone. */
+  source: string;
+  holders: number;
+  entitlements: number;
+  is_active: boolean;
 }
 
 export interface AppSettings {
