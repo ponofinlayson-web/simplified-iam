@@ -31,6 +31,7 @@ from typing import Any
 
 import httpx
 
+from app.core.net import assert_outbound_url
 from app.core.settings import get_settings
 from app.schemas.source import EntraConfig
 from app.services.connectors.delimited_file import MappedRecord
@@ -95,6 +96,12 @@ def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
         follow_redirects=False,
         headers={"Accept": "application/json"},
     )
+
+
+def assert_outbound_allowed(config: EntraConfig) -> None:
+    """Refuse to send the client secret or an access token to a private/non-HTTP target."""
+    assert_outbound_url(config.token_url(), field="authority")
+    assert_outbound_url(config.graph_base, field="graph_base")
 
 
 def _token_error(response: httpx.Response) -> EntraConnectorError:
@@ -533,6 +540,7 @@ async def fetch(
 ) -> EntraSnapshot:
     """Fetch users, groups, memberships and app roles from Microsoft Graph."""
     parsed = config if isinstance(config, EntraConfig) else EntraConfig.model_validate(config)
+    assert_outbound_allowed(parsed)
     snapshot = EntraSnapshot()
     try:
         async with _client(transport) as client:
@@ -644,6 +652,7 @@ async def validate(
 ) -> dict[str, Any]:
     """Fetch a token only: a bad tenant, client id or secret fails here, cheaply and safely."""
     parsed = config if isinstance(config, EntraConfig) else EntraConfig.model_validate(config)
+    assert_outbound_allowed(parsed)
     try:
         async with _client(transport) as client:
             await fetch_token(parsed, secret, client, force=True)

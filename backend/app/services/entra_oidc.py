@@ -32,6 +32,7 @@ import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
 
+from app.core.net import assert_outbound_url
 from app.core.settings import get_settings
 
 logger = logging.getLogger("simplified-iam.entra_oidc")
@@ -202,9 +203,11 @@ async def exchange_code(
     """Exchange the authorization code for tokens (PKCE verifier is always sent)."""
     if not code_verifier:
         raise OIDCError("invalid_request", "Missing PKCE verifier")
+    token_url = f"{authority}/oauth2/v2.0/token"
+    assert_outbound_url(token_url, field="authority")
     async with _client() as client:
         response = await client.post(
-            f"{authority}/oauth2/v2.0/token",
+            token_url,
             data={
                 "client_id": client_id,
                 "client_secret": client_secret,
@@ -235,6 +238,7 @@ async def exchange_code(
 
 async def discover(authority: str) -> dict[str, Any]:
     """Fetch the OpenID discovery document (cached with the JWKS it points at)."""
+    assert_outbound_url(f"{authority}/.well-known/openid-configuration", field="authority")
     cache_key = f"discovery:{authority}"
     cached = _DISCOVERY_CACHE.get(cache_key)
     if cached and cached[0] > time.monotonic():
@@ -256,6 +260,9 @@ async def discover(authority: str) -> dict[str, Any]:
 
 async def fetch_jwks(jwks_uri: str) -> list[dict[str, Any]]:
     """Fetch and cache the JWKS for a tenant."""
+    # The URI comes from the provider's discovery document, so it is attacker-influenced when
+    # the authority is; it still must not point the server at an internal address.
+    assert_outbound_url(jwks_uri, field="jwks_uri")
     cached = _JWKS_CACHE.get(f"jwks:{jwks_uri}")
     if cached and cached[0] > time.monotonic():
         return cached[1]

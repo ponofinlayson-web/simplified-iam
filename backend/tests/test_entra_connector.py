@@ -475,3 +475,41 @@ async def test_snapshot_accounts_have_no_secret_material() -> None:
     )
     assert SECRET not in blob
     assert "token-1" not in blob
+
+
+async def test_private_authority_is_refused_before_any_request() -> None:
+    """The SSRF guard runs before the token request, so no secret ever leaves for a bad host."""
+    from app.core.net import OutboundURLBlocked
+
+    config = dict(CONFIG)
+    config["authority"] = "http://169.254.169.254/latest/meta-data"
+    seen: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"access_token": "should-not-happen"})
+
+    with pytest.raises(OutboundURLBlocked):
+        await fetch(config, SECRET, transport=httpx.MockTransport(record))
+    assert seen == []
+
+
+async def test_private_graph_base_is_refused_before_any_request() -> None:
+    """The Graph base is guarded too, so an access token is never sent to an internal host."""
+    from app.core.net import OutboundURLBlocked
+
+    config = dict(CONFIG)
+    config["graph_base"] = "http://127.0.0.1:8080/v1.0"
+    with pytest.raises(OutboundURLBlocked):
+        await fetch(config, SECRET)
+
+
+async def test_connector_test_connection_reports_a_blocked_target_as_config_error(
+    monkeypatch,
+) -> None:
+    """A refused URL is a configuration error (HTTP 400), never an unhandled exception."""
+    from app.core import net
+
+    monkeypatch.setattr(net, "_resolve_all", lambda host: ("10.0.0.1",))
+    with pytest.raises(ConnectorError, match="private or non-routable"):
+        await connector_test_connection("entra", CONFIG, SECRET)

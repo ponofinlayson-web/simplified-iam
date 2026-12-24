@@ -27,6 +27,22 @@ def clear_login_lockouts():
     security_module._LOCKOUTS.clear()
 
 
+@pytest.fixture(autouse=True)
+def stub_outbound_resolution(monkeypatch):
+    """Keep the SSRF guard from touching DNS: every host resolves to a public address.
+
+    Tests must never depend on the network. ``allow_private_urls`` stays at its production
+    default so the *scheme* rule (http refused, https allowed) is still exercised; the guard's
+    own tests override this fixture with the addresses they need.
+    """
+    from app.core import net
+
+    monkeypatch.setattr(net, "_resolve_all", lambda host: ("8.8.8.8",))
+    net.clear_resolution_cache()
+    yield
+    net.clear_resolution_cache()
+
+
 @pytest.fixture(scope="session")
 def test_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Create a dedicated database file for this test session."""

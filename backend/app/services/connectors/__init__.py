@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.core.net import OutboundURLBlocked
 from app.schemas.source import DelimitedFileConfig, EntraConfig, LDAPConfig
 from app.services.connectors.delimited_file import FileParseError
 from app.services.connectors.entra import EntraConnectorError
@@ -78,6 +79,8 @@ async def test_connection(
             return await entra_validate(connector_config, secret)
         except EntraConnectorError as exc:
             raise ConnectorError(str(exc)) from exc
+        except OutboundURLBlocked as exc:
+            raise ConnectorError(str(exc)) from exc
     return {"ok": True, "message": "Configuration is valid", "checked": source_type}
 
 
@@ -101,6 +104,8 @@ async def fetch_snapshot(
         try:
             snapshot = await entra_fetch(connector_config, secret)
         except EntraConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        except OutboundURLBlocked as exc:
             raise ConnectorError(str(exc)) from exc
         return {
             "accounts": list(snapshot.accounts),

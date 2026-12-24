@@ -433,6 +433,51 @@ async def test_discover_failure_is_typed_and_non_leaking() -> None:
     assert "boom" not in str(caught.value)
 
 
+async def test_discover_refuses_a_private_authority(monkeypatch) -> None:
+    """The discovery document is a user-supplied URL, so it goes through the SSRF guard."""
+    from app.core import net
+    from app.core.net import OutboundURLBlocked
+
+    monkeypatch.setattr(net, "_resolve_all", lambda host: ("127.0.0.1",))
+    seen: list[httpx.Request] = []
+    oidc.TRANSPORT_OVERRIDE = httpx.MockTransport(
+        lambda request: (seen.append(request), httpx.Response(200, json={}))[1]
+    )
+    try:
+        with pytest.raises(OutboundURLBlocked):
+            await oidc.discover("https://evil.example/v2.0")
+    finally:
+        oidc.TRANSPORT_OVERRIDE = None
+    assert seen == []
+
+
+async def test_jwks_uri_pointing_at_metadata_endpoint_is_refused(monkeypatch) -> None:
+    """A provider-supplied jwks_uri must not be able to aim the server at an internal address."""
+    from app.core import net
+    from app.core.net import OutboundURLBlocked
+
+    monkeypatch.setattr(net, "_resolve_all", lambda host: ("169.254.169.254",))
+    with pytest.raises(OutboundURLBlocked):
+        await oidc.fetch_jwks("https://metadata.example/latest/meta-data")
+
+
+async def test_exchange_refuses_a_private_token_endpoint(monkeypatch) -> None:
+    """The client secret is never posted to a refused authority."""
+    from app.core import net
+    from app.core.net import OutboundURLBlocked
+
+    monkeypatch.setattr(net, "_resolve_all", lambda host: ("10.0.0.1",))
+    with pytest.raises(OutboundURLBlocked):
+        await oidc.exchange_code(
+            "code-1",
+            client_id=CLIENT_ID,
+            client_secret="secret-value",
+            redirect_uri="http://testserver/api/auth/entra/callback",
+            code_verifier="v" * 43,
+            authority="https://internal.example/v2.0",
+        )
+
+
 def test_signing_key_jwk_matches_private_key(signing_key: dict[str, Any]) -> None:
     """The JWK in the fixture must open the tokens issued by the private key."""
     token = issue_id_token(signing_key)
