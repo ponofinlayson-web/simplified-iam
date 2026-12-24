@@ -38,12 +38,17 @@ small server and actually read the source of. That is Simplified-IAM.
   30-day sync activity chart, latest runs, top entitlements, recent audit.
 - **Admin** — users & roles (admin / auditor / reviewer) with RBAC on every route, runtime
   settings (session, lockout, scheduler, deletion guard).
+- **LDAP / Active Directory** — connect a directory with a read-only service account (plain LDAP,
+  StartTLS or LDAPS; CA bundle or system trust store, verification on by default) and aggregate
+  users as accounts and groups as entitlements. Identity profiles can use the directory for
+  **pass-through authentication**: users sign in with their directory password, the app resolves
+  their DN with the service account and binds as them. The bootstrap admin always signs in
+  locally.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 
 ### Roadmap
 
-- LDAP / Active Directory sync + pass-through authentication (Phase B)
 - Microsoft Entra ID sync + OIDC SSO (Phase C)
 - Generic REST / Web API sources (Phase D)
 - Certification campaigns, access-request workflow, polish (Phase E)
@@ -70,6 +75,18 @@ Postgres instead of SQLite:
 SIA_DATABASE_URL=postgresql+asyncpg://sia:sia@db:5432/simplified_iam \
   docker compose --profile postgres up -d --build
 ```
+
+With the demo LDAP directory (glauth; optional):
+
+```bash
+docker compose --profile directory up -d --build
+./scripts/live_ldap_smoke.sh   # plain LDAP + LDAPS sync, then a PTA login as jdoe
+```
+
+The directory answers on `ldap://localhost:13890` and `ldaps://localhost:1636` on the host, and as
+`ldap://directory:389` / `ldaps://directory:636` inside the compose network. Service account
+`cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe` etc. with password
+`jdoepass`.
 
 ### Local development
 
@@ -119,17 +136,23 @@ All settings are environment variables prefixed `SIA_` (see [`.env.example`](.en
 | `SIA_TRUSTED_HOSTS` | _empty_ | Comma-separated allowed Host headers (empty = allow all). |
 | `SIA_MAX_UPLOAD_MB` | `50` | Upload size limit. |
 | `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow loopback/private targets for Web API sources (SSRF guard). |
+| `SIA_LDAP_ALLOW_PLAINTEXT` | `false` | Allow `ldap://` without StartTLS when `SIA_ENV=production`. Demo only. |
+| `SIA_PTA_AUTO_PROVISION` | `true` | Create the app user row on first directory (PTA) login. |
+| `SIA_PTA_DEFAULT_ROLE` | `reviewer` | Role given to an auto-provisioned PTA user. |
 
 ## Screenshots
 
 Phase A screens live in [`docs/screenshots/`](docs/screenshots): login, dashboard (light and
 dark), sources, every wizard step, source detail tabs, identities, identity detail, entitlements
-and audit.
+and audit. Phase B adds the LDAP wizard (connection, StartTLS, accounts), the LDAP source card
+and detail, the identity-profile auth editor and a directory (PTA) login:
+`20-…` to `30-…` in the same directory, captured by `scripts/ldap_screenshots.py`.
 
 | | |
 |---|---|
 | ![Login](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/03-dashboard.png) |
 | ![Wizard](docs/screenshots/08-wizard-step3-mapping.png) | ![Identities](docs/screenshots/15-identities.png) |
+| ![LDAP wizard](docs/screenshots/21-ldap-wizard-connection.png) | ![PTA login](docs/screenshots/30-pta-login-jdoe-dashboard.png) |
 
 ## Documentation
 

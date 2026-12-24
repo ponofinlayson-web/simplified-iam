@@ -5,6 +5,64 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Phase B — LDAP v3 / Active Directory: directory sync and pass-through authentication.
+
+### Added
+
+**Backend**
+- LDAP connector (`app/services/connectors/ldap_directory.py`, source type `ldap`): service-account
+  bind, paged search with a hard page cap, configurable scope/filter/page size, `account_attr`
+  with fallbacks (`sAMAccountName` → `uid` → `userPrincipalName` → `mail`), `memberOf` → CN
+  entitlement names, optional group search for the group catalog, bind account excluded, entries
+  without an account attribute skipped and counted. Blocking `ldap3` calls run via
+  `asyncio.to_thread`; no DB transaction is held while the directory is read.
+- Transport security shared by sync and PTA (`open_connection`): LDAPS (`ldaps://` or `use_tls`),
+  StartTLS (`open → start_tls → bind`, fail closed — never falls back to plaintext), optional
+  `tls_ca_pem` (inline PEM or path) and `tls_verify` (default **true**, warning carried in validate
+  and audit details when off). `start_tls` + `ldaps://`/`use_tls` is a schema validation error.
+- Plaintext guard: `ldap://` without StartTLS is rejected when `SIA_ENV=production` unless
+  `SIA_LDAP_ALLOW_PLAINTEXT=true`.
+- Bind password required whenever a bind DN is set — no anonymous/unauthenticated simple bind.
+- Pass-through authentication (`app/services/pta.py`): resolve the user DN with the service
+  account (LDAP-filter-escaped username), exactly-one-match rule, then bind as the user on a
+  fresh connection. Generic 401 on any failure; `pta_login_success` / `pta_login_failed` audit
+  entries with no password material. Identity-level lockout applies.
+- Identity profile: `auth_mode` (`local` / `ldap`), `auth_source_id`, `pta_username_attr`
+  (defaults to the source `account_attr`). Auto-provisions the app user row on first PTA login
+  (`SIA_PTA_AUTO_PROVISION`, default true; role from `SIA_PTA_DEFAULT_ROLE`, default `reviewer`).
+  The bootstrap admin always authenticates locally.
+- `POST /api/sources/validate-config` (validate before save, secret accepted write-only) and
+  `GET /api/auth/options` (drives the login hint and the profile editor).
+
+**Frontend**
+- Source wizard: LDAP / Active Directory type. Connection step with encryption select
+  (None / StartTLS / LDAPS), host/port, service DN + required bind password, base DN, scope,
+  filter, CA certificate (PEM) textarea/file picker and a verify toggle with an inline warning;
+  accounts & entitlements step; review shows the derived config and the encryption badge; test
+  runs validate with the secret; save starts the first sync.
+- Sources list and source detail: encryption badge (Plain warning / StartTLS / LDAPS lock),
+  directory connection card, accounts with identity-link badges, entitlements with holder counts.
+- Identity profile editor: auth mode (Local / Directory), LDAP auth source, username attribute
+  override; create and edit.
+- Login: "use your directory password" hint when a profile uses PTA.
+
+**Demo directory & tooling**
+- Optional compose profile `directory` (glauth) on host ports `13890:389` / `1636:636`, service
+  account `svc-iam`, six users in `engineering` / `admins`, LDAPS with a committed self-signed demo
+  certificate; `deploy/glauth/directory-ca.pem` is the CA bundle.
+- `scripts/live_ldap_smoke.py` / `.sh`: plain LDAP sync, LDAPS sync through the demo CA with
+  `tls_verify=true`, and a PTA login as `jdoe`; every assertion printed, non-zero exit on failure.
+- `scripts/ldap_screenshots.py`: captures the Phase B screens (`20-…` to `30-…`).
+- 61 new backend tests (LDAP connector, StartTLS ordering and fail-closed, plaintext guard, bind
+  password, PTA including the bootstrap-admin escape hatch, validate-config, auth options).
+
+### Changed
+- README: LDAP/PTA moved from roadmap to features; new settings documented; demo directory quick
+  start. `.env.example` gains `SIA_LDAP_ALLOW_PLAINTEXT`, `SIA_PTA_AUTO_PROVISION`,
+  `SIA_PTA_DEFAULT_ROLE`.
+
 ## [0.1.0] - 2026-12-23
 
 Phase A — foundation, core domain, delimited-file sources, UI shell. The app is usable end to

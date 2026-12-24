@@ -43,5 +43,45 @@ One line per notable choice, with rationale. Newest last.
 - **Scripts live in `scripts/` and depend only on the standard library** (`smoke.py`,
   `acceptance_evidence.py`); only `screenshots.py` needs Playwright, which is intentionally not a
   project dependency.
-- **Phase B ports**: the glauth directory will map host `13890 → 389` (not `1389`, which is taken by
-  another project on the shared host) and be reachable in-network as `ldap://directory:389`.
+- **Phase B ports**: the glauth directory maps host `13890 → 389` (not `1389`, which is taken by
+  another project on the shared host) and is reachable in-network as `ldap://directory:389`;
+  LDAPS is on `1636 → 636`.
+- **LDAP sync and PTA share one connect helper (`ldap_directory.open_connection`).** Both paths
+  must open/start_tls/bind in the same order; a second implementation would drift and reintroduce
+  a plaintext fallback or an unchecked bind.
+- **Connections open with `lazy=False`.** A lazy ldap3 connection defers the bind to the first
+  operation, so the service bind is never checked and PTA would accept any password.
+- **A bind password is required whenever a bind DN is set.** An empty-password simple bind is the
+  RFC 4513 "unauthenticated" bind: some directories treat it as anonymous and quietly return
+  partial data. Validate rejects it for sync and PTA alike; no anonymous path exists.
+- **StartTLS upgrades before any bind and fails closed.** `open → start_tls → bind`, on the
+  service search connection and the PTA user-bind connection. A rejected upgrade is a `ValueError`
+  ("directory does not support StartTLS") → 400 at save time; there is no plaintext fallback.
+  `start_tls` + `ldaps://`/`use_tls` is a schema-level validation error so the wizard and API agree.
+- **Plaintext LDAP is rejected in production** (`SIA_ENV=production`) unless
+  `SIA_LDAP_ALLOW_PLAINTEXT=true`. The glauth demo on the compose network is the intended
+  non-production use.
+- **`tls_verify` defaults to true and off is loud.** `tls_ca_pem` accepts an inline PEM or a path
+  (AD normally uses an internal CA). Disabling verification must survive until someone reads it:
+  validate() carries a warning, and audit details carry "TLS certificate verification disabled".
+- **The wizard derives the URL from the encryption select** (`none`→`ldap://:389`,
+  `start_tls`→`ldap://:389`+`start_tls`, `ldaps`→`ldaps://:636`) instead of letting the user type
+  a URL and separately tick boxes, so the mutually exclusive combination cannot be built.
+- **PTA resolves the DN with the service account, then binds as the user on a fresh connection.**
+  Zero or multiple matches fail with the same generic message as a wrong password; the service
+  account is never used for the user bind; LDAP exceptions never leak into the 401 detail.
+- **The username is LDAP-filter-escaped before the search.** Raw concatenation would allow a
+  filter injection that could turn a login into a directory-wide search.
+- **PTA lockout reuses the identity-level failed-login counter** (same thresholds as local
+  login), keyed by the resolved identity so a directory user gets locked the same way.
+- **PTA auto-provisions the app `user` row** (role from `SIA_PTA_DEFAULT_ROLE`, default
+  `reviewer`) when `SIA_PTA_AUTO_PROVISION` is true (default). Without a row the session has no
+  role; failing closed would make PTA unusable for a freshly synced directory.
+- **The bootstrap admin always authenticates locally**, even when every profile is LDAP. Escape
+  hatch so a misconfigured directory cannot lock everyone out; regression-tested.
+- **glauth ships a committed self-signed demo cert.** glauth has no StartTLS and its image is
+  distroless, so `generate-demo-cert.sh` runs on the host; `directory-ca.pem` is the CA the app
+  trusts with `tls_verify=true`, which is what proves the private-CA path in the live smoke.
+  Demo credential only.
+- **`live_ldap_smoke.py` is reset-first and idempotent.** It deletes the LDAP sources it created
+  before running so repeated runs don't accumulate duplicates and counts stay comparable.
