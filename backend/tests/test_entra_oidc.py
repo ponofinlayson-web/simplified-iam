@@ -526,6 +526,24 @@ async def test_login_endpoint_reports_not_configured(
     assert "code=not_configured" in response.headers["location"]
 
 
+async def test_login_endpoint_refuses_when_sso_is_switched_off(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIA_ENTRA_OIDC_ENABLED=false keeps the credentials but refuses the flow."""
+    from app.core.settings import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "entra_oidc_client_id", "client-1", raising=False)
+    monkeypatch.setattr(settings, "entra_oidc_client_secret", "secret-value", raising=False)
+    monkeypatch.setattr(settings, "entra_oidc_tenant_id", "contoso.onmicrosoft.com", raising=False)
+    monkeypatch.setattr(settings, "entra_oidc_enabled", False, raising=False)
+    response = await client.get("/api/auth/entra/login", follow_redirects=False)
+    assert response.status_code == 302
+    assert "code=not_configured" in response.headers["location"]
+    providers = await client.get("/api/auth/providers")
+    assert providers.json()["entra"] is False
+
+
 async def test_callback_rejects_missing_state_cookie(sso_client: Any) -> None:
     response = await sso_client.get(
         "/api/auth/entra/callback?code=abc&state=whatever", follow_redirects=False
