@@ -164,3 +164,16 @@ async def test_setup_status_and_one_time_setup(engine, session_maker):
         )
         assert again.status_code == 409
     app.dependency_overrides.clear()
+
+
+async def test_login_records_last_login(client: AsyncClient):
+    """The users screen shows "last sign-in"; every successful login must stamp it."""
+    first = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
+    )
+    assert first.status_code == 200, first.text
+    me = (await client.get("/api/auth/me")).json()
+    assert me["last_login_at"] is not None
+    users = (await client.get("/api/users")).json()
+    admin = next(user for user in users if user["username"] == "admin")
+    assert admin["last_login_at"] == me["last_login_at"]

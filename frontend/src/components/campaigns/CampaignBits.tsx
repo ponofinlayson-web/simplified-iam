@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Badge, statusTone } from '@/components/ui';
-import type { Campaign, CampaignStatus } from '@/api/types';
+import { Badge, statusTone } from '../ui';
+import type { Campaign, CampaignStatus } from '../../api/types';
 
 export const STATUS_LABEL: Record<CampaignStatus, string> = {
   draft: 'Draft',

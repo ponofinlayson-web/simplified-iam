@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -26,5 +28,6 @@ class User(Base, TimestampMixin):
     identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     identity = relationship("Identity", viewonly=True)

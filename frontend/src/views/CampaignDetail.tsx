@@ -1,0 +1,494 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Download, Play, RefreshCw, XCircle } from 'lucide-react';
+import { campaignsApi } from '../api';
+import type { Campaign, CampaignItem } from '../api/types';
+import { errorMessage } from '../hooks/useAsync';
+import { useAuth } from '../auth/AuthContext';
+import {
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  Field,
+  Modal,
+  PageSkeleton,
+  Select,
+  Stat,
+  Tabs,
+  Textarea,
+  useToast,
+} from '../components/ui';
+import type { Column } from '../components/ui';
+import { DecisionBadge, ProgressBar, StatusBadge, formatDue } from '../components/campaigns/CampaignBits';
+
+type TabKey = 'overview' | 'queue' | 'items' | 'report';
+
+export function CampaignDetail() {
+  const { id } = useParams<{ id: string }>();
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const campaignId = Number(id);
+  const isAdmin = user?.role === 'admin';
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [items, setItems] = useState<CampaignItem[]>([]);
+  const [decisionFilter, setDecisionFilter] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<CampaignItem | null>(null);
+  const [comment, setComment] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const isReviewer = Boolean(
+    user?.identity_id && campaign?.reviewer_identity_id === user.identity_id,
+  );
+  const canDecide = isAdmin || isReviewer;
+
+  const load = useCallback(async () => {
+    if (!Number.isFinite(campaignId)) return;
+    setError(null);
+    try {
+      setCampaign(await campaignsApi.get(campaignId));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, [campaignId]);
+
+  const loadItems = useCallback(async () => {
+    if (!Number.isFinite(campaignId)) return;
+    try {
+      const result = await campaignsApi.items(campaignId, {
+        decision: decisionFilter || undefined,
+        limit: 500,
+      });
+      setItems(result.items);
+    } catch (err) {
+      toast('error', 'Could not load items', errorMessage(err));
+    }
+  }, [campaignId, decisionFilter, toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (tab === 'items' || tab === 'queue') void loadItems();
+  }, [tab, loadItems]);
+
+  async function act(action: 'start' | 'complete' | 'cancel' | 'reopen' | 'generate') {
+    setBusy(action);
+    try {
+      if (action === 'generate') {
+        const result = await campaignsApi.generate(campaignId);
+        toast(
+          'success',
+          'Items regenerated',
+          `${result.generated} new item${result.generated === 1 ? '' : 's'}; ${result.total} total.`,
+        );
+      } else {
+        await campaignsApi[action](campaignId);
+        toast('success', `Campaign ${action}d`);
+      }
+      await load();
+      await loadItems();
+    } catch (err) {
+      toast('error', 'Action failed', errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function decide(item: CampaignItem, decision: 'approved' | 'revoked', reason?: string) {
+    setBusy(`${decision}-${item.id}`);
+    try {
+      const updated = await campaignsApi.decide(campaignId, item.id, decision, reason);
+      setCampaign(updated);
+      setRevokeTarget(null);
+      setComment('');
+      await loadItems();
+      toast('success', decision === 'approved' ? 'Access approved' : 'Access revoked');
+      if (updated.status === 'completed') {
+        toast('info', 'Campaign complete', 'Every item has been decided.');
+      }
+    } catch (err) {
+      toast('error', 'Could not record decision', errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!campaign && !error) return <PageSkeleton />;
+  if (error) {
+    return (
+      <Card className="p-6 text-center">
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+        <Button variant="secondary" className="mt-3" onClick={() => void load()}>
+          Retry
+        </Button>
+      </Card>
+    );
+  }
+  if (!campaign) return null;
+
+  const pending = items.filter((item) => item.decision === 'pending');
+  const baseColumns: Column<CampaignItem>[] = [
+    {
+      key: 'identity',
+      header: 'Identity',
+      render: (item) => (
+        <div>
+          <Link
+            to={`/identities/${item.identity_id}`}
+            className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+          >
+            {item.identity_name || item.identity_username || `#${item.identity_id}`}
+          </Link>
+          {item.identity_email ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400">{item.identity_email}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'entitlement',
+      header: 'Entitlement',
+      render: (item) => (
+        <div>
+          <p className="font-medium text-slate-800 dark:text-slate-200">
+            {item.entitlement_name}
+            {item.is_privileged ? (
+              <Badge tone="rose" className="ml-2">
+                Privileged
+              </Badge>
+            ) : null}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {[item.source_name, item.entitlement_type].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'decision',
+      header: 'Decision',
+      render: (item) => <DecisionBadge decision={item.decision} />,
+    },
+    {
+      key: 'comment',
+      header: 'Comment',
+      render: (item) => (
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          {[item.comment, item.decided_by].filter(Boolean).join(' · ') || '—'}
+        </span>
+      ),
+    },
+  ];
+  const actionColumn: Column<CampaignItem> = {
+    key: 'actions',
+    header: '',
+    render: (item) =>
+      item.decision === 'pending' ? (
+        <div className="flex justify-end gap-2">
+          <Button
+            
+            variant="secondary"
+            loading={busy === `approved-${item.id}`}
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            onClick={() => void decide(item, 'approved')}
+          >
+            Approve
+          </Button>
+          <Button
+            
+            variant="danger"
+            icon={<XCircle className="h-4 w-4" />}
+            onClick={() => {
+              setRevokeTarget(item);
+              setComment('');
+            }}
+          >
+            Revoke
+          </Button>
+        </div>
+      ) : null,
+  };
+  const queueColumns = canDecide && campaign.status === 'active' ? [...baseColumns, actionColumn] : baseColumns;
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-4">
+        <Link
+          to="/campaigns"
+          className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+        >
+          <ArrowLeft className="h-4 w-4" /> Campaigns
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                {campaign.name}
+              </h1>
+              <StatusBadge status={campaign.status} />
+            </div>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {campaign.description || 'No description'}
+            </p>
+          </div>
+          {isAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {campaign.status === 'draft' ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    icon={<RefreshCw className="h-4 w-4" />}
+                    loading={busy === 'generate'}
+                    onClick={() => void act('generate')}
+                  >
+                    Generate items
+                  </Button>
+                  <Button
+                    icon={<Play className="h-4 w-4" />}
+                    loading={busy === 'start'}
+                    onClick={() => void act('start')}
+                  >
+                    Start campaign
+                  </Button>
+                </>
+              ) : null}
+              {campaign.status === 'active' ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    icon={<RefreshCw className="h-4 w-4" />}
+                    loading={busy === 'generate'}
+                    onClick={() => void act('generate')}
+                  >
+                    Regenerate
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    loading={busy === 'complete'}
+                    onClick={() => void act('complete')}
+                  >
+                    Complete
+                  </Button>
+                  <Button
+                    variant="danger"
+                    loading={busy === 'cancel'}
+                    onClick={() => void act('cancel')}
+                  >
+                    Cancel
+                  </Button>
+                </>
+              ) : null}
+              {campaign.status === 'cancelled' ? (
+                <Button
+                  variant="secondary"
+                  loading={busy === 'reopen'}
+                  onClick={() => void act('reopen')}
+                >
+                  Reopen as draft
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                icon={<Download className="h-4 w-4" />}
+                onClick={() => campaignsApi.exportCsv(campaign.id)}
+              >
+                CSV
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Stat label="Total items" value={campaign.metrics.total} />
+        <Stat label="Pending" value={campaign.metrics.pending} tone="amber" />
+        <Stat label="Approved" value={campaign.metrics.approved} tone="emerald" />
+        <Stat label="Revoked" value={campaign.metrics.revoked} tone="rose" />
+        <Stat label="Completion" value={`${campaign.metrics.completion_percent}%`} tone="indigo" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Progress</p>
+          <ProgressBar percent={campaign.metrics.completion_percent} className="mt-3" />
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {campaign.metrics.total - campaign.metrics.pending} of {campaign.metrics.total} items decided.
+          </p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Details</p>
+          <dl className="mt-2 space-y-1.5 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500 dark:text-slate-400">Reviewer</dt>
+              <dd className="font-medium text-slate-800 dark:text-slate-200">
+                {campaign.reviewer_name || 'Unassigned'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500 dark:text-slate-400">Due</dt>
+              <dd className="font-medium text-slate-800 dark:text-slate-200">
+                {formatDue(campaign.due_at)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500 dark:text-slate-400">Created by</dt>
+              <dd className="font-medium text-slate-800 dark:text-slate-200">
+                {campaign.created_by || '—'}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      </div>
+
+      <Tabs
+        tabs={[
+          { key: 'overview', label: 'Overview' },
+          { key: 'queue', label: 'Review queue', count: pending.length },
+          { key: 'items', label: 'Items', count: items.length },
+          { key: 'report', label: 'Report' },
+        ]}
+        defaultTab="overview"
+        onChange={(key) => setTab(key)}
+      />
+      {tab === 'overview' ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card className="p-5">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Scope</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              This campaign certifies access{' '}
+              {campaign.scope.all_sources
+                ? 'from every source'
+                : `from ${campaign.scope.source_ids?.length ?? 0} selected source(s)`}
+              {campaign.scope.entitlement_types?.length
+                ? `, limited to ${campaign.scope.entitlement_types.join(', ')}`
+                : ''}
+              .
+            </p>
+            <Button className="mt-4" onClick={() => setTab('queue')}>
+              Open review queue
+            </Button>
+          </Card>
+          <Card className="p-5">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Next steps</p>
+            <ul className="mt-2 list-inside list-disc space-y-2 text-sm text-slate-500 dark:text-slate-400">
+              {campaign.status === 'draft' ? (
+                <li>Generate items, then start the campaign to open it for review.</li>
+              ) : null}
+              {campaign.status === 'active' ? (
+                <li>
+                  {pending.length} item{pending.length === 1 ? '' : 's'} awaiting a decision. The campaign
+                  completes automatically when none are left.
+                </li>
+              ) : null}
+              {campaign.status === 'completed' ? (
+                <li>All items decided. Download the CSV for your compliance records.</li>
+              ) : null}
+              {campaign.status === 'cancelled' ? (
+                <li>Cancelled. Reopen it to return to draft and start over.</li>
+              ) : null}
+            </ul>
+          </Card>
+        </div>
+      ) : null}
+      {tab === 'queue' ? (
+        pending.length === 0 ? (
+          <EmptyState
+            icon={<CheckCircle2 className="h-5 w-5" />}
+            title={campaign.status === 'active' ? 'All caught up' : 'No pending items'}
+            description={
+              campaign.status === 'active'
+                ? 'Every item has been decided. Thank you!'
+                : 'Start the campaign to collect decisions.'
+            }
+          />
+        ) : (
+          <DataTable
+            columns={queueColumns}
+            rows={pending}
+            rowKey={(item) => item.id}
+            emptyTitle="No pending items"
+          />
+        )
+      ) : null}
+      {tab === 'items' ? (
+        <div className="space-y-3">
+          <Select
+            value={decisionFilter}
+            onChange={(event) => setDecisionFilter(event.target.value)}
+            className="w-44"
+            aria-label="Filter items by decision"
+          >
+            <option value="">All decisions</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="revoked">Revoked</option>
+          </Select>
+          <DataTable
+            columns={baseColumns}
+            rows={items}
+            rowKey={(item) => item.id}
+            emptyTitle="No items match this filter"
+          />
+        </div>
+      ) : null}
+      {tab === 'report' ? (
+        <Card className="p-5">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Report</p>
+          <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">
+            Download the full decision record as CSV: identity, source, entitlement, decision, comment,
+            decided-at and decided-by.
+          </p>
+          <Button
+            className="mt-4"
+            icon={<Download className="h-4 w-4" />}
+            onClick={() => campaignsApi.exportCsv(campaign.id)}
+          >
+            Download CSV
+          </Button>
+        </Card>
+      ) : null}
+
+      <Modal
+        open={Boolean(revokeTarget)}
+        onClose={() => setRevokeTarget(null)}
+        title="Revoke access"
+        description={
+          revokeTarget
+            ? `${revokeTarget.identity_name || revokeTarget.identity_username} · ${revokeTarget.entitlement_name}`
+            : undefined
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRevokeTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={Boolean(revokeTarget) && busy === `revoked-${revokeTarget?.id}`}
+              onClick={() => revokeTarget && void decide(revokeTarget, 'revoked', comment)}
+            >
+              Revoke access
+            </Button>
+          </>
+        }
+      >
+        <Field
+          label="Reason (required)"
+          hint="The justification is recorded with the decision and included in the CSV report."
+        >
+          <Textarea
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder="e.g. The contractor's engagement ended on 14 March."
+            autoFocus
+          />
+        </Field>
+      </Modal>
+    </div>
+  );
+}

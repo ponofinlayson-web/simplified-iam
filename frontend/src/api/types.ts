@@ -10,6 +10,7 @@ export interface User {
   is_active: boolean;
   must_change_password: boolean;
   identity_id: number | null;
+  last_login_at: string | null;
   created_at: string | null;
 }
 

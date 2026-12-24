@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -174,6 +175,7 @@ async def _finish_login(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
     clear_failed_logins(user.username, ip)
+    user.last_login_at = datetime.now(UTC).replace(tzinfo=None)
     token = create_session_token(user_id=user.id, username=user.username, role=user.role)
     _set_session_cookie(response, token)
     await append_audit(

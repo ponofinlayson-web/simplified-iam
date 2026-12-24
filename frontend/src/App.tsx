@@ -17,6 +17,9 @@ import { IdentityDetail } from './views/IdentityDetail';
 import { IdentityProfiles } from './views/IdentityProfiles';
 import { Entitlements } from './views/Entitlements';
 import { AccessProfiles } from './views/AccessProfiles';
+import { Campaigns } from './views/Campaigns';
+import { CampaignDetail } from './views/CampaignDetail';
+import { MyReviews } from './views/MyReviews';
 import { Audit } from './views/Audit';
 import { Users } from './views/Users';
 import { Settings } from './views/Settings';
@@ -75,6 +78,9 @@ export function App() {
           <Route path="identities/:id" element={<IdentityDetail />} />
           <Route path="entitlements" element={<Entitlements />} />
           <Route path="access-profiles" element={<AccessProfiles />} />
+          <Route path="campaigns" element={<Campaigns />} />
+          <Route path="campaigns/:id" element={<CampaignDetail />} />
+          <Route path="reviews" element={<MyReviews />} />
           <Route path="audit" element={<Audit />} />
           <Route
             path="users"

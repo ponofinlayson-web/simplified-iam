@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { Button, Field, Input, Modal, Select, Textarea, useToast } from '@/components/ui';
-import { accessProfilesApi, campaignsApi, identitiesApi, sourcesApi } from '@/api';
-import type { Campaign, Identity, Source } from '@/api/types';
+import { Button, Field, Input, Modal, Textarea, useToast } from '../ui';
+import { campaignsApi, identitiesApi, sourcesApi } from '../../api';
+import type { Campaign, Identity, Source } from '../../api/types';
 
 interface Form {
   name: string;
@@ -23,6 +24,11 @@ const EMPTY: Form = {
   due_at: '',
 };
 
+interface Estimate {
+  total: number;
+  per_source: Record<string, number>;
+}
+
 export function CampaignCreateModal({
   open,
   onClose,
@@ -38,7 +44,7 @@ export function CampaignCreateModal({
   const [sources, setSources] = useState<Source[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [reviewerQuery, setReviewerQuery] = useState('');
-  const [estimate, setEstimate] = useState<{ total: number; per_source: Record<string, number> } | null>(null);
+  const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,20 +78,16 @@ export function CampaignCreateModal({
   }, [identities, reviewerQuery]);
 
   async function refreshEstimate(next: Partial<Form>) {
-    const merged = { ...form, ...next };
-    if (merged.all_sources || merged.source_ids.length === 0) {
+    if (next.all_sources || (next.source_ids ?? []).length === 0) {
       setEstimate(null);
       return;
     }
     try {
-      const perSource: Record<string, number> = {};
-      let total = 0;
-      for (const id of merged.source_ids) {
-        const holders = await entitlementsApiHolders(id);
-        perSource[String(id)] = holders;
-        total += holders;
-      }
-      setEstimate({ total, per_source: perSource });
+      const result = await campaignsApi.estimate({
+        all_sources: false,
+        source_ids: next.source_ids,
+      });
+      setEstimate({ total: result.total, per_source: {} });
     } catch {
       setEstimate(null);
     }
@@ -164,7 +166,9 @@ export function CampaignCreateModal({
         <Field label="Description" hint="Optional context shown to reviewers.">
           <Textarea
             value={form.description}
-            onChange={(event) => set('description', event.target.value)}
+            onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
+              set('description', event.target.value)
+            }
             placeholder="Review privileged access for the engineering group."
           />
         </Field>
@@ -230,7 +234,7 @@ export function CampaignCreateModal({
                   ? selectedReviewer.display_name || selectedReviewer.username
                   : reviewerQuery
               }
-              onChange={(event) => {
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 setReviewerQuery(event.target.value);
                 if (form.reviewer_identity_id) set('reviewer_identity_id', null);
               }}
@@ -269,7 +273,9 @@ export function CampaignCreateModal({
             <Input
               type="date"
               value={form.due_at}
-              onChange={(event) => set('due_at', event.target.value)}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                set('due_at', event.target.value)
+              }
             />
           </Field>
           <Field label="Estimated items" hint="Based on access currently held from the selected sources.">
@@ -289,16 +295,4 @@ export function CampaignCreateModal({
       </div>
     </Modal>
   );
-}
-
-async function entitlementsApiHolders(sourceId: number): Promise<number> {
-  // The estimated count is the number of held (identity, entitlement) pairs on a source.
-  // The entitlement holders endpoint is per entitlement, so approximate with entitlement count x
-  // holders is wrong; use the access summary from the source's accounts instead.
-  const response = await fetch(`/api/entitlements?source_id=${sourceId}&limit=1`, {
-    credentials: 'include',
-  });
-  if (!response.ok) return 0;
-  const body = (await response.json()) as { total: number };
-  return body.total;
 }

@@ -35,6 +35,7 @@ class UserOut(BaseModel):
     is_active: bool
     must_change_password: bool
     identity_id: int | None = None
+    last_login_at: datetime | None = None
     created_at: datetime | None = None
 
 

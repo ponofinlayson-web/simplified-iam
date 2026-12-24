@@ -8,6 +8,7 @@ import type {
   AuditVerify,
   Campaign,
   CampaignItem,
+  CampaignScope,
   CampaignStatus,
   Dashboard,
   GenerateResult,
@@ -193,6 +194,10 @@ export const accessProfilesApi = {
 export const campaignsApi = {
   list: (params?: { status?: CampaignStatus; limit?: number; offset?: number }) =>
     api.get<{ items: Campaign[]; total: number }>('/api/campaigns', params),
+  estimate: (scope: CampaignScope) =>
+    api.post<{ total: number; identities: number; sources: number }>('/api/campaigns/estimate', {
+      scope,
+    }),
   get: (id: number) => api.get<Campaign>(`/api/campaigns/${id}`),
   create: (body: Record<string, unknown>) => api.post<Campaign>('/api/campaigns', body),
   update: (id: number, body: Record<string, unknown>) =>
@@ -214,6 +219,11 @@ export const reviewsApi = {
   queue: (params?: { campaign_id?: number; limit?: number; offset?: number }) =>
     api.get<ReviewQueue>('/api/reviews/queue', params),
   counts: () => api.get<ReviewCounts>('/api/reviews/counts'),
+  decide: (campaignId: number, itemId: number, decision: 'approved' | 'revoked', comment?: string) =>
+    api.post<Campaign>(`/api/campaigns/${campaignId}/items/${itemId}/decide`, {
+      decision,
+      comment,
+    }),
 };
 
 export const syncsApi = {

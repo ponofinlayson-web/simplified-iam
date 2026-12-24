@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
+  ClipboardCheck,
   ScrollText,
   Database,
   FileSpreadsheet,
@@ -13,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { Inbox } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 
 interface NavItem {
@@ -56,7 +58,11 @@ const GROUPS: NavGroup[] = [
   },
   {
     label: 'Compliance',
-    items: [{ to: '/audit', label: 'Audit Log', icon: ScrollText }],
+    items: [
+      { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck },
+      { to: '/reviews', label: 'My Reviews', icon: Inbox },
+      { to: '/audit', label: 'Audit Log', icon: ScrollText },
+    ],
   },
   {
     label: 'Admin',

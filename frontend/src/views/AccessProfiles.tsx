@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, PageSkeleton, Select, Textarea, useToast } from '../components/ui';
+import { ProfileDetailDrawer } from '../components/access-profiles/ProfileDetailDrawer';
 import type { Column } from '../components/ui';
 
 export function AccessProfiles() {
@@ -13,6 +14,7 @@ export function AccessProfiles() {
   const { toast } = useToast();
   const isAdmin = user?.role === 'admin';
   const [editing, setEditing] = useState<AccessProfile | null | 'new'>(null);
+  const [viewing, setViewing] = useState<AccessProfile | null>(null);
   const list = useAsync(() => accessProfilesApi.list(), []);
 
   const remove = async (profile: AccessProfile) => {
@@ -73,6 +75,7 @@ export function AccessProfiles() {
         columns={columns}
         rows={list.data ?? []}
         loading={list.loading}
+        onRowClick={(row) => setViewing(row)}
         rowKey={(row) => row.id}
         emptyTitle="No access profiles yet"
         emptyDescription="Create a profile to bundle entitlements that are commonly granted together."
@@ -81,6 +84,12 @@ export function AccessProfiles() {
             Create access profile
           </Button>
         }
+      />
+
+      <ProfileDetailDrawer
+        profile={viewing}
+        onClose={() => setViewing(null)}
+        onChanged={() => void list.reload()}
       />
 
       <ProfileModal
