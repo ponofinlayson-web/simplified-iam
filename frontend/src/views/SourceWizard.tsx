@@ -17,6 +17,11 @@ import {
 import { sourcesApi } from '../api';
 import type { CorrelationCriterion, FileMapping } from '../api/types';
 import {
+  EntraConnectionFields,
+  buildEntraConfig,
+  initialEntraState,
+} from '../components/entra/EntraConnection';
+import {
   LdapConnectionFields,
   LdapEncryptionBadge,
   LdapSchemaFields,
@@ -33,7 +38,7 @@ type StepIndex = 0 | 1 | 2 | 3 | 4;
 const SOURCE_TYPES = [
   { value: 'delimited_file', label: 'Delimited file', description: 'CSV, TSV or XLSX upload', icon: FileSpreadsheet, enabled: true },
   { value: 'ldap', label: 'LDAP / Active Directory', description: 'Sync users and groups, sign in with directory passwords', icon: Network, enabled: true },
-  { value: 'entra', label: 'Microsoft Entra ID', description: 'Coming in Phase C', icon: Globe, enabled: false },
+  { value: 'entra', label: 'Microsoft Entra ID', description: 'Sync users, groups and app roles from Microsoft Graph', icon: Globe, enabled: true },
   { value: 'web_api', label: 'Web API', description: 'Coming in Phase D', icon: Database, enabled: false },
 ];
 
@@ -117,6 +122,7 @@ export function SourceWizard() {
   const [criteria, setCriteria] = useState<CorrelationCriterion[]>([{ account_attr: 'email', identity_attr: 'email', ignore_case: true }]);
 
   const [ldap, setLdap] = useState(initialLdapState);
+  const [entra, setEntra] = useState(initialEntraState);
 
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -128,6 +134,7 @@ export function SourceWizard() {
   const isAdmin = user?.role === 'admin';
   const columns = detected?.columns ?? [];
   const isLdap = sourceType === 'ldap';
+  const isEntra = sourceType === 'entra';
 
   const canNext = useMemo(() => {
     switch (step) {
@@ -137,16 +144,19 @@ export function SourceWizard() {
         if (isLdap) {
           return Boolean(name.trim() && ldap.host.trim() && ldap.bindDn.trim() && ldap.bindPassword && ldap.baseDn.trim());
         }
+        if (isEntra) {
+          return Boolean(name.trim() && entra.tenantId.trim() && entra.clientId.trim() && entra.clientSecret);
+        }
         return name.trim().length > 0 && (file !== null || columns.length > 0);
       case 2:
-        if (isLdap) return Boolean(ldap.accountAttr && ldap.baseDn.trim());
+        if (isLdap || isEntra) return true;
         return Boolean(mapping.native_id) && columns.length > 0;
       case 3:
         return criteria.every((criterion) => criterion.account_attr && criterion.identity_attr);
       default:
         return true;
     }
-  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, ldap]);
+  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, isEntra, ldap, entra]);
 
   const validateStep = useCallback((): boolean => {
     const errors: Record<string, string> = {};
@@ -164,6 +174,14 @@ export function SourceWizard() {
         if (built.start_tls && built.url?.startsWith('ldaps://')) {
           errors.encryption = 'StartTLS cannot be combined with LDAPS';
         }
+      } else if (isEntra) {
+        if (!entra.tenantId.trim()) errors.tenantId = 'Tenant ID is required';
+        if (!entra.clientId.trim()) errors.clientId = 'Application (client) ID is required';
+        if (!entra.clientSecret) errors.clientSecret = 'Client secret is required';
+        const pageSize = Number(entra.pageSize);
+        if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 999) {
+          errors.pageSize = 'Page size must be between 1 and 999';
+        }
       } else if (!file && columns.length === 0) {
         errors.file = 'Upload a sample file to detect columns';
       }
@@ -173,10 +191,11 @@ export function SourceWizard() {
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [step, name, file, columns.length, mapping.native_id, isLdap, ldap]);
+  }, [step, name, file, columns.length, mapping.native_id, isLdap, isEntra, ldap, entra]);
 
   const buildConfig = useCallback((): Record<string, unknown> => {
     if (isLdap) return buildLdapConfig(ldap) as unknown as Record<string, unknown>;
+    if (isEntra) return buildEntraConfig(entra);
     const fileMapping: Record<string, unknown> = {};
     for (const [key, column] of Object.entries(mapping)) {
       if (column) fileMapping[key] = column;
@@ -192,7 +211,7 @@ export function SourceWizard() {
       columns,
       mapping: fileMapping,
     };
-  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, ldap]);
+  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, ldap, entra]);
 
   const runPreview = async (selected: File) => {
     setPreviewing(true);
@@ -250,6 +269,11 @@ export function SourceWizard() {
         if (result.encryption) parts.push(`encryption=${result.encryption}`);
         if (result.tls_verify === false) parts.push('TLS verification disabled');
         setTestResult({ ok: true, message: parts.join(' · ') });
+      } else if (isEntra) {
+        const result = await sourcesApi.validateConfig('entra', buildConfig(), entra.clientSecret);
+        const parts = [result.message];
+        if (result.tenant_id) parts.push(`tenant=${result.tenant_id}`);
+        setTestResult({ ok: true, message: parts.join(' · ') });
       } else {
         const result = await sourcesApi.validateConfig('delimited_file', buildConfig());
         setTestResult({ ok: true, message: result.message || 'Configuration is valid' });
@@ -273,20 +297,25 @@ export function SourceWizard() {
         is_active: true,
         connector_config: buildConfig(),
         ...(isLdap ? { connector_secret: ldap.bindPassword } : {}),
+        ...(isEntra ? { connector_secret: entra.clientSecret } : {}),
         correlation_config: criteria,
         sync_interval_minutes: syncInterval ? Number(syncInterval) : null,
         delete_guard_percent: deleteGuard,
       });
-      if (isLdap) {
+      if (isLdap || isEntra) {
         await sourcesApi.sync(source.id);
       }
-      if (file && !isLdap) {
+      if (file && !isLdap && !isEntra) {
         await sourcesApi.upload(source.id, file);
       }
       toast(
         'success',
         'Source created',
-        isLdap ? 'First sync started from the directory.' : file ? 'First sync started from the uploaded file.' : 'You can upload a file from the source page.',
+        isLdap || isEntra
+          ? 'First sync started from the directory.'
+          : file
+            ? 'First sync started from the uploaded file.'
+            : 'You can upload a file from the source page.',
       );
       navigate(`/sources/${source.id}`);
     } catch (err) {
@@ -313,7 +342,7 @@ export function SourceWizard() {
       ) : null}
 
       {step === 0 ? (
-        <StepPanel step={0} title="Choose a source type" description="Delimited files and LDAP / Active Directory are available now.">
+        <StepPanel step={0} title="Choose a source type" description="Delimited files, LDAP / Active Directory and Microsoft Entra ID are available now.">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SOURCE_TYPES.map((type) => {
               const Icon = type.icon;
@@ -362,6 +391,27 @@ export function SourceWizard() {
                 state={ldap}
                 errors={fieldErrors}
                 onChange={(patch) => setLdap((current) => ({ ...current, ...patch }))}
+              />
+            </div>
+          </StepPanel>
+        ) : isEntra ? (
+          <StepPanel step={1} title="Microsoft Entra ID" description="Register an application in the tenant, grant it Graph permissions and paste its credentials.">
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Source name" error={fieldErrors.name}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Contoso production tenant" autoFocus />
+                </Field>
+                <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                  <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
+                </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Users, groups and app roles from Entra" />
+                </Field>
+              </div>
+              <EntraConnectionFields
+                state={entra}
+                errors={fieldErrors}
+                onChange={(patch) => setEntra((current) => ({ ...current, ...patch }))}
               />
             </div>
           </StepPanel>
@@ -438,6 +488,41 @@ export function SourceWizard() {
         isLdap ? (
           <StepPanel step={2} title="Accounts & entitlements" description="Choose which LDAP attributes become account fields and group memberships.">
             <LdapSchemaFields state={ldap} onChange={(patch) => setLdap((current) => ({ ...current, ...patch }))} />
+          </StepPanel>
+        ) : isEntra ? (
+          <StepPanel step={2} title="Accounts & entitlements" description="Entra accounts come from Graph with a fixed field mapping.">
+            <div className="space-y-5 text-sm text-slate-600 dark:text-slate-400">
+              <p>
+                Users are read from <code className="font-mono text-xs">GET /users</code> and mapped as follows — no file mapping is needed.
+              </p>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+                {[
+                  ['id', 'Native ID'],
+                  ['userPrincipalName', 'Account name'],
+                  ['mail', 'Email'],
+                  ['displayName', 'Display name'],
+                  ['givenName', 'First name'],
+                  ['surname', 'Last name'],
+                  ['jobTitle', 'Title'],
+                  ['department', 'Department'],
+                  ['officeLocation', 'Location'],
+                  ['accountEnabled', 'Active flag'],
+                ].map(([graphField, accountField]) => (
+                  <div key={graphField} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
+                    <dt className="font-mono text-xs text-slate-700 dark:text-slate-300">{graphField}</dt>
+                    <dd className="text-xs">{accountField}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
+                <p className="font-medium text-slate-700 dark:text-slate-300">Entitlements</p>
+                <p className="mt-1">
+                  Groups become <span className="font-medium">group</span> entitlements with the group id and type in their attributes.
+                  App role assignments become <span className="font-medium">app_role</span> entitlements, resolved to{' '}
+                  <span className="font-medium">Application: Role</span> names.
+                </p>
+              </div>
+            </div>
           </StepPanel>
         ) : (
           <StepPanel step={2} title="Schema & mapping" description="Map file columns to account fields and pick which columns carry entitlements.">
@@ -600,7 +685,7 @@ export function SourceWizard() {
               </div>
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {isLdap ? 'Directory' : 'Mapping'}
+                  {isLdap ? 'Directory' : isEntra ? 'Entra tenant' : 'Mapping'}
                 </p>
                 {isLdap ? (
                   <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
@@ -626,6 +711,26 @@ export function SourceWizard() {
                     <li>
                       <span className="text-slate-500 dark:text-slate-400">Filter:</span>{' '}
                       <span className="font-mono text-xs">{ldap.filter}</span>
+                    </li>
+                  </ul>
+                ) : isEntra ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Tenant:</span>{' '}
+                      <span className="font-mono text-xs">{entra.tenantId || '—'}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Client:</span>{' '}
+                      <span className="font-mono text-xs">{entra.clientId || '—'}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Graph:</span>{' '}
+                      <span className="font-mono text-xs">{entra.graphBase}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Sync:</span>
+                      {` users${entra.includeGroups ? ' + groups' : ''}${entra.includeAppRoles ? ' + app roles' : ''}`}
+                      {entra.includeGroups && entra.groupTypes.length > 0 ? ` (${entra.groupTypes.join(', ')})` : ''}
                     </li>
                   </ul>
                 ) : (

@@ -89,7 +89,14 @@ export interface LdapTestResult {
   tls_verify?: boolean;
   warnings?: string[];
   sample_count?: number;
+  tenant_id?: string;
+  client_id?: string;
+  authority?: string;
+  graph_base?: string;
 }
+
+/** Open-shape config for sources whose type has no dedicated interface (e.g. Entra). */
+export type ConnectorConfig = Record<string, unknown>;
 
 export interface Source {
   id: number;

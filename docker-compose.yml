@@ -61,6 +61,24 @@ services:
     # No healthcheck: the glauth image is distroless (no nc/curl/bash), and the app does
     # not depend on the directory, so startup ordering does not need one.
 
+  mock-entra:
+    # Demo-only fake Microsoft Entra tenant (Graph + OIDC endpoints) for the Phase C smoke
+    # test. Not in the default profile, and deliberately not published on any host port:
+    # the app reaches it over the compose network only.
+    profiles: ["mock-entra"]
+    build: ./deploy/mock-entra
+    image: simplified-iam/mock-entra:local
+    container_name: simplified-iam-mock-entra
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   sia-data:
   sia-pg:

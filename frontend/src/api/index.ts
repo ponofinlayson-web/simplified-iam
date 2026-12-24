@@ -46,7 +46,12 @@ export const authApi = {
     api.post<User>('/api/auth/login', { username, password }),
   logout: () => api.post<{ message: string }>('/api/auth/logout'),
   options: () =>
-    api.get<{ pta_enabled: boolean; entra_enabled: boolean; local_enabled: boolean }>('/api/auth/options'),
+    api.get<{
+      pta_enabled: boolean;
+      entra_enabled: boolean;
+      local_enabled: boolean;
+      auto_provision?: boolean;
+    }>('/api/auth/options'),
   changePassword: (current_password: string, new_password: string) =>
     api.post<{ message: string }>('/api/auth/change-password', {
       current_password,

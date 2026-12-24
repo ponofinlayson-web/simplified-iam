@@ -1,10 +1,39 @@
 import { useEffect, useState } from 'react';
-import { settingsApi } from '../api';
+import { authApi, settingsApi } from '../api';
 import type { AppSettings } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, Card, Field, Input, PageSkeleton, Skeleton, Toggle, useToast } from '../components/ui';
+
+function SSOStatus() {
+  const { data, loading, error } = useAsync(() => authApi.options(), []);
+  if (loading && !data) return <Skeleton className="h-16" />;
+  if (error || !data) return <p className="text-sm text-slate-500 dark:text-slate-400">Sign-in options are unavailable.</p>;
+  const enabled = Boolean(data.entra_enabled);
+  return (
+    <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+      <div>
+        <dt className="text-xs uppercase tracking-wider text-slate-400">Microsoft Entra ID</dt>
+        <dd className="mt-1">
+          <Badge tone={enabled ? 'emerald' : 'slate'} dot>
+            {enabled ? 'Enabled' : 'Not configured'}
+          </Badge>
+        </dd>
+      </div>
+      <div>
+        <dt className="text-xs uppercase tracking-wider text-slate-400">Auto-provision</dt>
+        <dd className="mt-1 text-slate-700 dark:text-slate-300">{enabled && data.auto_provision ? 'On' : enabled ? 'Off' : '—'}</dd>
+      </div>
+      <div>
+        <dt className="text-xs uppercase tracking-wider text-slate-400">Configuration</dt>
+        <dd className="mt-1 text-slate-700 dark:text-slate-300">
+          {enabled ? 'SIA_ENTRA_OIDC_* environment variables' : 'Set SIA_ENTRA_OIDC_CLIENT_ID, _CLIENT_SECRET and _TENANT_ID'}
+        </dd>
+      </div>
+    </dl>
+  );
+}
 
 export function Settings() {
   const { user } = useAuth();
@@ -78,6 +107,10 @@ export function Settings() {
             <Input type="number" min={1} value={form.lockout_duration_minutes} onChange={(event) => setForm({ ...form, lockout_duration_minutes: Number(event.target.value) })} disabled={!isAdmin} />
           </Field>
         </div>
+      </Card>
+
+      <Card title="Single sign-on" description="Microsoft Entra ID OIDC settings are read from the environment">
+        <SSOStatus />
       </Card>
 
       <Card title="Aggregation">

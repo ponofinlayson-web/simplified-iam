@@ -58,6 +58,10 @@ export function IdentityProfiles() {
           <Badge tone="indigo">
             <KeyRound className="mr-1 h-3 w-3" /> Directory
           </Badge>
+        ) : row.auth_mode === 'entra_oidc' ? (
+          <Badge tone="indigo">
+            <KeyRound className="mr-1 h-3 w-3" /> Entra SSO
+          </Badge>
         ) : (
           <Badge tone="slate">{row.auth_mode}</Badge>
         ),
@@ -205,6 +209,22 @@ function ProfileModal({
             </Select>
           </Field>
         </div>
+
+        {authMode === 'entra_oidc' ? (
+          <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/40 p-4 dark:border-sky-500/30 dark:bg-sky-500/5">
+            <div>
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Microsoft Entra ID single sign-on</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Users sign in with &quot;Sign in with Microsoft&quot;. The identity provider must be configured with the
+                <span className="font-mono"> SIA_ENTRA_OIDC_*</span> environment variables; the verified ID token claim
+                (preferred_username, falling back to email) is matched against identity usernames and emails.
+              </p>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              The bootstrap administrator always keeps a local password as an escape hatch.
+            </p>
+          </div>
+        ) : null}
 
         {authMode === 'ldap' ? (
           <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/5">

@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { EntraCallback } from './views/EntraCallback';
 import type { ReactNode } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -48,6 +49,7 @@ export function App() {
     <ErrorBoundary>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/auth/entra/callback" element={<EntraCallback />} />
         <Route path="/setup" element={<Setup />} />
         <Route
           path="/change-password"

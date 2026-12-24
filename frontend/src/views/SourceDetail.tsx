@@ -328,6 +328,62 @@ export function SourceDetail() {
               </div>
             </dl>
           </Card>
+        ) : data.source_type === 'entra' ? (
+          <Card title="Entra tenant" description="How this source connects to Microsoft Graph">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Tenant ID</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">
+                  {(data.connector_config as Record<string, unknown>).tenant_id as string}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Application (client) ID</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">
+                  {(data.connector_config as Record<string, unknown>).client_id as string}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Graph base URL</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">
+                  {((data.connector_config as Record<string, unknown>).graph_base as string) ?? 'https://graph.microsoft.com/v1.0'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Authority</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">
+                  {((data.connector_config as Record<string, unknown>).authority as string) ??
+                    `https://login.microsoftonline.com/${(data.connector_config as Record<string, unknown>).tenant_id as string}/v2.0`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Page size</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {((data.connector_config as Record<string, unknown>).page_size as number) ?? 100}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Sync</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  users
+                  {(data.connector_config as Record<string, unknown>).include_groups !== false ? ' + groups' : ''}
+                  {(data.connector_config as Record<string, unknown>).include_app_roles !== false ? ' + app roles' : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Group types</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {((data.connector_config as Record<string, unknown>).group_types as string[] | undefined)?.length
+                    ? ((data.connector_config as Record<string, unknown>).group_types as string[]).join(', ')
+                    : 'all'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Client secret</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{data.has_secret ? '•••••••• (stored, write-only)' : 'not set'}</dd>
+              </div>
+            </dl>
+          </Card>
         ) : (
           <Card title="Configuration" description="How this source is parsed and mapped">
             <pre className="overflow-x-auto rounded-lg bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">

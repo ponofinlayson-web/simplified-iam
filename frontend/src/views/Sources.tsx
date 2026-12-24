@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Database, FileSpreadsheet, LayoutGrid, List, Network, Plus } from 'lucide-react';
+import { Database, FileSpreadsheet, Globe, LayoutGrid, List, Network, Plus } from 'lucide-react';
 import { sourcesApi } from '../api';
 import type { Source } from '../api/types';
+import { EntraBadge } from '../components/entra/EntraConnection';
 import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, DataTable, EmptyState, PageSkeleton } from '../components/ui';
@@ -15,7 +16,7 @@ function sourceStatus(source: Source): { label: string; tone: 'slate' | 'emerald
 }
 
 function TypeIcon({ type }: { type: string }) {
-  const icon = type === 'delimited_file' ? FileSpreadsheet : type === 'ldap' ? Network : Database;
+  const icon = type === 'delimited_file' ? FileSpreadsheet : type === 'ldap' ? Network : type === 'entra' ? Globe : Database;
   return (
     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
       {(() => {
@@ -52,7 +53,14 @@ const COLUMNS: Column<Source>[] = [
   {
     key: 'encryption',
     header: 'Encryption',
-    render: (row) => (row.source_type === 'ldap' ? <LdapBadge source={row} /> : <span className="text-slate-400">—</span>),
+    render: (row) =>
+      row.source_type === 'ldap' ? (
+        <LdapBadge source={row} />
+      ) : row.source_type === 'entra' ? (
+        <EntraBadge source={row} />
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     key: 'status',
