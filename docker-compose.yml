@@ -41,6 +41,26 @@ services:
       timeout: 5s
       retries: 5
 
+  directory:
+    # Optional LDAP v3 demo directory (glauth). Not in the default profile, so a plain
+    # `docker compose up` stays minimal. Host ports are load-bearing on this shared host:
+    # 13890 (LDAP) and 1636 (LDAPS) -- never 1389.
+    profiles: ["directory"]
+    image: glauth/glauth:latest
+    container_name: simplified-iam-directory
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "13890:389"
+      - "1636:636"
+    volumes:
+      - ./deploy/glauth:/etc/glauth:ro
+    entrypoint: ["/bin/sh", "/etc/glauth/entrypoint.sh"]
+    # No healthcheck: the glauth image is distroless (no nc/curl/bash), and the app does
+    # not depend on the directory, so startup ordering does not need one.
+
 volumes:
   sia-data:
   sia-pg:
