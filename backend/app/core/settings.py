@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     # External base URL of this instance; used to build the default OIDC redirect URL.
     app_base_url: str = "http://localhost:8095"
     # Microsoft Entra ID single sign-on (independent of an Entra *source*).
+    # None = enabled when tenant + client id + secret are present; False forces the flow off
+    # without deleting credentials; True still requires them.
+    entra_oidc_enabled: Annotated[bool | None, BeforeValidator(_blank_to_none)] = None
     entra_oidc_client_id: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     entra_oidc_client_secret: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     entra_oidc_tenant_id: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
@@ -119,8 +122,10 @@ class Settings(BaseSettings):
             raise RuntimeError("Invalid configuration: " + "; ".join(issues))
 
     @property
-    def entra_oidc_enabled(self) -> bool:
-        """True when Microsoft single sign-on is configured (client id + secret + tenant)."""
+    def entra_oidc_configured(self) -> bool:
+        """True when Microsoft single sign-on is switched on and fully configured."""
+        if self.entra_oidc_enabled is False:
+            return False
         return bool(
             self.entra_oidc_client_id
             and self.entra_oidc_client_secret

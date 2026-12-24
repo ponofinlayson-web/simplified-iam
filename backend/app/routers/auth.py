@@ -197,7 +197,7 @@ async def auth_options(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str
     return {
         "pta_enabled": directory,
         "pta_hint": directory,
-        "entra_enabled": get_settings().entra_oidc_enabled,
+        "entra_enabled": get_settings().entra_oidc_configured,
         "local_enabled": True,
         "auto_provision": get_settings().pta_auto_provision,
     }

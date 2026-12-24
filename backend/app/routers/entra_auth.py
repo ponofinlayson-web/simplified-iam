@@ -84,7 +84,7 @@ async def auth_providers(
     settings = get_settings()
     return {
         "local": True,
-        "entra": settings.entra_oidc_enabled,
+        "entra": settings.entra_oidc_configured,
         "pta_hint": await _has_pta_profiles(db),
         "auto_provision": settings.entra_oidc_auto_provision,
     }
@@ -94,7 +94,7 @@ async def auth_providers(
 async def entra_login(request: Request) -> RedirectResponse:
     """Start the Microsoft sign-in flow: state + nonce + PKCE, then redirect to the IdP."""
     settings = get_settings()
-    if not settings.entra_oidc_enabled:
+    if not settings.entra_oidc_configured:
         return _redirect_error("not_configured")
     attempt = entra_oidc.LoginAttempt(
         state=secrets.token_urlsafe(32),
@@ -128,7 +128,7 @@ async def entra_callback(
 ) -> Response:
     """Complete the Microsoft sign-in flow and issue the application session."""
     settings = get_settings()
-    if not settings.entra_oidc_enabled:
+    if not settings.entra_oidc_configured:
         return _redirect_error("not_configured")
     if request.query_params.get("error"):
         logger.info(

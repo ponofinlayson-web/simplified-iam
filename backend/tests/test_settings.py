@@ -77,3 +77,44 @@ def test_production_requires_admin(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(RuntimeError, match="SIA_BOOTSTRAP_ADMIN_PASSWORD"):
         Settings().validate_secrets(admin_exists=False)
     Settings().validate_secrets(admin_exists=True)
+
+
+_SSO_VARS = (
+    "SIA_ENTRA_OIDC_ENABLED",
+    "SIA_ENTRA_OIDC_TENANT_ID",
+    "SIA_ENTRA_OIDC_CLIENT_ID",
+    "SIA_ENTRA_OIDC_CLIENT_SECRET",
+    "SIA_ENTRA_OIDC_AUTHORITY",
+)
+
+
+def _sso_settings(monkeypatch: pytest.MonkeyPatch, enabled: str) -> Settings:
+    """A fully configured SSO tenant, with SIA_ENTRA_OIDC_ENABLED set to ``enabled``."""
+    for name in _SSO_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SIA_ENTRA_OIDC_TENANT_ID", "contoso.onmicrosoft.com")
+    monkeypatch.setenv("SIA_ENTRA_OIDC_CLIENT_ID", "client-1")
+    monkeypatch.setenv("SIA_ENTRA_OIDC_CLIENT_SECRET", "secret-value")
+    monkeypatch.setenv("SIA_ENTRA_OIDC_ENABLED", enabled)
+    return Settings()
+
+
+@pytest.mark.parametrize(
+    ("flag", "expected"),
+    [("true", True), ("false", False), ("", True)],
+)
+def test_entra_oidc_enabled_flag(
+    monkeypatch: pytest.MonkeyPatch, flag: str, expected: bool
+) -> None:
+    """The flag defaults to auto (on when configured), and false is a hard kill switch."""
+    assert _sso_settings(monkeypatch, flag).entra_oidc_configured is expected
+
+
+def test_entra_oidc_enabled_true_does_not_replace_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SIA_ENTRA_OIDC_ENABLED=true alone must not enable a half-configured flow."""
+    for name in _SSO_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SIA_ENTRA_OIDC_ENABLED", "true")
+    assert Settings().entra_oidc_configured is False
