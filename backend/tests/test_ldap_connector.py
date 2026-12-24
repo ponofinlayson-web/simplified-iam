@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ssl
+
 import pytest
 
 import app.services.connectors as connectors_registry
@@ -659,3 +661,39 @@ async def test_validate_requires_bind_password(monkeypatch: pytest.MonkeyPatch):
         await ldap_module.validate(BASE_CONFIG, "")
 
     assert connection.calls == []
+
+
+@pytest.mark.asyncio
+async def test_connection_is_never_lazy(monkeypatch: pytest.MonkeyPatch):
+    """ldap3 lazy connections defer the bind and report success without contacting the
+    server, which would turn any password into a valid PTA credential."""
+    captured: dict = {}
+
+    def fake_connection(server, **kwargs):
+        captured.update(kwargs)
+        return FakeConnection([[]])
+
+    monkeypatch.setattr(ldap_module.ldap3, "Connection", fake_connection)
+    monkeypatch.setattr(ldap_module.ldap3, "Server", lambda *args, **kwargs: object())
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    ldap_module.open_connection(BASE_CONFIG, "secret")
+
+    assert captured["lazy"] is False
+
+
+def test_tls_ca_data_is_a_string():
+    """ssl.create_default_context rejects bytes in cadata ("does not contain a
+    certificate"), so inline PEM must be passed through as str."""
+    config = LDAPConfig.model_validate(
+        {
+            **BASE_CONFIG,
+            "url": "ldaps://dc01.corp.example:636",
+            "tls_verify": True,
+            "tls_ca_pem": "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----",
+        }
+    )
+    tls = ldap_module._tls_configuration(config)
+    assert isinstance(tls.ca_certs_data, str)
+    assert tls.ca_certs_path is None
+    assert tls.validate == ssl.CERT_REQUIRED

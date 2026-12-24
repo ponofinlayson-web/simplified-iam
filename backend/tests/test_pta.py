@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 
 import app.services.pta as pta_module
+from app.models.audit import AuditEntry
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.source import DataSource
@@ -104,6 +106,28 @@ async def test_pta_success_returns_identity_details(monkeypatch: pytest.MonkeyPa
 async def test_pta_wrong_password_fails_generic(monkeypatch: pytest.MonkeyPatch):
     entry = FakeEntry("cn=jdoe,ou=people,dc=x", {"uid": ["jdoe"]})
     connection = FakePtaConnection([entry], accept_user_password=False)
+    _install_connections(monkeypatch, connection)
+
+    with pytest.raises(PTAError, match="Invalid username or password"):
+        await authenticate(LDAP_CFG, "iamsecret", "jdoe", "wrong")
+
+
+async def test_pta_invalid_credentials_exception_fails_closed(monkeypatch: pytest.MonkeyPatch):
+    """A real directory raises LDAPInvalidCredentialsResult on a bad password
+    (raise_exceptions=True); that must become a generic failure, never a login."""
+    from ldap3.core.exceptions import LDAPInvalidCredentialsResult
+
+    entry = FakeEntry("cn=jdoe,ou=people,dc=x", {"uid": ["jdoe"]})
+    connection = FakePtaConnection([entry])
+    original_bind = connection.bind
+
+    def bind_raising():
+        connection.bind_calls.append({"user": connection.user, "password": connection.password})
+        if connection.user and connection.user.startswith("cn=jdoe"):
+            raise LDAPInvalidCredentialsResult("invalidCredentials")
+        return original_bind()
+
+    connection.bind = bind_raising  # type: ignore[method-assign]
     _install_connections(monkeypatch, connection)
 
     with pytest.raises(PTAError, match="Invalid username or password"):
@@ -304,3 +328,35 @@ async def test_resolve_auth_mode_wrong_source_type_falls_back_local(
     await db.commit()
     resolution = await resolve_auth_mode(db, "jdoe")
     assert resolution.mode == "local"
+
+
+async def test_pta_login_rejected_by_directory_returns_401(
+    client, db, ldap_source, directory_identity, monkeypatch: pytest.MonkeyPatch
+):
+    """A directory-rejected password must be a clean 401 + audit row, never a 500."""
+    from ldap3.core.exceptions import LDAPInvalidCredentialsResult
+
+    entry = FakeEntry("cn=jdoe,ou=people,dc=corp,dc=example,dc=com", {"uid": ["jdoe"]})
+    connection = FakePtaConnection([entry])
+
+    def bind_always_rejected():
+        connection.bind_calls.append({"user": connection.user, "password": connection.password})
+        if connection.user and connection.user.startswith("cn=svc-iam"):
+            return True
+        raise LDAPInvalidCredentialsResult("invalidCredentials")
+
+    connection.bind = bind_always_rejected  # type: ignore[method-assign]
+    _install_connections(monkeypatch, connection)
+    # Release the SQLite lock the fixture session holds, so the request's own session
+    # can insert the audit row.
+    await db.commit()
+
+    response = await client.post(
+        "/api/auth/login", json={"username": "jdoe", "password": "wrong-password"}
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid username or password"
+    audit = await db.scalar(select(AuditEntry).where(AuditEntry.action == "pta_login_failed"))
+    assert audit is not None
+    assert audit.details["reason"] == "directory_rejected"

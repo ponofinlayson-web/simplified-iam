@@ -70,11 +70,15 @@ class LDAPStartTLSError(LDAPConnectorError):
 
 
 def _tls_configuration(config: LDAPConfig) -> ldap3.Tls:
-    """Build the ldap3 TLS object: configured CA (path or inline PEM) or system trust."""
+    """Build the ldap3 TLS object: configured CA (path or inline PEM) or system trust.
+
+    ``ca_certs_data`` must be a *str*: ldap3 forwards it to ``ssl.create_default_context``
+    which rejects bytes with "cadata does not contain a certificate".
+    """
     if config.tls_ca_pem:
         pem = config.tls_ca_pem.strip()
         if "-----BEGIN" in pem:
-            ca_certs_data = pem.encode()
+            ca_certs_data: str | None = pem
             ca_certs_path = None
         else:
             ca_certs_data = None
@@ -128,7 +132,7 @@ def open_connection(
         server,
         user=user or config.bind_dn,
         password=password or "",
-        lazy=True,
+        lazy=False,
         raise_exceptions=True,
         receive_timeout=settings.ldap_timeout_seconds,
     )

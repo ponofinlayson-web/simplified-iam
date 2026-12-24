@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import ldap3
-from ldap3.core.exceptions import LDAPException
+from ldap3.core.exceptions import LDAPException, LDAPInvalidCredentialsResult
 from ldap3.utils.conv import escape_filter_chars
 
 from app.schemas.source import LDAPConfig
@@ -101,6 +101,8 @@ def _bind_as_user_sync(config: LDAPConfig, dn: str, password: str) -> bool:
     connection = _connect(config, user=dn, password=password)
     try:
         return bool(connection.bind())
+    except LDAPInvalidCredentialsResult:
+        return False
     finally:
         try:
             connection.unbind()

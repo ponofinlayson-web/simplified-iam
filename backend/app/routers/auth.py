@@ -123,13 +123,16 @@ async def _login_with_directory(
         outcome = await authenticate_with_directory(db, resolution, username, password)
     except PTAError as exc:
         record_failed_login(username, ip)
+        # Capture the id before rollback: rollback expires ORM instances, and touching
+        # an expired relationship afterwards triggers a lazy load outside the greenlet.
+        failed_identity_id = resolution.identity.id if resolution.identity else None
         await db.rollback()
         await append_audit(
             db,
             actor=username,
             action="pta_login_failed",
             entity_type="identity",
-            entity_id=resolution.identity.id if resolution.identity else None,
+            entity_id=failed_identity_id,
             details={"username": username, "ip": ip, "reason": "directory_rejected"},
             ip_address=ip,
         )
