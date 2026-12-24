@@ -17,7 +17,9 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8095").rstrip("/")
-PASSWORD = (sys.argv[2] if len(sys.argv) > 2 else "") or os.environ.get("SIA_SMOKE_PASSWORD", "admin")
+PASSWORD = (sys.argv[2] if len(sys.argv) > 2 else "") or os.environ.get(
+    "SIA_SMOKE_PASSWORD", "admin"
+)
 OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
 CHROMIUM = "/usr/bin/chromium"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -66,7 +68,10 @@ def run() -> None:
         page.fill("input[placeholder='/api/v1/users']", "/v1/users")
         page.locator("select").nth(0).select_option("bearer")
         page.wait_for_timeout(300)
-        page.locator("label", has_text="Bearer token").locator("xpath=following-sibling::*[1]").locator("input").fill("demo-bearer-token")
+        token_field = page.locator("label", has_text="Bearer token")
+        token_field.locator("xpath=following-sibling::*[1]").locator("input").fill(
+            "demo-bearer-token"
+        )
         page.wait_for_timeout(300)
         shot(page, "43-webapi-wizard-connection")
 
