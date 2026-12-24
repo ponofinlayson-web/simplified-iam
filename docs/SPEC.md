@@ -335,7 +335,10 @@ GET  /api/dashboard                                  GET /api/health
   sent on a non-upgraded connection; plaintext LDAP is rejected in production unless
   `SIA_LDAP_ALLOW_PLAINTEXT=true`.
 - RBAC on every route; audit on every write; audit chain tamper-evident.
-- SSRF guard for Web API base_url: block loopback/private IPs unless `SIA_ALLOW_PRIVATE_URLS=true`.
+- SSRF guard for every user-supplied outbound URL (Entra authority/Graph base, OIDC discovery
+  document, provider-published `jwks_uri`, Web API base_url): require `https`, refuse loopback /
+  private / link-local / CGNAT / IPv4-mapped targets unless `SIA_ALLOW_PRIVATE_URLS=true`; refuse
+  hosts with any non-public record, and refuse unresolvable hosts.
 - Upload limits (50 MB) and content-type sniffing; filenames sanitized.
 - Rate-limit login attempts (in-memory, per-IP+username).
 

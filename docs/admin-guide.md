@@ -102,6 +102,116 @@ filter `(objectClass=posixAccount)` (glauth is POSIX-flavoured, so neither the A
 nor the generic `person` default matches), account attribute `uid`, membership attribute
 `memberOf`, and for LDAPS the CA from `deploy/glauth/directory-ca.pem`.
 
+### Connect Microsoft Entra ID
+
+Microsoft Entra ID (formerly Azure AD) is aggregated through Microsoft Graph with the
+**client-credentials** flow, so no signed-in user is involved and the app registration needs
+**application permissions** with admin consent.
+
+1. **Entra admin center → Identity → Applications → App registrations → New registration**.
+   Name it (for example `Simplified-IAM`), leave the redirect URI empty for now and register.
+   Note the **Application (client) ID** and the **Directory (tenant) ID**.
+2. **API permissions → Add a permission → Microsoft Graph → Application permissions**. Add:
+   `User.Read.All`, `Group.Read.All`, `Directory.Read.All` and `AppRoleAssignment.Read.All`
+   (the last is only needed when you aggregate app-role assignments). Then click
+   **Grant admin consent** — client credentials silently return empty results without it.
+3. **Certificates & secrets → New client secret**. Copy the **Value** immediately; Entra shows it
+   once. It is stored write-only in Simplified-IAM and never returned by the API or written to
+   the audit log.
+4. **Sources → New source → Microsoft Entra ID**: enter the tenant id (or a verified domain
+   such as `contoso.onmicrosoft.com`), the client id and the client secret. The authority defaults
+   to `https://login.microsoftonline.com/{tenant}/v2.0` and Graph to
+   `https://graph.microsoft.com/v1.0` — override both only for a test double. Both must be
+   `https` and resolve to a public address; a private target is refused (see
+   [Outbound URL guard](#outbound-url-guard-ssrf)).
+5. **Options**: page size (default 100, max 999), whether to include groups and app roles, which
+   `groupTypes` to keep (empty = every group type), and the `$select` list for users (must
+   contain `id`). Memberships are read the cheap way round — `GET /groups/{id}/members` when
+   there are fewer groups than users, `GET /users/{id}/memberOf` otherwise.
+6. **Test configuration** fetches a token with the client credentials and reports the tenant it
+   reached. **Create source** runs the first sync; later runs follow the sync interval.
+
+Sync results: users become accounts (disabled Entra accounts land inactive), groups and app roles
+become entitlements, and accounts are linked to identities by the profile's correlation rules.
+Graph `429` responses are retried once, honouring `Retry-After`.
+
+### Enable Microsoft sign-in (OIDC single sign-on)
+
+Single sign-on uses the **authorization-code flow with PKCE** against the same tenant, so users
+click **Sign in with Microsoft** instead of typing a password.
+
+1. In the app registration from the previous section, add a **Web** redirect URI:
+   `https://<your-host>/api/auth/entra/callback` (exactly — the callback compares the registered
+   URI with the one sent in the token request).
+2. Configure the environment (or `.env`) and restart:
+
+   | Variable | Purpose |
+   |---|---|
+   | `SIA_ENTRA_OIDC_ENABLED` | `true` to show the Microsoft button and enable the flow; `false` is a kill switch that keeps the credentials but turns SSO off. |
+   | `SIA_ENTRA_OIDC_TENANT_ID` | Tenant id or verified domain. |
+   | `SIA_ENTRA_OIDC_CLIENT_ID` | Application (client) id. |
+   | `SIA_ENTRA_OIDC_CLIENT_SECRET` | Client secret value (write-only). |
+   | `SIA_ENTRA_OIDC_AUTHORITY` | Optional override, for a test double. |
+   | `SIA_APP_BASE_URL` | External base URL, e.g. `https://iam.example.com`; used to build the redirect URI. |
+
+   The tenant must be reachable on the public internet. A tenant, authority or Graph base that
+   resolves to a loopback, private or link-local address (or any plain-`http` URL) is refused with
+   a clear error: this is the SSRF guard, and `SIA_ALLOW_PRIVATE_URLS=true` is the documented
+   escape hatch for a local demo only. It is never set for a real deployment.
+
+3. **Identities → Profiles**: set the profile's **Auth mode** to *Microsoft Entra ID* so the
+   identity is resolved from the OIDC claims. The sign-in still succeeds when the app user exists
+   but the identity has no Entra profile — the username is matched against the identity's
+   accounts.
+4. **Claim mapping**: the ID token's `preferred_username` (falling back to `upn`, then the mail
+   prefix) becomes the username; `given_name`/`family_name`/`name` fill the display name and
+   `email` the e-mail address. A missing username claims fails closed (`no_identity`).
+5. **Auto-provisioning**: `SIA_ENTRA_OIDC_AUTO_PROVISION=true` (the default) creates the app user
+   row on first sign-in with role `SIA_ENTRA_OIDC_DEFAULT_ROLE` (`reviewer`). Set it to `false` to
+   require a pre-existing user; unknown users then get `unknown_user` and are never created.
+
+The flow is: `GET /api/auth/entra/login` issues a signed, httpOnly state cookie and redirects to
+the tenant's authorize endpoint with `code_challenge=S256` and a nonce; the callback validates
+`state`, exchanges the code with the PKCE verifier, fetches the JWKS and verifies the ID token's
+signature, issuer, audience, expiry and nonce before a session cookie is issued. Failures redirect
+to the SPA with a machine-readable error code (`state_mismatch`, `invalid_nonce`, `unknown_user`,
+…); nothing about the tenant is revealed.
+
+### Trying it with the mock tenant
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
+python3 scripts/live_entra_smoke.py     # Graph sync + full OIDC login as alice@contoso.example
+```
+
+The mock (`deploy/mock-entra/`) is a small FastAPI service on the compose network only — it is not
+published on a host port and is never part of the default profile. It serves the v2.0 token,
+discovery, JWKS and Graph endpoints with a key generated at startup, plus a stub consent page that
+immediately approves `alice@contoso.example` (role `reviewer`). The overlay sets
+`SIA_ENTRA_OIDC_*` for the app and `SIA_ALLOW_PRIVATE_URLS=true` (the mock is a private
+compose-network address, which the guard would otherwise refuse); remove the overlay file from
+the command to run with SSO off.
+
+### Outbound URL guard (SSRF)
+
+Every URL the application dials on an administrator's behalf — an Entra authority, a Graph base,
+the OIDC discovery document, a `jwks_uri` published by the provider, and later a Web API base —
+passes through one guard before any request is sent:
+
+- the scheme must be `http` or `https`, and plain `http` is refused unless private targets are
+  allowed;
+- every address the host resolves to must be globally routable — loopback, RFC 1918, link-local
+  (including `169.254.169.254`, the cloud metadata endpoint), carrier-grade NAT `100.64.0.0/10`
+  and IPv4-mapped IPv6 are all refused;
+- a name with several records is refused if **any** of them is non-public, which closes the
+  mixed-record rebinding trick;
+- a host that does not resolve is refused rather than skipped.
+
+A refused URL surfaces as a normal configuration error naming the setting (`authority`,
+`graph_base`, `jwks_uri`), never as a stack trace. The client secret is never sent to a refused
+target because the check runs before the token request. `SIA_ALLOW_PRIVATE_URLS=true` turns the
+address check off; it exists for the local demo and must stay `false` in production.
+
 ## 3. Aggregation and the deletion guard
 
 Each upload (or scheduled run) produces a **SyncRun** with stats: accounts seen/created/updated/

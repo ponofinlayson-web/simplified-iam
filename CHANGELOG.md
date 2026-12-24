@@ -5,6 +5,88 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+Phase C — Microsoft Entra ID: Graph aggregation and OIDC single sign-on.
+
+### Added
+
+**Backend**
+- Entra ID connector (`app/services/connectors/entra.py`, source type `entra`): OAuth2
+  client-credentials token fetch against `{authority}/oauth2/v2.0/token` with an in-process token
+  cache keyed by `(token_url, client_id)`, paged `GET /users` following `@odata.nextLink` with a
+  configurable `$select`/`$top`, `GET /groups` with an optional `groupTypes` `$filter`, and
+  app-role assignments via `GET /users/{id}/appRoleAssignments` plus one service-principal read
+  per resource to resolve role names. Memberships are read from whichever side needs fewer
+  requests (`/groups/{id}/members` vs `/users/{id}/memberOf`). Graph `429` is retried once,
+  honouring `Retry-After`; `401`/`403`/`404` map to actionable messages and never include the
+  access token. Disabled Entra accounts land inactive; app roles with the same name on different
+  resources are qualified (`Resource: Admin`).
+- `EntraConfig` (`app/schemas/source.py`): tenant/client ids validated, `authority` overridable
+  (`{tenant}` expanded), `graph_base` overridable, `page_size` 1–999, `group_types` and
+  `user_select` (must contain `id`) validated.
+- OIDC single sign-on (`app/services/entra_oidc.py` + `app/routers/entra_auth.py`):
+  authorization-code flow with PKCE S256, signed httpOnly `state` cookie compared in constant
+  time and single-use, JWKS-verified ID token (signature via PyJWT + cryptography, `kid`
+  resolution, issuer, audience, expiry, nonce), claim-based identity mapping with auto-provision
+  and inactive-user rejection. Endpoints: `GET /api/auth/entra/login`, `GET /api/auth/entra/callback`,
+  `GET /api/auth/providers` (now reports `entra`), and `GET /api/health` reports the package version.
+- Settings for SSO (`SIA_ENTRA_OIDC_*`, `SIA_APP_BASE_URL`) with auto-provision defaults mirroring
+  the Phase B PTA ones. Unset `SIA_ENTRA_OIDC_ENABLED` means "on when tenant, client id and
+  secret are present" so an empty `.env` can never half-enable the flow; `false` is a kill switch
+  that turns SSO off without deleting the credentials, and `true` alone still requires them.
+- Identity profiles: `auth_mode` accepts `entra_oidc` alongside `local` and `ldap`.
+- `MappedRecord` carries first/last name and per-entitlement type overrides so the Entra connector
+  can emit groups and app roles as distinct entitlement types.
+- Mock Entra tenant (`deploy/mock-entra/`): FastAPI service on the compose `mock-entra` service
+  only (no host port) serving the v2.0 token endpoint (client-credentials and authorization-code
+  grants with PKCE verification), discovery, a startup-generated JWKS, Graph `users`/`groups`/
+  `members`/`memberOf`/`appRoleAssignments`/`servicePrincipals`, and a stub consent page that
+  auto-approves `alice@contoso.example`. Compose overlay `compose.mock-entra.yml` supplies the
+  SSO env vars, so the default stack keeps single sign-on off.
+- `scripts/live_entra_smoke.py`: 22-check live smoke (token fetch, Graph aggregation of users +
+  groups + app roles, disabled-account handling, authorize URL, PKCE/state/nonce presence, httpOnly
+  state cookie, full redirect-following OIDC login, session cookie, `/api/auth/me`, write-only
+  secret, audit entry).
+
+**Frontend**
+- Entra wizard step (tenant, client id, secret, graph/authority overrides, paging and group/app-role
+  options) and Entra source card/detail.
+- **Sign in with Microsoft** button on the login page, shown only when the providers endpoint
+  reports Entra enabled; no trademarked assets, a drawn mark plus text.
+- `/auth/entra/callback` view ("Finishing sign-in…") that exchanges nothing itself — it reads the
+  already-set session cookie, refreshes the user and toasts success or a readable error.
+
+### Changed
+- `APP_VERSION` now derives from installed package metadata (`app/core/version.py`) with a
+  `pyproject.toml` fallback; `backend/pyproject.toml` and `frontend/package.json` bumped to
+  `0.3.0` and a test asserts `/api/health` reports the package version.
+- `GET /api/auth/providers` includes `entra`, so the login page no longer needs to probe.
+
+### Security
+- SSRF guard (`app/core/net.py`) for every user-supplied outbound URL: the Entra authority and
+  Graph base, the OIDC discovery document and the provider-published `jwks_uri` are checked before
+  any request is sent, so the client secret is never transmitted to a refused target. `https` is
+  required (plain `http` only with `SIA_ALLOW_PRIVATE_URLS=true`), loopback / RFC 1918 / link-local
+  (incl. the `169.254.169.254` metadata endpoint) / CGNAT / IPv4-mapped IPv6 are refused, a host
+  with any non-public record is refused, and an unresolvable host is an error rather than a
+  silent pass. 21 dedicated tests; unit tests stub the resolver so nothing touches the network.
+- Client secrets remain write-only: absent from `SourceOut`, from audit details and from logs; the
+  live smoke asserts the secret appears nowhere in the audit payload.
+- ID-token negative paths are pinned by tests: wrong issuer, wrong audience, expired, not yet
+  valid, bad nonce, tampered signature, unknown `kid`, unsupported algorithm — each rejected with a
+  distinct error code.
+- Callback never renders tokens into HTML; failures redirect with a machine-readable code only.
+
+### Docs
+- `docs/admin-guide.md`: "Connect Microsoft Entra ID" (app registration, application permissions
+  with admin consent, client secret) and "Enable Microsoft sign-in" (redirect URI, env vars, claim
+  mapping, auto-provisioning), plus the mock-tenant demo.
+- `docs/decisions.md`: Phase C rationale (authority shape, membership strategy, app-role naming,
+  state/nonce handling, mock networking, version derivation).
+- README: Entra sync + Microsoft SSO in features, quick start with `compose.mock-entra.yml`,
+  configuration table rows, Phase C screenshots.
+
 ## [0.2.0] - 2026-12-24
 
 Phase B — LDAP v3 / Active Directory: directory sync and pass-through authentication.

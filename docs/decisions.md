@@ -85,3 +85,73 @@ One line per notable choice, with rationale. Newest last.
   Demo credential only.
 - **`live_ldap_smoke.py` is reset-first and idempotent.** It deletes the LDAP sources it created
   before running so repeated runs don't accumulate duplicates and counts stay comparable.
+
+## Phase C — Microsoft Entra ID (sync + OIDC SSO)
+
+- **Graph connector authenticates with client credentials and caches tokens in process memory.**
+  The cache is keyed by `(token_url, client_id)` so two sources against different tenants never
+  share a token; it is never persisted and `clear_token_cache()` drops it in tests and after a
+  config change. Access tokens are never logged.
+- **The authority includes the `/v2.0` suffix, endpoints append `/oauth2/v2.0/{token,authorize}`.**
+  `https://login.microsoftonline.com/{tenant}/v2.0` is what Microsoft publishes, and
+  `EntraConfig.token_url()` therefore yields `.../{tenant}/v2.0/oauth2/v2.0/token`. The mock
+  tenant mirrors that exact shape so the demo exercises the same path construction as production.
+- **Membership is read from the cheaper side.** `GET /groups/{id}/members` costs one request per
+  group, `GET /users/{id}/memberOf` one per user; `_membership_mode` picks whichever is fewer
+  requests. Both produce the same `{user_id: [group names]}` shape.
+- **App roles are named per resource and disambiguated on collision.** Two service principals can
+  both expose a role called `Admin`; the first keeps the bare name, the second becomes
+  `Resource: Admin`, so entitlement names stay unambiguous in access profiles.
+- **Graph `429` gets exactly one retry, honouring `Retry-After`.** Throttling is normal on large
+  tenants; a bounded retry with the server's own backoff is enough without risking a retry storm.
+- **OIDC lives in one dedicated module (`app/services/entra_oidc.py`) with small functions.**
+  This is security-critical code: `build_authorize_url`, `exchange_code`, `discover`, `fetch_jwks`,
+  `verify_id_token`, `map_identity` are each independently tested, and the router only orchestrates.
+- **No home-grown crypto: PyJWT + cryptography verify ID tokens against the tenant JWKS.** RSA
+  keys are resolved by `kid`, the algorithm is checked against the token header, and unknown keys
+  or algorithms are rejected rather than guessed.
+- **The raw `state` travels in the URL; a signed copy lives in an httpOnly cookie.** The callback
+  compares the two in constant time and rejects a mismatch (`state_mismatch`). Signing the cookie
+  copy prevents an attacker who can set cookies from inventing a state they later replay.
+- **`state` is single-use.** `is_used` / `mark_used` make a captured callback URL worthless on
+  replay (`state_replayed`), which complements PKCE rather than replacing it.
+- **PKCE S256 + nonce are mandatory, and the nonce is bound to the code server-side.** The mock
+  keeps a `code → nonce` map because the OIDC token request does not carry the nonce; a token whose
+  nonce does not match the attempt is rejected (`invalid_nonce`).
+- **The callback redirects to an SPA route, never renders tokens into HTML.** `/api/auth/entra/callback`
+  validates everything, sets the httpOnly session cookie and 302s to `/auth/entra/callback`;
+  failures 302 with a machine-readable `error=` code so the UI can toast without leaking detail.
+- **Identity resolution on SSO is claim-based and fails closed.** `preferred_username` → `upn` →
+  mail prefix gives the username; no usable claim is `no_identity`, and an unknown or inactive
+  user is rejected unless auto-provisioning is on (`SIA_ENTRA_OIDC_AUTO_PROVISION`, default true).
+- **The mock tenant is a separate compose service on the compose network only, no host port.**
+  AGENTS.md forbids publishing extra host ports unless the brief names one, so the host-side smoke
+  script resolves the container IP with `docker inspect` while the app keeps using `mock-entra`.
+- **OIDC env vars come from an overlay file (`compose.mock-entra.yml`), not from the base service.**
+  The default stack therefore starts with single sign-on off, which is the correct secure default
+  and keeps `docker compose up -d --build` from pointing at a fake tenant.
+- **The mock generates its RSA key at startup instead of shipping one.** The smoke test reads the
+  JWKS over HTTP, so no key material needs to be trusted or committed, and every rebuild rotates it.
+- **`APP_VERSION` derives from installed package metadata** (`app/core/version.py`), falling back
+  to `pyproject.toml` and then a literal. `/api/health` can no longer disagree with the release,
+  and a test asserts the equality.
+- **One SSRF guard (`app/core/net.py`) covers every user-supplied outbound URL.** Entra authority,
+  Graph base, OIDC discovery, `jwks_uri` and (later) the Web API base all go through
+  `assert_outbound_url` before a request is sent, so the rule cannot drift per connector and the
+  client secret is never transmitted to a refused target.
+- **The guard is deny-by-default and resolves the host itself.** `https` is required, plain `http`
+  only with `SIA_ALLOW_PRIVATE_URLS=true`; every A/AAAA record must be globally routable (RFC
+  1918, loopback, link-local incl. `169.254.169.254`, CGNAT `100.64.0.0/10`, IPv4-mapped IPv6 and
+  multicast are refused); an unresolvable host is an error, not a pass-through. `ipaddress` reports
+  CGNAT as *not private*, so it needs its own explicit check — worth remembering for Phase D.
+- **The mock-entra overlay is the only place private URLs are allowed.** The base compose file
+  defaults `SIA_ALLOW_PRIVATE_URLS=false`, so the guard is active for real deployments; the demo
+  turns it on because its fake tenant is a private compose-network address.
+- **Tests stub DNS at the resolver seam, not the guard.** conftest patches `_resolve_all`, so the
+  guard's own logic (scheme, mixed records, error text, cache) still runs in every suite while no
+  test touches the network; `test_net_guard.py` supplies the addresses each case needs.
+- **`SIA_ENTRA_OIDC_ENABLED` is a real tri-state setting, not a documented no-op.** Unset means
+  "on when tenant, client id and secret are present" (the derived default, so an empty `.env` can
+  never half-enable SSO), `false` is a kill switch that keeps credentials but hides the button and
+  refuses the flow, and `true` never substitutes for missing credentials. The property is
+  `entra_oidc_configured` so it cannot shadow the field.

@@ -44,12 +44,17 @@ small server and actually read the source of. That is Simplified-IAM.
   **pass-through authentication**: users sign in with their directory password, the app resolves
   their DN with the service account and binds as them. The bootstrap admin always signs in
   locally.
+- **Microsoft Entra ID** — aggregate users, groups, memberships and app-role assignments from
+  Microsoft Graph with a client-credentials app registration (paged `@odata.nextLink`, one retry
+  on `429`, disabled accounts land inactive, app roles named per resource). Identity profiles can
+  use Entra for **single sign-on**: authorization-code flow with PKCE, httpOnly signed state
+  cookie, JWKS-verified ID token (signature, issuer, audience, expiry, nonce), claim-based
+  identity resolution and optional auto-provisioning.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 
 ### Roadmap
 
-- Microsoft Entra ID sync + OIDC SSO (Phase C)
 - Generic REST / Web API sources (Phase D)
 - Certification campaigns, access-request workflow, polish (Phase E)
 
@@ -87,6 +92,13 @@ The directory answers on `ldap://localhost:13890` and `ldaps://localhost:1636` o
 `ldap://directory:389` / `ldaps://directory:636` inside the compose network. Service account
 `cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe` etc. with password
 `jdoepass`.
+
+With the mock Microsoft Entra tenant (optional; sync + Microsoft single sign-on):
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
+python3 scripts/live_entra_smoke.py   # Graph sync, then a full OIDC login as alice@contoso.example
+```
 
 ### Local development
 
@@ -135,24 +147,36 @@ All settings are environment variables prefixed `SIA_` (see [`.env.example`](.en
 | `SIA_CORS_ORIGINS` | _empty_ | Comma-separated allowed origins (empty = no CORS middleware). |
 | `SIA_TRUSTED_HOSTS` | _empty_ | Comma-separated allowed Host headers (empty = allow all). |
 | `SIA_MAX_UPLOAD_MB` | `50` | Upload size limit. |
-| `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow loopback/private targets for Web API sources (SSRF guard). |
+| `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow private/plain-HTTP targets for Entra authority/Graph and Web API base URLs (SSRF guard). Demo only. |
 | `SIA_LDAP_ALLOW_PLAINTEXT` | `false` | Allow `ldap://` without StartTLS when `SIA_ENV=production`. Demo only. |
 | `SIA_PTA_AUTO_PROVISION` | `true` | Create the app user row on first directory (PTA) login. |
 | `SIA_PTA_DEFAULT_ROLE` | `reviewer` | Role given to an auto-provisioned PTA user. |
+| `SIA_ENTRA_OIDC_ENABLED` | _unset_ | Show **Sign in with Microsoft** and enable the OIDC flow. Unset = on when tenant, client id and secret are present; `false` turns SSO off without deleting credentials; `true` alone does not enable a half-configured flow. |
+| `SIA_ENTRA_OIDC_TENANT_ID` | _unset_ | Entra tenant id or verified domain for single sign-on. |
+| `SIA_ENTRA_OIDC_CLIENT_ID` | _unset_ | App-registration client id for single sign-on. |
+| `SIA_ENTRA_OIDC_CLIENT_SECRET` | _unset_ | App-registration client secret (write-only). |
+| `SIA_ENTRA_OIDC_AUTHORITY` | `https://login.microsoftonline.com/{tenant}/v2.0` | OIDC authority; override for a test double. |
+| `SIA_APP_BASE_URL` | `http://localhost:8095` | External base URL used to build the OIDC redirect URI. |
+| `SIA_ENTRA_OIDC_AUTO_PROVISION` | `true` | Create the app user row on first Microsoft sign-in. |
+| `SIA_ENTRA_OIDC_DEFAULT_ROLE` | `reviewer` | Role given to an auto-provisioned OIDC user. |
 
 ## Screenshots
 
 Phase A screens live in [`docs/screenshots/`](docs/screenshots): login, dashboard (light and
 dark), sources, every wizard step, source detail tabs, identities, identity detail, entitlements
 and audit. Phase B adds the LDAP wizard (connection, StartTLS, accounts), the LDAP source card
-and detail, the identity-profile auth editor and a directory (PTA) login:
-`20-…` to `30-…` in the same directory, captured by `scripts/ldap_screenshots.py`.
+and detail, the identity-profile auth editor and a directory (PTA) login: `20-…` to `30-…`.
+Phase C adds the Microsoft sign-in button, the Entra wizard, the Entra source detail, the
+`entra_oidc` identity-profile mode, the OIDC callback view and an SSO dashboard as `alice`:
+`31-…` to `41-…`, captured by `scripts/entra_screenshots.py`.
 
 | | |
 |---|---|
 | ![Login](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/03-dashboard.png) |
 | ![Wizard](docs/screenshots/08-wizard-step3-mapping.png) | ![Identities](docs/screenshots/15-identities.png) |
 | ![LDAP wizard](docs/screenshots/21-ldap-wizard-connection.png) | ![PTA login](docs/screenshots/30-pta-login-jdoe-dashboard.png) |
+| ![Microsoft sign-in](docs/screenshots/31-login-microsoft-button.png) | ![Entra wizard](docs/screenshots/32-entra-wizard-connection.png) |
+| ![SSO dashboard](docs/screenshots/41-entra-sso-alice-dashboard.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
 
 ## Documentation
 
@@ -165,8 +189,9 @@ and detail, the identity-profile auth editor and a directory (PTA) login:
 
 ## Status
 
-v0.1.0 — Phase A complete: foundation, local auth, delimited-file sources, aggregation,
-correlation, identities, entitlements, access profiles, audit chain, dashboard. See
+v0.3.0 — Phase C complete: Entra ID Graph aggregation and OIDC single sign-on, on top of Phase B
+(LDAP sync + pass-through authentication) and Phase A (local auth, delimited-file sources,
+aggregation, correlation, identities, entitlements, access profiles, audit chain, dashboard). See
 [TASKS.md](TASKS.md) for the roadmap.
 
 ## License
