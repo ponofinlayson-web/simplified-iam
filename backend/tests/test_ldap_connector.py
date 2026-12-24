@@ -447,9 +447,13 @@ def test_connector_type_ldap_rejects_unknown_extra_shape():
         validate_config("ldap", {"unexpected": True})
 
 
-def test_connector_type_entra_still_unavailable():
+def test_connector_type_entra_is_registered():
+    """Phase C: the Entra connector replaces the old 'later phase' stub."""
+    validate_config("entra", {"tenant_id": "t", "client_id": "c"})
+    with pytest.raises(ConnectorError, match="tenant"):
+        validate_config("entra", {"tenant_id": "", "client_id": "c"})
     with pytest.raises(ConnectorError, match="not available until a later phase"):
-        validate_config("entra", {})
+        validate_config("web_api", {})
 
 
 # --- Transport security (§1a): StartTLS, mutual exclusion, fail-closed, guards ---

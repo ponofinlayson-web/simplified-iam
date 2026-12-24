@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.schemas.source import DelimitedFileConfig, LDAPConfig
+from app.schemas.source import DelimitedFileConfig, EntraConfig, LDAPConfig
 from app.services.connectors.delimited_file import FileParseError
+from app.services.connectors.entra import EntraConnectorError
+from app.services.connectors.entra import fetch as entra_fetch
+from app.services.connectors.entra import validate as entra_validate
 from app.services.connectors.ldap_directory import LDAPConnectorError
 from app.services.connectors.ldap_directory import fetch as ldap_fetch
 from app.services.connectors.ldap_directory import validate as ldap_validate
@@ -31,8 +34,14 @@ def validate_config(
         except Exception as exc:
             raise ConnectorError(_pydantic_message(exc)) from exc
         return
-    if source_type in {"entra", "web_api"}:
-        raise ConnectorError(f"Connector type '{source_type}' is not available until a later phase")
+    if source_type == "entra":
+        try:
+            EntraConfig.model_validate(connector_config)
+        except Exception as exc:
+            raise ConnectorError(_pydantic_message(exc)) from exc
+        return
+    if source_type == "web_api":
+        raise ConnectorError("Connector type 'web_api' is not available until a later phase")
     raise ConnectorError(f"Unknown source type '{source_type}'")
 
 
@@ -64,6 +73,11 @@ async def test_connection(
             return await ldap_validate(connector_config, secret)
         except LDAPConnectorError as exc:
             raise ConnectorError(str(exc)) from exc
+    if source_type == "entra":
+        try:
+            return await entra_validate(connector_config, secret)
+        except EntraConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
     return {"ok": True, "message": "Configuration is valid", "checked": source_type}
 
 
@@ -83,11 +97,26 @@ async def fetch_snapshot(
             "bind_account_skipped": snapshot.bind_account_skipped,
             "pages": snapshot.pages,
         }
+    if source_type == "entra":
+        try:
+            snapshot = await entra_fetch(connector_config, secret)
+        except EntraConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        return {
+            "accounts": list(snapshot.accounts),
+            "entitlements": list(snapshot.entitlements),
+            "entries_skipped": snapshot.entries_skipped,
+            "pages": snapshot.pages,
+            "app_roles": snapshot.app_roles,
+            "membership_mode": snapshot.membership_mode,
+            "membership_requests": snapshot.membership_requests,
+        }
     raise ConnectorError(f"Source type '{source_type}' does not support live aggregation")
 
 
 __all__ = [
     "ConnectorError",
+    "EntraConnectorError",
     "FileParseError",
     "LDAPConnectorError",
     "fetch_snapshot",

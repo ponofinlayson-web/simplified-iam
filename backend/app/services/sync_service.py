@@ -104,6 +104,8 @@ class SnapshotFetch:
     entries_skipped: int = 0
     bind_account_skipped: int = 0
     pages: int = 0
+    app_roles: int = 0
+    membership_mode: str | None = None
 
 
 async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> SnapshotFetch:
@@ -124,6 +126,19 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
             entries_skipped=int(payload.get("entries_skipped", 0)),
             bind_account_skipped=int(payload.get("bind_account_skipped", 0)),
             pages=int(payload.get("pages", 0)),
+        )
+    if source.source_type == "entra":
+        payload = await fetch_snapshot(
+            "entra", dict(source.connector_config or {}), source.connector_secret
+        )
+        return SnapshotFetch(
+            records=list(payload["accounts"]),
+            label="Microsoft Graph",
+            entitlement_catalog=list(payload["entitlements"]),
+            entries_skipped=int(payload.get("entries_skipped", 0)),
+            pages=int(payload.get("pages", 0)),
+            app_roles=int(payload.get("app_roles", 0)),
+            membership_mode=str(payload.get("membership_mode") or ""),
         )
     records, filename = await _load_snapshot(source, db)
     return SnapshotFetch(records=records, label=filename)
@@ -188,6 +203,13 @@ async def run_sync(
             _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")
         if snapshot.entries_skipped:
             _append_log(run, f"Skipped {snapshot.entries_skipped} entries without an account id")
+        if snapshot.app_roles:
+            _append_log(
+                run,
+                f"Collected {snapshot.app_roles} app role assignment(s) as entitlements",
+            )
+        if snapshot.membership_mode:
+            _append_log(run, f"Group membership resolved via {snapshot.membership_mode}")
         run.stats = result.as_stats()
         for line in result.logs:
             _append_log(run, line)

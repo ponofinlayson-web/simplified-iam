@@ -235,7 +235,7 @@ async def apply_snapshot(
                     source_id=source.id,
                     name=name,
                     display_name=name,
-                    entitlement_type=entitlement_type,
+                    entitlement_type=record.entitlement_types.get(name, entitlement_type),
                     first_seen_at=now,
                 )
                 db.add(entitlement)
@@ -247,6 +247,7 @@ async def apply_snapshot(
         if not name:
             continue
         seen_entitlements.add(name)
+        entry_type = str(entry.get("entitlement_type") or entitlement_type)
         entitlement = entitlement_by_name.get(name)
         if entitlement is None:
             entitlement = Entitlement(
@@ -254,13 +255,17 @@ async def apply_snapshot(
                 name=name,
                 display_name=str(entry.get("display_name") or name),
                 description=entry.get("description"),
-                entitlement_type=entitlement_type,
-                attributes={"dn": entry.get("dn")} if entry.get("dn") else {},
+                entitlement_type=entry_type,
+                attributes=dict(entry.get("attributes") or {}),
                 first_seen_at=now,
             )
             db.add(entitlement)
             entitlement_by_name[name] = entitlement
             result.entitlements_created += 1
+        else:
+            entitlement.entitlement_type = entry_type
+            if entry.get("attributes"):
+                entitlement.attributes = dict(entry["attributes"])
         if not entitlement.display_name or entitlement.display_name == entitlement.name:
             entitlement.display_name = str(entry.get("display_name") or entitlement.name)
         if entry.get("description") and not entitlement.description:

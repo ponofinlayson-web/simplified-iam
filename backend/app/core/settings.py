@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 APP_NAME_ENV = "SIA_APP_NAME"
 DEFAULT_SECRET = "dev-only-insecure-secret-change-me"
 DEFAULT_COOKIE = "sia_session"
+DEFAULT_ENTRA_AUTHORITY_TEMPLATE = "https://login.microsoftonline.com/{tenant}/v2.0"
 
 
 def _blank_to_none(value: object) -> object:
@@ -71,6 +72,18 @@ class Settings(BaseSettings):
     ldap_allow_plaintext: bool = False
     pta_auto_provision: bool = True
     pta_default_role: str = "reviewer"
+    # HTTP connectors (Entra / Graph, Web API) and the OIDC token exchange.
+    http_timeout_seconds: float = 20.0
+    # External base URL of this instance; used to build the default OIDC redirect URL.
+    app_base_url: str = "http://localhost:8095"
+    # Microsoft Entra ID single sign-on (independent of an Entra *source*).
+    entra_oidc_client_id: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    entra_oidc_client_secret: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    entra_oidc_tenant_id: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    entra_oidc_authority: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    entra_oidc_redirect_url: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    entra_oidc_auto_provision: bool = True
+    entra_oidc_default_role: str = "reviewer"
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_csv_list)] = Field(
@@ -104,6 +117,33 @@ class Settings(BaseSettings):
             )
         if issues:
             raise RuntimeError("Invalid configuration: " + "; ".join(issues))
+
+    @property
+    def entra_oidc_enabled(self) -> bool:
+        """True when Microsoft single sign-on is configured (client id + secret + tenant)."""
+        return bool(
+            self.entra_oidc_client_id
+            and self.entra_oidc_client_secret
+            and self.entra_oidc_tenant_id
+        )
+
+    def entra_oidc_authority_url(self) -> str:
+        """Resolved authority (``{tenant}`` expanded), falling back to the tenant template."""
+        template = self.entra_oidc_authority or DEFAULT_ENTRA_AUTHORITY_TEMPLATE
+        return template.replace("{tenant}", self.entra_oidc_tenant_id or "").rstrip("/")
+
+    def entra_oidc_redirect_uri(self) -> str:
+        """Redirect URI registered on the app registration.
+
+        Defaults to ``{base}/api/auth/entra/callback``.
+        """
+        if self.entra_oidc_redirect_url:
+            return self.entra_oidc_redirect_url
+        return f"{self.app_base_url.rstrip('/')}/api/auth/entra/callback"
+
+    def entra_oidc_scope(self) -> str:
+        """Scopes requested from the identity provider."""
+        return "openid profile email"
 
     @property
     def is_production(self) -> bool:

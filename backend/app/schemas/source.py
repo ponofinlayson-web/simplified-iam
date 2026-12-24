@@ -233,6 +233,113 @@ class LDAPConfig(BaseModel):
         return self.filter.strip() or FALLBACK_LDAP_FILTER
 
 
+ENTRA_GROUP_TYPES = (
+    "Security",
+    "Microsoft365",
+    "Unified",
+    "DynamicMembership",
+    "MailEnabledSecurity",
+)
+DEFAULT_ENTRA_GROUP_TYPES = ["Security", "Microsoft365", "Unified"]
+DEFAULT_ENTRA_USER_SELECT = (
+    "id,userPrincipalName,mail,displayName,givenName,surname,jobTitle,department,"
+    "officeLocation,accountEnabled"
+)
+DEFAULT_GRAPH_BASE = "https://graph.microsoft.com/v1.0"
+DEFAULT_ENTRA_AUTHORITY_TEMPLATE = "https://login.microsoftonline.com/{tenant}/v2.0"
+
+
+class EntraConfig(BaseModel):
+    """Connector configuration for a Microsoft Entra ID source.
+
+    ``authority`` is optional: the real tenant uses
+    ``https://login.microsoftonline.com/{tenant}/v2.0`` and the mock tenant overrides it.
+    ``{tenant}`` is substituted when present so callers can pass a template.
+    """
+
+    tenant_id: str = Field(min_length=1, max_length=255)
+    client_id: str = Field(min_length=1, max_length=255)
+    domain: str | None = Field(default=None, max_length=255)
+    graph_base: str = Field(default=DEFAULT_GRAPH_BASE, max_length=512)
+    authority: str | None = Field(default=None, max_length=512)
+    page_size: int = Field(default=100, ge=1, le=999)
+    include_groups: bool = True
+    group_types: list[str] = Field(default_factory=list)
+    include_app_roles: bool = True
+    user_select: str = Field(default=DEFAULT_ENTRA_USER_SELECT, max_length=4096)
+
+    @field_validator("tenant_id", "client_id")
+    @classmethod
+    def _no_whitespace(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("must not be empty")
+        if any(character.isspace() for character in text):
+            raise ValueError("must not contain whitespace")
+        return text
+
+    @field_validator("graph_base", "authority")
+    @classmethod
+    def _http_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        text = value.strip().rstrip("/")
+        if not text.lower().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return text
+
+    @field_validator("group_types")
+    @classmethod
+    def _group_types(cls, value: list[str]) -> list[str]:
+        """An empty list means "every group type" (no ``$filter`` on ``GET /groups``)."""
+        cleaned: list[str] = []
+        for item in value:
+            text = str(item).strip()
+            if text and text not in cleaned:
+                cleaned.append(text)
+        return cleaned
+
+    @field_validator("user_select")
+    @classmethod
+    def _user_select(cls, value: str) -> str:
+        fields = [field.strip() for field in value.split(",") if field.strip()]
+        if not fields:
+            raise ValueError("user_select must list at least one field")
+        if "id" not in fields:
+            raise ValueError("user_select must include 'id'")
+        return ",".join(fields)
+
+    @property
+    def resolved_authority(self) -> str:
+        """Authority base URL with ``{tenant}`` expanded."""
+        template = self.authority or DEFAULT_ENTRA_AUTHORITY_TEMPLATE
+        return template.replace("{tenant}", self.tenant_id).rstrip("/")
+
+    def token_url(self) -> str:
+        """OAuth2 v2.0 token endpoint (client credentials and authorization code)."""
+        return f"{self.resolved_authority}/oauth2/v2.0/token"
+
+    def authorize_url(self) -> str:
+        """OAuth2 v2.0 authorize endpoint."""
+        return f"{self.resolved_authority}/oauth2/v2.0/authorize"
+
+    def openid_configuration_url(self) -> str:
+        """OIDC discovery document."""
+        return f"{self.resolved_authority}/.well-known/openid-configuration"
+
+    def jwks_url(self) -> str:
+        """Default JWKS location (discovery may override it)."""
+        return f"{self.resolved_authority}/discovery/v2.0/keys"
+
+    def group_filter(self) -> str | None:
+        """``$filter`` for ``GET /groups``, or ``None`` when every group type is wanted."""
+        if not self.group_types or set(self.group_types) >= set(ENTRA_GROUP_TYPES):
+            return None
+        return " or ".join(
+            f"groupTypes/any(x:x eq '{group_type}')" for group_type in self.group_types
+        )
+
+
 class SourceBase(BaseModel):
     """Fields shared by source create and update."""
 
@@ -264,6 +371,8 @@ class SourceBase(BaseModel):
             DelimitedFileConfig.model_validate(self.connector_config)
         elif self.source_type == "ldap":
             LDAPConfig.model_validate(self.connector_config)
+        elif self.source_type == "entra":
+            EntraConfig.model_validate(self.connector_config)
         return self
 
 
@@ -294,6 +403,8 @@ class SourceUpdate(BaseModel):
                 DelimitedFileConfig.model_validate(self.connector_config)
             elif self.source_type == "ldap":
                 LDAPConfig.model_validate(self.connector_config)
+            elif self.source_type == "entra":
+                EntraConfig.model_validate(self.connector_config)
         return self
 
 
