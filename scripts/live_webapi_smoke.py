@@ -189,6 +189,8 @@ def main() -> None:
         "offset_param": "page",
         "offset_unit": "pages",
     }
+    status, before = request("GET", "/api/sources")
+    source_count_before = len((before or {}).get("items", []))
     status, preview = request(
         "POST",
         "/api/sources/web-api/preview",
@@ -216,9 +218,11 @@ def main() -> None:
         f"sample_count={preview.get('sample_count')}",
     )
     check.ok("preview never echoes the secret", BEARER not in json.dumps(preview))
+    _, after = request("GET", "/api/sources")
     check.ok(
         "preview persisted no source",
-        len(request("GET", "/api/sources")[1].get("items", [])) == 0,
+        len((after or {}).get("items", [])) == source_count_before,
+        f"sources before={source_count_before} after={len((after or {}).get('items', []))}",
     )
 
     # --- 2. Create + test + sync ------------------------------------------------------
