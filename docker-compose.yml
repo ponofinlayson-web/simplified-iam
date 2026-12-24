@@ -90,6 +90,24 @@ services:
       retries: 5
       start_period: 10s
 
+  demo-api:
+    # Demo-only fake SaaS REST API for the generic Web API connector (Phase D). Not in the
+    # default profile and not published on any host port: the app reaches it over the
+    # compose network only. See compose.demo-api.yml.
+    profiles: ["demo-api"]
+    build: ./deploy/demo-api
+    image: simplified-iam/demo-api:local
+    container_name: simplified-iam-demo-api
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   sia-data:
   sia-pg:

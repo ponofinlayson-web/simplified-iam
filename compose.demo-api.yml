@@ -1,0 +1,13 @@
+# Demo overlay: a fake SaaS REST API (deploy/demo-api) for the generic Web API connector.
+#
+#   docker compose --profile demo-api -f docker-compose.yml -f compose.demo-api.yml up -d --build
+#   python3 scripts/live_webapi_smoke.py
+#
+# The `--profile demo-api` flag is what enables the service (it is opt-in like the other
+# demo services); this overlay additionally turns off the SSRF guard
+# (SIA_ALLOW_PRIVATE_URLS) because the demo API is a private compose-network address.
+# Never use this overlay for a real deployment.
+services:
+  app:
+    environment:
+      SIA_ALLOW_PRIVATE_URLS: "true"
