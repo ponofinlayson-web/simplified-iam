@@ -15,7 +15,7 @@ from app.core.audit import append_audit
 from app.models.mixins import utcnow
 from app.models.source import DataSource, SourceFile
 from app.models.sync import EMPTY_STATS, SyncRun
-from app.schemas.source import DelimitedFileConfig
+from app.schemas.source import DelimitedFileConfig, LDAPConfig
 from app.services.aggregation import AggregationError, apply_snapshot
 from app.services.connectors import ConnectorError, fetch_snapshot
 from app.services.connectors.delimited_file import parse_records as parse_file
@@ -129,6 +129,21 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
     return SnapshotFetch(records=records, label=filename)
 
 
+def _transport_details(source: DataSource) -> dict[str, Any]:
+    """Encryption/verification details for the audit entry of an LDAP sync."""
+    if source.source_type != "ldap":
+        return {}
+    try:
+        config = LDAPConfig.model_validate(source.connector_config or {})
+    except ValueError:
+        return {}
+    details: dict[str, Any] = {"encryption": config.encryption_mode}
+    warnings = config.warnings()
+    if warnings:
+        details["warnings"] = warnings
+    return details
+
+
 async def run_sync(
     db: AsyncSession,
     source: DataSource,
@@ -195,6 +210,7 @@ async def run_sync(
                 "trigger": trigger,
                 "status": "success",
                 "stats": run.stats,
+                **_transport_details(source),
             },
             ip_address=ip_address,
         )

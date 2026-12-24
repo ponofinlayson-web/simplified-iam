@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     ldap_timeout_seconds: int = 10
     ldap_connect_timeout_seconds: int = 5
     ldap_max_pages: int = 1000
+    ldap_allow_plaintext: bool = False
     pta_auto_provision: bool = True
     pta_default_role: str = "reviewer"
     bootstrap_admin_username: str = "admin"

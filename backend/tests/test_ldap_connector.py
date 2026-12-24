@@ -14,8 +14,6 @@ from app.services.connectors.ldap_directory import (
     fetch,
 )
 
-
-
 BASE_CONFIG = {
     "url": "ldap://dc01.corp.example:389",
     "bind_dn": "cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com",
@@ -49,13 +47,27 @@ class FakeResult:
 class FakeConnection:
     """Scripted ldap3 connection: pages of entries plus bind behaviour."""
 
-    def __init__(self, pages, *, bind_result=True, group_pages=None, raise_on_bind=None):
+    def __init__(
+        self,
+        pages,
+        *,
+        bind_result=True,
+        group_pages=None,
+        raise_on_bind=None,
+        start_tls_result=True,
+        raise_on_start_tls=None,
+        raise_on_open=None,
+    ):
         self.pages = list(pages)
         self.group_pages = list(group_pages or [])
         self._bind_result = bind_result
         self._raise_on_bind = raise_on_bind
+        self._start_tls_result = start_tls_result
+        self._raise_on_start_tls = raise_on_start_tls
+        self._raise_on_open = raise_on_open
         self.bind_calls: list[dict] = []
         self.search_calls: list[dict] = []
+        self.calls: list[str] = []
         self.result = FakeResult()
         self.entries: list[FakeEntry] = []
         self.bound = False
@@ -63,7 +75,20 @@ class FakeConnection:
         self.user = None
         self.password = None
 
+    def open(self) -> bool:
+        self.calls.append("open")
+        if self._raise_on_open is not None:
+            raise self._raise_on_open
+        return True
+
+    def start_tls(self) -> bool:
+        self.calls.append("start_tls")
+        if self._raise_on_start_tls is not None:
+            raise self._raise_on_start_tls
+        return self._start_tls_result
+
     def bind(self) -> bool:
+        self.calls.append("bind")
         self.bind_calls.append({"user": self.user, "password": self.password})
         if self._raise_on_bind is not None:
             raise self._raise_on_bind
@@ -127,9 +152,7 @@ async def test_fetch_pages_until_cookie_exhausted(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.asyncio
 async def test_fetch_uses_paged_size_and_cookie(monkeypatch: pytest.MonkeyPatch):
-    connection = FakeConnection(
-        [[FakeEntry("cn=a,ou=users,dc=x", {"sAMAccountName": ["a"]})]]
-    )
+    connection = FakeConnection([[FakeEntry("cn=a,ou=users,dc=x", {"sAMAccountName": ["a"]})]])
     _install(monkeypatch, connection)
 
     await fetch(BASE_CONFIG, "secret")
@@ -141,9 +164,7 @@ async def test_fetch_uses_paged_size_and_cookie(monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.asyncio
 async def test_fetch_respects_max_pages(monkeypatch: pytest.MonkeyPatch):
-    pages = [
-        [FakeEntry(f"cn=u{i},ou=users,dc=x", {"sAMAccountName": [f"u{i}"]})] for i in range(5)
-    ]
+    pages = [[FakeEntry(f"cn=u{i},ou=users,dc=x", {"sAMAccountName": [f"u{i}"]})] for i in range(5)]
     connection = FakeConnection(pages)
     _install(monkeypatch, connection)
     monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings(ldap_max_pages=2))
@@ -239,9 +260,7 @@ async def test_fetch_maps_memberof_to_entitlement_names(monkeypatch: pytest.Monk
 
 @pytest.mark.asyncio
 async def test_fetch_merges_group_search_into_catalog(monkeypatch: pytest.MonkeyPatch):
-    entries = [
-        FakeEntry("cn=jdoe,ou=users,dc=x", {"sAMAccountName": ["jdoe"], "memberOf": []})
-    ]
+    entries = [FakeEntry("cn=jdoe,ou=users,dc=x", {"sAMAccountName": ["jdoe"], "memberOf": []})]
     groups = [
         FakeEntry(
             "cn=Engineering,ou=Groups,dc=corp,dc=example,dc=com",
@@ -336,7 +355,9 @@ async def test_fetch_reports_unreachable_host(monkeypatch: pytest.MonkeyPatch):
 async def test_validate_maps_bad_dn(monkeypatch: pytest.MonkeyPatch):
     import ldap3
 
-    connection = FakeConnection([], raise_on_bind=ldap3.core.exceptions.LDAPInvalidDnError("bad dn"))
+    connection = FakeConnection(
+        [], raise_on_bind=ldap3.core.exceptions.LDAPInvalidDnError("bad dn")
+    )
     _install(monkeypatch, connection)
 
     with pytest.raises(LDAPConnectorError, match="Invalid distinguished name"):
@@ -386,9 +407,7 @@ async def test_ldaps_url_implies_tls_and_port(monkeypatch: pytest.MonkeyPatch):
     config = LDAPConfig.model_validate({**BASE_CONFIG, "url": "ldaps://dc01.corp.example"})
     assert config.resolved_tls() is True
     assert config.resolved_port() == 636
-    config = LDAPConfig.model_validate(
-        {**BASE_CONFIG, "url": None, "host": "dc01", "port": 10389}
-    )
+    config = LDAPConfig.model_validate({**BASE_CONFIG, "url": None, "host": "dc01", "port": 10389})
     assert config.resolved_tls() is False
     assert config.resolved_port() == 10389
 
@@ -429,3 +448,214 @@ def test_connector_type_ldap_rejects_unknown_extra_shape():
 def test_connector_type_entra_still_unavailable():
     with pytest.raises(ConnectorError, match="not available until a later phase"):
         validate_config("entra", {})
+
+
+# --- Transport security (§1a): StartTLS, mutual exclusion, fail-closed, guards ---
+
+
+def _install_ordering(monkeypatch: pytest.MonkeyPatch, connection: FakeConnection):
+    """Patch ldap3 so connection methods record their call order."""
+    monkeypatch.setattr(ldap_module.ldap3, "Connection", lambda server, **kw: connection)
+    monkeypatch.setattr(ldap_module.ldap3, "Server", lambda *args, **kwargs: object())
+
+
+def _settings(env: str = "dev", allow_plaintext: bool = False, **overrides):
+    from app.core.settings import Settings
+
+    return Settings(env=env, ldap_allow_plaintext=allow_plaintext, **overrides)
+
+
+@pytest.mark.asyncio
+async def test_start_tls_call_order_is_open_starttls_bind(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+    config = {**BASE_CONFIG, "start_tls": True}
+
+    await ldap_module.validate(config, "secret")
+
+    assert connection.calls == ["open", "start_tls", "bind"]
+
+
+@pytest.mark.asyncio
+async def test_ldaps_call_order_is_open_bind(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+    config = {**BASE_CONFIG, "url": "ldaps://dc01.corp.example:636"}
+
+    await ldap_module.validate(config, "secret")
+
+    assert connection.calls == ["bind"]
+    assert "start_tls" not in connection.calls
+
+
+@pytest.mark.asyncio
+async def test_plain_call_order_is_open_bind(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings(allow_plaintext=True))
+
+    await ldap_module.validate(BASE_CONFIG, "secret")
+
+    assert connection.calls == ["bind"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"url": "ldaps://dc01:636", "start_tls": True},
+        {"url": "ldap://dc01:389", "use_tls": True, "start_tls": True},
+    ],
+    ids=["ldaps-url", "use-tls-flag"],
+)
+def test_start_tls_is_mutually_exclusive_with_ldaps(overrides):
+    with pytest.raises(ValueError, match="start_tls cannot be combined"):
+        LDAPConfig.model_validate({**BASE_CONFIG, **overrides})
+
+
+@pytest.mark.asyncio
+async def test_start_tls_refused_fails_closed_and_never_binds(monkeypatch: pytest.MonkeyPatch):
+    import ldap3
+
+    connection = FakeConnection(
+        [[]],
+        raise_on_start_tls=ldap3.core.exceptions.LDAPStartTLSError("protocol error"),
+    )
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+    config = {**BASE_CONFIG, "start_tls": True}
+
+    with pytest.raises(LDAPConnectorError, match="does not support StartTLS"):
+        await ldap_module.validate(config, "secret")
+
+    assert "bind" not in connection.calls
+    assert connection.unbind_called
+
+
+@pytest.mark.asyncio
+async def test_start_tls_returning_false_fails_closed(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]], start_tls_result=False)
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    with pytest.raises(LDAPConnectorError, match="does not support StartTLS"):
+        await ldap_module.validate({**BASE_CONFIG, "start_tls": True}, "secret")
+
+    assert "bind" not in connection.calls
+
+
+@pytest.mark.asyncio
+async def test_plaintext_rejected_in_production(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings(env="production"))
+
+    with pytest.raises(ValueError, match="Plaintext LDAP is not allowed in production"):
+        await ldap_module.validate(BASE_CONFIG, "secret")
+
+    assert connection.calls == []
+
+
+@pytest.mark.asyncio
+async def test_plaintext_allowed_in_production_with_explicit_override(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(
+        ldap_module, "get_settings", lambda: _settings(env="production", allow_plaintext=True)
+    )
+
+    result = await ldap_module.validate(BASE_CONFIG, "secret")
+
+    assert result["encryption"] == "plain"
+    assert any("not encrypted" in warning for warning in result["warnings"])
+
+
+@pytest.mark.asyncio
+async def test_tls_verify_false_emits_warning(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+    config = {**BASE_CONFIG, "url": "ldaps://dc01:636", "tls_verify": False}
+
+    result = await ldap_module.validate(config, "secret")
+
+    assert result["encryption"] == "ldaps"
+    assert result["tls_verify"] is False
+    assert any("verification disabled" in warning for warning in result["warnings"])
+
+
+@pytest.mark.asyncio
+async def test_tls_verify_true_by_default_has_no_warning(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    result = await ldap_module.validate({**BASE_CONFIG, "url": "ldaps://dc01:636"}, "secret")
+
+    assert result["tls_verify"] is True
+    assert result["warnings"] == []
+
+
+@pytest.mark.asyncio
+async def test_pta_user_bind_uses_same_upgraded_connection(monkeypatch: pytest.MonkeyPatch):
+    """PTA must go through open_connection: open -> start_tls -> bind for both binds."""
+    from app.services import pta as pta_module
+
+    connections: list[FakeConnection] = []
+
+    def fake_connection(server, **kwargs):
+        connection = FakeConnection([])
+        connection.search = lambda **kw: None
+        connection.user = kwargs.get("user")
+        connection.password = kwargs.get("password")
+        connection.entries = [FakeEntry("cn=jdoe,ou=users,dc=x", {"sAMAccountName": ["jdoe"]})]
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(ldap_module.ldap3, "Connection", fake_connection)
+    monkeypatch.setattr(ldap_module.ldap3, "Server", lambda *args, **kwargs: object())
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    result = await pta_module.authenticate(
+        {**BASE_CONFIG, "start_tls": True}, "secret", "jdoe", "jdoepass"
+    )
+
+    assert result.dn == "cn=jdoe,ou=users,dc=x"
+    assert len(connections) == 2
+    # the service-account lookup and the user bind are each upgraded before the bind
+    assert connections[0].calls == ["open", "start_tls", "bind"]
+    assert connections[1].calls == ["open", "start_tls", "bind"]
+    assert connections[1].user == result.dn
+    assert connections[1].password == "jdoepass"
+
+
+@pytest.mark.asyncio
+async def test_pta_refuses_start_tls_downgrade(monkeypatch: pytest.MonkeyPatch):
+    """A StartTLS refusal during PTA fails closed: no user password is sent."""
+    import ldap3
+
+    connection = FakeConnection(
+        [[]], raise_on_start_tls=ldap3.core.exceptions.LDAPStartTLSError("refused")
+    )
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    with pytest.raises(ldap_module.LDAPStartTLSError, match="does not support StartTLS"):
+        await ldap_module.open_connection({**BASE_CONFIG, "start_tls": True}, "secret")
+
+    assert "bind" not in connection.calls
+
+
+@pytest.mark.asyncio
+async def test_validate_requires_bind_password(monkeypatch: pytest.MonkeyPatch):
+    connection = FakeConnection([[]])
+    _install_ordering(monkeypatch, connection)
+    monkeypatch.setattr(ldap_module, "get_settings", lambda: _settings())
+
+    with pytest.raises(ValueError, match="bind password is required"):
+        await ldap_module.validate(BASE_CONFIG, "")
+
+    assert connection.calls == []

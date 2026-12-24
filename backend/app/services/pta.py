@@ -24,9 +24,8 @@ import ldap3
 from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 
-from app.core.settings import get_settings
 from app.schemas.source import LDAPConfig
-from app.services.connectors.ldap_directory import LDAPConnectorError, _first
+from app.services.connectors.ldap_directory import _first, open_connection
 
 logger = logging.getLogger("simplified-iam.pta")
 
@@ -55,33 +54,23 @@ def build_user_filter(username: str, account_attr: str) -> str:
     return f"({attribute}={escaped})"
 
 
-def _server(config: LDAPConfig) -> ldap3.Server:
-    settings = get_settings()
-    host = config.resolved_host()
-    if not host:
-        raise PTAError("Directory host is not configured")
-    return ldap3.Server(
-        host,
-        port=config.resolved_port(),
-        use_ssl=config.resolved_tls(),
-        connect_timeout=settings.ldap_connect_timeout_seconds,
-        get_info=ldap3.NONE,
-    )
+def _connect(config: LDAPConfig, *, user: str, password: str | None) -> ldap3.Connection:
+    """Open a connection through the shared helper with a specific bind identity.
+
+    ``open_connection`` builds the Server/TLS objects and performs the StartTLS upgrade
+    *before* any bind, so a user password is never sent on a non-upgraded connection.
+    """
+    try:
+        return open_connection(config, password, user=user)
+    except ValueError as exc:
+        raise PTAError(str(exc)) from exc
 
 
 def _resolve_dn_sync(
     config: LDAPConfig, username: str, account_attr: str, secret: str | None
 ) -> dict[str, Any] | None:
     """Blocking service-bind + search. Returns entry attributes or None (no/ambiguous)."""
-    settings = get_settings()
-    connection = ldap3.Connection(
-        _server(config),
-        user=config.bind_dn,
-        password=secret or "",
-        lazy=True,
-        raise_exceptions=True,
-        receive_timeout=settings.ldap_timeout_seconds,
-    )
+    connection = _connect(config, user=config.bind_dn, password=secret)
     try:
         if not connection.bind():
             raise PTAError("Directory service bind failed")
@@ -109,15 +98,7 @@ def _resolve_dn_sync(
 
 def _bind_as_user_sync(config: LDAPConfig, dn: str, password: str) -> bool:
     """Blocking user bind. True only when the directory accepted the credentials."""
-    settings = get_settings()
-    connection = ldap3.Connection(
-        _server(config),
-        user=dn,
-        password=password,
-        lazy=True,
-        raise_exceptions=True,
-        receive_timeout=settings.ldap_timeout_seconds,
-    )
+    connection = _connect(config, user=dn, password=password)
     try:
         return bool(connection.bind())
     finally:
@@ -157,14 +138,10 @@ async def authenticate(
         raise PTAError("Directory connection is misconfigured") from exc
     attribute = account_attr or parsed.account_attr
     try:
-        entry = await asyncio.to_thread(
-            _resolve_dn_sync, parsed, username, attribute, secret
-        )
+        entry = await asyncio.to_thread(_resolve_dn_sync, parsed, username, attribute, secret)
         if entry is None:
             raise PTAError(GENERIC_FAILURE)
-        ok = await asyncio.to_thread(
-            _bind_as_user_sync, parsed, str(entry["dn"]), password
-        )
+        ok = await asyncio.to_thread(_bind_as_user_sync, parsed, str(entry["dn"]), password)
     except PTAError:
         raise
     except LDAPException as exc:

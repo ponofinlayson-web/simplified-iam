@@ -6,11 +6,9 @@ from typing import Any
 
 from app.schemas.source import DelimitedFileConfig, LDAPConfig
 from app.services.connectors.delimited_file import FileParseError
-from app.services.connectors.ldap_directory import (
-    LDAPConnectorError,
-    fetch as ldap_fetch,
-    validate as ldap_validate,
-)
+from app.services.connectors.ldap_directory import LDAPConnectorError
+from app.services.connectors.ldap_directory import fetch as ldap_fetch
+from app.services.connectors.ldap_directory import validate as ldap_validate
 
 
 class ConnectorError(ValueError):

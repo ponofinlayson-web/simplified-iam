@@ -130,7 +130,6 @@ async def test_pta_ambiguous_match_fails(monkeypatch: pytest.MonkeyPatch):
         await authenticate(LDAP_CFG, "iamsecret", "jdoe", "pw")
 
 
-
 async def test_pta_rejects_empty_credentials(monkeypatch: pytest.MonkeyPatch):
     connection = FakePtaConnection([])
     created = _install_connections(monkeypatch, connection)

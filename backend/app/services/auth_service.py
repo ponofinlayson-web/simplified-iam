@@ -58,9 +58,7 @@ async def resolve_auth_mode(db: AsyncSession, username: str) -> ResolvedAuth:
     if is_bootstrap_admin(username):
         return ResolvedAuth(mode="local")
 
-    identity = await db.scalar(
-        select(Identity).where(Identity.username == username.strip())
-    )
+    identity = await db.scalar(select(Identity).where(Identity.username == username.strip()))
     if identity is None:
         # A case-insensitive fallback covers directories that lowercase usernames.
         identity = await db.scalar(
@@ -77,13 +75,9 @@ async def resolve_auth_mode(db: AsyncSession, username: str) -> ResolvedAuth:
 
     source = await db.get(DataSource, profile.auth_source_id)
     if source is None or source.source_type != "ldap" or not source.is_active:
-        logger.warning(
-            "Identity profile %s points at a missing/inactive LDAP source", profile.id
-        )
+        logger.warning("Identity profile %s points at a missing/inactive LDAP source", profile.id)
         return ResolvedAuth(mode="local", identity=identity, profile=profile)
-    return ResolvedAuth(
-        mode="ldap", profile=profile, auth_source=source, identity=identity
-    )
+    return ResolvedAuth(mode="ldap", profile=profile, auth_source=source, identity=identity)
 
 
 async def authenticate_with_directory(
@@ -101,9 +95,7 @@ async def authenticate_with_directory(
     settings = get_settings()
     identity = resolution.identity
     if identity is None:
-        identity = await db.scalar(
-            select(Identity).where(Identity.username == username.strip())
-        )
+        identity = await db.scalar(select(Identity).where(Identity.username == username.strip()))
 
     user = await db.scalar(select(User).where(User.username == username.strip()))
     if user is None and settings.pta_auto_provision:

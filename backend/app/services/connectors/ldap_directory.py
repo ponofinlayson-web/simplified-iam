@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import ssl
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,6 +65,101 @@ class LDAPConnectorError(ValueError):
     """Raised when an LDAP connection, bind or search fails (message is user-facing)."""
 
 
+class LDAPStartTLSError(LDAPConnectorError):
+    """Raised when the server refuses the StartTLS upgrade (never falls back to plain)."""
+
+
+def _tls_configuration(config: LDAPConfig) -> ldap3.Tls:
+    """Build the ldap3 TLS object: configured CA (path or inline PEM) or system trust."""
+    if config.tls_ca_pem:
+        pem = config.tls_ca_pem.strip()
+        if "-----BEGIN" in pem:
+            ca_certs_data = pem.encode()
+            ca_certs_path = None
+        else:
+            ca_certs_data = None
+            ca_certs_path = pem
+    else:
+        ca_certs_data = None
+        ca_certs_path = None
+    return ldap3.Tls(
+        validate=ssl.CERT_REQUIRED if config.tls_verify else ssl.CERT_NONE,
+        ca_certs_path=ca_certs_path,
+        ca_certs_data=ca_certs_data,
+    )
+
+
+def open_connection(
+    config: LDAPConfig | dict[str, Any], password: str | None, *, user: str | None = None
+) -> ldap3.Connection:
+    """Open a connection and bring it to the "ready to bind" state.
+
+    This is the **single** connect path for both sync and PTA so the two can never drift:
+
+    - LDAPS: the socket is TLS from the first byte.
+    - StartTLS: a plain socket is opened and upgraded with ``start_tls()`` **before** any
+      bind. If the server refuses the upgrade this raises :class:`LDAPStartTLSError` and
+      no bind is ever attempted — there is deliberately no plaintext fallback.
+    - Plain: allowed only outside production (enforced by ``check_transport_allowed``).
+
+    ``user``/``password`` are the bind identity; PTA passes the resolved user DN + the
+    user's password here so the bind happens on the already-upgraded connection.
+    Raises before returning when the transport cannot be established securely.
+    """
+    if not isinstance(config, LDAPConfig):
+        config = LDAPConfig.model_validate(config)
+    if user is None and not (password or "").strip():
+        raise LDAPConnectorError("bind password is required")
+    settings = get_settings()
+    config.check_transport_allowed(env=settings.env, allow_plaintext=settings.ldap_allow_plaintext)
+    host = config.resolved_host()
+    if not host:
+        raise LDAPConnectorError("LDAP host could not be determined from url/host")
+    ldaps = config.resolved_tls()
+    server = ldap3.Server(
+        host,
+        port=config.resolved_port(),
+        use_ssl=ldaps,
+        connect_timeout=settings.ldap_connect_timeout_seconds,
+        tls=_tls_configuration(config),
+        get_info=ldap3.NONE,
+    )
+    connection = ldap3.Connection(
+        server,
+        user=user or config.bind_dn,
+        password=password or "",
+        lazy=True,
+        raise_exceptions=True,
+        receive_timeout=settings.ldap_timeout_seconds,
+    )
+    if ldaps or not config.start_tls:
+        return connection
+    # StartTLS: open the plain socket, upgrade it, and only then allow a bind.
+    if not connection.open():
+        raise LDAPConnectorError(f"Could not open a connection to {host}")
+    try:
+        started = connection.start_tls()
+    except LDAPException as exc:
+        _safe_unbind(connection)
+        raise LDAPStartTLSError(
+            "Directory does not support StartTLS (upgrade refused); refusing to fall back "
+            "to a plaintext connection"
+        ) from exc
+    if not started:
+        _safe_unbind(connection)
+        raise LDAPStartTLSError(
+            "Directory does not support StartTLS (upgrade refused); refusing to fall back "
+            "to a plaintext connection"
+        )
+    return connection
+
+
+def bind_connection(connection: ldap3.Connection) -> None:
+    """Bind an opened connection, raising a clear error on failure."""
+    if not connection.bind():
+        raise LDAPConnectorError("Service account bind failed: check the bind DN and password")
+
+
 @dataclass
 class LDAPSnapshot:
     """Result of one directory fetch: accounts plus the entitlement catalog."""
@@ -73,29 +169,6 @@ class LDAPSnapshot:
     entries_skipped: int = 0
     bind_account_skipped: int = 0
     pages: int = 0
-
-
-def _client(config: LDAPConfig, password: str | None) -> tuple[ldap3.Server, dict[str, Any]]:
-    """Build an ldap3 server object and connection keyword arguments."""
-    settings = get_settings()
-    host = config.resolved_host()
-    if not host:
-        raise LDAPConnectorError("LDAP host could not be determined from url/host")
-    tls = config.resolved_tls()
-    server = ldap3.Server(
-        host,
-        port=config.resolved_port(),
-        use_ssl=tls,
-        connect_timeout=settings.ldap_connect_timeout_seconds,
-        get_info=ldap3.NONE,
-    )
-    return server, {
-        "user": config.bind_dn,
-        "password": password or "",
-        "lazy": True,
-        "raise_exceptions": True,
-        "receive_timeout": settings.ldap_timeout_seconds,
-    }
 
 
 def _scope_value(scope: str) -> str:
@@ -214,18 +287,14 @@ def _fetch_accounts_sync(
 ) -> tuple[list[MappedRecord], int, int, int]:
     """Blocking paged account search. Returns (records, skipped, bind_skipped, pages)."""
     settings = get_settings()
-    server, kwargs = _client(config, password)
-    connection = ldap3.Connection(server, **kwargs)
+    connection = open_connection(config, password)
     records: list[MappedRecord] = []
     skipped = 0
     bind_skipped = 0
     pages = 0
     cookie: str | None = None
     try:
-        if not connection.bind():
-            raise LDAPConnectorError(
-                "Service account bind failed: check the bind DN and password"
-            )
+        bind_connection(connection)
         while True:
             pages += 1
             connection.search(
@@ -249,9 +318,7 @@ def _fetch_accounts_sync(
             if not cookie:
                 break
             if pages >= settings.ldap_max_pages:
-                logger.warning(
-                    "LDAP paged search stopped after %s page(s) (ldap_max_pages)", pages
-                )
+                logger.warning("LDAP paged search stopped after %s page(s) (ldap_max_pages)", pages)
                 break
     finally:
         _safe_unbind(connection)
@@ -300,15 +367,11 @@ def _fetch_groups_sync(config: LDAPConfig, password: str | None) -> list[dict[st
     """Blocking group search used to complete the entitlement catalog."""
     if not config.group_base_dn:
         return []
-    server, kwargs = _client(config, password)
-    connection = ldap3.Connection(server, **kwargs)
+    connection = open_connection(config, password)
     groups: list[dict[str, Any]] = []
     cookie: str | None = None
     try:
-        if not connection.bind():
-            raise LDAPConnectorError(
-                "Service account bind failed: check the bind DN and password"
-            )
+        bind_connection(connection)
         while True:
             connection.search(
                 search_base=config.group_base_dn,
@@ -358,14 +421,9 @@ async def validate(config: dict[str, Any], secret: str | None) -> dict[str, Any]
 
 def _validate_sync(config: LDAPConfig, secret: str | None) -> dict[str, Any]:
     settings = get_settings()
-    server, kwargs = _client(config, secret)
-    connection = ldap3.Connection(server, **kwargs)
+    connection = open_connection(config, secret)
     try:
-        bound = connection.bind()
-        if not bound:
-            raise LDAPConnectorError(
-                "Service account bind failed: check the bind DN and password"
-            )
+        bind_connection(connection)
         connection.search(
             search_base=config.base_dn,
             search_filter=config.effective_filter(),
@@ -385,13 +443,13 @@ def _validate_sync(config: LDAPConfig, secret: str | None) -> dict[str, Any]:
             "host": config.resolved_host(),
             "port": config.resolved_port(),
             "tls": config.resolved_tls(),
+            "encryption": config.encryption_mode,
+            "tls_verify": config.tls_verify,
+            "warnings": config.warnings(),
             "timeout_seconds": settings.ldap_timeout_seconds,
         }
     finally:
-        try:
-            connection.unbind()
-        except Exception:  # pragma: no cover
-            logger.debug("LDAP unbind failed", exc_info=True)
+        _safe_unbind(connection)
 
 
 def _map_exception(exc: Exception) -> LDAPConnectorError:
@@ -402,9 +460,7 @@ def _map_exception(exc: Exception) -> LDAPConnectorError:
         return LDAPConnectorError("Service account bind failed: invalid credentials")
     if isinstance(exc, ldap3.core.exceptions.LDAPInvalidDnError):
         return LDAPConnectorError(f"Invalid distinguished name: {text}")
-    if "unreachable" in text.lower() or "getaddrinfo" in text.lower() or isinstance(
-        exc, OSError
-    ):
+    if "unreachable" in text.lower() or "getaddrinfo" in text.lower() or isinstance(exc, OSError):
         return LDAPConnectorError(f"LDAP server unreachable: {text}")
     return LDAPConnectorError(f"LDAP error ({name}): {text}")
 

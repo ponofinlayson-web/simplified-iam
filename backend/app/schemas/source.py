@@ -127,6 +127,9 @@ class LDAPConfig(BaseModel):
     host: str | None = Field(default=None, max_length=255)
     port: int | None = Field(default=None, ge=1, le=65535)
     use_tls: bool = False
+    start_tls: bool = False
+    tls_ca_pem: str | None = Field(default=None, max_length=64 * 1024)
+    tls_verify: bool = True
     bind_dn: str = Field(min_length=1, max_length=512)
     base_dn: str = Field(min_length=1, max_length=512)
     scope: str = "subtree"
@@ -161,7 +164,47 @@ class LDAPConfig(BaseModel):
     def _require_endpoint(self) -> LDAPConfig:
         if not self.url and not self.host:
             raise ValueError("Either 'url' or 'host' is required")
+        if self.start_tls and self.resolved_tls():
+            raise ValueError(
+                "start_tls cannot be combined with ldaps:// or use_tls; "
+                "use StartTLS on an ldap:// URL or use LDAPS, not both"
+            )
         return self
+
+    @property
+    def encryption_mode(self) -> str:
+        """``ldaps`` | ``starttls`` | ``plain`` — used by badges, guards and warnings."""
+        if self.resolved_tls():
+            return "ldaps"
+        if self.start_tls:
+            return "starttls"
+        return "plain"
+
+    def warnings(self) -> list[str]:
+        """Non-fatal configuration warnings surfaced by validate() and audit details."""
+        messages: list[str] = []
+        if self.resolved_tls() or self.start_tls:
+            if not self.tls_verify:
+                messages.append(
+                    "TLS certificate verification disabled — the directory identity is not "
+                    "authenticated (demo only; never use in production)"
+                )
+        elif self.encryption_mode == "plain":
+            messages.append(
+                "Connection is not encrypted (no StartTLS, no LDAPS); credentials and directory "
+                "data travel in clear text"
+            )
+        return messages
+
+    def check_transport_allowed(self, *, env: str, allow_plaintext: bool) -> None:
+        """Reject plaintext LDAP in production unless explicitly allowed (fail closed)."""
+        if self.encryption_mode != "plain":
+            return
+        if env.lower() == "production" and not allow_plaintext:
+            raise ValueError(
+                "Plaintext LDAP is not allowed in production. Enable StartTLS or use ldaps:// "
+                "(or set SIA_LDAP_ALLOW_PLAINTEXT=true for a non-production-grade setup)."
+            )
 
     def resolved_host(self) -> str:
         """Host to connect to (URL wins, then explicit host)."""
