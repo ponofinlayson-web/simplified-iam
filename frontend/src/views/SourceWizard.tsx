@@ -186,7 +186,7 @@ export function SourceWizard() {
         errors.file = 'Upload a sample file to detect columns';
       }
     }
-    if (step === 2 && !isLdap) {
+    if (step === 2 && !isLdap && !isEntra) {
       if (!mapping.native_id) errors.native_id = 'Map a column to Native ID';
     }
     setFieldErrors(errors);
