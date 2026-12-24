@@ -5,6 +5,69 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+Phase D — Generic Web API sources: any REST API with JSON responses as an identity source.
+
+### Added
+
+**Backend**
+- Web API connector (`app/services/connectors/web_api.py`, source type `web_api`): a declarative
+  config (`WebApiConfig`) covering `base_url`, auth (`none`, `basic`, `bearer`, `api_key`,
+  `oauth2_client_credentials` with an in-process token cache and refresh on 401), static headers,
+  `accounts.endpoint` / `method` / `request_body`, `record_path`, `field_map`, entitlements and
+  pagination. No code is required to connect a new system.
+- Auth per request: `oauth2_client_credentials` POSTs the token URL as
+  `application/x-www-form-urlencoded` with `client_id`/`client_secret`/`scope` and caches the token
+  until expiry; `api_key` sends the configured header; `basic` uses HTTPBasic; `bearer` sends
+  `Authorization: Bearer`. Credentials live in `connector_secret`, never in the config JSON.
+- Pagination, all four shapes: `none` (single request), `limit_offset` (limit/offset params with a
+  records-or-1-based-pages offset unit, stopping on a short or empty page), `cursor`
+  (`cursor_path` → `cursor_param`, stopping when the cursor is missing) and `next_link`
+  (absolute or relative, with a repeated-link loop guard). Every strategy is bounded by
+  `max_pages` (hard ceiling) so a misbehaving API cannot loop forever.
+- Record extraction via JSONPath-lite `record_path` (dotted segments, numeric indexes, bracket
+  syntax, optional leading `$`). A path that does not resolve to an array is a clear error rather
+  than an empty sync. Records without a `native_id` are skipped and counted, never silently
+  dropped.
+- Entitlements from an account field (list or separator-delimited string, upserted with a
+  configurable type) and an optional catalog `endpoint` that supplies display names and
+  descriptions; membership always comes from the account field either way.
+- `validate` and `preview` return readable error mappings (401 → authentication failed, 404 →
+  endpoint not found, timeout, connection refused, JSON parse error) and never leak the credential.
+  `POST /api/sources/web-api/preview` (cert-admin) works before the source exists.
+- Demo API (`deploy/demo-api/`, compose profile `demo-api`, compose network only): `POST /oauth/token`,
+  `GET /v1/users` with both limit-offset (`per_page`/`page`) and cursor (`paging=cursor`) paging
+  over 45 users with a pipe-delimited `roles` field, bearer **or** `X-API-Key` auth enforced, and
+  `GET /v1/roles` as the catalog. Overlay `compose.demo-api.yml` sets
+  `SIA_ALLOW_PRIVATE_URLS=true` for the demo only.
+- `scripts/live_webapi_smoke.py`: live smoke that creates a bearer + limit-offset source, checks
+  the preview maps rows, syncs and aggregates all 45 accounts plus the role entitlements, then
+  repeats with a cursor-paged variant. Non-zero on failure.
+
+**Frontend**
+- Web API source type in the wizard: connection step (base URL, auth type selector with dynamic
+  per-type fields, static headers, accounts endpoint, method, pagination with conditional fields,
+  timeout and max-pages guards), records & mapping step (`record_path`, field-map grid with an
+  **Auto-map common fields** shortcut, entitlements mode with conditional fields), and a review
+  step with a live **Test configuration** preview showing status, latency and mapped sample rows.
+- `Webhook` icon and a distinct teal accent for the Web API card, so it reads differently from
+  file, LDAP and Entra sources.
+- Source detail: `WebApiConfigCard` summarising base URL, endpoint, record path, auth type,
+  pagination, paging params, timeout, max pages and the field map, with the secret masked as
+  write-only. The file-upload panel is hidden for Web API sources.
+
+### Changed
+- `backend/pyproject.toml`, `frontend/package.json` and the version fallback bumped to `0.4.0`;
+  the existing version test asserts `/api/health`, `/api/settings` and both packages agree.
+
+### Security
+- The Web API base URL and **every followed next link** pass through the existing Phase C SSRF
+  guard (`app/core/net.py`); no second guard was written. Redirects do not cross hosts unless the
+  target passes the same check, which closes host-hopping through a `next_link`.
+- Response bodies are refused when `Content-Length` exceeds the configured cap, every request
+  carries a timeout, and redirects are followed manually with each target re-checked by the guard.
+
 ## [0.3.0] - 2026-12-24
 
 Phase C — Microsoft Entra ID: Graph aggregation and OIDC single sign-on.

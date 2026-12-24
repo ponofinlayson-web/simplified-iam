@@ -50,12 +50,18 @@ small server and actually read the source of. That is Simplified-IAM.
   use Entra for **single sign-on**: authorization-code flow with PKCE, httpOnly signed state
   cookie, JWKS-verified ID token (signature, issuer, audience, expiry, nonce), claim-based
   identity resolution and optional auto-provisioning.
+- **Generic Web API** — connect any REST API that returns JSON as a source, no code required:
+  five auth types (none, basic, bearer, API key header, OAuth2 client credentials with token
+  caching), static headers, four pagination strategies (none, limit+offset, cursor, next link),
+  JSONPath-lite record extraction, a field map, and entitlements from an account field with an
+  optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
+  save, and the base URL plus every followed link pass the same SSRF guard as every other
+  connector.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 
 ### Roadmap
 
-- Generic REST / Web API sources (Phase D)
 - Certification campaigns, access-request workflow, polish (Phase E)
 
 ## Quick start
@@ -98,6 +104,13 @@ With the mock Microsoft Entra tenant (optional; sync + Microsoft single sign-on)
 ```bash
 docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
 python3 scripts/live_entra_smoke.py   # Graph sync, then a full OIDC login as alice@contoso.example
+```
+
+With the demo Web API (optional; a 45-user REST source with limit-offset and cursor paging):
+
+```bash
+docker compose -f docker-compose.yml -f compose.demo-api.yml up -d --build
+python3 scripts/live_webapi_smoke.py   # bearer + limit-offset, then a cursor-paged variant
 ```
 
 ### Local development
@@ -168,7 +181,9 @@ and audit. Phase B adds the LDAP wizard (connection, StartTLS, accounts), the LD
 and detail, the identity-profile auth editor and a directory (PTA) login: `20-…` to `30-…`.
 Phase C adds the Microsoft sign-in button, the Entra wizard, the Entra source detail, the
 `entra_oidc` identity-profile mode, the OIDC callback view and an SSO dashboard as `alice`:
-`31-…` to `41-…`, captured by `scripts/entra_screenshots.py`.
+`31-…` to `41-…`, captured by `scripts/entra_screenshots.py`. Phase D adds the Web API wizard
+(type card, connection, mapping with auto-map, live test preview) and the Web API source detail
+tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`.
 
 | | |
 |---|---|
@@ -177,6 +192,7 @@ Phase C adds the Microsoft sign-in button, the Entra wizard, the Entra source de
 | ![LDAP wizard](docs/screenshots/21-ldap-wizard-connection.png) | ![PTA login](docs/screenshots/30-pta-login-jdoe-dashboard.png) |
 | ![Microsoft sign-in](docs/screenshots/31-login-microsoft-button.png) | ![Entra wizard](docs/screenshots/32-entra-wizard-connection.png) |
 | ![SSO dashboard](docs/screenshots/41-entra-sso-alice-dashboard.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
+| ![Web API wizard](docs/screenshots/43-webapi-wizard-connection.png) | ![Web API test preview](docs/screenshots/45-webapi-wizard-preview.png) |
 
 ## Documentation
 

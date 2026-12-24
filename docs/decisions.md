@@ -155,3 +155,66 @@ One line per notable choice, with rationale. Newest last.
   never half-enable SSO), `false` is a kill switch that keeps credentials but hides the button and
   refuses the flow, and `true` never substitutes for missing credentials. The property is
   `entra_oidc_configured` so it cannot shadow the field.
+
+## Phase D — Generic Web API sources
+
+- **A Web API source is entirely declarative: `WebApiConfig` + `connector_secret`, no code.** A
+  new system is onboarding data, not a pull request. The schema lives in `app/schemas/source.py`
+  next to the file/LDAP/Entra configs so validation is one `model_validate` call at the edge.
+- **Five auth types, one request path.** `none`, `basic`, `bearer`, `api_key` (named header) and
+  `oauth2_client_credentials` differ only in how they decorate the request; after `_prepare` every
+  strategy sends the same `Authorization`/header set, so there is exactly one place to audit.
+- **OAuth2 client-credentials tokens are cached in process, keyed by `(token_url, client_id, scope)`,
+  refreshed on expiry and on a 401, and never persisted or logged.** Mirrors the Phase C Graph
+  cache so two sources against the same IdP with different scopes never share a token.
+- **The secret is a single write-only string; the JSON config never carries a credential.** The
+  UI sends `token`/`password`/`api_key`/`client_secret` in a separate `secret` payload, and
+  `SourceOut` exposes only `has_secret` — the same rule as every other connector.
+- **Four pagination strategies, each with an explicit termination rule and all bounded by
+  `max_pages`.** `none` stops after one request; `limit_offset` stops on a short or empty page
+  (the spec's rule); `cursor` stops when the cursor is missing; `next_link` stops when the link is
+  missing and raises if the API repeats one. The hard ceiling means a paging bug can never spin
+  forever, and every stop rule is table-driven tested.
+- **`limit_offset` keeps the spec's short-page stop rather than second-guessing the API.** A short
+  page is how nearly every API says "last page"; treating it as suspicious would warn on almost
+  every sync. The cost is that an API ignoring the configured limit param silently returns a
+  truncated set — mitigated by the live **Test configuration** preview (the admin sees the row
+  count before saving) and the admin guide's troubleshooting note, not by weakening the rule.
+- **`record_path` is JSONPath-lite, not full JSONPath.** Dotted segments, numeric indexes, bracket
+  syntax and an optional leading `$` cover every real payload shape without a dependency. A path
+  that resolves to a non-array is a hard error with the offending shape named, because an empty
+  sync caused by a wrong path is far worse than a failed one.
+- **Entitlement membership always comes from an account field; a catalog endpoint only enriches
+  it.** A record's `roles`/`groups` field is the source of truth for *who has what*; the catalog
+  supplies display names and descriptions. Keeping these separate avoids a second join at read
+  time and works with APIs that have no catalog at all.
+- **Records without a `native_id` are skipped and counted, never invented or dropped silently.**
+  `entries_skipped` surfaces in the run stats and log so a mapping mistake is visible as a number,
+  and the deletion guard still protects the accounts that did map.
+- **The base URL, every redirect target and every `next_link` go through the one Phase C SSRF
+  guard.** `assert_target_allowed` runs before each request, so a `next_link` cannot be used to
+  hop to an internal host and the credential is never sent to a refused target. No second guard.
+- **Redirects are followed manually with a bounded count and a per-hop guard check.** httpx's
+  automatic following is disabled (`follow_redirects=False`) so every hop is visible, bounded
+  (`MAX_REDIRECTS`) and checked, instead of a silent cross-host chain.
+- **Responses are refused above `WEB_API_MAX_RESPONSE_MB` via `Content-Length`, and every request
+  carries a configured timeout.** The header check is cheap and stops the obvious memory bomb
+  without buffering a hostile body; the timeout keeps a hung API from pinning a worker.
+- **The preview endpoint (`POST /api/sources/web-api/preview`) exists before the source does.**
+  It runs the same `_prepare` + first-page request as a sync, maps up to ten rows and returns
+  telemetry, so what an admin sees when testing is exactly what a sync will do — no parallel
+  code path to drift.
+- **The wizard's validator is split by step: connection checks on step 1, schema checks on step 2.**
+  The first cut ran the `native_id`/entitlements checks against the connection step too, so
+  **Continue** was permanently disabled and the type was unusable from the UI. Schema rules now
+  run only on the step that owns the fields.
+- **The Web API card uses the `Webhook` icon with a teal accent.** `Database` read as "file
+  source" and `Globe` was already taken by Entra; a distinct glyph stops the four type cards from
+  blurring together at a glance.
+- **The demo API is a compose-profile service on the compose network only, with no host port.**
+  It supports both limit-offset (`per_page`/`page`) and cursor (`paging=cursor`) paging over the
+  same 45 users so one fixture exercises both strategies, and it enforces bearer *or* `X-API-Key`
+  auth so the 401 path is testable. The overlay file is the only place private URLs are allowed.
+- **Version bump to `0.4.0` across `pyproject.toml`, `package.json` and the fallback constant.**
+  The existing release-hygiene test asserts all three agree with `/api/health`, so the bump cannot
+  half-land.

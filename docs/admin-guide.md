@@ -192,11 +192,89 @@ immediately approves `alice@contoso.example` (role `reviewer`). The overlay sets
 compose-network address, which the guard would otherwise refuse); remove the overlay file from
 the command to run with SSO off.
 
+### Connect a Web API source
+
+Any REST API that returns JSON can be a source: an HR SaaS, a ticketing system, a homegrown
+app. No code is required — the wizard builds the configuration and the connector does the rest.
+Everything the browser shows comes from the backend; the UI never calls the remote API itself.
+
+**Auth matrix.** Pick one type in the wizard; the credential you type is write-only and is never
+returned by the API.
+
+| Type | What the connector sends | Fields |
+| --- | --- | --- |
+| `none` | nothing | — |
+| `basic` | `Authorization: Basic base64(user:password)` | username, password |
+| `bearer` | `Authorization: Bearer <token>` | token |
+| `api_key` | the header you name, e.g. `X-API-Key: <key>` | header name, key |
+| `oauth2_client_credentials` | `POST <token_url>` as a form (`client_id`, `client_secret`, `scope`), then `Authorization: Bearer <access_token>` until it expires | token URL, client ID, client secret, scope |
+
+Extra static headers (one `Name: value` per line) are sent with every request. Never put the
+credential there — use the auth fields so the secret stays encrypted.
+
+**Records and mapping.** The response is read as JSON. *Record path* selects the array of
+accounts inside it, using a dotted path where numeric indexes and bracket segments both work
+(`data.items`, `result.0.users`, `$.data.items`). Leave it empty when the whole payload is the
+array. Then map each target field to a path inside one record; **Native ID is required** and a
+record without it is skipped and counted. *Auto-map common fields* fills `id`, `login`, `email`,
+`name` and `enabled` for the common API shape.
+
+**Entitlements.** Memberships always come from a field on each account record — either a list or
+a string split on a separator (`roles: "admins|developers"`). Optionally also read a catalog
+endpoint so each entitlement gets a display name and description; membership still comes from the
+account field either way.
+
+**Pagination recipes.**
+
+| Type | Use when | The connector | Stop when |
+| --- | --- | --- | --- |
+| `none` | one request returns everything | sends it once | immediately |
+| `limit_offset` | `?limit=100&offset=200` or `?per_page=100&page=2` | sets both params per page; the offset unit is records or 1-based pages | a page returns fewer than *page size* records, or is empty |
+| `cursor` | the response carries an opaque cursor | reads `cursor_path` and sends it back as `cursor_param` | the cursor is missing or null |
+| `next_link` | the response carries the next URL | follows it, absolute or relative | the link is missing |
+
+**Test before you save.** The wizard's *Test configuration* sends one real request and shows the
+status, latency and up to ten **mapped** rows, so you can confirm the field map before creating
+anything. Two things are worth checking when the row count looks wrong:
+
+- the *limit/offset parameter names must be the ones the API actually reads*. The connector stops
+  on a short page, so an API that ignores your `limit` param returns one short page and the sync
+  ends there. If you expected 45 accounts and got 20, this is almost always why.
+- the *offset unit* decides whether the offset counts records (`offset=200`) or pages
+  (`page=2`). Picking the wrong one usually returns the same page twice.
+
+The base URL and every followed next link pass through the same outbound guard as every other
+connector, so a private or loopback target is refused unless `SIA_ALLOW_PRIVATE_URLS=true`.
+
+**Try it with the demo API.** The demo is a 45-user API on the compose network only (never
+published on a host port, never in the default profile):
+
+```bash
+docker compose -f docker-compose.yml -f compose.demo-api.yml up -d --build
+python3 scripts/live_webapi_smoke.py   # bearer + limit-offset, then a cursor-paged variant
+```
+
+In the wizard choose **Web API** and use these values:
+
+| Field | Value |
+| --- | --- |
+| Base URL | `http://demo-api:8080` |
+| Accounts endpoint | `/v1/users` |
+| Authentication | Bearer token, `demo-bearer-token` (an `X-API-Key: demo-api-key` header also works) |
+| Record path | `data.items` |
+| Field map | `id`, `login`, `name`, `email`, `department.name`, `title`, `enabled` |
+| Entitlements | account field `roles`, separator `|` |
+| Pagination | limit + offset, limit param `per_page`, offset param `page`, unit **pages**, page size 20 |
+
+The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the demo is a private compose-network
+address. Remove that file from the command and the guard refuses it — which is the production
+behaviour you want.
+
 ### Outbound URL guard (SSRF)
 
 Every URL the application dials on an administrator's behalf — an Entra authority, a Graph base,
-the OIDC discovery document, a `jwks_uri` published by the provider, and later a Web API base —
-passes through one guard before any request is sent:
+the OIDC discovery document, a `jwks_uri` published by the provider, and a Web API base URL and
+every next link it follows — passes through one guard before any request is sent:
 
 - the scheme must be `http` or `https`, and plain `http` is refused unless private targets are
   allowed;
