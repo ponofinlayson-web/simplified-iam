@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -113,6 +114,82 @@ class DelimitedFileConfig(BaseModel):
         return value
 
 
+LDAP_SCOPES = ("subtree", "one", "base")
+LDAP_ACCOUNT_ATTRS = ("sAMAccountName", "uid", "userPrincipalName", "mail", "cn")
+DEFAULT_LDAP_FILTER = "(&(objectClass=person)(objectCategory=person))"
+FALLBACK_LDAP_FILTER = "(objectClass=person)"
+
+
+class LDAPConfig(BaseModel):
+    """Connector configuration for LDAP v3 / Active Directory sources."""
+
+    url: str | None = Field(default=None, max_length=512)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    use_tls: bool = False
+    bind_dn: str = Field(min_length=1, max_length=512)
+    base_dn: str = Field(min_length=1, max_length=512)
+    scope: str = "subtree"
+    filter: str = DEFAULT_LDAP_FILTER
+    page_size: int = Field(default=1000, ge=1, le=10000)
+    account_attr: str = "sAMAccountName"
+    entitlements_attr: str = "memberOf"
+    group_base_dn: str | None = None
+    group_filter: str = "(objectClass=group)"
+    group_member_attr: str = "member"
+    ignore_bind_account: bool = True
+    pta_username_attr: str | None = Field(default=None, max_length=255)
+
+    @field_validator("scope")
+    @classmethod
+    def _scope(cls, value: str) -> str:
+        if value not in LDAP_SCOPES:
+            raise ValueError(f"scope must be one of {LDAP_SCOPES}")
+        return value
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text.lower().startswith(("ldap://", "ldaps://")):
+            raise ValueError("url must start with ldap:// or ldaps://")
+        return text
+
+    @model_validator(mode="after")
+    def _require_endpoint(self) -> LDAPConfig:
+        if not self.url and not self.host:
+            raise ValueError("Either 'url' or 'host' is required")
+        return self
+
+    def resolved_host(self) -> str:
+        """Host to connect to (URL wins, then explicit host)."""
+        if self.url:
+            parsed = urlparse(self.url)
+            return parsed.hostname or ""
+        return self.host or ""
+
+    def resolved_port(self) -> int:
+        """Effective port: explicit port, then the URL port, then the scheme default."""
+        if self.port:
+            return self.port
+        if self.url:
+            parsed = urlparse(self.url)
+            if parsed.port:
+                return int(parsed.port)
+            return 636 if self.url.lower().startswith("ldaps://") else 389
+        return 636 if self.use_tls else 389
+
+    def resolved_tls(self) -> bool:
+        """True when the connection must be TLS."""
+        return self.use_tls or bool(self.url and self.url.lower().startswith("ldaps://"))
+
+    def effective_filter(self) -> str:
+        """Configured filter, defaulting to the person filter for plain LDAP."""
+        return self.filter.strip() or FALLBACK_LDAP_FILTER
+
+
 class SourceBase(BaseModel):
     """Fields shared by source create and update."""
 
@@ -142,6 +219,8 @@ class SourceBase(BaseModel):
     def _validate_connector(self) -> SourceBase:
         if self.source_type == "delimited_file":
             DelimitedFileConfig.model_validate(self.connector_config)
+        elif self.source_type == "ldap":
+            LDAPConfig.model_validate(self.connector_config)
         return self
 
 
@@ -167,8 +246,11 @@ class SourceUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _validate_connector(self) -> SourceUpdate:
-        if self.connector_config is not None and self.source_type in (None, "delimited_file"):
-            DelimitedFileConfig.model_validate(self.connector_config)
+        if self.connector_config is not None:
+            if self.source_type in (None, "delimited_file"):
+                DelimitedFileConfig.model_validate(self.connector_config)
+            elif self.source_type == "ldap":
+                LDAPConfig.model_validate(self.connector_config)
         return self
 
 

@@ -111,6 +111,7 @@ class IdentityProfileBase(BaseModel):
     priority: int = 10
     auth_mode: str = Field(default="local", pattern=r"^(local|ldap|entra_oidc)$")
     auth_source_id: int | None = None
+    pta_username_attr: str | None = Field(default=None, max_length=255)
     attribute_mappings: list[dict[str, Any]] = Field(default_factory=list)
     is_active: bool = True
 
@@ -129,6 +130,7 @@ class IdentityProfileUpdate(BaseModel):
     priority: int | None = None
     auth_mode: str | None = Field(default=None, pattern=r"^(local|ldap|entra_oidc)$")
     auth_source_id: int | None = None
+    pta_username_attr: str | None = Field(default=None, max_length=255)
     attribute_mappings: list[dict[str, Any]] | None = None
     is_active: bool | None = None
 
@@ -144,6 +146,7 @@ class IdentityProfileOut(BaseModel):
     priority: int
     auth_mode: str
     auth_source_id: int | None
+    pta_username_attr: str | None
     attribute_mappings: list[dict[str, Any]]
     is_active: bool
     identity_count: int = 0

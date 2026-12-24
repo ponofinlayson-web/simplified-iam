@@ -29,6 +29,7 @@ class IdentityProfile(Base, TimestampMixin):
     auth_source_id: Mapped[int | None] = mapped_column(
         ForeignKey("data_sources.id", ondelete="SET NULL"), nullable=True
     )
+    pta_username_attr: Mapped[str | None] = mapped_column(String(255), nullable=True)
     attribute_mappings: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, nullable=False
     )

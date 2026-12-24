@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     delete_guard_percent: int = 10
     allow_private_urls: bool = False
     max_upload_mb: int = 50
+    ldap_timeout_seconds: int = 10
+    ldap_connect_timeout_seconds: int = 5
+    ldap_max_pages: int = 1000
+    pta_auto_provision: bool = True
+    pta_default_role: str = "reviewer"
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_csv_list)] = Field(
