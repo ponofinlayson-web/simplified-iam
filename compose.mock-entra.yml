@@ -1,0 +1,20 @@
+# Demo overlay: single sign-on against the fake Entra tenant (deploy/mock-entra).
+#
+#   docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
+#   python3 scripts/live_entra_smoke.py
+#
+# Never use this for a real deployment: it hardcodes the mock tenant's client id and a
+# public fake secret, it enables single sign-on by default, and it disables the SSRF guard
+# (SIA_ALLOW_PRIVATE_URLS) because the mock tenant is a private compose-network address.
+services:
+  app:
+    environment:
+      SIA_ALLOW_PRIVATE_URLS: "true"
+      SIA_ENTRA_OIDC_ENABLED: "true"
+      SIA_ENTRA_OIDC_TENANT_ID: contoso.onmicrosoft.com
+      SIA_ENTRA_OIDC_CLIENT_ID: 00000000-0000-0000-0000-0000000000001111
+      SIA_ENTRA_OIDC_CLIENT_SECRET: mock-entra-secret
+      SIA_ENTRA_OIDC_AUTHORITY: http://mock-entra:8080/contoso.onmicrosoft.com/v2.0
+      SIA_APP_BASE_URL: http://localhost:8095
+  mock-entra:
+    profiles: []

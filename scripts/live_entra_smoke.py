@@ -40,8 +40,11 @@ PASSWORD = os.environ.get("SIA_SMOKE_PASSWORD", "admin")
 TENANT = "contoso.onmicrosoft.com"
 CLIENT_ID = "00000000-0000-0000-0000-0000000000001111"
 CLIENT_SECRET = "mock-entra-secret"
-MOCK_BASE = "http://mock-entra:8080"
-AUTHORITY = f"{MOCK_BASE}/{TENANT}/v2.0"
+MOCK_HOST = os.environ.get("SIA_MOCK_ENTRA_HOST", "mock-entra")
+MOCK_PORT = os.environ.get("SIA_MOCK_ENTRA_PORT", "8080")
+# The app appends /oauth2/v2.0/{token,authorize} to the authority, so the authority is the
+# tenant base without a version suffix (see EntraConfig.token_url).
+AUTHORITY = f"http://{MOCK_HOST}:{MOCK_PORT}/{TENANT}/v2.0"
 
 EXPECTED_USERS = 3
 EXPECTED_GROUPS = 3
@@ -73,6 +76,31 @@ class Check:
 
 
 check = Check()
+
+
+def _resolve_mock_ip() -> str | None:
+    """Container IP of the mock tenant (it is not published on a host port)."""
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            [
+                "sudo",
+                "-n",
+                "docker",
+                "inspect",
+                "-f",
+                "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                "simplified-iam-mock-entra",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    address = out.stdout.strip()
+    return address or None
 
 
 def request(method: str, path: str, body=None, follow: bool = True):
@@ -108,7 +136,18 @@ def login(username: str, password: str):
     return status, payload
 
 
-print(f"Simplified-IAM live Entra ID smoke test → {BASE} (mock tenant {MOCK_BASE})")
+print(f"Simplified-IAM live Entra ID smoke test → {BASE} (mock tenant {MOCK_HOST}:{MOCK_PORT})")
+
+# The mock lives on the compose network only (no host port). The app reaches it as
+# `mock-entra`; this script runs on the host, so it talks to the container IP directly while
+# the source configuration keeps the compose hostname for the app to resolve.
+AUTHORITY_IN_APP = f"http://mock-entra:{MOCK_PORT}/{TENANT}/v2.0"
+GRAPH_IN_APP = f"http://mock-entra:{MOCK_PORT}/v1.0"
+if MOCK_HOST == "mock-entra":
+    resolved = _resolve_mock_ip()
+    if resolved:
+        MOCK_HOST = resolved
+AUTHORITY_FROM_HOST = f"http://{MOCK_HOST}:{MOCK_PORT}/{TENANT}/v2.0"
 
 # --- reset-first: remove any Entra sources this script created before ----------------
 status, _ = login(USERNAME, PASSWORD)
@@ -145,8 +184,8 @@ status, _, source = request(
             "tenant_id": TENANT,
             "client_id": CLIENT_ID,
             "domain": "contoso.example",
-            "graph_base": f"{MOCK_BASE}/v1.0",
-            "authority": AUTHORITY,
+            "graph_base": GRAPH_IN_APP,
+            "authority": AUTHORITY_IN_APP,
             "page_size": 2,
             "include_groups": True,
             "include_app_roles": True,
@@ -214,7 +253,7 @@ check.ok(
 authorize_url = headers.get("Location", "")
 check.ok(
     "authorize URL points at the tenant authorize endpoint",
-    authorize_url.startswith(f"{AUTHORITY}/oauth2/v2.0/authorize"),
+    authorize_url.startswith(f"{AUTHORITY_IN_APP}/oauth2/v2.0/authorize"),
     authorize_url.split("?")[0],
 )
 authorize_query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(authorize_url).query))
@@ -233,8 +272,12 @@ check.ok(
     f"domain={getattr(state_cookie, 'domain', '')}",
 )
 
-# The mock authorize page auto-approves alice and redirects back with a code.
-mock_req = urllib.request.Request(authorize_url)
+# The mock authorize page auto-approves alice and redirects back with a code. Rewrite the
+# compose hostname to the container IP so this host-side client can reach it.
+host_authorize_url = authorize_url.replace(
+    f"http://mock-entra:{MOCK_PORT}", f"http://{MOCK_HOST}:{MOCK_PORT}"
+)
+mock_req = urllib.request.Request(host_authorize_url)
 with urllib.request.urlopen(mock_req, timeout=30) as resp:
     assert resp.status == 200
     page = resp.read().decode()
@@ -275,12 +318,21 @@ check.ok(
     CLIENT_SECRET not in serialized and "connector_secret" not in serialized,
     "",
 )
-status, _, audit = request("GET", "/api/audit?limit=100")
+# The audit log is admin/auditor only, so switch back to the admin session to read it.
+status, _ = login(USERNAME, PASSWORD)
+check.ok("admin login still works after the OIDC flow", status == 200)
+status, _, audit = request("GET", "/api/audit?limit=200")
 audit_text = json.dumps(audit)
+audit_entries = (audit or {}).get("total", 0)
+check.ok(
+    "audit log records the Entra sign-in",
+    audit_entries > 0 and "entra_login_success" in audit_text,
+    f"entries={audit_entries}",
+)
 check.ok(
     "client secret absent from the audit log",
     CLIENT_SECRET not in audit_text,
-    f"entries={(audit or {}).get('total', 0)}",
+    "",
 )
 
 print(f"\nAll {check.passed} Entra smoke checks passed.")

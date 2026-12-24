@@ -172,8 +172,8 @@ async def discovery(tenant: str) -> dict[str, Any]:
     base = f"http://mock-entra:8080/{tenant}/v2.0"
     return {
         "issuer": base,
-        "authorization_endpoint": f"http://mock-entra:8080/{tenant}/oauth2/v2.0/authorize",
-        "token_endpoint": f"http://mock-entra:8080/{tenant}/oauth2/v2.0/token",
+        "authorization_endpoint": f"http://mock-entra:8080/{tenant}/v2.0/oauth2/v2.0/authorize",
+        "token_endpoint": f"http://mock-entra:8080/{tenant}/v2.0/oauth2/v2.0/token",
         "jwks_uri": f"{base}/discovery/v2.0/keys",
         "scopes_supported": ["openid", "profile", "email"],
         "response_types_supported": ["code"],
@@ -181,12 +181,12 @@ async def discovery(tenant: str) -> dict[str, Any]:
     }
 
 
-@app.get("/{tenant}/discovery/v2.0/keys")
+@app.get("/{tenant}/v2.0/discovery/v2.0/keys")
 async def jwks(tenant: str) -> dict[str, Any]:
     return _jwks()
 
 
-@app.post("/{tenant}/oauth2/v2.0/token")
+@app.post("/{tenant}/v2.0/oauth2/v2.0/token")
 async def token(tenant: str, request: Request) -> JSONResponse:
     form = urllib.parse.parse_qs((await request.body()).decode())
     grant_type = form.get("grant_type", [""])[0]
@@ -299,7 +299,21 @@ async def app_roles(user_id: str, request: Request) -> dict[str, Any]:
     return {"value": APP_ROLES.get(user_id, [])}
 
 
-@app.get("/{tenant}/oauth2/v2.0/authorize", response_class=HTMLResponse)
+@app.get("/v1.0/servicePrincipals/{principal_id}")
+async def service_principal(principal_id: str, request: Request) -> dict[str, Any]:
+    if not _bearer(request):
+        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+    return {
+        "id": "app-sia",
+        "displayName": "Simplified-IAM",
+        "appRoles": [
+            {"id": "role-admin", "displayName": "Admin", "value": "admin", "description": ""},
+            {"id": "role-reader", "displayName": "Reader", "value": "reader", "description": ""},
+        ],
+    }
+
+
+@app.get("/{tenant}/v2.0/oauth2/v2.0/authorize", response_class=HTMLResponse)
 async def authorize(tenant: str, request: Request) -> Any:
     """Stub consent page: auto-approves the demo user and redirects back with a code.
 

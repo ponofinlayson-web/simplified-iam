@@ -15,6 +15,17 @@ services:
       SIA_SCHEDULER_ENABLED: ${SIA_SCHEDULER_ENABLED:-true}
       SIA_CORS_ORIGINS: ${SIA_CORS_ORIGINS:-}
       SIA_TRUSTED_HOSTS: ${SIA_TRUSTED_HOSTS:-}
+      # Phase C demo: the mock-entra profile sets these to point single sign-on at the fake
+      # tenant. They are empty by default so SSO stays off until configured for a real tenant.
+      SIA_ENTRA_OIDC_ENABLED: ${SIA_ENTRA_OIDC_ENABLED:-false}
+      SIA_ENTRA_OIDC_TENANT_ID: ${SIA_ENTRA_OIDC_TENANT_ID:-}
+      SIA_ENTRA_OIDC_CLIENT_ID: ${SIA_ENTRA_OIDC_CLIENT_ID:-}
+      SIA_ENTRA_OIDC_CLIENT_SECRET: ${SIA_ENTRA_OIDC_CLIENT_SECRET:-}
+      SIA_ENTRA_OIDC_AUTHORITY: ${SIA_ENTRA_OIDC_AUTHORITY:-}
+      SIA_APP_BASE_URL: ${SIA_APP_BASE_URL:-}
+      # SSRF guard: keep false outside a local demo. The mock-entra overlay turns it on
+      # because the fake tenant lives on a private compose-network address.
+      SIA_ALLOW_PRIVATE_URLS: ${SIA_ALLOW_PRIVATE_URLS:-false}
     volumes:
       - sia-data:/app/data
     healthcheck:
