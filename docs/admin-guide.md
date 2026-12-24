@@ -12,6 +12,12 @@ Short operational guide for Simplified-IAM Phase A (v0.1.0).
   `SIA_BOOTSTRAP_ADMIN_USERNAME`) before the first start, **or** leave it empty and create the
   admin through the **Setup** screen (`/setup`) — it is available exactly once, while no user
   exists (`GET /api/setup/status` → `needs_setup: true`).
+- **Avoid the forced change on a dev box**: set `SIA_BOOTSTRAP_ADMIN_PASSWORD` (for example
+  `admin` in `.env`; the demo overlays default it to `admin`). An operator-supplied password is
+  never flagged for change.
+- **Lost or rotated admin password**: `docker compose exec -e PYTHONPATH=/app app
+  /app/.venv/bin/python -m app.reset_admin --password <new>` resets it directly in the database
+  (no API call, no old password) and clears the forced-change flag; `--must-change` keeps it.
 
 Check it from the command line:
 

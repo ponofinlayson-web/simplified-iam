@@ -9,6 +9,10 @@
 services:
   app:
     environment:
+      # Explicit dev password: an operator-supplied bootstrap password is NOT flagged for a
+      # forced change (only the built-in default is), so demo logins and smoke tests can rely
+      # on admin / admin. Honours an SIA_BOOTSTRAP_ADMIN_PASSWORD set in .env.
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-admin}
       SIA_ALLOW_PRIVATE_URLS: "true"
       SIA_ENTRA_OIDC_ENABLED: "true"
       SIA_ENTRA_OIDC_TENANT_ID: contoso.onmicrosoft.com

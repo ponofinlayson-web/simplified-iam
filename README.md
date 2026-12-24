@@ -80,6 +80,15 @@ password at first login. For anything beyond a local trial set a strong `SIA_SEC
 `SIA_BOOTSTRAP_ADMIN_PASSWORD` (or leave the password empty and create the admin through the
 setup screen).
 
+**Development login without the forced reset.** Only the built-in `admin` / `admin` default is
+flagged for change; a password you set explicitly is honoured as-is. For a local or demo stack
+put `SIA_BOOTSTRAP_ADMIN_PASSWORD=admin` in `.env` (the demo overlays `compose.mock-entra.yml`
+and `compose.demo-api.yml` already default it to `admin`). If the password was already rotated:
+
+```bash
+docker compose exec -e PYTHONPATH=/app app /app/.venv/bin/python -m app.reset_admin --password admin
+```
+
 Postgres instead of SQLite:
 
 ```bash
