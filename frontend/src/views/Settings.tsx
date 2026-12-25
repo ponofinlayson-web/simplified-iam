@@ -139,9 +139,9 @@ export function Settings() {
             <dt className="text-xs uppercase tracking-wider text-slate-400">Environment</dt>
             <dd className="mt-1"><Badge tone={form.env === 'production' ? 'rose' : 'emerald'}>{form.env}</Badge></dd>
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-xs uppercase tracking-wider text-slate-400">Database</dt>
-            <dd className="mt-1 font-mono text-xs text-slate-700 dark:text-slate-300">{form.database_url_masked}</dd>
+            <dd className="mt-1 break-all font-mono text-xs text-slate-700 dark:text-slate-300">{form.database_url_masked}</dd>
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wider text-slate-400">Version</dt>
