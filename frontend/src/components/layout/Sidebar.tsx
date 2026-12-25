@@ -65,6 +65,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck, roles: ['admin', 'auditor'] },
       { to: '/reviews', label: 'My Reviews', icon: Inbox },
+      { to: '/approvals', label: 'Approvals', icon: ClipboardCheck, adminOnly: true },
       { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['admin', 'auditor'] },
     ],
   },

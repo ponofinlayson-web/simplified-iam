@@ -21,6 +21,7 @@ import { RoleCatalog } from './views/RoleCatalog';
 import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
 import { MyReviews } from './views/MyReviews';
+import { Approvals } from './views/Approvals';
 import { Audit } from './views/Audit';
 import { Users } from './views/Users';
 import { Settings } from './views/Settings';
@@ -89,6 +90,14 @@ export function App() {
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
           <Route path="reviews" element={<MyReviews />} />
+          <Route
+            path="approvals"
+            element={
+              <RequireAuth adminOnly>
+                <Approvals />
+              </RequireAuth>
+            }
+          />
           <Route path="audit" element={<Audit />} />
           <Route
             path="users"

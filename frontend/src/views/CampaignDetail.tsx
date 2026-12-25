@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Download, Play, RefreshCw, XCircle } from 'lucide-react';
-import { campaignsApi } from '../api';
+import { ArrowLeft, CheckCircle2, Download, Lock, Play, RefreshCw, UserCog, XCircle } from 'lucide-react';
+import { campaignsApi, overridesApi } from '../api';
+import { ApiError } from '../api/client';
 import type { Campaign, CampaignItem } from '../api/types';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -22,8 +23,11 @@ import {
 } from '../components/ui';
 import type { Column } from '../components/ui';
 import { DecisionBadge, ProgressBar, StatusBadge, formatDue } from '../components/campaigns/CampaignBits';
+import { ReassignModal } from '../components/campaigns/ReassignModal';
 
 type TabKey = 'overview' | 'queue' | 'items' | 'report';
+
+const SELF_REVIEW_CODE = 'self_review_requires_override';
 
 export function CampaignDetail() {
   const { id } = useParams<{ id: string }>();
@@ -39,6 +43,12 @@ export function CampaignDetail() {
   const [revokeTarget, setRevokeTarget] = useState<CampaignItem | null>(null);
   const [comment, setComment] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<CampaignItem[] | null>(null);
+  const [selected, setSelected] = useState<Set<string | number>>(new Set());
+  const [lockedNotice, setLockedNotice] = useState<CampaignItem | null>(null);
+  const [overrideTarget, setOverrideTarget] = useState<CampaignItem | null>(null);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideError, setOverrideError] = useState<string | null>(null);
 
   const isReviewer = Boolean(
     user?.identity_id && campaign?.reviewer_identity_id === user.identity_id,
@@ -112,7 +122,28 @@ export function CampaignDetail() {
         toast('info', 'Campaign complete', 'Every item has been decided.');
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === SELF_REVIEW_CODE) {
+        setRevokeTarget(null);
+        setLockedNotice(item);
+        return;
+      }
       toast('error', 'Could not record decision', errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function requestOverride() {
+    if (!overrideTarget) return;
+    setBusy(`override-${overrideTarget.id}`);
+    setOverrideError(null);
+    try {
+      await overridesApi.request({ reference_type: 'campaign_item', reference_id: overrideTarget.id, reason: overrideReason.trim() });
+      toast('success', 'Override requested', 'An administrator other than you must approve it.');
+      setOverrideTarget(null);
+      setOverrideReason('');
+    } catch (err) {
+      setOverrideError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -132,6 +163,7 @@ export function CampaignDetail() {
   if (!campaign) return null;
 
   const pending = items.filter((item) => item.decision === 'pending');
+  const campaignReviewerName = campaign.reviewer_name || 'Campaign reviewer';
   const baseColumns: Column<CampaignItem>[] = [
     {
       key: 'identity',
@@ -182,6 +214,32 @@ export function CampaignDetail() {
       render: (item) => <DecisionBadge decision={item.decision} />,
     },
     {
+      key: 'assignee',
+      header: 'Assignee',
+      render: (item) => (
+        <div className="text-xs">
+          <p className="text-slate-700 dark:text-slate-200">
+            {item.assignee_name ?? campaignReviewerName}
+          </p>
+          {item.self_review_locked ? (
+            <Badge tone="amber" className="mt-1" testId="item-locked-badge">
+              <Lock className="mr-1 h-3 w-3" /> Locked
+            </Badge>
+          ) : null}
+          {item.reassigned_from_identity_id ? (
+            <Badge
+              tone="indigo"
+              className="ml-1 mt-1"
+              testId="item-reassigned-badge"
+              title={`Reassigned from identity #${item.reassigned_from_identity_id}${item.reassignment_reason ? ` — ${item.reassignment_reason}` : ''}${item.reassigned_by ? ` by ${item.reassigned_by}` : ''}`}
+            >
+              Reassigned
+            </Badge>
+          ) : null}
+        </div>
+      ),
+    },
+    {
       key: 'comment',
       header: 'Comment',
       render: (item) => (
@@ -197,6 +255,17 @@ export function CampaignDetail() {
     render: (item) =>
       item.decision === 'pending' ? (
         <div className="flex justify-end gap-2">
+          {canDecide ? (
+            <Button
+              variant="ghost"
+              icon={<UserCog className="h-4 w-4" />}
+              onClick={() => setReassignTarget([item])}
+              title="Reassign this item"
+              data-testid="item-reassign"
+            >
+              Reassign
+            </Button>
+          ) : null}
           <Button
             
             variant="secondary"
@@ -352,6 +421,47 @@ export function CampaignDetail() {
         </Card>
       </div>
 
+      {lockedNotice ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          data-testid="locked-banner"
+        >
+          <Lock className="h-4 w-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">This item is about you — request an override or reassign it</p>
+            <p className="text-xs text-amber-800/90 dark:text-amber-300/90">
+              {lockedNotice.identity_name || lockedNotice.identity_username} · {lockedNotice.entitlement_name}. You cannot certify your own access unless an administrator approves an override.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setOverrideReason('');
+              setOverrideError(null);
+              setOverrideTarget(lockedNotice);
+            }}
+            data-testid="locked-request-override"
+          >
+            Request override
+          </Button>
+          <Button
+            variant="secondary"
+            icon={<UserCog className="h-4 w-4" />}
+            onClick={() => {
+              setReassignTarget([lockedNotice]);
+              setLockedNotice(null);
+            }}
+            data-testid="locked-reassign"
+          >
+            Reassign
+          </Button>
+          <Button variant="ghost" onClick={() => setLockedNotice(null)}>
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
+
       <Tabs
         tabs={[
           { key: 'overview', label: 'Overview' },
@@ -416,12 +526,32 @@ export function CampaignDetail() {
             }
           />
         ) : (
-          <DataTable
-            columns={queueColumns}
-            rows={pending}
-            rowKey={(item) => item.id}
-            emptyTitle="No pending items"
-          />
+          <div className="space-y-3">
+            {canDecide && selected.size > 0 ? (
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
+                <span className="text-slate-600 dark:text-slate-300">
+                  {selected.size} item{selected.size === 1 ? '' : 's'} selected
+                </span>
+                <Button
+                  variant="secondary"
+                  icon={<UserCog className="h-4 w-4" />}
+                  onClick={() => setReassignTarget(pending.filter((item) => selected.has(item.id)))}
+                  data-testid="bulk-reassign"
+                >
+                  Reassign selected
+                </Button>
+              </div>
+            ) : null}
+            <DataTable
+              columns={queueColumns}
+              rows={pending}
+              rowKey={(item) => item.id}
+              emptyTitle="No pending items"
+              selectable={canDecide}
+              selected={selected}
+              onSelectionChange={setSelected}
+            />
+          </div>
         )
       ) : null}
       {tab === 'items' ? (
@@ -502,6 +632,46 @@ export function CampaignDetail() {
           />
         </Field>
       </Modal>
+
+      <Modal
+        open={Boolean(overrideTarget)}
+        onClose={() => setOverrideTarget(null)}
+        title="Request an override"
+        description="An administrator other than you decides. Until then the item stays locked."
+        footer={
+          <>
+            {overrideError ? <span className="mr-auto text-sm text-rose-600 dark:text-rose-400">{overrideError}</span> : null}
+            <Button variant="ghost" onClick={() => setOverrideTarget(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void requestOverride()} loading={Boolean(overrideTarget) && busy === `override-${overrideTarget?.id}`} disabled={!overrideReason.trim()} data-testid="override-submit">
+              Request override
+            </Button>
+          </>
+        }
+      >
+        <Field label="Reason (required)" hint="Included in the audit log and shown to the administrator who decides.">
+          <Textarea
+            value={overrideReason}
+            onChange={(event) => setOverrideReason(event.target.value)}
+            placeholder="Why should an administrator certify this access for you?"
+            rows={3}
+            autoFocus
+          />
+        </Field>
+      </Modal>
+
+      <ReassignModal
+        campaignId={campaign.id}
+        campaignName={campaign.name}
+        items={reassignTarget ?? []}
+        onClose={() => setReassignTarget(null)}
+        onDone={() => {
+          setReassignTarget(null);
+          setSelected(new Set());
+          void loadItems();
+        }}
+      />
     </div>
   );
 }

@@ -1,10 +1,13 @@
 export class ApiError extends Error {
   readonly status: number;
+  /** Machine-readable code from the backend when it sent one (e.g. ``self_review_requires_override``). */
+  readonly code: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -65,7 +68,13 @@ async function request<T>(method: string, path: string, options?: { query?: Quer
   const response = await fetch(buildUrl(path, options?.query), init);
   const body = await parseBody(response);
   if (!response.ok) {
-    throw new ApiError(response.status, detailOf(body, `${response.status} ${response.statusText}`));
+    throw new ApiError(
+      response.status,
+      detailOf(body, `${response.status} ${response.statusText}`),
+      body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string'
+        ? (body as { code: string }).code
+        : undefined,
+    );
   }
   return body as T;
 }

@@ -22,6 +22,10 @@ interface DataTableProps<T> {
   emptyAction?: ReactNode;
   pageSize?: number;
   maxHeight?: string;
+  /** Row selection (checkbox column). Controlled by the parent. */
+  selectable?: boolean;
+  selected?: Set<string | number>;
+  onSelectionChange?: (selected: Set<string | number>) => void;
 }
 
 function compare(a: string | number | undefined, b: string | number | undefined): number {
@@ -41,9 +45,33 @@ export function DataTable<T>({
   emptyAction,
   pageSize = 25,
   maxHeight,
+  selectable = false,
+  selected,
+  onSelectionChange,
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [page, setPage] = useState(0);
+
+  const toggleRow = (key: string | number, checked: boolean) => {
+    if (!onSelectionChange) return;
+    const next = new Set(selected ?? []);
+    if (checked) next.add(key);
+    else next.delete(key);
+    onSelectionChange(next);
+  };
+
+  const togglePage = (checked: boolean) => {
+    if (!onSelectionChange) return;
+    const next = new Set(selected ?? []);
+    for (const row of rows) {
+      const key = rowKey(row);
+      if (checked) next.add(key);
+      else next.delete(key);
+    }
+    onSelectionChange(next);
+  };
+  const allSelected = rows.length > 0 && rows.every((row) => selected?.has(rowKey(row)));
+  const someSelected = !allSelected && rows.some((row) => selected?.has(rowKey(row)));
 
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -76,6 +104,22 @@ export function DataTable<T>({
         <table className="table-base">
           <thead>
             <tr>
+              {selectable ? (
+                <th className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all rows"
+                    data-testid="select-all"
+                    checked={allSelected}
+                    ref={(node) => {
+                      if (node) node.indeterminate = someSelected;
+                    }}
+                    onChange={(event) => togglePage(event.target.checked)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                </th>
+              ) : null}
               {columns.map((column) => {
                 const active = sort?.key === column.key;
                 const Icon = !active ? ArrowUpDown : sort?.dir === 'asc' ? ArrowUp : ArrowDown;
@@ -116,6 +160,19 @@ export function DataTable<T>({
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={onRowClick ? 'cursor-pointer' : undefined}
                   >
+                    {selectable ? (
+                      <td className="w-10">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select row ${rowKey(row)}`}
+                          data-testid="select-row"
+                          checked={Boolean(selected?.has(rowKey(row)))}
+                          onChange={(event) => toggleRow(rowKey(row), event.target.checked)}
+                          onClick={(event) => event.stopPropagation()}
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                      </td>
+                    ) : null}
                     {columns.map((column) => (
                       <td key={column.key} className={column.className}>
                         {column.render ? column.render(row) : String((row as Record<string, unknown>)[column.key] ?? '')}
