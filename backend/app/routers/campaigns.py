@@ -29,6 +29,7 @@ from app.schemas.campaign import (
 )
 from app.services import campaign_service as service
 from app.services.campaign_errors import CampaignError
+from app.services.catalog.queries import link_summaries
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
 
@@ -316,7 +317,10 @@ async def list_campaign_items(
         .all()
     )
     source_names = await service.source_names(db)
-    return CampaignItemList(items=[item_out(row, source_names) for row in rows], total=total)
+    summaries = await link_summaries(db, [row.entitlement_id for row in rows])
+    return CampaignItemList(
+        items=[item_out(row, source_names, summaries) for row in rows], total=total
+    )
 
 
 @router.post("/{campaign_id}/items/{item_id}/decide", response_model=CampaignOut)

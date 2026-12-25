@@ -16,7 +16,7 @@ from app.models.catalog import (
 )
 from app.models.entitlement import Entitlement
 from app.models.source import DataSource
-from app.schemas.catalog import effective_privileged
+from app.schemas.catalog import CatalogLinkSummary, effective_privileged
 from app.services.catalog.loader import ensure_seeded
 
 
@@ -191,3 +191,39 @@ __all__ = [
     "roles",
     "vendors",
 ]
+
+
+async def link_summaries(
+    db: AsyncSession, entitlement_ids: list[int]
+) -> dict[int, CatalogLinkSummary]:
+    """Catalog summaries for many entitlements in one query (dismissed links excluded)."""
+    if not entitlement_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(EntitlementCatalogLink, CatalogRole, CatalogVendor)
+            .join(CatalogRole, CatalogRole.id == EntitlementCatalogLink.catalog_role_id)
+            .outerjoin(CatalogVendor, CatalogVendor.code == CatalogRole.vendor_code)
+            .where(
+                EntitlementCatalogLink.entitlement_id.in_(entitlement_ids),
+                EntitlementCatalogLink.dismissed.is_(False),
+            )
+            .options(selectinload(CatalogRole.override))
+        )
+    ).all()
+    out: dict[int, CatalogLinkSummary] = {}
+    for link, role, vendor in rows:
+        out[link.entitlement_id] = CatalogLinkSummary(
+            catalog_role_id=role.id,
+            role_name=role.name,
+            vendor_code=role.vendor_code,
+            vendor=vendor.vendor if vendor else None,
+            product=vendor.product if vendor else None,
+            privileged=effective_privileged(role),
+            privileged_basis=role.privileged_basis,
+            link_method=link.link_method,
+            confidence=link.confidence,
+            description=role.summary or role.description,
+            source_url=role.source_url,
+        )
+    return out

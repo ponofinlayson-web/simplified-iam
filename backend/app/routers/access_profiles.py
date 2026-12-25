@@ -23,6 +23,7 @@ from app.schemas.domain import (
     AssignIn,
     ProfileHolder,
 )
+from app.services.catalog.queries import link_summaries
 
 router = APIRouter(prefix="/api/access-profiles", tags=["access-profiles"])
 
@@ -36,7 +37,12 @@ def _client_ip(request: Request) -> str:
     )
 
 
-def _out(profile: AccessProfile, source_names: dict[int, str] | None = None) -> AccessProfileOut:
+async def _out(
+    db: AsyncSession,
+    profile: AccessProfile,
+    source_names: dict[int, str] | None = None,
+) -> AccessProfileOut:
+    summaries = await link_summaries(db, [item.id for item in profile.entitlements])
     return AccessProfileOut(
         id=profile.id,
         name=profile.name,
@@ -55,6 +61,7 @@ def _out(profile: AccessProfile, source_names: dict[int, str] | None = None) -> 
         ],
         holder_count=len(profile.identities),
         source_name=source_names.get(profile.source_id) if source_names else None,
+        privileged_via_catalog=[summary for summary in summaries.values() if summary.privileged],
     )
 
 
@@ -94,7 +101,7 @@ async def list_access_profiles(
         query = query.where(AccessProfile.source_id == source_id)
     rows = (await db.execute(query.order_by(AccessProfile.name).limit(limit))).scalars().all()
     names = await _source_names(db)
-    return [_out(row, names) for row in rows]
+    return [await _out(db, row, names) for row in rows]
 
 
 @router.post("", response_model=AccessProfileOut, status_code=201)
@@ -137,7 +144,7 @@ async def create_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
-    return _out(profile)
+    return await _out(db, profile)
 
 
 @router.get("/{profile_id}", response_model=AccessProfileOut)
@@ -150,7 +157,7 @@ async def get_access_profile(
     profile = await db.get(AccessProfile, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Access profile not found")
-    return _out(profile)
+    return await _out(db, profile)
 
 
 @router.put("/{profile_id}", response_model=AccessProfileOut)
@@ -193,7 +200,7 @@ async def update_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
-    return _out(profile)
+    return await _out(db, profile)
 
 
 @router.delete("/{profile_id}", status_code=204)
@@ -250,7 +257,7 @@ async def assign_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
-    return _out(profile)
+    return await _out(db, profile)
 
 
 @router.post("/{profile_id}/unassign", response_model=AccessProfileOut)
@@ -279,7 +286,7 @@ async def unassign_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
-    return _out(profile)
+    return await _out(db, profile)
 
 
 @router.get("/{profile_id}/holders", response_model=list[ProfileHolder])

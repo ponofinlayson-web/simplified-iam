@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.identity import LIFECYCLE_STATES
 from app.models.identity_profile import AUTH_MODES
+from app.schemas.catalog import CatalogLinkSummary
 
 
 class IdentityBase(BaseModel):
@@ -190,6 +191,9 @@ class EntitlementOut(BaseModel):
     is_privileged: bool
     attributes: dict[str, Any]
     holder_count: int = 0
+    # Phase F: where the flag came from and the linked catalog role (or null).
+    privileged_source: Literal["catalog", "entitlement"] = "entitlement"
+    catalog: CatalogLinkSummary | None = None
 
 
 class EntitlementList(BaseModel):
@@ -254,6 +258,8 @@ class AccessProfileOut(BaseModel):
     entitlements: list[dict[str, Any]] = Field(default_factory=list)
     holder_count: int = 0
     source_name: str | None = None
+    # Phase F: catalog roles that make this profile privileged (count + role names).
+    privileged_via_catalog: list[CatalogLinkSummary] = Field(default_factory=list)
 
 
 class AssignIn(BaseModel):

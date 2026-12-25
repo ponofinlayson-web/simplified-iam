@@ -2,48 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import CurrentUser
 from app.db import get_db
-from app.models.campaign import CampaignItem
-from app.models.entitlement import Entitlement
-from app.models.identity import Identity
+from app.routers.campaign_serializers import item_out
 from app.schemas.campaign import ReviewQueue, ReviewQueueCounts, ReviewQueueItem
 from app.services import campaign_service as service
+from app.services.catalog.queries import link_summaries
 
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
-
-
-def item_out(item: CampaignItem, source_names: dict[int, str] | None = None) -> dict[str, Any]:
-    """Serialize a review item with its identity, entitlement and source context."""
-    identity: Identity | None = item.identity
-    entitlement: Entitlement | None = item.entitlement
-    return {
-        "id": item.id,
-        "campaign_id": item.campaign_id,
-        "identity_id": item.identity_id,
-        "identity_name": (identity.display_name if identity else None)
-        or (identity.username if identity else None),
-        "identity_username": identity.username if identity else None,
-        "identity_email": identity.email if identity else None,
-        "entitlement_id": item.entitlement_id,
-        "entitlement_name": entitlement.name if entitlement else None,
-        "entitlement_type": entitlement.entitlement_type if entitlement else None,
-        "is_privileged": bool(entitlement.is_privileged) if entitlement else False,
-        "source_id": entitlement.source_id if entitlement else None,
-        "source_name": source_names.get(entitlement.source_id)
-        if entitlement and source_names
-        else None,
-        "decision": item.decision,
-        "comment": item.comment,
-        "decided_at": item.decided_at,
-        "decided_by": item.decided_by,
-        "created_at": item.created_at,
-    }
 
 
 @router.get("/queue", response_model=ReviewQueue)
@@ -63,13 +34,14 @@ async def review_queue(
         limit=limit,
         offset=offset,
     )
+    summaries = await link_summaries(db, [row["item"].entitlement_id for row in result["items"]])
     items = [
         ReviewQueueItem(
             campaign_id=row["campaign_id"],
             campaign_name=row["campaign_name"],
             campaign_status=row["campaign_status"],
             campaign_due_at=row["campaign_due_at"],
-            item=item_out(row["item"], row["source_names"]),
+            item=item_out(row["item"], row["source_names"], summaries),
         )
         for row in result["items"]
     ]

@@ -15,6 +15,7 @@ from app.models.access_profile import AccessProfile
 from app.models.account import Account
 from app.models.audit import AuditEntry
 from app.models.campaign import Campaign, CampaignItem
+from app.models.catalog import CatalogRole, CatalogVendor, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.mixins import utcnow
@@ -23,6 +24,7 @@ from app.models.sync import SyncRun
 from app.schemas.system import (
     CampaignHealth,
     DashboardOut,
+    PrivilegedByVendor,
     SyncDayPoint,
     TopAccessProfile,
     TopEntitlement,
@@ -188,11 +190,37 @@ async def dashboard(
         latest_runs=latest_runs,
         top_entitlements=top_entitlements,
         top_access_profiles=top_access_profiles,
+        privileged_by_vendor=await _privileged_by_vendor(db),
         campaign_health=campaign_health,
         upcoming_campaigns=upcoming,
         uncorrelated={"count": uncorrelated, "total": accounts},
         recent_audit=recent_audit,
     )
+
+
+async def _privileged_by_vendor(db: AsyncSession) -> list[PrivilegedByVendor]:
+    """Privileged entitlements grouped by the vendor of their linked catalog role."""
+    rows = (
+        await db.execute(
+            select(
+                CatalogVendor.vendor, CatalogVendor.product, CatalogRole.vendor_code, func.count()
+            )
+            .select_from(EntitlementCatalogLink)
+            .join(CatalogRole, CatalogRole.id == EntitlementCatalogLink.catalog_role_id)
+            .join(CatalogVendor, CatalogVendor.code == CatalogRole.vendor_code)
+            .join(Entitlement, Entitlement.id == EntitlementCatalogLink.entitlement_id)
+            .where(Entitlement.is_privileged.is_(True), EntitlementCatalogLink.dismissed.is_(False))
+            .group_by(CatalogRole.vendor_code, CatalogVendor.vendor, CatalogVendor.product)
+            .order_by(func.count().desc(), CatalogVendor.vendor)
+            .limit(8)
+        )
+    ).all()
+    return [
+        PrivilegedByVendor(
+            vendor_code=code, vendor=vendor, product=product, privileged_count=int(count)
+        )
+        for vendor, product, code, count in rows
+    ]
 
 
 async def _campaign_health(db: AsyncSession) -> CampaignHealth:

@@ -229,6 +229,22 @@ class CatalogAutoLinkIn(BaseModel):
     dry_run: bool = True
 
 
+class CatalogLinkSummary(BaseModel):
+    """Catalog role attached to an entitlement, as rendered next to it (or ``null``)."""
+
+    catalog_role_id: int
+    role_name: str
+    vendor_code: str
+    vendor: str | None
+    product: str | None
+    privileged: bool
+    privileged_basis: str | None
+    link_method: str
+    confidence: float
+    description: str | None = None
+    source_url: str | None = None
+
+
 class CatalogSettingsIn(BaseModel):
     """Catalog settings payload."""
 

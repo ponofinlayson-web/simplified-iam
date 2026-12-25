@@ -96,6 +96,15 @@ class UpcomingCampaign(BaseModel):
     completion_percent: float
 
 
+class PrivilegedByVendor(BaseModel):
+    """Count of privileged entitlements linked to one catalog vendor."""
+
+    vendor_code: str
+    vendor: str | None
+    product: str | None
+    privileged_count: int
+
+
 class DashboardOut(BaseModel):
     """Dashboard payload."""
 
@@ -105,6 +114,7 @@ class DashboardOut(BaseModel):
     latest_runs: list[dict[str, Any]]
     top_entitlements: list[TopEntitlement]
     top_access_profiles: list[TopAccessProfile] = Field(default_factory=list)
+    privileged_by_vendor: list[PrivilegedByVendor] = Field(default_factory=list)
     campaign_health: CampaignHealth = Field(default_factory=CampaignHealth)
     upcoming_campaigns: list[UpcomingCampaign] = Field(default_factory=list)
     uncorrelated: dict[str, Any]

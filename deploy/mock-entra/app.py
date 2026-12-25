@@ -6,7 +6,8 @@ Simplified-IAM connector and the single sign-on flow end to end:
 - ``POST /{tenant}/oauth2/v2.0/token`` — client-credentials and authorization-code grants
 - ``GET  /{tenant}/v2.0/.well-known/openid-configuration`` and ``/discovery/v2.0/keys``
 - ``GET  /v1.0/users`` and ``/v1.0/groups`` with ``@odata.nextLink`` paging, plus
-  ``/groups/{id}/members`` and ``/users/{id}/appRoleAssignments``
+  ``/groups/{id}/members``, ``/users/{id}/appRoleAssignments`` and
+  ``/users/{id}/transitiveMemberOf/microsoft.graph.directoryRole``
 - ``GET  /{tenant}/oauth2/v2.0/authorize`` — a stub consent page that immediately redirects
   back with a code for the demo user ``alice@contoso.example``
 
@@ -129,6 +130,30 @@ APP_ROLES: dict[str, list[dict[str, Any]]] = {
 }
 
 ISSUER = f"http://mock-entra:8080/{TENANT}/v2.0"
+
+# Active directory-role assignments (Phase F). Keys are real Microsoft template ids so the
+# shipped role catalog links them by ``catalog_key``; ``id`` is the per-tenant role object id.
+DIRECTORY_ROLES: dict[str, list[dict[str, Any]]] = {
+    "user-alice": [
+        {
+            "@odata.type": "#microsoft.graph.directoryRole",
+            "id": "dirrole-user-admin",
+            "displayName": "User Administrator",
+            "description": "Can manage users and groups, including resetting passwords.",
+            "roleTemplateId": "fe930be7-5e62-47db-91af-98c3a49a38b1",
+        }
+    ],
+    "user-bob": [],
+    "user-carol": [
+        {
+            "@odata.type": "#microsoft.graph.directoryRole",
+            "id": "dirrole-global-reader",
+            "displayName": "Global Reader",
+            "description": None,
+            "roleTemplateId": "f2ef992c-3afb-46b9-b7cf-a126ee74c451",
+        }
+    ],
+}
 
 # Authorization codes issued by the stub consent page, keyed by code → nonce. The OIDC
 # token request does not carry the nonce, so the IdP has to remember it per code.
@@ -256,10 +281,14 @@ def _bearer(request: Request) -> bool:
     return header == "Bearer mock-graph-access-token"
 
 
+def _unauthorized() -> JSONResponse:
+    return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+
+
 @app.get("/v1.0/users")
 async def users(request: Request) -> dict[str, Any]:
     if not _bearer(request):
-        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+        return _unauthorized()
     skip = int(request.query_params.get("$skiptoken", "0") or 0)
     page = USERS[skip : skip + PAGE_SIZE]
     next_link = None
@@ -276,14 +305,14 @@ async def users(request: Request) -> dict[str, Any]:
 @app.get("/v1.0/groups")
 async def groups(request: Request) -> dict[str, Any]:
     if not _bearer(request):
-        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+        return _unauthorized()
     return {"value": GROUPS}
 
 
 @app.get("/v1.0/groups/{group_id}/members")
 async def members(group_id: str, request: Request) -> dict[str, Any]:
     if not _bearer(request):
-        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+        return _unauthorized()
     return {
         "value": [
             {"@odata.type": "#microsoft.graph.directoryObject", "id": member}
@@ -295,14 +324,21 @@ async def members(group_id: str, request: Request) -> dict[str, Any]:
 @app.get("/v1.0/users/{user_id}/appRoleAssignments")
 async def app_roles(user_id: str, request: Request) -> dict[str, Any]:
     if not _bearer(request):
-        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+        return _unauthorized()
     return {"value": APP_ROLES.get(user_id, [])}
+
+
+@app.get("/v1.0/users/{user_id}/transitiveMemberOf/microsoft.graph.directoryRole")
+async def directory_roles(user_id: str, request: Request) -> dict[str, Any]:
+    if not _bearer(request):
+        return _unauthorized()
+    return {"value": DIRECTORY_ROLES.get(user_id, [])}
 
 
 @app.get("/v1.0/servicePrincipals/{principal_id}")
 async def service_principal(principal_id: str, request: Request) -> dict[str, Any]:
     if not _bearer(request):
-        return JSONResponse(status_code=401, content={"error": {"code": "InvalidAuthenticationToken"}})
+        return _unauthorized()
     return {
         "id": "app-sia",
         "displayName": "Simplified-IAM",

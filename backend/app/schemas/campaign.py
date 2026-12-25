@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.catalog import CatalogLinkSummary
+
 
 class CampaignScope(BaseModel):
     """What a campaign certifies: every source, or a subset, optionally by entitlement type."""
@@ -96,6 +98,9 @@ class CampaignItemOut(BaseModel):
     entitlement_name: str | None = None
     entitlement_type: str | None = None
     is_privileged: bool = False
+    # Phase F: "catalog" when a linked catalog role raised the flag, else "entitlement".
+    privileged_source: Literal["catalog", "entitlement"] = "entitlement"
+    catalog: CatalogLinkSummary | None = None
     source_id: int | None = None
     source_name: str | None = None
     decision: str

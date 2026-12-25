@@ -12,8 +12,11 @@ from app.core.audit import append_audit
 from app.core.auth import AdminUser, ReadUser
 from app.db import get_db
 from app.models.account import Account
+from app.models.catalog import CatalogRole, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
+from app.schemas.catalog import CatalogLinkSummary
 from app.schemas.domain import EntitlementList, EntitlementOut, EntitlementUpdate, Holder
+from app.services.catalog.queries import link_summaries
 
 router = APIRouter(prefix="/api/entitlements", tags=["entitlements"])
 
@@ -27,18 +30,30 @@ def _client_ip(request: Request) -> str:
     )
 
 
-async def _out(db: AsyncSession, row: Entitlement) -> EntitlementOut:
-    holders = int(
+def _with_catalog(
+    row: Entitlement, holders: int, catalog: CatalogLinkSummary | None
+) -> EntitlementOut:
+    data = EntitlementOut.model_validate(row).model_dump()
+    data["holder_count"] = holders
+    data["catalog"] = catalog
+    data["privileged_source"] = "catalog" if catalog and catalog.privileged else "entitlement"
+    return EntitlementOut(**data)
+
+
+async def _holders(db: AsyncSession, entitlement_id: int) -> int:
+    return int(
         await db.scalar(
             select(func.count())
             .select_from(Account)
-            .where(Account.entitlements.any(Entitlement.id == row.id))
+            .where(Account.entitlements.any(Entitlement.id == entitlement_id))
         )
         or 0
     )
-    data = EntitlementOut.model_validate(row).model_dump()
-    data["holder_count"] = holders
-    return EntitlementOut(**data)
+
+
+async def _out(db: AsyncSession, row: Entitlement) -> EntitlementOut:
+    summaries = await link_summaries(db, [row.id])
+    return _with_catalog(row, await _holders(db, row.id), summaries.get(row.id))
 
 
 @router.get("", response_model=EntitlementList)
@@ -49,10 +64,11 @@ async def list_entitlements(
     entitlement_type: str | None = Query(default=None),
     privileged: bool | None = Query(default=None),
     q: str | None = Query(default=None),
+    vendor_role: str | None = Query(default=None),
     limit: int = Query(default=25, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> EntitlementList:
-    """List entitlements with filters."""
+    """List entitlements with filters (``vendor_role`` = linked catalog vendor code)."""
     query = select(Entitlement)
     if source_id is not None:
         query = query.where(Entitlement.source_id == source_id)
@@ -60,6 +76,16 @@ async def list_entitlements(
         query = query.where(Entitlement.entitlement_type == entitlement_type)
     if privileged is not None:
         query = query.where(Entitlement.is_privileged.is_(privileged))
+    if vendor_role:
+        linked_ids = (
+            select(EntitlementCatalogLink.entitlement_id)
+            .join(CatalogRole, CatalogRole.id == EntitlementCatalogLink.catalog_role_id)
+            .where(
+                CatalogRole.vendor_code == vendor_role,
+                EntitlementCatalogLink.dismissed.is_(False),
+            )
+        )
+        query = query.where(Entitlement.id.in_(linked_ids))
     if q:
         query = query.where(
             Entitlement.name.ilike(f"%{q}%") | Entitlement.display_name.ilike(f"%{q}%")
@@ -70,7 +96,9 @@ async def list_entitlements(
         .scalars()
         .all()
     )
-    return EntitlementList(items=[await _out(db, row) for row in rows], total=total)
+    summaries = await link_summaries(db, [row.id for row in rows])
+    items = [_with_catalog(row, await _holders(db, row.id), summaries.get(row.id)) for row in rows]
+    return EntitlementList(items=items, total=total)
 
 
 @router.get("/stats")

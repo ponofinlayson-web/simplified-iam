@@ -10,6 +10,7 @@ from app.models.campaign import Campaign, CampaignItem
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.schemas.campaign import CampaignMetrics, CampaignOut
+from app.schemas.catalog import CatalogLinkSummary
 from app.services import campaign_service as service
 
 
@@ -42,9 +43,15 @@ async def campaign_out(
     )
 
 
-def item_out(item: CampaignItem, source_names: dict[int, str] | None = None) -> dict[str, Any]:
+def item_out(
+    item: CampaignItem,
+    source_names: dict[int, str] | None = None,
+    catalog: dict[int, CatalogLinkSummary] | None = None,
+) -> dict[str, Any]:
+    """Serialize a review item; ``catalog`` maps entitlement id → linked catalog role summary."""
     identity: Identity | None = item.identity
     entitlement: Entitlement | None = item.entitlement
+    summary = catalog.get(item.entitlement_id) if catalog else None
     return {
         "id": item.id,
         "campaign_id": item.campaign_id,
@@ -57,6 +64,8 @@ def item_out(item: CampaignItem, source_names: dict[int, str] | None = None) -> 
         "entitlement_name": entitlement.name if entitlement else None,
         "entitlement_type": entitlement.entitlement_type if entitlement else None,
         "is_privileged": bool(entitlement.is_privileged) if entitlement else False,
+        "privileged_source": "catalog" if summary and summary.privileged else "entitlement",
+        "catalog": summary.model_dump() if summary else None,
         "source_id": entitlement.source_id if entitlement else None,
         "source_name": source_names.get(entitlement.source_id)
         if entitlement and source_names

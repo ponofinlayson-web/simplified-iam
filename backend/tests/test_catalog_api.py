@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import AsyncIterator
+from datetime import timedelta
 
 import pytest
 import pytest_asyncio
@@ -16,8 +17,11 @@ import app.db as db_module
 from app.core.security import hash_password
 from app.db import get_db
 from app.main import app
+from app.models.campaign import Campaign, CampaignItem
 from app.models.catalog import CatalogRole, CatalogSettings
 from app.models.entitlement import Entitlement
+from app.models.identity import Identity
+from app.models.mixins import utcnow
 from app.models.source import DataSource
 from app.models.user import User
 
@@ -555,3 +559,164 @@ async def test_csv_export(auditor, db) -> None:
     global_admin = next(row for row in rows[1:] if row[2] == "Global Administrator")
     assert global_admin[0] == "Microsoft" and global_admin[6] == "true"
     assert global_admin[8] == "sensitive_action"
+
+
+# ---------------------------------------------------------------------------------------------
+# Item serializers the UI renders field by field (entitlements, campaign items, access profiles)
+# ---------------------------------------------------------------------------------------------
+
+ENTITLEMENT_KEYS = {
+    "id",
+    "source_id",
+    "name",
+    "display_name",
+    "description",
+    "entitlement_type",
+    "is_privileged",
+    "attributes",
+    "holder_count",
+    "privileged_source",
+    "catalog",
+}
+CATALOG_SUMMARY_KEYS = {
+    "catalog_role_id",
+    "role_name",
+    "vendor_code",
+    "vendor",
+    "product",
+    "privileged",
+    "privileged_basis",
+    "link_method",
+    "confidence",
+    "description",
+    "source_url",
+}
+
+
+async def test_entitlement_serializer_carries_catalog_summary(admin, db) -> None:
+    await admin.get("/api/catalog/vendors")  # lazy seed
+    source = await _make_source(db)
+    linked = Entitlement(source_id=source.id, name="User Administrator", entitlement_type="role")
+    plain = Entitlement(source_id=source.id, name="Everyone", entitlement_type="group")
+    db.add_all([linked, plain])
+    await db.commit()
+    role_id = (
+        await db.execute(
+            select(CatalogRole.id).where(
+                CatalogRole.vendor_code == "microsoft-entra-id",
+                CatalogRole.name == "User Administrator",
+            )
+        )
+    ).scalar_one()
+    response = await admin.post(
+        "/api/catalog/links", json={"entitlement_id": linked.id, "catalog_role_id": role_id}
+    )
+    assert response.status_code == 200, response.text
+
+    items = {
+        item["name"]: item
+        for item in (await admin.get("/api/entitlements", params={"limit": 50})).json()["items"]
+    }
+    assert set(items["User Administrator"]) == ENTITLEMENT_KEYS
+    assert set(items["Everyone"]) == ENTITLEMENT_KEYS
+    assert items["Everyone"]["catalog"] is None
+    assert items["Everyone"]["privileged_source"] == "entitlement"
+    summary = items["User Administrator"]["catalog"]
+    assert set(summary) == CATALOG_SUMMARY_KEYS
+    assert (
+        summary["role_name"] == "User Administrator"
+        and summary["vendor_code"] == "microsoft-entra-id"
+    )
+    assert summary["privileged"] is True and summary["link_method"] == "manual"
+    assert items["User Administrator"]["is_privileged"] is True
+    assert items["User Administrator"]["privileged_source"] == "catalog"
+
+    detail = (await admin.get(f"/api/entitlements/{linked.id}")).json()
+    assert (
+        set(detail) == ENTITLEMENT_KEYS and detail["catalog"]["role_name"] == "User Administrator"
+    )
+
+    # The vendor-role filter narrows to entitlements linked to that vendor's catalog.
+    filtered = (
+        await admin.get("/api/entitlements", params={"vendor_role": "microsoft-entra-id"})
+    ).json()
+    assert [item["name"] for item in filtered["items"]] == ["User Administrator"]
+
+
+async def test_campaign_item_serializer_keys(admin, db) -> None:
+    await admin.get("/api/catalog/vendors")  # lazy seed
+    source = await _make_source(db)
+    entitlement = Entitlement(
+        source_id=source.id, name="Global Administrator", entitlement_type="role"
+    )
+    db.add(entitlement)
+    await db.commit()
+    role_id = (
+        await db.execute(select(CatalogRole.id).where(CatalogRole.name == "Global Administrator"))
+    ).scalar_one()
+    linked = await admin.post(
+        "/api/catalog/links",
+        json={"entitlement_id": entitlement.id, "catalog_role_id": role_id},
+    )
+    assert linked.status_code == 200, linked.text
+    identity = Identity(username="alice", display_name="Alice")
+    campaign = Campaign(
+        name="Q1 access review",
+        status="active",
+        scope={"source_id": source.id},
+        due_at=utcnow() + timedelta(days=7),
+    )
+    db.add_all([identity, campaign])
+    await db.flush()
+    db.add(
+        CampaignItem(
+            campaign_id=campaign.id, identity_id=identity.id, entitlement_id=entitlement.id
+        )
+    )
+    await db.commit()
+
+    item = (await admin.get(f"/api/campaigns/{campaign.id}/items")).json()["items"][0]
+    assert {"privileged_source", "catalog", "is_privileged"} <= set(item)
+    assert item["privileged_source"] == "catalog"
+    assert set(item["catalog"]) == CATALOG_SUMMARY_KEYS
+    assert item["catalog"]["role_name"] == "Global Administrator"
+
+    queue = (await admin.get("/api/reviews/queue")).json()["items"]
+    assert queue and queue[0]["item"]["catalog"]["role_name"] == "Global Administrator"
+    assert queue[0]["item"]["privileged_source"] == "catalog"
+
+
+async def test_access_profile_serializer_privileged_via_catalog(admin, db) -> None:
+    await admin.get("/api/catalog/vendors")  # lazy seed
+    source = await _make_source(db)
+    entitlement = Entitlement(
+        source_id=source.id, name="User Administrator", entitlement_type="role"
+    )
+    db.add(entitlement)
+    await db.commit()
+    role_id = (
+        await db.execute(
+            select(CatalogRole.id).where(
+                CatalogRole.vendor_code == "microsoft-entra-id",
+                CatalogRole.name == "User Administrator",
+            )
+        )
+    ).scalar_one()
+    assert (
+        await admin.post(
+            "/api/catalog/links",
+            json={"entitlement_id": entitlement.id, "catalog_role_id": role_id},
+        )
+    ).status_code == 200
+    created = await admin.post(
+        "/api/access-profiles",
+        json={"name": "User admins", "source_id": source.id, "entitlement_ids": [entitlement.id]},
+    )
+    assert created.status_code in (200, 201), created.text
+    profile_id = created.json()["id"]
+
+    detail = (await admin.get(f"/api/access-profiles/{profile_id}")).json()
+    assert [role["role_name"] for role in detail["privileged_via_catalog"]] == [
+        "User Administrator"
+    ]
+    assert detail["privileged_via_catalog"][0]["privileged"] is True
