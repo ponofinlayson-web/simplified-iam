@@ -262,6 +262,10 @@ function ToggleRow({
   );
 }
 
+export function identityLabel(row: RoutingIdentity): string {
+  return row.display_name || row.username || row.email || `#${row.id}`;
+}
+
 export function IdentitySelect({
   value,
   onChange,
@@ -295,8 +299,8 @@ export function IdentitySelect({
       <option value="">{placeholder ?? 'None'}</option>
       {options.map((row) => (
         <option key={row.id} value={row.id}>
-          {row.name}
-          {row.username ? ` (@${row.username})` : ''}
+          {row.display_name || row.username}
+          {row.display_name && row.username ? ` (@${row.username})` : ''}
         </option>
       ))}
     </Select>

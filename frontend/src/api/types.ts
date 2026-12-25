@@ -957,10 +957,9 @@ export interface RoutePreview {
 
 export interface RoutingIdentity {
   id: number;
-  name: string;
   username: string;
+  display_name: string | null;
   email: string | null;
-  role: string;
 }
 
 export type ReassignTarget = 'manager' | 'source_owner' | 'technician' | 'other';

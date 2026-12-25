@@ -31,7 +31,7 @@ export function ManagerModal({ identity, open, onClose, onSaved }: Props) {
     setQuery('');
     setError(null);
     identitiesApi
-      .list({ limit: 300 })
+      .list({ limit: 200 })
       .then((list) => setIdentities(list.items))
       .catch(() => setIdentities([]));
   }, [open, identity]);

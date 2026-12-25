@@ -102,11 +102,6 @@ def open_task_cap(db: AsyncSession, maximum: int) -> Callable[[int], Awaitable[b
     return at_capacity
 
 
-def effective_assignee(item: CampaignItem, campaign: Campaign) -> int | None:
-    """Who decides an item: the per-item assignee when set, else the campaign reviewer."""
-    return item.assignee_identity_id or campaign.reviewer_identity_id
-
-
 async def account_holds(
     db: AsyncSession, identity_id: int, entitlement_id: int, *, source_id: int | None = None
 ) -> bool:

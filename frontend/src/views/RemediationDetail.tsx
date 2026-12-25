@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, ShieldCheck, UserCog, XCircle } from 'lucide-react';
 import { remediationApi, routingApi } from '../api';
+import { identityLabel } from '../components/governance/RoutingCard';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -351,7 +352,7 @@ export function RemediationDetail() {
               <option value="">Select…</option>
               {(identities.data ?? []).map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name}
+                  {identityLabel(row)}
                 </option>
               ))}
             </Select>

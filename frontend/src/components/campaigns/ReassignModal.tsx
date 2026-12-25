@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { UserCog } from 'lucide-react';
 import { reviewsApi, routingApi } from '../../api';
 import type { CampaignItem, RoutingIdentity } from '../../api/types';
+import { identityLabel } from '../governance/RoutingCard';
 import { errorMessage } from '../../hooks/useAsync';
 import { Button, Field, Modal, Select, Textarea, useToast } from '../ui';
 
@@ -68,7 +69,7 @@ export function ReassignModal({ campaignId, campaignName, items, onClose, onDone
 
   return (
     <Modal
-      open={campaignId !== null}
+      open={items.length > 0}
       onClose={onClose}
       title="Reassign item(s)"
       description={`${items.length} item${items.length === 1 ? '' : 's'} · ${campaignName}`}
@@ -110,8 +111,7 @@ export function ReassignModal({ campaignId, campaignName, items, onClose, onDone
               <option value="">Select identity</option>
               {identities.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name}
-                  {row.username ? ` (@${row.username})` : ''}
+                  {identityLabel(row)}
                 </option>
               ))}
             </Select>
