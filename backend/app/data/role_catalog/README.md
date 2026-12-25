@@ -115,10 +115,14 @@ actions                      # Entra only: the published permission actions
   brief ("Assigning roles to agents") returns 404 today. Summaries only.
 - **AWS** — <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html>
   ("AWS managed policies for job functions", read 2026-12-25; the page prints no date). Replaces
-  **Zoom**: `support.zoom.com` could not be read (its search requires sign-in and knowledge-base
-  ids are not discoverable without it; the brief's starting URL is a JavaScript shell), so the
-  brief's first fallback is used. The policies are job functions rather than roles; each entry
-  maps one managed policy (`attributes.aws_managed_policy`) and links to its page section.
+  **Zoom**: `support.zoom.com` could not be read from this environment (checked 2026-12-25). The
+  brief's starting URL and the "Using role-based access control" article
+  (`/hc/en/articles/4403871397037-…`) answer HTTP 200 but only with a JavaScript shell whose body
+  is `Loading…`; the help-center search API (`/api/v2/help_center/…/search.json`) returns 404 and
+  the text renderer returns the same shell, so the role list cannot be quoted or summarised
+  without inventing it. The brief's first fallback is used instead. The policies are job
+  functions rather than roles; each entry maps one managed policy
+  (`attributes.aws_managed_policy`) and links to its page section.
 
 ## Licensing
 
