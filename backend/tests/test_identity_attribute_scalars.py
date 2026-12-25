@@ -203,3 +203,56 @@ async def test_correlation_key_uses_the_clean_scalar(db) -> None:  # noqa: ANN00
     assert account_attr_value(account, "mail") == "JDoe@Corp.example.com"
     assert account_attr_value(account, "MAIL") == "JDoe@Corp.example.com"
     assert account_attr_value(account, "missing") is None
+
+
+@pytest.mark.asyncio
+async def test_first_and_last_name_pass_through_sync_and_recompute(db) -> None:  # noqa: ANN001
+    """A directory profile mapping ``first_name <- givenName`` / ``last_name <- sn`` lands."""
+    source = DataSource(
+        name="corp-directory",
+        source_type="ldap",
+        is_authoritative=True,
+        connector_config={},
+        correlation_config=[],
+    )
+    db.add(source)
+    await db.flush()
+    mapping = [
+        *LDAP_MAPPING,
+        {"identity_attr": "first_name", "source_attr": "givenName", "transform": "none"},
+        {"identity_attr": "last_name", "source_attr": "sn", "transform": "none"},
+    ]
+    db.add(
+        IdentityProfile(
+            name="Directory profile",
+            source_id=source.id,
+            auth_mode="local",
+            attribute_mappings=mapping,
+        )
+    )
+    record = _ldap_record("jdoe", "jdoe@corp.example.com", "Jane Doe", "Sales", None)
+    record.attributes["sn"] = ["Doe"]
+    await apply_snapshot(db, source, [record])
+    await db.commit()
+    jane = await db.scalar(select(Identity).where(Identity.username == "jdoe"))
+    assert jane.first_name == "Jane"
+    assert jane.last_name == "Doe"
+    # Recompute from the stored account sees the same values.
+    jane.first_name = None
+    await db.commit()
+    result = await recompute_identities(db, [jane.id])
+    await db.commit()
+    await db.refresh(jane)
+    assert result.value_changes == 1
+    assert jane.first_name == "Jane"
+    assert jane.last_name == "Doe"
+
+
+@pytest.mark.asyncio
+async def test_boot_repair_leaves_a_legitimate_bracket_value_alone(db) -> None:  # noqa: ANN001
+    """A value that merely contains ``['`` is not a list repr and must survive the repair."""
+    db.add(Identity(username="odd", email="o['brien@corp.example.com", is_active=True))
+    await db.commit()
+    assert await repair_scalar_columns(db) == 0
+    odd = await db.scalar(select(Identity).where(Identity.username == "odd"))
+    assert odd.email == "o['brien@corp.example.com"

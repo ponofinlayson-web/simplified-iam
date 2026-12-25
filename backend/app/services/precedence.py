@@ -448,13 +448,22 @@ async def _winning_record(db: AsyncSession, identity_id: int, source_id: int) ->
 _REPR_LIST = ("['", '["')
 
 
+def _holds_list_repr(value: str | None) -> bool:
+    """True for ``"['a', 'b']"`` (a Python list repr) but not for ``o['brien@x``."""
+    if not value:
+        return False
+    text = value.strip()
+    return text.startswith("[") and text.endswith("]") and any(m in text for m in _REPR_LIST)
+
+
 async def repair_scalar_columns(db: AsyncSession) -> int:
     """Repair identities whose scalar columns hold a Python list repr (pre-0.8.1 upgrade).
 
     Earlier versions stored ``"['jdoe@corp.example.com']"`` when a profile mapped a column
     from a multi-valued directory attribute. Runs once on boot: only rows with such a value
     are recomputed (from their stored accounts, no connector call), so a clean install costs
-    one query and a repaired one is idempotent.
+    one query and a repaired one is idempotent. A value that merely *contains* ``['`` (an
+    address such as ``o['brien@…``) is legitimate and left alone.
     """
     clauses = [
         getattr(Identity, field).like(f"%{marker}%")
@@ -464,14 +473,21 @@ async def repair_scalar_columns(db: AsyncSession) -> int:
     rows = (await db.execute(select(Identity.id).where(or_(*clauses)).limit(1000))).scalars().all()
     if not rows:
         return 0
-    result = await recompute_identities(db, list(rows), log=False)
+    candidates = (await db.execute(select(Identity).where(Identity.id.in_(rows)))).scalars().all()
+    broken = [
+        identity.id
+        for identity in candidates
+        if any(_holds_list_repr(getattr(identity, name)) for name in MAPPED_IDENTITY_FIELDS)
+    ]
+    if not broken:
+        return 0
+    result = await recompute_identities(db, broken, log=False)
     repaired = result.value_changes
     # Rows the recompute could not reach (no authoritative account with a profile) never held
     # a real value in that column: clear the repr rather than keep it.
-    for identity in (await db.execute(select(Identity).where(Identity.id.in_(rows)))).scalars():
+    for identity in candidates:
         for name in MAPPED_IDENTITY_FIELDS:
-            value = getattr(identity, name)
-            if value and any(marker in value for marker in _REPR_LIST):
+            if _holds_list_repr(getattr(identity, name)):
                 setattr(identity, name, None)
                 repaired += 1
     await db.commit()
@@ -479,7 +495,7 @@ async def repair_scalar_columns(db: AsyncSession) -> int:
         logger.warning(
             "Repaired %d identity attribute value(s) on %d identit(y/ies) that held a list repr",
             repaired,
-            len(rows),
+            len(broken),
         )
     return repaired
 
