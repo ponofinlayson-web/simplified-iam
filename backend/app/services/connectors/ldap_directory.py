@@ -58,6 +58,7 @@ PASSTHROUGH_ATTRS = (
     "title",
     "physicalDeliveryOfficeName",
     "accountStatus",
+    "manager",
 )
 
 

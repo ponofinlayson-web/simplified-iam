@@ -20,7 +20,7 @@ from app.models.source import DataSource
 from app.services import precedence
 from app.services.connectors.delimited_file import MappedRecord
 from app.services.correlation import correlate_source
-from app.services.identity_attributes import record_attr
+from app.services.identity_attributes import apply_transform, record_attr
 
 
 class AggregationError(RuntimeError):
@@ -73,16 +73,8 @@ def check_delete_guard(existing_count: int, missing_count: int, delete_guard_per
 
 
 def _apply_transform(value: Any, transform: str) -> Any:
-    if value is None:
-        return None
-    text = str(value)
-    if transform == "lower":
-        return text.lower()
-    if transform == "upper":
-        return text.upper()
-    if transform == "trim":
-        return text.strip()
-    return text
+    """Apply a profile transform (the aggregation-facing alias of the shared normaliser)."""
+    return apply_transform(value, transform)
 
 
 def _record_attr(record: MappedRecord, name: str) -> Any:

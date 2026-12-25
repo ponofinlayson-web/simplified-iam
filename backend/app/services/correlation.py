@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.identity import Identity
+from app.services.identity_attributes import scalar
 
 IDENTITY_ATTRS = (
     "username",
@@ -64,8 +65,12 @@ def parse_criteria(raw: list[dict[str, Any]] | None) -> list[Criterion]:
     return criteria
 
 
-def account_attr_value(account: Account, attr: str) -> Any:
-    """Resolve an account attribute by name (core column or extended attribute)."""
+def account_attr_value(account: Account, attr: str) -> str | None:
+    """Resolve an account attribute by name (core column or extended attribute).
+
+    Returns a clean scalar: a directory account's ``attributes`` JSON keeps multi-valued
+    attributes as lists, and a correlation key must not become ``"['jdoe@…']"``.
+    """
     direct = {
         "native_id": account.native_id,
         "account_name": account.account_name,
@@ -73,15 +78,18 @@ def account_attr_value(account: Account, attr: str) -> Any:
         "email": account.email,
     }
     key = attr.strip()
-    if key in direct:
-        return direct[key]
-    if key in (account.attributes or {}):
-        return account.attributes[key]
-    lowered = key.lower()
-    for candidate, value in (account.attributes or {}).items():
-        if candidate.lower() == lowered:
-            return value
-    return None
+    value = direct.get(key)
+    if value is None:
+        attributes = account.attributes or {}
+        if key in attributes:
+            value = attributes[key]
+        else:
+            lowered = key.lower()
+            for candidate, raw in attributes.items():
+                if candidate.lower() == lowered:
+                    value = raw
+                    break
+    return scalar(value)
 
 
 def identity_attr_value(identity: Identity, attr: str) -> Any:

@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
@@ -24,7 +24,12 @@ from app.models.identity_profile import IdentityProfile
 from app.models.identity_settings import IdentitySettings
 from app.models.mixins import utcnow
 from app.models.source import DataSource
-from app.services.identity_attributes import AccountRecord, identity_key, mapped_value
+from app.services.identity_attributes import (
+    AccountRecord,
+    identity_key,
+    mapped_value,
+    scalar,
+)
 
 MAX_IDENTITIES = 100_000
 
@@ -224,6 +229,19 @@ async def _identity_index(db: AsyncSession) -> dict[str, Identity]:
     return index
 
 
+def _resolve_manager(value: str, manager_index: dict[str, Identity]) -> Identity | None:
+    """Resolve a manager reference (username, email, display name or LDAP DN) to an identity."""
+    key = value.strip().lower()
+    manager = manager_index.get(key)
+    if manager is None and "=" in key:
+        # ``uid=asmith,ou=people,dc=corp`` → ``asmith`` (the first RDN's value).
+        _, _, rdn = key.partition("=")
+        rdn = rdn.split(",", 1)[0].strip()
+        if rdn:
+            manager = manager_index.get(rdn)
+    return manager
+
+
 def apply_profile(
     identity: Identity,
     profile: IdentityProfile,
@@ -244,14 +262,21 @@ def apply_profile(
         if not attribute or attribute == "username" or attribute not in MAPPED_IDENTITY_FIELDS:
             continue
         value = mapped_value(record, mapping)
-        normalized = str(value) if value not in (None, "") else None
+        normalized = value if value else None
         if getattr(identity, attribute, None) != normalized:
             changes[attribute] = {"before": getattr(identity, attribute, None), "after": normalized}
             setattr(identity, attribute, normalized)
     if not identity.manager_locked:
-        manager_value = getattr(record, "manager", None)
+        manager_value = scalar(getattr(record, "manager", None))
+        if not manager_value:
+            # The directory connectors leave the typed field empty; the profile's own
+            # ``manager`` mapping names the raw attribute (a DN or uid) in ``attributes``.
+            for mapping in profile.attribute_mappings or []:
+                if mapping.get("identity_attr") == "manager":
+                    manager_value = mapped_value(record, mapping)
+                    break
         if manager_value:
-            manager = manager_index.get(str(manager_value).strip().lower())
+            manager = _resolve_manager(manager_value, manager_index)
             if manager is not None and manager.id != identity.id:
                 if identity.manager_identity_id != manager.id:
                     changes["manager_identity_id"] = {
@@ -418,6 +443,45 @@ async def _winning_record(db: AsyncSession, identity_id: int, source_id: int) ->
     if account is None:
         return None
     return AccountRecord.from_account(account)
+
+
+_REPR_LIST = ("['", '["')
+
+
+async def repair_scalar_columns(db: AsyncSession) -> int:
+    """Repair identities whose scalar columns hold a Python list repr (pre-0.8.1 upgrade).
+
+    Earlier versions stored ``"['jdoe@corp.example.com']"`` when a profile mapped a column
+    from a multi-valued directory attribute. Runs once on boot: only rows with such a value
+    are recomputed (from their stored accounts, no connector call), so a clean install costs
+    one query and a repaired one is idempotent.
+    """
+    clauses = [
+        getattr(Identity, field).like(f"%{marker}%")
+        for field in MAPPED_IDENTITY_FIELDS
+        for marker in _REPR_LIST
+    ]
+    rows = (await db.execute(select(Identity.id).where(or_(*clauses)).limit(1000))).scalars().all()
+    if not rows:
+        return 0
+    result = await recompute_identities(db, list(rows), log=False)
+    repaired = result.value_changes
+    # Rows the recompute could not reach (no authoritative account with a profile) never held
+    # a real value in that column: clear the repr rather than keep it.
+    for identity in (await db.execute(select(Identity).where(Identity.id.in_(rows)))).scalars():
+        for name in MAPPED_IDENTITY_FIELDS:
+            value = getattr(identity, name)
+            if value and any(marker in value for marker in _REPR_LIST):
+                setattr(identity, name, None)
+                repaired += 1
+    await db.commit()
+    if repaired:
+        logger.warning(
+            "Repaired %d identity attribute value(s) on %d identit(y/ies) that held a list repr",
+            repaired,
+            len(rows),
+        )
+    return repaired
 
 
 async def affected_by_new_order(

@@ -52,6 +52,7 @@ from app.routers import (
 )
 from app.routers import settings as settings_router
 from app.services.campaign_errors import CampaignError
+from app.services.precedence import repair_scalar_columns
 from app.services.sync_service import start_scheduler
 
 logger = logging.getLogger("simplified-iam")
@@ -91,6 +92,10 @@ async def lifespan(app: FastAPI):
         await bootstrap_admin(session)
         admin_exists = await admin_count(session) > 0
         await ping(session)
+        try:
+            await repair_scalar_columns(session)
+        except Exception:  # noqa: BLE001 - a repair failure must never block boot
+            logger.exception("Identity attribute repair on boot failed; continuing")
     settings.validate_secrets(admin_exists=admin_exists)
     scheduler = None
     if settings.scheduler_enabled:
