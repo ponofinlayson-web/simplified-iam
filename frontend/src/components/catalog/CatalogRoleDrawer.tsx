@@ -6,6 +6,7 @@ import type { CatalogRoleDetail } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Drawer, EmptyState, Field, Textarea, Toggle, useToast } from '../ui';
 import type { Column } from '../ui';
+import { CustomRoleModal } from './CustomRoleModal';
 
 export function basisText(basis: string | null | undefined): string {
   switch (basis) {
@@ -17,6 +18,8 @@ export function basisText(basis: string | null | undefined): string {
       return 'Rule: the role can perform one or more sensitive actions.';
     case 'tier':
       return 'Tier: the role sits at a privileged tier.';
+    case 'custom':
+      return 'Custom: defined by your organisation with a documented reason.';
     default:
       return 'Not privileged by the shipped rule set.';
   }
@@ -98,15 +101,38 @@ export function CatalogRoleDrawer({
   onClose,
   onUnlink,
   canWrite,
+  onChanged,
 }: {
   roleId: number | null;
   onClose: () => void;
   onUnlink: (entitlementId: number) => Promise<void>;
   canWrite: boolean;
+  /** Called after an edit or delete so the list and vendor counts can refresh. */
+  onChanged?: () => void;
 }) {
+  const { toast } = useToast();
   const detail = useAsync(() => catalogApi.role(roleId as number), [roleId], { enabled: roleId !== null });
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const role = detail.data;
+
+  const remove = async () => {
+    if (!role) return;
+    const count = role.linked_count;
+    const consequence =
+      count > 0
+        ? `${count} linked entitlement${count === 1 ? '' : 's'} lose${count === 1 ? 's' : ''} the link; their privileged flag is kept.`
+        : 'It has no linked entitlements.';
+    if (!window.confirm(`Delete the custom role "${role.name}"? ${consequence}`)) return;
+    try {
+      const out = await catalogApi.deleteCustomRole(role.id);
+      toast('success', 'Custom role deleted', `${out.links_removed} link${out.links_removed === 1 ? '' : 's'} removed.`);
+      onChanged?.();
+      onClose();
+    } catch (err) {
+      toast('error', 'Delete failed', err instanceof Error ? err.message : 'Unexpected error');
+    }
+  };
 
   const linkedColumns: Column<Linked>[] = [
     {
@@ -151,7 +177,30 @@ export function CatalogRoleDrawer({
             {role.is_default ? <Badge tone="indigo">Default role</Badge> : null}
             {role.tier !== 'none' ? <Badge tone="amber">Tier {role.tier}</Badge> : null}
             {role.retired ? <Badge tone="amber">Retired by vendor</Badge> : null}
+            {role.origin === 'custom' ? <Badge tone="violet" testId="origin-badge">Custom role</Badge> : null}
+            {canWrite && role.origin === 'custom' ? (
+              <>
+                <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+                <Button variant="ghost" className="!px-2 !py-1 text-xs text-rose-600 dark:text-rose-400" onClick={() => void remove()}>
+                  Delete
+                </Button>
+              </>
+            ) : null}
           </div>
+          {role.origin === 'custom' ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="custom-role-meta">
+              Custom role defined by {role.created_by ?? 'your organisation'}
+              {role.created_at ? ` on ${new Date(role.created_at).toLocaleDateString()}` : ''}
+              {role.updated_at && role.updated_at !== role.created_at ? ` · updated ${new Date(role.updated_at).toLocaleDateString()}` : ''}
+              {' · '}You can edit or delete it; the shipped catalog is never modified.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="native-role-meta">
+              Shipped with the app — only the privileged override is editable.
+            </p>
+          )}
           {role.privileged && role.privileged_detail ? (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
               <p className="font-medium">Why this is privileged</p>
@@ -220,6 +269,19 @@ export function CatalogRoleDrawer({
       ) : (
         <EmptyState title="Role not found" />
       )}
+      <CustomRoleModal
+        open={editing}
+        vendorCode={role?.vendor_code ?? ''}
+        vendorLabel={role?.vendor ?? role?.vendor_code ?? ''}
+        vendorName={role?.vendor ?? role?.vendor_code ?? ''}
+        existing={role && editing ? role : undefined}
+        onClose={() => setEditing(false)}
+        onSaved={() => {
+          setEditing(false);
+          void detail.reload();
+          onChanged?.();
+        }}
+      />
     </Drawer>
   );
 }

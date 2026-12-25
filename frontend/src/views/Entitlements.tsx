@@ -82,11 +82,19 @@ export function Entitlements() {
       {
         key: 'privileged',
         header: 'Privileged',
-        sortValue: (row) => (row.is_privileged ? 1 : 0),
+        sortValue: (row) => ((row.effective_privileged ?? row.is_privileged) ? 1 : 0),
         render: (row) => (
           <div className="flex items-center gap-2">
-            <Toggle checked={row.is_privileged} onChange={() => void togglePrivileged(row)} disabled={!isAdmin} label="Privileged" />
-            {row.is_privileged ? (
+            <Toggle checked={row.effective_privileged ?? row.is_privileged} onChange={() => void togglePrivileged(row)} disabled={!isAdmin} label="Privileged" />
+            {row.is_privileged && row.effective_privileged === false ? (
+              <Badge
+                tone="amber"
+                testId="dormant-privileged"
+                title="The catalog role that raised this flag belongs to a disabled vendor. The flag returns when the vendor is enabled again."
+              >
+                <ShieldAlert className="h-3 w-3" /> Dormant
+              </Badge>
+            ) : row.is_privileged ? (
               <Badge tone="rose" title={row.privileged_source === 'catalog' ? 'Raised by the linked catalog role' : 'Set manually'}>
                 <ShieldAlert className="h-3 w-3" /> Privileged{row.privileged_source === 'catalog' ? ' (catalog)' : ''}
               </Badge>

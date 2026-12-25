@@ -10,7 +10,9 @@ import type {
   CatalogPendingSuggestion,
   CatalogRole,
   CatalogRoleDetail,
+  CatalogRoleOrigin,
   CatalogSettings,
+  CatalogCustomRoleIn,
   CatalogSuggestion,
   CatalogVendorCard,
   CampaignItem,
@@ -315,9 +317,21 @@ export const catalogApi = {
       include: string[];
       exclude: string[];
     }>('/api/catalog/rules'),
-  roles: (params?: ListParams & { vendor?: string; privileged?: boolean; tier?: string; category?: string; include_retired?: boolean }) =>
+  roles: (params?: ListParams & { vendor?: string; privileged?: boolean; tier?: string; category?: string; origin?: CatalogRoleOrigin; include_retired?: boolean }) =>
     api.get<{ items: CatalogRole[]; total: number }>('/api/catalog/roles', params),
   role: (id: number) => api.get<CatalogRoleDetail>(`/api/catalog/roles/${id}`),
+  /** Enable (imports the vendor's roles and auto-links them) or disable a vendor. */
+  setVendorEnabled: (code: string, enabled: boolean) =>
+    api.patch<{ vendor: CatalogVendorCard; result: Record<string, unknown> | { changed: false } }>(
+      `/api/catalog/vendors/${code}`,
+      { enabled },
+    ),
+  createCustomRole: (code: string, body: CatalogCustomRoleIn) =>
+    api.post<CatalogRoleDetail>(`/api/catalog/vendors/${code}/roles`, body),
+  updateCustomRole: (id: number, body: CatalogCustomRoleIn) =>
+    api.put<CatalogRoleDetail>(`/api/catalog/roles/${id}`, body),
+  deleteCustomRole: (id: number) =>
+    api.delete<{ deleted: boolean; links_removed: number }>(`/api/catalog/roles/${id}`),
   suggest: (entitlementId: number) =>
     api.get<CatalogSuggestion[]>('/api/catalog/suggest', { entitlement_id: entitlementId }),
   suggestions: (params?: ListParams & { source_id?: number }) =>

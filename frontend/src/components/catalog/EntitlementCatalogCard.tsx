@@ -106,7 +106,11 @@ export function EntitlementCatalogCard({ entitlement, canWrite, onChanged }: { e
           ) : null}
         </div>
       )}
-      {entitlement.is_privileged ? (
+      {entitlement.is_privileged && entitlement.effective_privileged === false ? (
+        <p className="mt-2 text-xs text-amber-800 dark:text-amber-300" data-testid="dormant-note">
+          Privileged flag dormant: the catalog role that raised it belongs to a disabled vendor. It returns when the vendor is enabled again.
+        </p>
+      ) : entitlement.is_privileged ? (
         <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
           {entitlement.privileged_source === 'catalog' ? 'Privileged flag raised by the catalog role.' : 'Privileged flag set manually.'}
         </p>

@@ -367,6 +367,8 @@ export interface Entitlement {
   is_privileged: boolean;
   attributes: Record<string, unknown>;
   holder_count: number;
+  /** False when the privilege rests only on a dormant catalog link (vendor disabled / role retired). */
+  effective_privileged: boolean;
   privileged_source: 'catalog' | 'entitlement';
   catalog: CatalogLinkSummary | null;
 }
@@ -481,7 +483,11 @@ export interface PrivilegedByVendor {
   privileged_count: number;
 }
 
-export type PrivilegedBasis = 'curated' | 'sensitive_action' | 'tier' | 'none' | null;
+export type PrivilegedBasis = 'curated' | 'sensitive_action' | 'vendor_marked' | 'custom' | 'tier' | 'none' | null;
+
+/** Catalog tiers as shipped (Phase F2): a custom role defaults to ``other``. */
+export type CatalogTier = 'tier0' | 'tier1' | 'tier2' | 'other';
+export type CatalogRoleOrigin = 'native' | 'custom';
 
 export interface CatalogVendorCard {
   code: string;
@@ -492,6 +498,22 @@ export interface CatalogVendorCard {
   description_license: string;
   reviewed_at: string;
   docs_url: string;
+  enabled: boolean;
+}
+
+/** Body of POST /api/catalog/vendors/{code}/roles and PUT /api/catalog/roles/{id} (custom roles). */
+export interface CatalogCustomRoleIn {
+  key?: string;
+  name: string;
+  description: string;
+  summary?: string | null;
+  category?: string;
+  tier?: CatalogTier;
+  privileged: boolean;
+  privileged_detail?: string | null;
+  is_default?: boolean;
+  source_url?: string | null;
+  attributes?: Record<string, unknown>;
 }
 
 export interface CatalogRole {
@@ -508,6 +530,7 @@ export interface CatalogRole {
   linked_count: number;
   reviewed_at: string | null;
   docs_url: string | null;
+  origin: CatalogRoleOrigin;
 }
 
 export interface CatalogRoleDetail extends CatalogRole {
@@ -520,6 +543,9 @@ export interface CatalogRoleDetail extends CatalogRole {
   attributes: Record<string, unknown>;
   actions: string[];
   retired: boolean;
+  created_by?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
   override: { privileged: boolean | null; notes: string | null; updated_by: string | null; updated_at: string | null } | null;
   linked: {
     id: number;
