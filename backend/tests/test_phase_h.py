@@ -1009,3 +1009,281 @@ async def test_bulk_reassign(client: AsyncClient):
         },
     )
     assert refused.status_code == 400, refused.text
+
+
+# --------------------------------------------------------------------------------------------
+# 4. Remediation tasks
+# -------------------------------------------------------------------------------------------
+
+
+async def _revoke_one(
+    client: AsyncClient, campaign: dict[str, Any], identity_name: str, comment: str
+) -> int:
+    """Revoke the first pending item about ``identity_name`` as the campaign reviewer."""
+    identity_id = (await _identity(client, identity_name))["id"]
+    items = await _items(client, campaign["id"])
+    target = next(
+        row for row in items if row["identity_id"] == identity_id and row["decision"] == "pending"
+    )
+    response = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "revoked", "comment": comment},
+    )
+    assert response.status_code == 200, response.text
+    return target["id"]
+
+
+async def _tasks(client: AsyncClient, **params: Any) -> dict[str, Any]:
+    response = await client.get("/api/remediation", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _logins_for(client: AsyncClient, *identities: dict[str, Any]) -> None:
+    """Create a reviewer login ``<name>-login`` / ``<name>-pass-1`` for each identity."""
+    for identity in identities:
+        name = identity["display_name"].lower()
+        await _create_user(client, f"{name}-login", "reviewer", identity["id"], f"{name}-pass-1")
+
+
+async def test_revoke_opens_one_task_per_item_routed_to_technician(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    item_id = await _revoke_one(client, campaign, "Alice", "No longer in the admins group")
+    # A decided item cannot be decided again (no second task, no comment overwrite).
+    again = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{item_id}/decide",
+        json={"decision": "revoked", "comment": "Changed the wording"},
+    )
+    assert again.status_code == 409, again.text
+    data = await _tasks(client)
+    assert data["total"] == 1, data
+    task = data["items"][0]
+    assert task["campaign_item_id"] == item_id
+    assert task["identity_id"] == alice["id"]
+    assert task["assignee_identity_id"] == carol["id"]
+    assert task["status"] == "open"
+    assert task["kind"] == "remove"
+    assert task["decided_comment"] == "No longer in the admins group"
+    assert task["decided_by"] == "admin"
+    assert task["route_used"]["role"] == "technician"
+    assert task["route_used"]["roles_tried"] == ["technician"]
+    assert task["route_used"]["is_admin_fallback"] is False
+    assert task["route_used"]["skipped"] == []
+    assert data["counts"]["open"] == 1
+    audit = (await client.get("/api/audit?limit=300")).json()
+    opened = [row for row in audit["items"] if row["action"] == "remediation.open"]
+    assert len(opened) == 1
+    # In-app notification to the technician (who has a login) links to the task page.
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    inbox = (await client.get("/api/notifications/inbox")).json()
+    note = next(row for row in inbox["items"] if row["kind"] == "remediation_open")
+    assert f"/remediation/{task['id']}" in note["link"]
+    mine = (await client.get("/api/remediation/my")).json()
+    assert [row["id"] for row in mine["tasks"]] == [task["id"]]
+    # Carol only sees her own tasks in the list; the admin sees everything.
+    assert (await _tasks(client))["total"] == 1
+    # The task page payload carries what to remove.
+    page = (await client.get(f"/api/remediation/{task['id']}")).json()
+    assert page["identity_name"] == "Alice"
+    assert {account["native_id"] for account in page["accounts"]} == {"1"}
+    assert page["entitlement_name"] == "admins"
+    assert page["campaign_id"] == campaign["id"]
+    assert page["campaign_name"] == campaign["name"]
+
+
+async def test_mark_done_refused_for_the_identity_and_requires_note(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    await _revoke_one(client, campaign, "Alice", "Left the admins group")
+    task = (await _tasks(client))["items"][0]
+    # Note required.
+    no_note = await client.post(f"/api/remediation/{task['id']}/done", json={"note": "  "})
+    assert no_note.status_code == 400, no_note.text
+    # A stranger (Bob) is not the assignee.
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-1")
+    refused = await client.post(f"/api/remediation/{task['id']}/done", json={"note": "I did it"})
+    assert refused.status_code == 403, refused.text
+    await _logout(client)
+    # Alice holds the access: she may never mark it removed herself (admin or not).
+    await _login_as(client, "alice-login", "alice-pass-1")
+    own = await client.post(
+        f"/api/remediation/{task['id']}/done", json={"note": "I removed it myself"}
+    )
+    assert own.status_code == 403, own.text
+    assert own.json()["code"] == "self_remediation_requires_override"
+    # The technician completes it.
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    done = await client.post(
+        f"/api/remediation/{task['id']}/done", json={"note": "Removed from the admins group"}
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "done"
+    assert done.json()["done_by"] == "carol-login"
+    assert done.json()["verification"] == "pending"
+    await _logout(client)
+    await _login(client)
+    audit = (await client.get("/api/audit?limit=300")).json()
+    assert any(row["action"] == "remediation.done" for row in audit["items"])
+
+
+async def test_sync_verification_detected_and_still_present(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    await _revoke_one(client, campaign, "Alice", "Left the admins group")
+    task = (await _tasks(client))["items"][0]
+    assert task["verification"] == "pending"
+    # Upload an Employees file where Alice no longer has the group: the sync-end hook
+    # detects the removal on the open task.
+    removed = EMPLOYEES.replace(
+        "1,Alice,alice@example.com,,Engineering,admins", "1,Alice,alice@example.com,,Engineering,"
+    )
+    uploaded = await client.post(
+        f"/api/sources/{employees['id']}/upload",
+        files={"file": ("employees.csv", removed.encode(), "text/csv")},
+    )
+    assert uploaded.status_code == 202, uploaded.text
+    after = (await client.get(f"/api/remediation/{task['id']}")).json()
+    assert after["status"] == "detected", after
+    assert after["verification"] == "removed"
+    assert after["detected_at"] is not None
+    audit = (await client.get("/api/audit?limit=300")).json()
+    assert any(row["action"] == "remediation.detected" for row in audit["items"])
+    # detected tasks cannot be marked done anymore.
+    late = await client.post(f"/api/remediation/{task['id']}/done", json={"note": "too late"})
+    assert late.status_code == 409, late.text
+    # Second scenario: a done task whose access is still there after a sync.
+    await _revoke_one(client, campaign, "Carol", "No longer an admin")
+    task2 = (await _tasks(client, status="open"))["items"][0]
+    await client.post(f"/api/remediation/{task2['id']}/done", json={"note": "Claim removed"})
+    # HR feed still lists Carol with admins → still present.
+    uploaded = await client.post(
+        f"/api/sources/{hr['id']}/upload",
+        files={"file": ("hr.csv", HR_FEED.encode(), "text/csv")},
+    )
+    assert uploaded.status_code == 202, uploaded.text
+    flagged = (await client.get(f"/api/remediation/{task2['id']}")).json()
+    assert flagged["status"] == "done"
+    assert flagged["verification"] == "still_present"
+    audit = (await client.get("/api/audit?limit=300")).json()
+    assert any(row["action"] == "remediation.still_present" for row in audit["items"])
+
+
+async def test_backfill_idempotent_and_cancel_reassign(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    await _revoke_one(client, campaign, "Alice", "Left the admins group")
+    task = (await _tasks(client))["items"][0]
+    # Backfill is idempotent (the task already exists) and admin-only.
+    first = await client.post(f"/api/remediation/backfill?campaign_id={campaign['id']}")
+    assert first.status_code == 200, first.text
+    assert first.json() == {"opened": 0, "scanned": 1}, first.text
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    forbidden = await client.post("/api/remediation/backfill")
+    assert forbidden.status_code == 403, forbidden.text
+    # Reassign to the source owner (Alice is the identity → refused; use "other" → Alice is
+    # still the identity, so use the manager role: Alice has no manager → pick other=Bob).
+    re = await client.post(
+        f"/api/remediation/{task['id']}/reassign",
+        json={"target_role": "other", "target_identity_id": alice["id"], "reason": "nope"},
+    )
+    assert re.status_code == 400, re.text
+    re = await client.post(
+        f"/api/remediation/{task['id']}/reassign",
+        json={"target_role": "other", "target_identity_id": bob["id"], "reason": "Bob takes it"},
+    )
+    assert re.status_code == 200, re.text
+    assert re.json()["assignee_identity_id"] == bob["id"]
+    await _logout(client)
+    await _login(client)
+    cancelled = await client.post(
+        f"/api/remediation/{task['id']}/cancel", json={"note": "Access is needed after all"}
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["cancel_note"] == "Access is needed after all"
+
+
+async def test_remediation_csv_rbac_and_dashboard_counts(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    await _revoke_one(client, campaign, "Alice", "Left the admins group")
+    csv_response = await client.get("/api/remediation/export.csv")
+    assert csv_response.status_code == 200, csv_response.text
+    lines = csv_response.text.strip().splitlines()
+    header = lines[0].split(",")
+    assert header[0] == "id"
+    assert {
+        "status",
+        "identity",
+        "entitlement",
+        "source",
+        "assignee",
+        "route",
+        "decided_comment",
+        "verification",
+    } <= set(header)
+    assert len(lines) == 2
+    # Auditor may export; a plain reviewer gets only their own rows (none here).
+    await _create_user(client, "aud", "auditor", None, "aud-pass-1")
+    await _logout(client)
+    await _login_as(client, "aud", "aud-pass-1")
+    assert (await client.get("/api/remediation/export.csv")).status_code == 200
+    assert (await _tasks(client))["total"] == 1
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-1")
+    assert (await _tasks(client))["total"] == 0
+    assert (await client.get("/api/remediation/export.csv")).status_code == 200
+    await _logout(client)
+    await _login(client)
+    dashboard = (await client.get("/api/dashboard")).json()
+    assert dashboard["kpis"]["open_remediation"]["value"] == 1
+    assert dashboard["kpis"]["overdue_tasks"]["value"] == 0

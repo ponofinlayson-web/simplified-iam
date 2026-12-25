@@ -192,6 +192,19 @@ async def _apply_catalog(db: AsyncSession, source: DataSource, *, actor: str) ->
     return []
 
 
+async def _verify_remediation_tasks(
+    db: AsyncSession, source_id: int, *, actor: str
+) -> dict[str, int]:
+    """Sync-end hook for Phase H remediation verification; never fails the sync itself."""
+    try:
+        from app.services.remediation import verify_after_sync
+
+        return await verify_after_sync(db, source_id, actor=actor)
+    except Exception as exc:  # pragma: no cover - defensive: verification must not break sync
+        logger.warning("Remediation verification after sync failed: %s", exc)
+        return {"detected": 0, "still_present": 0}
+
+
 async def run_sync(
     db: AsyncSession,
     source: DataSource,
@@ -233,6 +246,12 @@ async def run_sync(
         result.entries_skipped += snapshot.entries_skipped
         _append_log(run, f"Correlated {linked} account(s)")
         result.logs.extend(await _apply_catalog(db, source, actor=actor))
+        verification = await _verify_remediation_tasks(db, source.id, actor=actor)
+        if verification["detected"] or verification["still_present"]:
+            result.logs.append(
+                f"Verified {verification['detected']} remediation task(s) as removed, "
+                f"{verification['still_present']} still present"
+            )
         if snapshot.bind_account_skipped:
             _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")
         if snapshot.entries_skipped:

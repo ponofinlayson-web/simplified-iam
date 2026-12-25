@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,6 @@ from app.models.identity import Identity
 from app.models.remediation import RemediationTask
 from app.schemas.governance import TaskList, TaskNoteIn, TaskOut, TaskReassignIn
 from app.services import remediation
-from app.services.campaign_errors import CampaignError
 
 router = APIRouter(prefix="/api/remediation", tags=["remediation"])
 
@@ -50,6 +49,9 @@ async def list_tasks(
     offset: int = Query(default=0, ge=0),
 ) -> Any:
     mine_id = await _actor_identity(db, user) if mine else None
+    if user.role not in ("admin", "auditor"):
+        # Non-privileged users only ever see their own tasks.
+        mine_id = await _actor_identity(db, user)
     rows, total = await remediation.list_tasks(
         db,
         status=status,
@@ -148,10 +150,7 @@ async def get_task(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: CurrentUser,
 ) -> Any:
-    try:
-        task = await remediation.get_task(db, task_id)
-    except CampaignError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+    task = await remediation.get_task(db, task_id)
     return await remediation.task_out(db, task)
 
 
@@ -164,18 +163,14 @@ async def mark_done(
     user: CurrentUser,
 ) -> Any:
     task = await _load(db, task_id)
-    is_admin = user.role == "admin"
-    try:
-        task = await remediation.mark_done(
-            db,
-            task,
-            note=payload.note,
-            actor=user.username,
-            actor_identity_id=await _actor_identity(db, user),
-            is_admin=is_admin,
-        )
-    except CampaignError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+    task = await remediation.mark_done(
+        db,
+        task,
+        note=payload.note,
+        actor=user.username,
+        actor_identity_id=await _actor_identity(db, user),
+        is_admin=user.role == "admin",
+    )
     await db.commit()
     return await remediation.task_out(db, task)
 
@@ -189,19 +184,16 @@ async def reassign_task(
     user: CurrentUser,
 ) -> Any:
     task = await _load(db, task_id)
-    try:
-        task = await remediation.reassign_task(
-            db,
-            task,
-            target_role=payload.target_role,
-            target_identity_id=payload.target_identity_id,
-            reason=payload.reason,
-            actor=user.username,
-            actor_identity_id=await _actor_identity(db, user),
-            is_admin=user.role == "admin",
-        )
-    except CampaignError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+    task = await remediation.reassign_task(
+        db,
+        task,
+        target_role=payload.target_role,
+        target_identity_id=payload.target_identity_id,
+        reason=payload.reason,
+        actor=user.username,
+        actor_identity_id=await _actor_identity(db, user),
+        is_admin=user.role == "admin",
+    )
     await db.commit()
     return await remediation.task_out(db, task)
 
@@ -215,22 +207,16 @@ async def cancel_task(
     admin: AdminUser,
 ) -> Any:
     task = await _load(db, task_id)
-    try:
-        task = await remediation.cancel_task(
-            db,
-            task,
-            note=payload.note,
-            actor=admin.username,
-            is_admin=True,
-        )
-    except CampaignError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+    task = await remediation.cancel_task(
+        db,
+        task,
+        note=payload.note,
+        actor=admin.username,
+        is_admin=True,
+    )
     await db.commit()
     return await remediation.task_out(db, task)
 
 
 async def _load(db: AsyncSession, task_id: int) -> RemediationTask:
-    try:
-        return await remediation.get_task(db, task_id)
-    except CampaignError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+    return await remediation.get_task(db, task_id)

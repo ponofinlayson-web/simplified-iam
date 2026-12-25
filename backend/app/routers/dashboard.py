@@ -30,6 +30,8 @@ from app.schemas.system import (
     TopEntitlement,
     UpcomingCampaign,
 )
+from app.services.policies import next_due, policy_for
+from app.services.remediation import overdue_count, task_counts
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -151,6 +153,9 @@ async def dashboard(
     ]
 
     campaign_health = await _campaign_health(db)
+    remediation_counts = await task_counts(db)
+    open_remediation = int(remediation_counts.get("open", 0))
+    overdue_tasks = await overdue_count(db, older_than=await _remediation_overdue_window(db))
     upcoming = await _upcoming_campaigns(db, limit=5)
 
     recent = (
@@ -181,6 +186,16 @@ async def dashboard(
             "label": "Campaigns due",
             "value": campaign_health.due_soon,
             "hint": f"{campaign_health.active} active",
+        },
+        "open_remediation": {
+            "label": "Open remediation",
+            "value": open_remediation,
+            "hint": "tasks for technicians",
+        },
+        "overdue_tasks": {
+            "label": "Overdue tasks",
+            "value": overdue_tasks,
+            "hint": "past the first escalation",
         },
     }
     return DashboardOut(
@@ -221,6 +236,12 @@ async def _privileged_by_vendor(db: AsyncSession) -> list[PrivilegedByVendor]:
         )
         for vendor, product, code, count in rows
     ]
+
+
+async def _remediation_overdue_window(db: AsyncSession) -> timedelta:
+    """Open tasks are overdue once they pass the remediation policy's first repeat interval."""
+    policy = await policy_for(db, "remediation_open")
+    return next_due(utcnow(), policy.repeat_every, policy.repeat_unit) - utcnow()
 
 
 async def _campaign_health(db: AsyncSession) -> CampaignHealth:

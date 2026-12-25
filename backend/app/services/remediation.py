@@ -64,6 +64,9 @@ SELF_REMEDIATION_CODE = "self_remediation_requires_override"
 class RemediationError(CampaignError):
     """A remediation rule violation (same {detail} mapping as campaign errors)."""
 
+    def __init__(self, status_code: int, detail: str, *, code: str | None = None) -> None:
+        super().__init__(status_code, detail, code=code)
+
 
 def effective_assignee(item: CampaignItem, campaign: Campaign) -> int | None:
     """Who decides an item: the per-item assignee when set, else the campaign reviewer."""
@@ -157,6 +160,8 @@ async def _notify_task(
     db: AsyncSession, task: RemediationTask, *, campaign: Campaign | None, actor: str
 ) -> None:
     """Notify the assignee (mail + in-app) with the link to the task page."""
+    from app.services.policies import notify_event
+
     identity = await db.get(Identity, task.identity_id)
     entitlement = await db.get(Entitlement, task.entitlement_id)
     source = await db.get(DataSource, task.source_id) if task.source_id else None
@@ -175,7 +180,7 @@ async def _notify_task(
     }
     if task.assignee_identity_id is None:
         # Any administrator: notify every admin's login through the policy scan; also send now.
-        from app.services.policies import admins, notify_event
+        from app.services.policies import admins
 
         for admin in await admins(db):
             await notify_event(
@@ -264,6 +269,7 @@ async def mark_done(
             403,
             "You cannot remediate access you hold yourself: request an override or reassign "
             "the task.",
+            code=SELF_REMEDIATION_CODE,
         )
     if not can_act(task, user_identity_id=actor_identity_id, is_admin=is_admin):
         raise RemediationError(403, "You are not the assignee for this task")
