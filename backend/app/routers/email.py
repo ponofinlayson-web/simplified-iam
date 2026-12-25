@@ -30,6 +30,7 @@ from app.schemas.email import (
     PresetOut,
     PumpOut,
     ResendOut,
+    ResetOut,
     TestConnectionOut,
     TestConnectionStep,
     TestMessageIn,
@@ -42,6 +43,7 @@ from app.services.email.settings_service import (
     apply_settings,
     apply_to_config,
     notification_settings_out,
+    reset_settings,
     resolve_config,
     settings_out,
 )
@@ -100,6 +102,30 @@ async def update_email_settings(
     await db.commit()
     sender.clear_token_cache()
     return settings_out(await resolve_config(db))
+
+
+@router.delete("/settings", response_model=ResetOut)
+async def reset_email_settings(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> ResetOut:
+    """Hand email configuration back to the environment (deletes the DB singleton)."""
+    removed = await reset_settings(db)
+    if removed:
+        await append_audit(
+            db,
+            actor=admin.username,
+            action="email.settings_reset",
+            entity_type="email_settings",
+            entity_id="app",
+            details={"reset": True},
+            ip_address=_client_ip(request),
+        )
+    await db.commit()
+    sender.clear_token_cache()
+    config = await resolve_config(db)
+    return ResetOut(reset=removed, source=config.source)
 
 
 @router.get("/presets", response_model=list[PresetOut])

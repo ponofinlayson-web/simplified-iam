@@ -115,6 +115,9 @@ def _env_settings() -> EmailSettings:
         from_name=env.smtp_from_name,
         verify_tls=env.smtp_verify_tls,
         tls_ca_pem=env.smtp_ca_pem,
+        timeout_seconds=15,
+        headers={},
+        dev_sink="none",
         source="env",
     )
 
@@ -281,6 +284,19 @@ def settings_out(config: ResolvedEmailConfig) -> EmailSettingsOut:
         status=config_status(config),
         can_edit=config.source != "env",
     )
+
+
+async def reset_settings(db: AsyncSession) -> bool:
+    """Delete the DB singleton so the effective config falls back to the environment.
+
+    Returns True when a row was removed. An operator uses this to hand control back to the
+    deployment (``SIA_SMTP_*``) after configuring SMTP in the UI.
+    """
+    row = await db_settings(db)
+    if row is None:
+        return False
+    await db.delete(row)
+    return True
 
 
 async def apply_settings(

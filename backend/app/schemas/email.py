@@ -5,7 +5,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
+from pydantic.networks import validate_email as _validate_email
 
 from app.models.email import DEFAULT_REMINDER_DAYS
 
@@ -45,16 +53,33 @@ class EmailSettingsIn(BaseModel):
     oauth2_client_secret: str | None = Field(default=None, max_length=4096)
     oauth2_scope: str | None = Field(default=None, max_length=500)
     oauth2_token_url: str | None = Field(default=None, max_length=500)
-    from_email: EmailStr | None = None
+    from_email: str | None = Field(default=None, max_length=255)
     from_name: str | None = Field(default=None, max_length=120)
-    reply_to: EmailStr | None = None
-    envelope_from: EmailStr | None = None
+    reply_to: str | None = Field(default=None, max_length=255)
+    envelope_from: str | None = Field(default=None, max_length=255)
     helo_hostname: str | None = Field(default=None, max_length=255)
     timeout_seconds: int = Field(default=15, ge=1, le=300)
     verify_tls: bool = True
     tls_ca_pem: str | None = Field(default=None, max_length=65536)
     headers: dict[str, str] = Field(default_factory=dict)
     dev_sink: DevSink = "none"
+
+    @field_validator("from_email", "reply_to", "envelope_from")
+    @classmethod
+    def _address_allows_dev_domains(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        local, _, domain = value.partition("@")
+        if not local or not domain or len(local) > 64 or len(domain) > 253:
+            raise ValueError("not a valid email address")
+        if "." not in domain:
+            # Local/dev form (user@localhost, user@mailpit). Never resolvable publicly, so
+            # it cannot be used to relay mail anywhere real.
+            if not domain.isascii() or not all(ch.isalnum() or ch in "-_" for ch in domain):
+                raise ValueError("not a valid email address")
+            return value
+        validated = _validate_email(value)
+        return str(validated[1])
 
     @field_validator("host", "username", "helo_hostname", "oauth2_tenant", "oauth2_client_id")
     @classmethod
@@ -268,6 +293,13 @@ class PumpOut(BaseModel):
     failed: int
     retried: int
     cancelled: int
+
+
+class ResetOut(BaseModel):
+    """Result of handing the configuration back to the environment."""
+
+    reset: bool
+    source: str
 
 
 class ResendOut(BaseModel):

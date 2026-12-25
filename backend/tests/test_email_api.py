@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.services.email.settings_service as settings_service
 from app.models.email import EmailMessage, EmailSettings
 from app.models.mixins import utcnow
+from app.schemas.email import EmailSettingsOut
+from app.services.email.settings_service import ResolvedEmailConfig, settings_out
 from tests.email_smtpd import CAPTURED, SMTPServer
 
 SETTINGS_KEYS = {
@@ -141,6 +143,43 @@ async def test_settings_shape_and_secret_masking(admin_client: AsyncClient) -> N
     assert "app-password" not in read.text
 
 
+async def test_env_mode_reports_the_full_settings_shape(admin_client: AsyncClient) -> None:
+    """A transient env row must serialise exactly like a persisted one (no None ints)."""
+    config = ResolvedEmailConfig(
+        enabled=True,
+        preset="custom",
+        host="mailpit",
+        port=1025,
+        security="none",
+        auth="none",
+        username=None,
+        secret=None,
+        oauth2_tenant=None,
+        oauth2_client_id=None,
+        oauth2_client_secret=None,
+        oauth2_scope=None,
+        oauth2_token_url=None,
+        from_email="sia@example.com",
+        from_name=None,
+        reply_to=None,
+        envelope_from=None,
+        helo_hostname=None,
+        timeout_seconds=15,
+        verify_tls=True,
+        tls_ca_pem=None,
+        headers={},
+        dev_sink="none",
+        source="env",
+        verified_at=None,
+        updated_by=None,
+        updated_at=None,
+    )
+    out = settings_out(config)
+    response = EmailSettingsOut.model_validate(out, from_attributes=True)
+    assert response.timeout_seconds == 15
+    assert set(response.model_dump()) == SETTINGS_KEYS
+
+
 async def test_settings_persist_and_audit(admin_client: AsyncClient, db: AsyncSession) -> None:
     response = await admin_client.put(
         "/api/email/settings",
@@ -193,6 +232,59 @@ async def test_settings_rejects_header_injection_and_bad_port(
         json={"enabled": True, "from_email": "sia@example.com"},
     )
     assert missing_host.status_code == 422
+
+
+async def test_settings_accepts_dev_addresses_and_rejects_bad_ones(
+    admin_client: AsyncClient,
+) -> None:
+    """user@localhost is fine for a self-hosted relay; garbage and real typos are not."""
+    base = {
+        "enabled": True,
+        "host": "127.0.0.1",
+        "port": 2525,
+        "security": "none",
+        "auth": "none",
+        "from_email": "sia@localhost",
+    }
+    response = await admin_client.put("/api/email/settings", json=base)
+    assert response.status_code == 200, response.text
+    assert response.json()["from_email"] == "sia@localhost"
+    response = await admin_client.put(
+        "/api/email/settings", json={**base, "reply_to": "ops@mailpit"}
+    )
+    assert response.status_code == 200, response.text
+    for bad in ("no-at-sign", "@", "user@", "@domain", "user@@x", "user@bad domain"):
+        response = await admin_client.put("/api/email/settings", json={**base, "from_email": bad})
+        assert response.status_code == 422, f"{bad!r} should be rejected"
+
+
+async def test_reset_hands_config_back_to_the_environment(
+    admin_client: AsyncClient, db: AsyncSession
+) -> None:
+    """DELETE removes the DB singleton so env config wins again; the reset is audited."""
+    response = await admin_client.put(
+        "/api/email/settings",
+        json={
+            "enabled": True,
+            "host": "127.0.0.1",
+            "port": 2525,
+            "security": "none",
+            "auth": "none",
+            "from_email": "sia@example.com",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["source"] == "db"
+    response = await admin_client.delete("/api/email/settings")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"reset": True, "source": "db"}
+    read = await admin_client.get("/api/email/settings")
+    assert read.status_code == 200
+    # No row and no env config → the "not configured" placeholder, still source=db.
+    assert read.json()["host"] is None
+    audit = await admin_client.get("/api/audit?action=email.settings_reset&limit=10")
+    assert audit.status_code == 200
+    assert audit.json()["total"] == 1
 
 
 async def test_presets_list(admin_client: AsyncClient) -> None:
