@@ -96,6 +96,8 @@ with a rule list that is visible in the UI:
   sensitive when at least one of its actions matches.
 - `exclude` — patterns that cancel a match, used to drop read-only actions.
 - `scope_namespace` — only actions under this namespace are considered (`microsoft.directory`).
+- `source_url` — the vendor page that defines privileged roles; the UI links to it next to the
+  pattern list.
 
 Microsoft does not publish its own list of sensitive actions; the page marks some *actions*
 with a "privileged label" icon and calls some *roles* privileged in prose. The shipped rule set

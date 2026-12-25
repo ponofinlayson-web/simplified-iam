@@ -332,7 +332,93 @@ python3 scripts/acceptance_evidence.py
 - **Identities**: list with source/state/search filters; detail shows accounts per source, access
   (entitlements + profiles) and the audit timeline.
 
-## 6. Audit
+## 6. Role catalog
+
+Simplified-IAM ships a catalog of the built-in roles of Microsoft Entra ID (142 roles), Google
+Workspace, Okta, GitHub and Slack (215 roles in total, version `2026.11.03-1`). Each role carries
+the vendor's description, a category and tier, a source link and the date the entry was reviewed.
+The catalog is **shipped data**: nothing calls a vendor site at runtime, and the only way it
+changes is a data refresh (below) or an operator decision.
+
+### Why a role is privileged
+
+The **Privileged** flag is never a bare label. Hover it (or open the role) to see the basis:
+
+| Basis | Meaning |
+|---|---|
+| `Rule` (`sensitive_action`) | One of the role's Entra actions matches the sensitive-action rule set. The detail names the matching action(s), e.g. `microsoft.directory/users/password/update`. The rule set itself is shown on the catalog page ("Sensitive-action rule") and served at `GET /api/catalog/rules`. |
+| `Vendor` (`vendor_marked`) | The vendor's own description labels the role privileged/administrator (GitHub, Okta, Slack, Google Workspace — no action vocabulary exists). |
+| `Curated` (`curated`) | No action matched, but the role grants broad access (Exchange, SharePoint, Intune, Teams, Dynamics 365, Power Platform, Windows 365, Domain Name Administrator). The vendor sentence is the rationale. |
+
+**Access → Role Catalog** lists vendors as cards (role count, privileged count, review date) and
+their roles in a table with search and *Privileged only* / *Tier* / *Vendor* filters. Click a role
+for the full description, summary, the collapsible **Sensitive actions** table, the source link,
+review date and the linked entitlements. Every signed-in role can read the catalog; the write
+actions below are admin-only (an auditor gets HTTP 403).
+
+### Overriding a role
+
+Open a role and use **Override** (admin) to mark it privileged or not privileged for this tenant,
+with a note. Overrides live in their own table — shipped data is never edited — and the UI shows
+both values ("shipped: privileged · overridden"). Clear the override to return to the shipped
+classification. An override changes how *future* links classify an entitlement; it never clears a
+flag already set on an entitlement (the flag is raised, never lowered — see below).
+
+### Linking entitlements to catalog roles
+
+After each successful sync the catalog linker runs for that source and tries, per entitlement:
+
+1. **Catalog key** (confidence 1.0) — the connector supplied one (Entra directory roles carry
+   `microsoft-entra-id/<template id>`). Auto-links when *Auto-link* is on.
+2. **Exact name** with the connector type's preferred vendor (1.0) — an Entra source prefers
+   `microsoft-entra-id`. Auto-links under the same toggle.
+3. **Naming patterns** you define (0.6) — see below. These are **suggestions only**.
+
+A link does three things: raises `is_privileged` when the role is effectively privileged (**never
+lowers** it), fills an empty entitlement description with `Per <Vendor> <Product>: …` plus the
+source link, and records `attributes.catalog_role_key`. Every link, unlink and override is audited
+(`catalog.link`, `.unlink`, `.override`, `.settings`, `.reload`, `.apply`).
+
+To link by hand, open the entitlement (or the catalog role) and use **Link to catalog role**;
+suggestions for that entitlement are ranked with their confidence and reason. **Unlink** removes
+the link — the privileged flag stays, because a data refresh must not silently un-flag access.
+
+### Naming patterns
+
+**Access → Role Catalog → Admin** (admin) has a pattern editor per connector type (delimited file,
+LDAP, Entra ID, Web API). A pattern is a case-insensitive regular expression whose **first capture
+group is the catalog role name**. Example for LDAP groups:
+
+```
+^(?:AAD|Entra|EntraID|AzureAD)[-_ .](.+)$
+```
+
+A group `Entra-Global Reader` then suggests the *Global Reader* role. Matches are listed under
+**Pending suggestions** with the pattern and confidence; **Preview** (`dry_run`) writes nothing,
+**Apply** records them as pending, and each one is **Accept** (becomes a manual link with the
+effects above) or **Dismiss** (remembered; the same suggestion does not come back on the next
+sync). Nothing is ever auto-linked from a pattern.
+
+### Refreshing or adding a vendor
+
+The data lives in `backend/app/data/role_catalog/` (one JSON file per vendor plus
+`sensitive-actions.json`); the schema, per-vendor source URLs with review dates, the licence rule
+(verbatim text only where CC BY 4.0 permits, otherwise a summary with the source link) and the
+full procedure are in its `README.md`. In short:
+
+- **Entra**: download the permissions-reference page and run
+  `python3 scripts/build_entra_catalog.py /tmp/permissions-reference.html` (the script writes
+  `privileged: null`; the loader computes the flag from the rule set).
+- **Other vendors**: edit the JSON by hand from the source page, bump `reviewed_at`.
+- `cd backend && uv run pytest tests/test_role_catalog.py`, then **Reload catalog** on the admin
+panel (or `POST /api/catalog/reload`) and read the diff (`created / updated / retired /
+unchanged`). A refresh never deletes a role that is linked; missing roles are marked *retired*.
+
+**Export CSV** downloads the effective view (vendor, product, role, key, category, tier,
+privileged, effective privileged, basis, detail, default, retired, source URL) — admins and
+auditors.
+
+## 7. Audit
 
 Every write is recorded with actor, action, entity, IP and before/after details, and hashed into a
 chain (`sha256(prev_hash + canonical_json)`).
@@ -366,7 +452,7 @@ writers (two admins, the scheduler, several uvicorn workers) cannot fork it. To 
 | Campaign has fewer items than expected | Items only exist for access the identity *currently* holds; the short-page stop or the deletion guard may have skipped records | Check the source's last sync run and regenerate the campaign. |
 | Revoke is rejected | A comment is mandatory for revocation | Enter a reason in the decision dialog. |
 
-## 7. Users and roles
+## 8. Users and roles
 
 | Role | Capabilities |
 |---|---|
@@ -380,7 +466,7 @@ toggle the account, and **link an identity** so a reviewer can be assigned campa
 admin cannot be deleted (HTTP 409). _Demotion of the last admin is not yet blocked — tracked for a
 follow-up._
 
-## 8. Run a certification campaign
+## 9. Run a certification campaign
 
 A certification campaign asks a reviewer to confirm, item by item, that an identity still needs
 each entitlement it holds. Revoked decisions are the evidence for removing access.
@@ -409,7 +495,7 @@ each entitlement it holds. Revoked decisions are the evidence for removing acces
 Every lifecycle action and every decision is audited (`campaign.create`, `.generate`, `.start`,
 `.complete`, `.cancel`, `.reopen`, `campaign_decision.approved` / `.revoked`).
 
-## 9. Backups
+## 10. Backups
 
 SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
 Uploaded source files are stored in the database, so a single backup covers everything.

@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "description": "Actions that make a Microsoft Entra built-in role privileged. A role is privileged when at least one of its microsoft.directory actions matches an include pattern and no exclude pattern. This implements Microsoft's unifiedRoleDefinition.isPrivileged semantics (a role is privileged when it contains at least one sensitive resource action) with a pattern list that is visible in the UI, because Microsoft does not publish the list of sensitive actions.",
+  "source_url": "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/permissions-reference",
   "scope_namespace": "microsoft.directory",
   "include": [
     "microsoft.directory/users/password/*",

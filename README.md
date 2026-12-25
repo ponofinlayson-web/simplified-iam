@@ -57,6 +57,16 @@ small server and actually read the source of. That is Simplified-IAM.
   optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
   save, and the base URL plus every followed link pass the same SSRF guard as every other
   connector.
+- **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of Microsoft Entra
+  ID, Google Workspace, Okta, GitHub and Slack (vendor description, category, tier, source link,
+  review date) with an **explainable privileged flag**: a visible include/exclude sensitive-action
+  rule set (Microsoft `isPrivileged` semantics), a vendor-marked basis and a small curated set
+  with rationales. Entitlements link to catalog roles by connector key or exact name, through
+  tenant naming patterns whose matches are **suggestions only** (preview → pending → accept /
+  dismiss), or by hand; a linked entitlement inherits the privileged flag (never lowered) and a
+  description when it has none. Admins can override a role for their tenant without touching
+  shipped data. The catalog surfaces where decisions are made: the **Role Catalog** page,
+  entitlement detail/list, certification items, access profiles and the dashboard.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 

@@ -264,10 +264,12 @@ export const catalogApi = {
     api.get<{ version: string; loaded_at: string; role_count: number }>('/api/catalog/meta'),
   rules: () =>
     api.get<{
-      version: string;
-      source_url: string;
-      rules: { id: string; label: string; actions: string[] }[];
-      action_index: Record<string, string[]>;
+      schema_version: number;
+      description: string;
+      source_url?: string;
+      scope_namespace: string;
+      include: string[];
+      exclude: string[];
     }>('/api/catalog/rules'),
   roles: (params?: ListParams & { vendor?: string; privileged?: boolean; tier?: string; category?: string; include_retired?: boolean }) =>
     api.get<{ items: CatalogRole[]; total: number }>('/api/catalog/roles', params),

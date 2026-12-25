@@ -5,6 +5,63 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+Phase F — SaaS role catalog and explainable privileged classification: shipped vendor role
+definitions, a privileged flag that names its reason, entitlement ↔ catalog links, tenant
+overrides and naming-pattern suggestions, surfaced wherever access is reviewed.
+
+### Added
+- **SaaS role catalog** (migration `0006`): `catalog_vendors`, `catalog_roles`,
+  `catalog_role_overrides`, `entitlement_catalog_links` and `catalog_settings`. Shipped,
+  versioned data under `backend/app/data/role_catalog/` — Microsoft Entra ID (142 roles with
+  descriptions and per-role action lists), Google Workspace (16), Okta (14), GitHub (13),
+  Slack (30); 215 roles in total, each with vendor description, category, tier, source link,
+  reviewed date and licence note. An idempotent loader upserts by `(vendor_code, key)` and marks
+  missing roles `retired_at` (never deletes a linked role). `scripts/build_entra_catalog.py`
+  regenerates the Entra file from Microsoft's permissions-reference page.
+- **Explainable privileged flag**: `privileged_basis` ∈ `sensitive_action | vendor_marked |
+  curated | null` with `privileged_detail`. The Entra rule set
+  (`sensitive-actions.json`, 32 include / 3 exclude globs over `microsoft.directory` actions)
+  implements Microsoft's `isPrivileged` semantics and is visible in the UI and at
+  `GET /api/catalog/rules`; eight curated roles carry a vendor-sentence rationale. Tenant
+  overrides live in their own table and never edit shipped data.
+- **Entra directory roles** are ingested as `role` entitlements with
+  `catalog_key = microsoft-entra-id/<template id>` (active assignments only); the mock Entra
+  tenant serves `transitiveMemberOf .../microsoft.graph.directoryRole`.
+- **Catalog linking**: auto-link by `catalog_key` / exact name (with connector-type vendor
+  preference), tenant **naming patterns** per connector type (first capture group = role name)
+  whose matches are *pending suggestions* with no privilege effect until an admin accepts or
+  dismisses them, and manual link/unlink. A link raises `is_privileged` (never lowers it) and
+  fills an empty description from the vendor text. Runs after every successful sync.
+- **API** (`/api/catalog`): `vendors`, `meta`, `rules`, `roles` (vendor / privileged / tier /
+  category / retired filters, search), `roles/{id}`, `roles/{id}/entitlements`,
+  `suggest?entitlement_id=`, `suggestions`, `links` (POST/DELETE), `links/{id}/accept`,
+  `auto-link` (`dry_run`), `roles/{id}/override`, `settings` (GET/PUT), `reload`, `export.csv`.
+  Every authenticated role may read; auditors read + export; writes are admin-only.
+- **UI**: **Role Catalog** page (`/catalog`, Sidebar → Access) with vendor cards, search,
+  privileged/tier/vendor filters, basis tooltips, the collapsible sensitive-action rule set, a
+  role drawer (description, summary, actions table, source link, review date, linked
+  entitlements, admin override with note) and an admin panel (settings, naming patterns,
+  pending suggestions with preview/apply/accept/dismiss, reload diff, CSV export). The
+  entitlement drawer shows a catalog card with link/unlink and ranked suggestions; the
+  entitlements list gains a *Vendor role* column and filter. Certification items (queue, items
+  tab, decision modal, My Reviews) show a `Privileged · <role>` badge with the description as
+  tooltip; the item serializer adds `privileged`, `privileged_source` and a `catalog` summary.
+  Access profiles show "Privileged via catalog"; the dashboard KPI reports "n via catalog" and
+  a "Privileged by vendor" list.
+- Audit on every write: `catalog.link` (manual links and accepted pattern suggestions, which
+  also record `accepted_from: pattern`), `catalog.unlink` (also when a pending suggestion is
+  dismissed), `catalog.override`, `catalog.settings`, `catalog.reload`, `catalog.apply`.
+- `scripts/live_catalog_smoke.py` (48 live checks), Entra smoke extended to 30 checks
+  (directory roles), regression smoke covers catalog RBAC, `scripts/phase_f_screenshots.py`
+  (screenshots 60–66 with rendered-text assertions), responsive check covers `/catalog`.
+
+### Fixed
+- `useAsync` gained an `enabled` option; the catalog role drawer no longer requests
+  `/api/catalog/roles/null` while closed (was a 422 in the console on every page).
+- `Badge` forwards a `testId` so walkthrough scripts can target badges reliably.
+
 ## [0.5.0] - 2026-12-24
 
 Phase E — Access governance: certification campaigns, access-profile assignment, a first-class

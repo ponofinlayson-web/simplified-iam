@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -128,6 +129,11 @@ def seed() -> dict:
         api("POST", f"/api/access-profiles/{profile['id']}/assign", {"identity_id": holder_id})
 
     reviewer_identity = next((i for i in identities if i["id"] != holder_id), identities[0])
+    status, holders = api("GET", f"/api/entitlements/{entitlement['id']}/holders")
+    assert status == 200 and holders, (
+        f"entitlement {entitlement['id']} has no holders; "
+        f"sync source {entitlement['source_id']} first"
+    )
     status, campaigns = api("GET", "/api/campaigns?limit=50")
     campaign = next(
         (c for c in campaigns["items"] if c["name"] == "Privileged access certification"), None
@@ -148,6 +154,17 @@ def seed() -> dict:
     if campaign["status"] == "draft":
         api("POST", f"/api/campaigns/{campaign['id']}/generate")
         status, campaign = api("POST", f"/api/campaigns/{campaign['id']}/start")
+    elif campaign["status"] == "active":
+        # Regenerating is idempotent (decided rows are kept); it restores items for access that
+        # appeared after the campaign started, e.g. a directory role re-synced above.
+        status, items = api("GET", f"/api/campaigns/{campaign['id']}/items?limit=500")
+        held = [
+            i
+            for i in (items or {}).get("items", [])
+            if i["entitlement_id"] == entitlement["id"] and i.get("catalog")
+        ]
+        if not held:
+            api("POST", f"/api/campaigns/{campaign['id']}/generate")
     return {
         "campaign_id": campaign["id"],
         "profile_id": profile["id"],
@@ -225,6 +242,11 @@ def main() -> None:
         page.wait_for_selector("text=Microsoft")
         expect_text(page, "privileged", "vendor card privileged count")
         shot(page, "60-catalog-vendors")
+        # The rule set is visible so an auditor can disagree with a specific pattern.
+        page.get_by_role("button", name=re.compile(r"Sensitive-action rule")).click()
+        page.wait_for_selector("text=Include patterns")
+        expect_text(page, "microsoft.directory/users/password/*", "visible include pattern")
+        shot(page, "60b-catalog-rules")
 
         # --- 61. Privileged filter -----------------------------------------------------------
         page.get_by_label("Privileged only").check()

@@ -10,8 +10,9 @@ import type { Column } from '../ui';
 export function basisText(basis: string | null | undefined): string {
   switch (basis) {
     case 'vendor_marked':
+      return 'Vendor: the vendor documents this role as privileged.';
     case 'curated':
-      return 'Curated: the vendor documents this role as privileged.';
+      return 'Curated: broad admin access, curated with a documented rationale.';
     case 'sensitive_action':
       return 'Rule: the role can perform one or more sensitive actions.';
     case 'tier':

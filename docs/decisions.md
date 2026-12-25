@@ -256,3 +256,67 @@ One line per notable choice, with rationale. Newest last.
 - **The dashboard's campaign card and "top access profiles" are computed with grouped aggregates**,
   not per-row loads, so adding campaigns does not turn the dashboard into an N+1 query. A campaign
   counts as "due soon" when its due date is within seven days; overdue is reported separately.
+
+## Phase F — SaaS role catalog and explainable privileged classification
+
+- **The catalog is shipped, versioned data — not live discovery.** Every role is a row in a JSON
+  file under `backend/app/data/role_catalog/`, loaded by an idempotent loader (validate → upsert
+  by `(vendor_code, key)` → mark missing roles `retired_at`, never delete a linked role). No
+  runtime code calls a vendor site. The alternative — scraping or calling vendor APIs at sync
+  time — would make the privileged flag depend on a third party's availability, change log and
+  terms, and would give an air-gapped deployment a different answer than a connected one. A human
+  runs `scripts/build_entra_catalog.py` when Microsoft changes its page; `POST /api/catalog/reload`
+  then shows the diff (`created / updated / retired / unchanged`). This mirrors SailPoint's
+  "source-aligned" entitlement types, which are likewise imported as a customer-maintained
+  dataset rather than discovered live.
+- **The privileged flag is a visible rule, not a label.** Microsoft's `isPrivileged` semantics
+  ("the role contains at least one sensitive resource action") are implemented with our own
+  pattern list, `sensitive-actions.json` (`include` / `exclude` globs over `microsoft.directory`
+  actions), because Microsoft does not publish the sensitive-action list. The rule set is served
+  at `GET /api/catalog/rules` and rendered in the UI, so an auditor can disagree with a specific
+  pattern instead of a black box. `privileged_basis` is one of `sensitive_action` (a pattern
+  matched; `privileged_detail` names the matching actions), `vendor_marked` (the vendor text
+  labels the role privileged — used for GitHub/Okta/Slack/Google where no action vocabulary
+  exists), or `curated` (below). A non-privileged role carries no basis: the basis explains *why
+  privileged*, and `null` is the honest answer otherwise.
+- **A small curated set, each with a vendor sentence as rationale.** Eight roles grant broad
+  access but contain no directory action that matches a pattern: Exchange, SharePoint, Intune,
+  Teams, Dynamics 365, Power Platform, Windows 365 and Domain Name Administrator. They are marked
+  `privileged_basis = "curated"` with the vendor's own description as `rationale` and are listed
+  in the data README. The brief allowed up to ten; every privileged flag in the UI still traces
+  to a single sentence.
+- **Tenant overrides are a separate table, never an edit to shipped data.**
+  `catalog_role_overrides (catalog_role_id PK, privileged, notes, updated_by, updated_at)`; the
+  effective flag is `override ?? shipped`. A reload therefore cannot clobber an operator's
+  decision, and the UI shows both ("shipped: privileged · overridden to not privileged"). An
+  override does not retroactively clear `is_privileged` on linked entitlements: the flag is
+  monotonic by design (next bullet), and a revoked privilege is a governance decision that the
+  campaign flow records with a reviewer behind it.
+- **A link only ever raises `is_privileged`; it never lowers it.** An entitlement flagged by an
+  admin or by a previous classification keeps that flag after an override or an unlink — silently
+  un-flagging access because of a data refresh is the failure mode the flag exists to prevent.
+  Descriptions are filled from the vendor text only when empty (`Per <Vendor> <Product>:` … source
+  link), so operator-written text is never replaced.
+- **Pattern suggestions are recorded, previewed and applied by a human — never auto-linked.**
+  `catalog_key` (confidence 1.0) and normalised exact name with a connector-type vendor preference
+  (1.0) auto-link when `auto_link_enabled`; admin naming patterns (0.6) produce a *pending*
+  suggestion with no privilege effect. Accepting promotes it to a `manual` link with full effects;
+  dismissing sets `dismissed = true` so the same suggestion does not return on the next sync. The
+  dry run (`POST /api/catalog/auto-link {dry_run: true}`) writes nothing. The sync hook runs
+  `catalog.apply_to_source` after a successful apply and records one `catalog.apply` audit entry
+  per run (`linked / flagged / suggested`); a catalog failure is logged and audited but never
+  fails the sync.
+- **Entra directory roles are ingested as `role` entitlements with a `catalog_key`.** The Graph
+  connector reads `/users/{id}/transitiveMemberOf/microsoft.graph.directoryRole` and emits
+  `name = displayName`, `entitlement_type = "role"`, `attributes = {role_template_id,
+  assignment_type: "active", catalog_key: "microsoft-entra-id/<template id>"}`, so the link is
+  made by the highest-confidence rule without any name matching. PIM eligible assignments are out
+  of scope (the brief says so); only active assignments are shown.
+- **Where the catalog appears in the UI is a decision about where decisions are made.** The Role
+  Catalog page (`/catalog`, all roles; write actions admin-only) is the reference view, but the
+  flag also surfaces in the entitlement drawer, the entitlements list (vendor-role column and
+  filter), certification items (queue, items tab, decision modal, My Reviews — the badge names the
+  catalog role and tooltips its description), the access-profile drawer ("Privileged via catalog")
+  and the dashboard KPI ("n via catalog", "Privileged by vendor"). SailPoint shows the
+  source-aligned type on the access item for the same reason: a reviewer who has to leave the
+  campaign to understand *why* something is privileged usually does not.

@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { CatalogRoleDrawer, PrivilegedExplained } from '../components/catalog/CatalogRoleDrawer';
 import { CatalogAdminPanel } from '../components/catalog/CatalogAdminPanel';
+import { CatalogRulesCard } from '../components/catalog/CatalogRulesCard';
 import { Badge, Button, Card, DataTable, PageSkeleton, Select, Tabs, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 
@@ -112,6 +113,7 @@ export function RoleCatalog() {
         <CatalogAdminPanel onChanged={refresh} />
       ) : (
         <>
+          <CatalogRulesCard />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(vendors.data?.items ?? []).map((item) => {
               const active = vendor === item.code;

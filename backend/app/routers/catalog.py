@@ -94,8 +94,7 @@ async def list_roles(
     items = [
         CatalogRoleList.from_role(
             role,
-            vendor=vendor_row.vendor if vendor_row else None,
-            product=vendor_row.product if vendor_row else None,
+            vendor=CatalogVendorOut.model_validate(vendor_row) if vendor_row else None,
             privileged=effective_privileged(role),
             linked_count=linked,
         )
@@ -126,6 +125,8 @@ async def get_role(
         vendor_code=role.vendor_code,
         vendor=vendor.vendor if vendor else None,
         product=vendor.product if vendor else None,
+        reviewed_at=vendor.reviewed_at if vendor else None,
+        docs_url=vendor.docs_url if vendor else None,
         name=role.name,
         category=role.category,
         tier=role.tier,  # type: ignore[arg-type]

@@ -188,8 +188,18 @@ async def test_meta_and_rules(admin) -> None:
     assert set(meta) == {"version", "loaded_at", "role_count"}
     assert meta["role_count"] == 215
     rules = (await admin.get("/api/catalog/rules")).json()
+    # Pinned key set: the Role Catalog page renders the rule set from these fields.
+    assert set(rules) == {
+        "schema_version",
+        "description",
+        "source_url",
+        "scope_namespace",
+        "include",
+        "exclude",
+    }
     assert rules["include"] and rules["exclude"]
     assert rules["scope_namespace"] == "microsoft.directory"
+    assert rules["source_url"].startswith("https://learn.microsoft.com/")
 
 
 @pytest.mark.asyncio
