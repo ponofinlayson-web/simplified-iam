@@ -23,10 +23,22 @@ import {
   useToast,
 } from '../ui';
 
-const SECURITY_OPTIONS: { value: string; label: string }[] = [
-  { value: 'none', label: 'None (plain SMTP)' },
-  { value: 'starttls', label: 'STARTTLS (upgrade after connect)' },
-  { value: 'ssl', label: 'Implicit TLS / SSL' },
+const SECURITY_OPTIONS: { value: string; label: string; help: string }[] = [
+  {
+    value: 'none',
+    label: 'None (plain SMTP)',
+    help: 'No encryption. Use only for a trusted relay on a private network or a local sink.',
+  },
+  {
+    value: 'starttls',
+    label: 'STARTTLS',
+    help: 'Start in plain, then upgrade to TLS after connecting (port 587 usually).',
+  },
+  {
+    value: 'ssl',
+    label: 'SSL / TLS',
+    help: 'TLS from the first byte (implicit TLS, port 465 usually).',
+  },
 ];
 
 const AUTH_OPTIONS: { value: string; label: string }[] = [
@@ -442,7 +454,13 @@ export function EmailSettingsModal({
               data-testid="email-port"
             />
           </Field>
-          <Field label="Connection security">
+          <Field
+            label="Connection security"
+            hint={
+              SECURITY_OPTIONS.find((option) => option.value === draft.security)?.help ??
+              'How the connection to the server is encrypted.'
+            }
+          >
             <Select
               value={draft.security}
               onChange={(event) => patch({ security: event.target.value })}

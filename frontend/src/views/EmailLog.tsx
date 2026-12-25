@@ -37,6 +37,30 @@ function templateLabel(key: string | null) {
   return TEMPLATE_LABELS[key] ?? key;
 }
 
+const PREVIEW_FALLBACK_HEIGHT = 448;
+const PREVIEW_MAX_HEIGHT = 640;
+
+function HtmlPreview({ html, messageId }: { html: string; messageId: number }) {
+  // Sized to its document so the mail's button is never cut off. Measuring needs same-origin;
+  // with no `allow-scripts` the framed document cannot run anything, so it stays inert.
+  const [height, setHeight] = useState(PREVIEW_FALLBACK_HEIGHT);
+  return (
+    <iframe
+      key={messageId}
+      title="HTML preview"
+      sandbox="allow-same-origin"
+      srcDoc={html}
+      onLoad={(event) => {
+        const doc = event.currentTarget.contentDocument;
+        if (doc) setHeight(Math.min(doc.documentElement.scrollHeight, PREVIEW_MAX_HEIGHT));
+      }}
+      style={{ height: `${height}px` }}
+      className="w-full rounded border border-slate-200 dark:border-slate-800"
+      data-testid="email-html-preview"
+    />
+  );
+}
+
 export function EmailLog() {
   const { toast } = useToast();
   const [status, setStatus] = useState('');
@@ -264,13 +288,7 @@ export function EmailLog() {
               ) : null}
             </dl>
             {detail.body_html ? (
-              <iframe
-                title="HTML preview"
-                sandbox=""
-                srcDoc={detail.body_html}
-                className="h-72 w-full rounded border border-slate-200 dark:border-slate-800"
-                data-testid="email-html-preview"
-              />
+              <HtmlPreview html={detail.body_html} messageId={detail.id} />
             ) : null}
             <div>
               <p className="label">Text version</p>
