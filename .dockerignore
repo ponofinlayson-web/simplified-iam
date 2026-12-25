@@ -12,6 +12,8 @@
 **/.pytest_cache
 **/.ruff_cache
 **/data
+# ...but keep the shipped role catalog (it is code-adjacent data, not runtime state)
+!backend/app/data/role_catalog
 **/*.db
 **/*.sqlite
 **/*.sqlite3

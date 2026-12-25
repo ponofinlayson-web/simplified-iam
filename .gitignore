@@ -24,6 +24,10 @@ frontend/dist/
 
 # Data & runtime
 data/
+# ...except the shipped role catalog (versioned data, not runtime state)
+!backend/app/data/
+backend/app/data/*
+!backend/app/data/role_catalog/
 *.db
 *.db-journal
 *.sqlite
