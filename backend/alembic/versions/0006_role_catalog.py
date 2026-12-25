@@ -42,14 +42,19 @@ def upgrade() -> None:
             sa.Column("reviewed_at", sa.String(length=10), nullable=False),
             sa.Column("role_count", sa.Integer(), nullable=False),
             sa.Column("privileged_count", sa.Integer(), nullable=False),
+            # F2 columns: the application loader this migration runs maps the current model, so the
+            # tables must already carry them (migration 0009 adds them to pre-F2 databases).
+            sa.Column("enabled", sa.Boolean(), nullable=True),
             sa.PrimaryKeyConstraint("code"),
         )
+        op.create_index("ix_catalog_vendors_enabled", "catalog_vendors", ["enabled"])
     if "catalog_roles" not in existing:
         op.create_table(
             "catalog_roles",
             sa.Column("id", sa.Integer(), nullable=False),
             sa.Column("vendor_code", sa.String(length=64), nullable=False),
             sa.Column("key", sa.String(length=128), nullable=False),
+            sa.Column("origin", sa.String(length=16), nullable=False, server_default="native"),
             sa.Column("name", sa.String(length=255), nullable=False),
             sa.Column("description", sa.Text(), nullable=False),
             sa.Column("summary", sa.Text(), nullable=True),
@@ -64,6 +69,9 @@ def upgrade() -> None:
             sa.Column("attributes", sa.JSON(), nullable=False),
             sa.Column("actions", sa.JSON(), nullable=False),
             sa.Column("retired_at", sa.DateTime(), nullable=True),
+            sa.Column("created_by", sa.String(length=255), nullable=True),
+            sa.Column("created_at", sa.DateTime(), nullable=True),
+            sa.Column("updated_at", sa.DateTime(), nullable=True),
             sa.ForeignKeyConstraint(
                 ["vendor_code"], ["catalog_vendors.code"], ondelete="CASCADE"
             ),
@@ -73,6 +81,7 @@ def upgrade() -> None:
         with op.batch_alter_table("catalog_roles", schema=None) as batch_op:
             batch_op.create_index("ix_catalog_roles_vendor", ["vendor_code"])
             batch_op.create_index("ix_catalog_roles_privileged", ["privileged"])
+            batch_op.create_index("ix_catalog_roles_origin", ["origin"])
     if "catalog_role_overrides" not in existing:
         op.create_table(
             "catalog_role_overrides",

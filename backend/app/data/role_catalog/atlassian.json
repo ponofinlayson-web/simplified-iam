@@ -1,0 +1,121 @@
+{
+  "code": "atlassian",
+  "description_license": "summary",
+  "docs_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+  "enabled_by_default": false,
+  "license_note": "Atlassian's support pages are not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. The brief's starting URLs (security-and-access-policies/… and organization-administration/docs/organization-roles/) return 404 today; this page is the vendor's current reference for Atlassian Administration roles (Centralized user management). Reviewed 2026-12-25; page dateModified 2026-11-03.",
+  "product": "Cloud administration",
+  "reviewed_at": "2026-11-03",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "organization",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Identity",
+      "description": "The highest level of admin: organization admins manage users, groups, apps and security for the whole organization, can verify domains and manage managed accounts, configure SSO and two-step verification, manage API keys, and have limited access to billing. Only organization admins can add or manage other organization admins.",
+      "is_default": false,
+      "key": "organization-admin",
+      "name": "Organization admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor calls the organization admin the highest level of admin: the role manages users, groups, apps and security for the organization, including SSO, password policies, two-step verification and API keys.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "owner"
+    },
+    {
+      "attributes": {
+        "scope": "unit",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Identity",
+      "description": "A delegated administrator responsible for managing a unit within an organization. Unit admins manage their team's tools and access inside their unit's boundary without broad organization-level permissions; only organization admins (or existing unit admins for that unit) can assign or remove the role.",
+      "is_default": false,
+      "key": "unit-admin",
+      "name": "Unit admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes the unit admin as a delegated administrator who manages users, groups, app access and settings within a unit, including the ability to make other users unit admins in that unit.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "site",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Identity",
+      "description": "Site admins manage a site in an organization: adding new apps to the site, managing Marketplace apps installed on the site, and managing users, groups and settings of the site, with limited access to manage billing. Only organization admins can assign the role or remove it.",
+      "is_default": false,
+      "key": "site-admin",
+      "name": "Site admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that site admins manage users, groups, apps and settings of a site and can add apps and Marketplace apps, with limited access to billing.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "app",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Identity",
+      "description": "A user access admin manages user access to a specific app, for example a Confluence user access admin manages access to Confluence. The role does not automatically grant access to the app it administers, and only organization admins can assign or remove it.",
+      "is_default": false,
+      "key": "user-access-admin",
+      "name": "User access admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that a user access admin manages user access to a specific app, including approving or denying access requests and adding or removing users from that app.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "app",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Application",
+      "description": "An app admin administers settings in a specific app and has no access to Atlassian Administration. With the exception of the Jira family, app admins can access the content within the app they administer; they can configure the app's settings and add free Marketplace apps.",
+      "is_default": false,
+      "key": "app-admin",
+      "name": "App admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that an app admin can configure settings of a specific app and make project and space admins within it; for most apps the role also grants access to the app's content.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "app",
+        "granted_via": "Atlassian Administration"
+      },
+      "category": "Collaboration",
+      "description": "The user role granted by organization admins (or automatically, together with the app admin role, for every app in the organization). An organization admin role on its own does not grant app access; the user role is granted separately and gives day-to-day access to an app without administration rights.",
+      "is_default": true,
+      "key": "app-user",
+      "name": "App user (user role)",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor explains that admin roles do not grant app access by themselves and that the user role is granted separately; the user role carries no administrative permissions.",
+      "rationale": null,
+      "source_url": "https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/",
+      "summary": null,
+      "tier": "member"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Atlassian"
+}

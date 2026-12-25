@@ -1,0 +1,85 @@
+{
+  "code": "datadog",
+  "description_license": "summary",
+  "docs_url": "https://docs.datadoghq.com/account_management/rbac/",
+  "enabled_by_default": false,
+  "license_note": "Datadog's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. The three managed roles are the complete default role set; the permission list (which permission each role holds) is linked per role rather than reproduced. Reviewed 2026-12-25; page dateModified 2026-11-13.",
+  "product": "Observability platform",
+  "reviewed_at": "2026-11-13",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "organization",
+        "managed": true
+      },
+      "category": "Identity",
+      "description": "Users have access to billing information and the ability to revoke API keys, can manage users, configure read-only dashboards and promote standard users to administrators. The role inherits every permission of the Standard and Read Only roles and adds permissions for sensitive user, organization, billing and usage assets.",
+      "is_default": false,
+      "key": "datadog-admin-role",
+      "name": "Datadog Admin Role",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that Datadog Admin users can access billing, revoke API and application keys, manage users and promote standard users to administrators.",
+      "rationale": null,
+      "source_url": "https://docs.datadoghq.com/account_management/rbac/",
+      "summary": null,
+      "tier": "owner"
+    },
+    {
+      "attributes": {
+        "scope": "organization",
+        "managed": true
+      },
+      "category": "Other",
+      "description": "Users can view and modify all monitoring features Datadog offers, such as dashboards, monitors, events and notebooks, and can invite other users to organizations. The role inherits every Read Only permission.",
+      "is_default": true,
+      "key": "datadog-standard-role",
+      "name": "Datadog Standard Role",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Standard users as able to view and modify monitoring features such as dashboards, monitors, events and notebooks; user management and billing stay with the Admin role.",
+      "rationale": null,
+      "source_url": "https://docs.datadoghq.com/account_management/rbac/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "organization",
+        "managed": true
+      },
+      "category": "Other",
+      "description": "Users do not have access to edit within Datadog. The role is useful to share specific read-only views with a client, or when a member of one business unit needs to share a dashboard with someone outside their unit.",
+      "is_default": false,
+      "key": "datadog-read-only-role",
+      "name": "Datadog Read Only Role",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that Read Only users have no edit access within Datadog.",
+      "rationale": null,
+      "source_url": "https://docs.datadoghq.com/account_management/rbac/",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "scope": "organization",
+        "managed": false
+      },
+      "category": "Identity",
+      "description": "A role an organization creates to combine permissions into a persona, for example a billing administrator. Only users with the User Access Manage permission can create or edit roles; a custom role receives new permissions only when Automatic Updates selects a managed role to follow.",
+      "is_default": false,
+      "key": "datadog-custom-role",
+      "name": "Custom role",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that creating or editing roles requires the User Access Manage permission and that a custom role defines which account permissions its users receive.",
+      "rationale": null,
+      "source_url": "https://docs.datadoghq.com/account_management/rbac/permissions/",
+      "summary": null,
+      "tier": "admin"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Datadog"
+}

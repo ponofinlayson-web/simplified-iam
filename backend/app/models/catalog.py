@@ -37,6 +37,8 @@ class CatalogVendor(Base):
     reviewed_at: Mapped[str] = mapped_column(String(10), nullable=False)
     role_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     privileged_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # ``None`` only until the loader's first seed, which applies the file's enabled_by_default.
+    enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True, index=True)
 
     roles: Mapped[list[CatalogRole]] = relationship(  # noqa: RUF012
         "CatalogRole", back_populates="vendor_ref", cascade="all, delete-orphan"
@@ -44,13 +46,19 @@ class CatalogVendor(Base):
 
 
 class CatalogRole(Base):
-    """One built-in role of a vendor, with its explainable privileged flag."""
+    """One built-in role of a vendor, with its explainable privileged flag.
+
+    ``origin`` is ``native`` for shipped roles and ``custom`` for roles a tenant created inside
+    a vendor. Only native roles are touched by the loader; custom roles behave like native ones
+    everywhere else (links, overrides, classification, reviews).
+    """
 
     __tablename__ = "catalog_roles"
     __table_args__ = (
         UniqueConstraint("vendor_code", "key", name="uq_catalog_role_vendor_key"),
         Index("ix_catalog_roles_vendor", "vendor_code"),
         Index("ix_catalog_roles_privileged", "privileged"),
+        Index("ix_catalog_roles_origin", "origin"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -58,6 +66,7 @@ class CatalogRole(Base):
         ForeignKey("catalog_vendors.code", ondelete="CASCADE"), nullable=False
     )
     key: Mapped[str] = mapped_column(String(128), nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False, default="native")
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -68,10 +77,13 @@ class CatalogRole(Base):
     privileged_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    source_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
     attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     actions: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
     retired_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     vendor_ref: Mapped[CatalogVendor] = relationship("CatalogVendor", back_populates="roles")
     override: Mapped[CatalogRoleOverride | None] = relationship(

@@ -14,10 +14,23 @@ Only the dev script may touch the network, and only when a human runs it.
 | `okta.json` | Okta platform | 14 | `summary` |
 | `github.json` | GitHub (repository + organization) | 13 | `cc-by-4.0` (verbatim) |
 | `slack.json` | Slack | 30 | `summary` |
+| `atlassian.json` | Atlassian cloud administration | 6 | `summary` |
+| `gitlab.json` | GitLab (groups and projects) | 8 | `summary` |
+| `datadog.json` | Datadog | 4 | `summary` |
+| `zendesk.json` | Zendesk Support | 6 | `summary` |
+| `aws.json` | AWS IAM job functions | 11 | `summary` |
 | `sensitive-actions.json` | — (Entra rule set) | — | own work |
 
-Total: **215 roles**. After the seed, 62 carry `privileged = true`: 21 Entra roles by
-`sensitive_action`, 8 Entra roles by `curated`, 33 roles of the other vendors by `vendor_marked`.
+Total: **250 roles**. After the seed, 83 carry `privileged = true`: 21 Entra roles by
+`sensitive_action`, 8 Entra roles by `curated`, 54 roles of the other vendors by
+`vendor_marked`. The five F2 vendors are disabled by default (`enabled_by_default: false`); see
+[Per-vendor enablement](#per-vendor-enablement) for how a tenant turns them on.
+
+## Per-vendor enablement
+
+`enabled_by_default` (optional bool, default `true`) is the value a vendor's `CatalogVendor.enabled`
+column takes the first time the loader seeds it. It is only used on **first sight** of a vendor:
+a tenant's `PATCH /api/catalog/vendors/{code}` choice is never overwritten by a reload.
 
 ## Schema
 
@@ -31,6 +44,7 @@ docs_url                     # the vendor page this file was built from
 description_license          # "cc-by-4.0" (verbatim text) | "summary" (our own words)
 license_note                 # why, plus attribution
 reviewed_at                  # ISO date the source page was read
+enabled_by_default           # optional bool (default true): enabled on first seed only
 roles: [CatalogRole, ...]
 ```
 
@@ -79,6 +93,32 @@ actions                      # Entra only: the published permission actions
   <https://slack.com/help/articles/201314026-Permissions-by-role-in-Slack> (read 2026-12-24).
   The article 360042446274 named in the brief 404s; the roles live in the two pages above.
   Summaries only.
+- **Atlassian** — <https://support.atlassian.com/user-management/docs/what-are-the-different-types-of-admin-roles/>
+  ("What are the different types of admin roles?", `dateModified` 2026-11-03). The brief's two
+  starting URLs (`security-and-access-policies/docs/understand-atlassian-account-roles/` and
+  `organization-administration/docs/organization-roles/`) both return 404; this page is the
+  vendor's current role reference (Centralized user management: Organization admin, Unit admin,
+  Site admin, User access admin, App admin). Summaries only.
+- **GitLab** — <https://docs.gitlab.com/user/permissions/> ("Roles and permissions", read
+  2026-12-25, the page prints no last-updated date). The default-roles table lists eight roles
+  (Minimal Access, Guest, Planner, Reporter, Security Manager, Developer, Maintainer, Owner).
+  Summaries only: GitLab's docs licence could not be confirmed on the page, so no text is quoted.
+- **Datadog** — <https://docs.datadoghq.com/account_management/rbac/> ("Access Control",
+  `dateModified` 2026-11-13) and the roles section of
+  <https://docs.datadoghq.com/account_management/rbac/permissions/>. Three managed roles (Datadog
+  Admin / Standard / Read Only Role) plus the custom-role concept; the per-permission table is
+  not reproduced. Summaries only.
+- **Zendesk** — <https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support>
+  ("Understanding standard user roles for Zendesk Support", page `dateModified` 2026-03-04,
+  API `updated_at` 2026-09-29) and <https://support.zendesk.com/hc/en-us/articles/4408832171034-About-team-member-product-roles-and-access>
+  (read 2026-10-20) for Light agent and Contributor. The article `4408886193818` named in the
+  brief ("Assigning roles to agents") returns 404 today. Summaries only.
+- **AWS** — <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html>
+  ("AWS managed policies for job functions", read 2026-12-25; the page prints no date). Replaces
+  **Zoom**: `support.zoom.com` could not be read (its search requires sign-in and knowledge-base
+  ids are not discoverable without it; the brief's starting URL is a JavaScript shell), so the
+  brief's first fallback is used. The policies are job functions rather than roles; each entry
+  maps one managed policy (`attributes.aws_managed_policy`) and links to its page section.
 
 ## Licensing
 
@@ -123,9 +163,9 @@ Administrator, Domain Name Administrator). The build script refuses to regenerat
 is no longer a verbatim sentence of the vendor description.
 
 **Tier** (`owner | admin | member | other`): `owner` is the one role that owns the whole tenant
-(Global Administrator, Super Admin, Primary Owner, organization owner); `admin` for
-administrative roles; `member` for the role every user gets (Slack Full Member, Google Member);
-`other` for readers and guests.
+(Global Administrator, Super Admin, Primary Owner, organization owner, AWS AdministratorAccess);
+`admin` for administrative roles; `member` for the role every user gets (Slack Full Member, Google
+Member); `other` for readers and guests.
 
 ## Refresh procedure
 
@@ -134,6 +174,7 @@ administrative roles; `member` for the role every user gets (Slack Full Member, 
 2. Regenerate: `python3 scripts/build_entra_catalog.py /tmp/permissions-reference.html`
    (writes `microsoft-entra-id.json` with `privileged: null`; the loader computes the flag).
 3. For the other vendors, edit the JSON by hand from the source pages above, bump
-   `reviewed_at`, and keep the licence rule.
+   `reviewed_at`, and keep the licence rule. Adding a vendor is adding a file: the loader
+   discovers every `*.json` in this directory except `sensitive-actions.json`.
 4. `cd backend && uv run pytest tests/test_role_catalog.py` (data validation), then run the app
    and `POST /api/catalog/reload` to see the diff summary.

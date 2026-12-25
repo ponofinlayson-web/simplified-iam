@@ -36,14 +36,17 @@ from app.services.catalog.privilege import detail_for, sensitive_actions
 logger = logging.getLogger("simplified-iam.catalog")
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "role_catalog"
-VENDOR_FILES = (
-    "microsoft-entra-id.json",
-    "google-workspace.json",
-    "okta.json",
-    "github.json",
-    "slack.json",
-)
-CATALOG_VERSION = "2026.11.03-1"
+EXCLUDED_FILES = frozenset({"sensitive-actions.json"})
+CATALOG_VERSION = "2026.12.25-1"
+
+
+def vendor_files(data_dir: Path = DATA_DIR) -> list[Path]:
+    """Every shipped vendor file, sorted by name (adding a vendor is adding a file)."""
+    return sorted(
+        path
+        for path in data_dir.glob("*.json")
+        if path.is_file() and path.name not in EXCLUDED_FILES
+    )
 
 
 @dataclass
@@ -63,14 +66,9 @@ def read_vendor_file(path: Path) -> CatalogVendorData:
     return CatalogVendorData.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
-def load_vendor_documents() -> list[CatalogVendorData]:
+def load_vendor_documents(data_dir: Path = DATA_DIR) -> list[CatalogVendorData]:
     """Every shipped vendor document, validated."""
-    documents: list[CatalogVendorData] = []
-    for name in VENDOR_FILES:
-        path = DATA_DIR / name
-        if path.is_file():
-            documents.append(read_vendor_file(path))
-    return documents
+    return [read_vendor_file(path) for path in vendor_files(data_dir)]
 
 
 def catalog_version() -> str:
@@ -129,6 +127,9 @@ def load_catalog_sync(session: Session, *, actor: str = "system") -> LoadResult:
         vendor.description_license = document.description_license
         vendor.license_note = document.license_note
         vendor.reviewed_at = document.reviewed_at
+        if vendor.enabled is None:
+            # First sight only: a tenant's enable/disable choice survives every reload.
+            vendor.enabled = document.enabled_by_default
 
         for role_data in document.roles:
             seen_keys.add((document.code, role_data.key))
@@ -178,7 +179,13 @@ def load_catalog_sync(session: Session, *, actor: str = "system") -> LoadResult:
         session.add(meta)
     meta.version = catalog_version()
     meta.loaded_at = now
-    meta.role_count = int(session.scalar(select(func.count()).select_from(CatalogRole)) or 0)
+    # ``queries`` imports this module; the local import keeps the dependency one-directional.
+    from app.services.catalog.queries import active_role_clause
+
+    meta.role_count = int(
+        session.scalar(select(func.count()).select_from(CatalogRole).where(active_role_clause()))
+        or 0
+    )
     result.role_count = meta.role_count
     session.flush()
     logger.info(
@@ -195,7 +202,10 @@ def load_catalog_sync(session: Session, *, actor: str = "system") -> LoadResult:
 def _mark_retired(
     session: Session, seen_keys: set[tuple[str, str]], now: datetime, result: LoadResult
 ) -> None:
-    """Retire roles that are gone from the files, unless an entitlement still links to them."""
+    """Retire roles that are gone from the files, unless an entitlement still links to them.
+
+    Custom roles are not shipped, so they are never candidates; they belong to the tenant.
+    """
     linked_role_ids = set(
         session.execute(
             select(EntitlementCatalogLink.catalog_role_id).where(
@@ -205,7 +215,9 @@ def _mark_retired(
         .scalars()
         .all()
     )
-    for row in session.execute(select(CatalogRole)).scalars().all():
+    for row in (
+        session.execute(select(CatalogRole).where(CatalogRole.origin == "native")).scalars().all()
+    ):
         if (row.vendor_code, row.key) in seen_keys:
             continue
         if row.id in linked_role_ids:
@@ -261,8 +273,8 @@ async def reload_catalog(db: AsyncSession, *, actor: str = "system") -> LoadResu
 __all__ = [
     "CATALOG_VERSION",
     "DATA_DIR",
+    "EXCLUDED_FILES",
     "LoadResult",
-    "VENDOR_FILES",
     "catalog_version",
     "ensure_seeded",
     "flag_for",
@@ -271,4 +283,5 @@ __all__ = [
     "load_vendor_documents",
     "read_vendor_file",
     "reload_catalog",
+    "vendor_files",
 ]

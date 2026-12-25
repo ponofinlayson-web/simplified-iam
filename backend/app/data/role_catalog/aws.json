@@ -1,0 +1,211 @@
+{
+  "code": "aws",
+  "description_license": "summary",
+  "docs_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html",
+  "enabled_by_default": false,
+  "license_note": "AWS documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. AWS ships these as AWS managed policies for job functions rather than as roles; each entry maps one job function policy. Zoom was the brief's intended fifth vendor but its support centre could not be read (search requires sign-in, knowledge-base ids are not discoverable), so AWS is the documented fallback. The page prints no last-updated date, so reviewed_at is the fetch date.",
+  "product": "IAM job functions",
+  "reviewed_at": "2026-12-25",
+  "roles": [
+    {
+      "attributes": {
+        "aws_managed_policy": "AdministratorAccess",
+        "job_function": "Administrator"
+      },
+      "category": "Identity",
+      "description": "This user has full access and can delegate permissions to every service and resource in AWS. The policy grants all actions for all AWS services and for all resources in the account.",
+      "is_default": false,
+      "key": "aws-administratoraccess",
+      "name": "Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: full access and the ability to delegate permissions to every service and resource in AWS.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_administrator",
+      "summary": null,
+      "tier": "owner"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "Billing",
+        "job_function": "Billing"
+      },
+      "category": "Compliance",
+      "description": "This user needs to view billing information, set up payments and authorize payments, and can monitor the costs accumulated for the entire AWS service. The policy grants full permissions for managing billing, costs, payment methods, budgets and reports.",
+      "is_default": false,
+      "key": "aws-billing",
+      "name": "Billing",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: view billing information, set up payments and authorize payments for the whole account.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_accounts-payable",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "DatabaseAdministrator",
+        "job_function": "Database administrator"
+      },
+      "category": "Data",
+      "description": "This user sets up, configures and maintains databases in the AWS Cloud. The policy grants permissions to create, configure and maintain databases, including Amazon DynamoDB, Amazon RDS and Amazon Redshift.",
+      "is_default": false,
+      "key": "aws-databaseadministrator",
+      "name": "Database administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: set up, configure and maintain the account's cloud databases.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_database-administrator",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "DataScientist",
+        "job_function": "Data scientist"
+      },
+      "category": "Data",
+      "description": "This user runs Hadoop jobs and queries, and accesses and analyzes information for data analytics and business intelligence. The policy grants permissions to create, manage and run queries on an Amazon EMR cluster and perform analytics with tools such as Amazon QuickSight.",
+      "is_default": false,
+      "key": "aws-datascientist",
+      "name": "Data scientist",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: run Hadoop jobs and queries and analyze data; no user, role or billing administration.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_data-scientist",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "PowerUserAccess",
+        "job_function": "Developer power user"
+      },
+      "category": "Application",
+      "description": "This user performs application development tasks and can create and configure resources and services that support AWS-aware application development. The policy allows all actions for all services and resources except IAM, AWS Organizations and AWS Account Management, plus permission to create a service-linked role.",
+      "is_default": false,
+      "key": "aws-poweruseraccess",
+      "name": "Developer power user",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: create and configure application resources; the policy explicitly excludes IAM, Organizations and Account Management.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_developer-power-user",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "NetworkAdministrator",
+        "job_function": "Network administrator"
+      },
+      "category": "Other",
+      "description": "This user is tasked with setting up and maintaining AWS network resources. The policy grants permissions to create and maintain network resources such as Amazon EC2, AWS Direct Connect, Route 53, Amazon CloudFront, Elastic Load Balancing and Amazon VPC.",
+      "is_default": false,
+      "key": "aws-networkadministrator",
+      "name": "Network administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: set up and maintain the account's network resources, including VPCs, load balancers and DNS.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_network-administrator",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "ReadOnlyAccess",
+        "job_function": "Read-only access"
+      },
+      "category": "Other",
+      "description": "This user requires read-only access to every resource in an AWS account, including read access to data in storage services like Amazon S3 buckets and Amazon DynamoDB tables. The policy grants permissions to list, get, describe and otherwise view resources and their attributes without mutating functions.",
+      "is_default": false,
+      "key": "aws-readonlyaccess",
+      "name": "Read-only access",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: read-only access to every resource; the policy includes no create or delete actions.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#awsmp_readonlyaccess",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "SecurityAudit",
+        "job_function": "Security auditor"
+      },
+      "category": "Security",
+      "description": "This user monitors accounts for compliance with security requirements and can access logs and events to investigate potential security breaches or potential malicious activity. The policy grants permissions to view configuration data for many AWS services and to review their logs.",
+      "is_default": false,
+      "key": "aws-securityaudit",
+      "name": "Security auditor",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: monitor compliance and review logs and configuration; the policy grants view access rather than changes.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_security-auditor",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "AWSSupportAccess",
+        "job_function": "Support user"
+      },
+      "category": "Other",
+      "description": "This user contacts AWS Support, creates support cases and views the status of existing cases. The policy grants permissions to create and update Support cases.",
+      "is_default": false,
+      "key": "aws-awssupportaccess",
+      "name": "Support user",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: create and view AWS Support cases; no resource permissions.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_support-user",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "SystemAdministrator",
+        "job_function": "System administrator"
+      },
+      "category": "Other",
+      "description": "This user sets up and maintains resources for development operations. The policy grants permissions to create and maintain resources across a large variety of AWS services, including AWS CloudTrail, Amazon CloudWatch, AWS CodeCommit, AWS CodeDeploy, AWS Config, Amazon EC2, AWS IAM, AWS KMS, AWS Lambda and Amazon RDS.",
+      "is_default": false,
+      "key": "aws-systemadministrator",
+      "name": "System administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: set up and maintain development operations resources across many services, including IAM and KMS.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_system-administrator",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "aws_managed_policy": "ViewOnlyAccess",
+        "job_function": "View-only user"
+      },
+      "category": "Other",
+      "description": "This user can view a list of AWS resources and basic metadata in the account across services, but cannot read resource content or metadata that goes beyond the quota and list information. The policy grants List*, Describe*, Get*, View* and Lookup* access to resources.",
+      "is_default": false,
+      "key": "aws-viewonlyaccess",
+      "name": "View-only user",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's use case: view a list of resources and basic metadata; the policy grants only list, describe, get, view and lookup actions.",
+      "rationale": null,
+      "source_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#jf_view-only-user",
+      "summary": null,
+      "tier": "other"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Amazon Web Services"
+}

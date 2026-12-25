@@ -1,0 +1,117 @@
+{
+  "code": "zendesk",
+  "description_license": "summary",
+  "docs_url": "https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support",
+  "enabled_by_default": false,
+  "license_note": "Zendesk's help centre is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. The brief's article id 4408886193818 (\"Assigning roles to agents\") now returns 404; the standard user roles article and the team member product roles article are the vendor's current references. Enterprise plans use custom agent roles instead of the standard Agent role. Reviewed 2026-12-25.",
+  "product": "Support",
+  "reviewed_at": "2026-10-20",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "account"
+      },
+      "category": "Identity",
+      "description": "A type of administrator: there can only be one account owner, usually the person who created the account. Besides everything an administrator can do, the account owner manages subscription changes, billing and payment, and account changes; only the account owner can update their own account owner profile.",
+      "is_default": false,
+      "key": "account-owner",
+      "name": "Account owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that the account owner has access to areas other administrators do not: subscription changes, billing and payment management, and account changes.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support",
+      "summary": null,
+      "tier": "owner"
+    },
+    {
+      "attributes": {
+        "scope": "account"
+      },
+      "category": "Identity",
+      "description": "Agents with additional privileges to manage and customize Zendesk: access to all tickets, business rules (automations, macros, SLAs, triggers, views), apps, reports and settings, plus user management (add, edit, delete, promote to admin), groups and organizations, assuming an end user's identity and creating custom agent roles.",
+      "is_default": false,
+      "key": "administrator",
+      "name": "Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor lists administrative capabilities beyond the agent role: access to all tickets, business rules, settings, user management and the ability to assume an end user's identity.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "account"
+      },
+      "category": "Collaboration",
+      "description": "The bulk of the support staff: agents are assigned tickets and interact with customers to resolve support issues, with privileges defined by admins (for example belonging to more than one group, editing end-user profiles, creating their own macros and views, or moderating help center articles). Enterprise plans use custom agent roles instead.",
+      "is_default": true,
+      "key": "agent",
+      "name": "Agent",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes agents as resolving support requests with ticket access and limited end-user profile editing; administrative features are reserved for admins.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "account",
+        "plan": "Suite Growth or above, or the Light agents add-on"
+      },
+      "category": "Collaboration",
+      "description": "A limited agent role: light agents can be CC'd on tickets, view tickets and add private comments to tickets within their groups. They cannot be assigned to or edit tickets, and they can be given or restricted from permission to view reports, but cannot create or edit a report.",
+      "is_default": false,
+      "key": "light-agent",
+      "name": "Light agent",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Light agent as a limited agent role that can view tickets and add private comments within its groups without being assigned to or editing tickets.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408832171034-About-team-member-product-roles-and-access",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "account",
+        "plan": "Chat Phase 4"
+      },
+      "category": "Collaboration",
+      "description": "A Chat Phase 4 role that provides limited support by viewing and adding private comments to tickets in the user's groups. Contributors do not occupy an agent seat in Support unless they are manually upgraded to an agent role.",
+      "is_default": false,
+      "key": "contributor",
+      "name": "Contributor",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Contributor as limited support: view tickets and add private comments in their groups, without occupying an agent seat.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408832171034-About-team-member-product-roles-and-access",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "account"
+      },
+      "category": "Other",
+      "description": "Also called customers: the people who generate support requests from any of the available support channels. End users have no access to administrator or agent features; they can only submit and track tickets and communicate with agents publicly, so their ticket comments can never be private.",
+      "is_default": true,
+      "key": "end-user",
+      "name": "End user",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that end users have no access to administrator or agent features and can only submit and track tickets with public comments.",
+      "rationale": null,
+      "source_url": "https://support.zendesk.com/hc/en-us/articles/4408883763866-Understanding-standard-user-roles-for-Zendesk-Support",
+      "summary": null,
+      "tier": "other"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Zendesk"
+}

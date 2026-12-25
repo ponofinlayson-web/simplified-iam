@@ -5,6 +5,7 @@
   "license_note": "Google's help content is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. Each role links to its source. Reviewed 2026-12-24.",
   "product": "Admin console",
   "reviewed_at": "2026-12-24",
+  "enabled_by_default": true,
   "roles": [
     {
       "attributes": {},

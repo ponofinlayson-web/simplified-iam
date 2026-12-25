@@ -9,8 +9,20 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.models.catalog import CatalogRole
 
 CatalogTier = Literal["owner", "admin", "member", "other"]
-PrivilegedBasis = Literal["vendor_marked", "sensitive_action", "curated"]
+# ``custom`` is a tenant's own decision for a role it created inside a vendor (Phase F2).
+PrivilegedBasis = Literal["vendor_marked", "sensitive_action", "curated", "custom"]
 DESCRIPTION_LICENSES = ("cc-by-4.0", "summary")
+ROLE_CATEGORIES = (
+    "Identity",
+    "Security",
+    "Application",
+    "Collaboration",
+    "Compliance",
+    "Devices",
+    "Data",
+    "Other",
+)
+ROLE_ORIGINS = ("native", "custom")
 
 
 class CatalogRoleData(BaseModel):
@@ -57,6 +69,7 @@ class CatalogVendorData(BaseModel):
     description_license: str
     license_note: str = ""
     reviewed_at: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    enabled_by_default: bool = True
     roles: list[CatalogRoleData] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -88,6 +101,20 @@ class CatalogVendorOut(BaseModel):
     description_license: str
     reviewed_at: str
     docs_url: str
+    enabled: bool = True
+
+
+class CatalogVendorToggleIn(BaseModel):
+    """Enable or disable a vendor."""
+
+    enabled: bool
+
+
+class CatalogVendorToggleOut(BaseModel):
+    """Result of a vendor toggle: the vendor card plus what the toggle did."""
+
+    vendor: CatalogVendorOut
+    result: dict[str, Any]
 
 
 class CatalogRoleList(BaseModel):
@@ -108,6 +135,7 @@ class CatalogRoleList(BaseModel):
     product: str | None = None
     reviewed_at: str | None = None
     docs_url: str | None = None
+    origin: str = "native"
 
     @classmethod
     def from_role(
@@ -132,7 +160,46 @@ class CatalogRoleList(BaseModel):
             product=vendor.product if vendor else None,
             reviewed_at=vendor.reviewed_at if vendor else None,
             docs_url=vendor.docs_url if vendor else None,
+            origin=role.origin or "native",
         )
+
+
+class CatalogCustomRoleIn(BaseModel):
+    """Payload for creating or replacing a custom role inside a vendor.
+
+    ``key`` is optional on create (derived from the name) and required to change on update.
+    A privileged role must say why: ``privileged_detail`` (shown next to the flag) or
+    ``rationale`` (the stored justification) is required, so the classification stays explainable.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[a-z0-9][a-z0-9-]*$"
+    )
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=4000)
+    summary: str | None = Field(default=None, max_length=255)
+    category: str = Field(default="Other", min_length=1, max_length=64)
+    tier: CatalogTier = "other"
+    privileged: bool = False
+    privileged_detail: str | None = Field(default=None, max_length=2000)
+    rationale: str | None = Field(default=None, max_length=2000)
+    is_default: bool = False
+    source_url: str | None = Field(default=None, max_length=1024, pattern=r"^https?://")
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _privileged_needs_reason(self) -> CatalogCustomRoleIn:
+        if self.privileged and not (
+            (self.privileged_detail or "").strip() or (self.rationale or "").strip()
+        ):
+            raise ValueError("a privileged custom role needs privileged_detail or rationale")
+        if not self.privileged:
+            # A non-privileged role carries no privileged evidence (the flag would be unexplained).
+            self.privileged_detail = None
+            self.rationale = None
+        return self
 
 
 class CatalogRoleOverrideOut(BaseModel):
@@ -287,6 +354,7 @@ def effective_privileged(role: CatalogRole) -> bool:
 
 __all__ = [
     "CatalogAutoLinkIn",
+    "CatalogCustomRoleIn",
     "CatalogLinkIn",
     "CatalogMetaOut",
     "CatalogOverrideIn",
@@ -302,6 +370,8 @@ __all__ = [
     "CatalogVendorData",
     "CatalogVendorOut",
     "CatalogVendorListOut",
+    "CatalogVendorToggleIn",
+    "CatalogVendorToggleOut",
     "LinkedEntitlement",
     "effective_privileged",
 ]

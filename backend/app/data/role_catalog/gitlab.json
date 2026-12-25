@@ -1,0 +1,151 @@
+{
+  "code": "gitlab",
+  "description_license": "summary",
+  "docs_url": "https://docs.gitlab.com/user/permissions/",
+  "enabled_by_default": false,
+  "license_note": "GitLab Docs could not be confirmed on the page as Creative Commons from the static HTML, so the descriptions here are faithful summaries of the vendor text, not quotations. Roles are GitLab's default group and project roles; the page's permission tables per feature are not reproduced. Reviewed 2026-12-25.",
+  "product": "Groups and projects",
+  "reviewed_at": "2026-12-25",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "group"
+      },
+      "category": "Other",
+      "description": "A group-level role that lets a user view limited group information without access to projects. The vendor's group permission tables do not list it because it carries no group permissions.",
+      "is_default": false,
+      "key": "minimal-access",
+      "name": "Minimal Access",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor lists Minimal Access as the role with the fewest permissions: view limited group information without access to projects, and no permissions in the group tables.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "scope": "project"
+      },
+      "category": "Collaboration",
+      "description": "View and comment on issues and epics; the role cannot push code or access the repository, and applies to private and internal projects only.",
+      "is_default": false,
+      "key": "guest",
+      "name": "Guest",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Guest as a role that can view and comment on issues and epics but cannot push code or access the repository.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "project",
+        "introduced_in": "17.7"
+      },
+      "category": "Collaboration",
+      "description": "Create and manage issues, epics, milestones and iterations. The role is focused on project planning and tracking with the ability to view and collaborate on code changes; it does not include all permissions of the other roles.",
+      "is_default": false,
+      "key": "planner",
+      "name": "Planner",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Planner as a planning-focused role that creates and manages issues, epics, milestones and iterations without code push access.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "project"
+      },
+      "category": "Other",
+      "description": "View code, create issues and generate reports. Cannot push code or manage protected branches.",
+      "is_default": false,
+      "key": "reporter",
+      "name": "Reporter",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Reporter as a read-oriented role: view code, create issues and generate reports, without pushing code or managing protected branches.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "project",
+        "status": "beta"
+      },
+      "category": "Security",
+      "description": "View and manage security vulnerabilities, compliance configurations and audit events. The role is focused on security operations without code push access and does not include all permissions of the other roles.",
+      "is_default": false,
+      "key": "security-manager",
+      "name": "Security Manager",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that the Security Manager views and manages security vulnerabilities, compliance configurations and audit events, which are administrative security controls.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "project"
+      },
+      "category": "Application",
+      "description": "Push code to non-protected branches, create merge requests and run CI/CD pipelines. Cannot manage project settings.",
+      "is_default": true,
+      "key": "developer",
+      "name": "Developer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes Developer as a code-contributing role: push to non-protected branches, merge requests and CI/CD pipelines, without project settings management.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "project"
+      },
+      "category": "Application",
+      "description": "Manage branches, merge requests, CI/CD settings and project members. Cannot delete the project.",
+      "is_default": false,
+      "key": "maintainer",
+      "name": "Maintainer",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states that Maintainers manage branches, merge requests, CI/CD settings and project members, which includes controlling who can contribute and how code is protected.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "group"
+      },
+      "category": "Identity",
+      "description": "Full control over the project or group, including deletion and visibility settings.",
+      "is_default": false,
+      "key": "owner",
+      "name": "Owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor gives the Owner full control over the project or group, including deletion and visibility settings.",
+      "rationale": null,
+      "source_url": "https://docs.gitlab.com/user/permissions/",
+      "summary": null,
+      "tier": "owner"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "GitLab"
+}

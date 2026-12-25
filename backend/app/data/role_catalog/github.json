@@ -5,6 +5,7 @@
   "license_note": "GitHub Docs prose is CC BY 4.0; the github/docs repository LICENSE is 'Attribution 4.0 International'. Descriptions are quoted verbatim with the source link per role. Repository roles from 'Repository roles for an organization', organization roles from 'Roles in an organization'. Reviewed 2026-12-24.",
   "product": "Organizations",
   "reviewed_at": "2026-12-24",
+  "enabled_by_default": true,
   "roles": [
     {
       "attributes": {"scope": "repository"},
