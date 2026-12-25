@@ -76,6 +76,52 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = 20.0
     # External base URL of this instance; used to build the default OIDC redirect URL.
     app_base_url: str = "http://localhost:8095"
+    # Outbound email (Phase G). When no email_settings row exists and SIA_SMTP_HOST is set, the
+    # effective configuration comes from these variables and the UI shows it read-only.
+    smtp_enabled: Annotated[bool | None, BeforeValidator(_blank_to_none)] = None
+    smtp_host: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    smtp_port: Annotated[int | None, BeforeValidator(_blank_to_none)] = None
+    smtp_security: Annotated[str, BeforeValidator(_blank_to_default("none"))] = "none"
+    smtp_auth: Annotated[str, BeforeValidator(_blank_to_default("none"))] = "none"
+    smtp_username: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    smtp_password: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    smtp_from_email: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    smtp_from_name: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    smtp_verify_tls: Annotated[bool, BeforeValidator(_blank_to_default("true"))] = True
+    smtp_ca_pem_file: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+
+    @field_validator("smtp_port")
+    @classmethod
+    def _smtp_port_range(cls, value: int | None) -> int | None:
+        if value is None or 1 <= value <= 65535:
+            return value
+        raise ValueError("SIA_SMTP_PORT must be between 1 and 65535")
+
+    @field_validator("smtp_security")
+    @classmethod
+    def _smtp_security_value(cls, value: str) -> str:
+        if value not in {"none", "starttls", "ssl"}:
+            raise ValueError("SIA_SMTP_SECURITY must be one of none, starttls, ssl")
+        return value
+
+    @field_validator("smtp_auth")
+    @classmethod
+    def _smtp_auth_value(cls, value: str) -> str:
+        if value not in {"none", "password"}:
+            raise ValueError("SIA_SMTP_AUTH must be one of none, password")
+        return value
+
+    @property
+    def smtp_ca_pem(self) -> str | None:
+        """PEM text read from ``SIA_SMTP_CA_PEM_FILE`` (empty when unset or unreadable)."""
+        if not self.smtp_ca_pem_file:
+            return None
+        try:
+            text = Path(self.smtp_ca_pem_file).read_text(encoding="utf-8")
+        except OSError:
+            return None
+        return text if "-----BEGIN" in text else None
+
     # Microsoft Entra ID single sign-on (independent of an Entra *source*).
     # None = enabled when tenant + client id + secret are present; False forces the flow off
     # without deleting credentials; True still requires them.

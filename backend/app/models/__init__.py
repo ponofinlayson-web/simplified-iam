@@ -12,6 +12,7 @@ from app.models.catalog import (
     CatalogVendor,
     EntitlementCatalogLink,
 )
+from app.models.email import EmailMessage, EmailSettings, NotificationSettings
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
@@ -33,10 +34,13 @@ __all__ = [
     "CatalogSettings",
     "CatalogVendor",
     "DataSource",
+    "EmailMessage",
+    "EmailSettings",
     "Entitlement",
     "EntitlementCatalogLink",
     "Identity",
     "IdentityProfile",
+    "NotificationSettings",
     "SourceFile",
     "SyncRun",
     "User",

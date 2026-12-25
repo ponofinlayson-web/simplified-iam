@@ -458,7 +458,29 @@ async def scheduler_tick(db: AsyncSession) -> int:
             logger.warning("Scheduled sync for source %s skipped: %s", source.id, exc)
     if started == 0:
         await db.rollback()
+    await email_tick(db)
     return started
+
+
+async def email_tick(db: AsyncSession) -> dict[str, int]:
+    """Phase G: scan campaigns for due/overdue mail and pump the outbox.
+
+    Runs inside the same scheduler tick; both steps are cheap when nothing is due (one
+    grouped campaign query and one indexed claim), and failures are logged rather than raised
+    so a mail problem never blocks a sync.
+    """
+    try:
+        from app.services.email.notifications import scan_campaigns, sweep_completed_campaigns
+        from app.services.email.outbox import pump_with_lock
+
+        await scan_campaigns(db)
+        await sweep_completed_campaigns(db)
+        await db.commit()
+        return await pump_with_lock(db)
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning("Email tick failed: %s", exc)
+        await db.rollback()
+        return {}
 
 
 async def _scheduler_loop(interval_seconds: int) -> None:

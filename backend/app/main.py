@@ -31,6 +31,7 @@ from app.routers import (
     catalog,
     catalog_admin,
     dashboard,
+    email,
     entitlements,
     entra_auth,
     identities,
@@ -168,6 +169,7 @@ app.include_router(catalog_admin.router)
 app.include_router(reviews.router)
 app.include_router(audit.router)
 app.include_router(users.router)
+app.include_router(email.router)
 app.include_router(settings_router.router)
 
 

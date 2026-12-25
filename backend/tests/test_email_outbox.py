@@ -1,0 +1,304 @@
+"""Outbox tests: enqueue with dedupe, CAS claim, backoff, dev sink, resend, pump."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.email import EmailMessage
+from app.models.mixins import utcnow
+from app.services.email import outbox
+from app.services.email.settings_service import ResolvedEmailConfig
+from tests.email_smtpd import CAPTURED, SMTPServer
+
+
+def config(**overrides: Any) -> ResolvedEmailConfig:
+    base: dict[str, Any] = dict(
+        enabled=True,
+        preset="custom",
+        host="127.0.0.1",
+        port=2525,
+        security="none",
+        auth="none",
+        username=None,
+        secret=None,
+        oauth2_tenant=None,
+        oauth2_client_id=None,
+        oauth2_client_secret=None,
+        oauth2_scope=None,
+        oauth2_token_url=None,
+        from_email="simplified-iam@example.com",
+        from_name="Simplified-IAM",
+        reply_to=None,
+        envelope_from=None,
+        helo_hostname="sia.test",
+        timeout_seconds=5,
+        verify_tls=True,
+        tls_ca_pem=None,
+        headers={},
+        dev_sink="none",
+        source="db",
+        verified_at=None,
+        updated_by=None,
+        updated_at=None,
+    )
+    base.update(overrides)
+    return ResolvedEmailConfig(**base)
+
+
+async def test_notify_enqueues_and_dedupes(db: AsyncSession) -> None:
+    payload = {
+        "campaign_id": 7,
+        "campaign_name": "Q1 access review",
+        "days_before": 3,
+        "pending_count": 4,
+        "due_at": utcnow().isoformat(),
+    }
+    first = await outbox.notify(
+        db,
+        "reviewer@example.com",
+        "campaign_reminder",
+        payload,
+        reference_type="campaign",
+        reference_id=7,
+        dedupe_extra="3",
+        respect_settings=False,
+    )
+    await db.commit()
+    assert first.row is not None and first.row.status == "pending"
+    assert first.row.subject == "Reminder: Q1 access review is due in 3 days"
+    body = first.row.body_text
+    assert "reviewer@example.com" in body or "Q1 access review" in body
+    second = await outbox.notify(
+        db,
+        "reviewer@example.com",
+        "campaign_reminder",
+        payload,
+        reference_type="campaign",
+        reference_id=7,
+        dedupe_extra="3",
+        respect_settings=False,
+    )
+    await db.commit()
+    assert second.duplicate is True
+    rows = (await db.execute(select(EmailMessage))).scalars().all()
+    assert len(rows) == 1
+
+
+async def test_notify_skips_when_there_is_no_recipient(db: AsyncSession) -> None:
+    result = await outbox.notify(
+        db,
+        "",
+        "campaign_reminder",
+        {"campaign_name": "X"},
+        respect_settings=False,
+    )
+    await db.commit()
+    assert result.skipped
+    assert result.row is not None
+    assert result.row.skip_reason == "no_recipient_email"
+    assert result.row.to == []
+
+
+async def test_notify_skips_an_invalid_recipient(db: AsyncSession) -> None:
+    result = await outbox.notify(db, "not-an-address", "test_message", {}, respect_settings=False)
+    await db.commit()
+    assert result.skipped
+    assert result.row is not None
+    assert result.row.skip_reason == "invalid_recipient"
+
+
+async def test_notify_respects_disabled_email(db: AsyncSession) -> None:
+    from app.models.email import EmailSettings
+
+    db.add(EmailSettings(preset="custom", enabled=False))
+    await db.flush()
+    result = await outbox.notify(db, "reviewer@example.com", "test_message", {})
+    await db.commit()
+    assert result.skipped
+    assert result.row is not None
+    assert result.row.skip_reason == "email_disabled"
+
+
+async def test_claim_is_a_compare_and_set(db: AsyncSession) -> None:
+    rows = [
+        EmailMessage(
+            to=["a@example.com"],
+            cc=[],
+            subject="s",
+            body_text="b",
+            template_key="test_message",
+            context={},
+            status="pending",
+            attempts=0,
+            next_attempt_at=utcnow(),
+        )
+        for _ in range(3)
+    ]
+    db.add_all(rows)
+    await db.flush()
+    ids = [row.id for row in rows]
+    first = await outbox.claim_due(db, limit=2)
+    assert sorted(first) == sorted(ids[:2])
+    for claimed_id in first:
+        claimed = await db.get(EmailMessage, claimed_id)
+        assert claimed is not None and claimed.status == "sending"
+    second = await outbox.claim_due(db, limit=2)
+    assert second == [ids[2]]
+
+
+async def test_pump_sends_and_backoff_retries(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = SMTPServer().start()
+    try:
+        await outbox.notify(db, "reviewer@example.com", "test_message", {}, respect_settings=False)
+        await db.commit()
+        monkeypatch.setattr(
+            "app.services.email.settings_service.resolve_config",
+            _async(config(host="127.0.0.1", port=server.port)),
+        )
+        stats = await outbox.pump(db)
+        assert stats["sent"] == 1
+        row = (await db.execute(select(EmailMessage))).scalar_one()
+        assert row.status == "sent"
+        assert row.sent_at is not None
+        assert row.message_id
+        assert len(CAPTURED) == 1
+    finally:
+        server.stop()
+
+
+def _async(value: Any) -> Any:
+    async def _return(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        return value
+
+    return _return
+
+
+async def test_pump_retries_with_backoff_then_fails(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = int(probe.getsockname()[1])
+    await outbox.notify(db, "reviewer@example.com", "test_message", {}, respect_settings=False)
+    await db.commit()
+    monkeypatch.setattr(
+        "app.services.email.settings_service.resolve_config",
+        _async(config(port=closed_port, timeout_seconds=1)),
+    )
+    first = await outbox.pump(db)
+    assert first["retried"] == 1
+    row = (await db.execute(select(EmailMessage))).scalar_one()
+    assert row.status == "pending"
+    assert row.attempts == 1
+    assert row.next_attempt_at > utcnow()
+    assert outbox.backoff_for(1) == timedelta(minutes=1)
+    assert outbox.backoff_for(2) == timedelta(minutes=5)
+    assert outbox.backoff_for(9) == timedelta(minutes=240)
+    # Force each subsequent attempt to be due immediately.
+    for expected_attempts in range(2, 7):
+        row = await db.get(EmailMessage, row.id)
+        assert row is not None
+        row.next_attempt_at = utcnow()
+        await db.commit()
+        stats = await outbox.pump(db)
+        assert stats["retried"] == (1 if expected_attempts < 6 else 0)
+        if expected_attempts < 6:
+            assert stats["failed"] == 0
+        else:
+            assert stats["failed"] == 1
+    row = await db.get(EmailMessage, row.id)
+    assert row is not None
+    assert row.status == "failed"
+    assert row.attempts == 6
+    assert row.last_error_code == "refused"
+
+
+async def test_pump_dev_sink_marks_skipped(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await outbox.notify(db, "reviewer@example.com", "test_message", {}, respect_settings=False)
+    await db.commit()
+    monkeypatch.setattr(
+        "app.services.email.settings_service.resolve_config",
+        _async(config(dev_sink="outbox_only")),
+    )
+    stats = await outbox.pump(db)
+    assert stats["skipped"] == 1
+    row = (await db.execute(select(EmailMessage))).scalar_one()
+    assert row.status == "skipped"
+    assert row.skip_reason == "dev_sink"
+
+
+async def test_resend_requeues_a_message(db: AsyncSession) -> None:
+    row = EmailMessage(
+        to=["a@example.com"],
+        cc=[],
+        subject="s",
+        body_text="b",
+        template_key="test_message",
+        context={},
+        status="failed",
+        attempts=6,
+        next_attempt_at=utcnow(),
+        last_error="boom",
+        last_error_code="refused",
+        dedupe_key="k",
+    )
+    db.add(row)
+    await db.flush()
+    updated = await outbox.resend(db, row.id)
+    assert updated is not None
+    assert updated.status == "pending"
+    assert updated.attempts == 0
+    assert updated.dedupe_key is None
+    assert updated.last_error is None
+    assert await outbox.resend(db, 99999) is None
+
+
+async def test_pump_lock_prevents_concurrent_runs(db: AsyncSession) -> None:
+    import asyncio
+
+    async with outbox._pump_lock:
+        stats = await outbox.pump_with_lock(db)
+    assert stats["claimed"] == 0
+    result = asyncio.create_task(outbox.pump_with_lock(db))
+    await asyncio.sleep(0)
+    locked = outbox._pump_lock.locked()
+    await result
+    assert locked is True
+
+
+async def test_dedupe_key_is_stable_and_bounded() -> None:
+    key = outbox._dedupe_key("campaign_reminder", "campaign", "7", "a@example.com", "3")
+    assert key == "campaign_reminder:campaign:7:a@example.com:3"
+    long_key = outbox._dedupe_key("x" * 300, None, None, None, None)
+    assert len(long_key) <= 255
+
+
+async def test_template_keys_cover_the_brief() -> None:
+    from app.services.email.templates import TEMPLATES
+
+    assert set(TEMPLATES) == {
+        "campaign_launched",
+        "campaign_reminder",
+        "campaign_overdue",
+        "campaign_completed",
+        "campaign_cancelled",
+        "test_message",
+    }
+    subject, text, html = TEMPLATES["campaign_reminder"](
+        {"campaign_name": "C", "campaign_id": 1, "days_before": 3, "pending_count": 2}
+    )
+    assert "C" in subject
+    assert "3 days" in subject
+    assert "<html" in html.lower()
+    assert "http" in text  # the text alternative carries the absolute link

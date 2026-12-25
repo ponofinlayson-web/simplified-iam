@@ -28,6 +28,7 @@ from app.schemas.campaign import (
     GenerateOut,
 )
 from app.services import campaign_service as service
+from app.services import notifications as notifications_service
 from app.services.campaign_errors import CampaignError
 from app.services.catalog.queries import link_summaries
 
@@ -237,6 +238,12 @@ async def _transition(
     campaign = await _load_campaign_with_items(db, campaign_id)
     await transition(db, campaign)
     await _audit(db, request, admin, action, campaign)
+    if action == "start":
+        await notifications_service.notify_campaign_launched(db, campaign)
+    elif action in ("complete", "cancel"):
+        await notifications_service.notify_campaign_closed(
+            db, campaign, completed=(action == "complete")
+        )
     await db.commit()
     return await campaign_out(db, campaign)
 
