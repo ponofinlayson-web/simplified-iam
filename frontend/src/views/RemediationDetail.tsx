@@ -1,0 +1,366 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Copy, ShieldCheck, UserCog, XCircle } from 'lucide-react';
+import { remediationApi, routingApi } from '../api';
+import { useAsync } from '../hooks/useAsync';
+import { errorMessage } from '../hooks/useAsync';
+import { useAuth } from '../auth/AuthContext';
+import {
+  Badge,
+  Button,
+  Card,
+  Field,
+  Modal,
+  PageSkeleton,
+  Select,
+  Textarea,
+  statusTone,
+  useToast,
+} from '../components/ui';
+
+const ROLE_LABEL: Record<string, string> = {
+  manager: 'Manager',
+  source_owner: 'Source owner',
+  technician: 'Technician',
+  other: 'Another person',
+};
+
+export function RemediationDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const taskId = Number(id);
+  const { data: task, loading, error, reload } = useAsync(() => remediationApi.get(taskId), [taskId], { enabled: Number.isFinite(taskId) });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [doneNote, setDoneNote] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelNote, setCancelNote] = useState('');
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [role, setRole] = useState('technician');
+  const [otherIdentityId, setOtherIdentityId] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const identities = useAsync(() => routingApi.identities(), [], { enabled: reassignOpen });
+
+  const isAdmin = user?.role === 'admin';
+  const isAssignee = Boolean(user?.identity_id && task?.assignee_identity_id === user.identity_id);
+  const canAct = isAdmin || isAssignee;
+
+  async function run(key: string, call: () => Promise<unknown>, message: string) {
+    setBusy(key);
+    setActionError(null);
+    try {
+      await call();
+      toast('success', 'Done', message);
+      await reload();
+      return true;
+    } catch (err) {
+      setActionError(errorMessage(err));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const markDone = async () => {
+    if (!task) return;
+    const ok = await run('done', () => remediationApi.done(task.id, doneNote.trim()), 'The task is marked as done.');
+    if (ok) {
+      setDoneOpen(false);
+      setDoneNote('');
+    }
+  };
+
+  const cancelTask = async () => {
+    if (!task) return;
+    const ok = await run('cancel', () => remediationApi.cancel(task.id, cancelNote.trim()), 'The task is cancelled.');
+    if (ok) {
+      setCancelOpen(false);
+      setCancelNote('');
+    }
+  };
+
+  const reassign = async () => {
+    if (!task) return;
+    const payload =
+      role === 'other'
+        ? { target_role: 'other' as const, target_identity_id: Number(otherIdentityId), reason: reassignReason.trim() }
+        : { target_role: role as 'manager' | 'source_owner' | 'technician', reason: reassignReason.trim() };
+    const ok = await run('reassign', () => remediationApi.reassign(task.id, payload), 'The task is reassigned.');
+    if (ok) {
+      setReassignOpen(false);
+      setReassignReason('');
+    }
+  };
+
+  if (loading && !task) return <PageSkeleton />;
+  if (error || !task) {
+    return (
+      <Card className="p-6 text-center">
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error ?? 'Task not found'}</p>
+        <Button variant="secondary" className="mt-3" onClick={() => navigate('/remediation')}>
+          Back to remediation
+        </Button>
+      </Card>
+    );
+  }
+
+  const copy = async (value: string, label: string) => {
+    await navigator.clipboard?.writeText(value);
+    toast('success', 'Copied', `${label} copied to the clipboard.`);
+  };
+
+  return (
+    <div className="space-y-5 animate-fade-in">
+      <Button variant="ghost" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(-1)}>
+        Back
+      </Button>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Remediation task #{task.id}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {task.identity_name || task.identity_username} · {task.entitlement_name}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone={statusTone(task.status)} dot>
+            {task.status}
+          </Badge>
+          {task.verification !== 'pending' ? <Badge tone={task.verification === 'removed' ? 'emerald' : 'amber'}>{task.verification.replace('_', ' ')}</Badge> : null}
+        </div>
+      </div>
+
+      {actionError ? (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {actionError}
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <Card title="What to remove">
+            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Identity</dt>
+                <dd className="mt-1 font-medium text-slate-800 dark:text-slate-200">{task.identity_name || task.identity_username}</dd>
+                {task.identity_email ? <dd className="text-xs text-slate-500 dark:text-slate-400">{task.identity_email}</dd> : null}
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Entitlement</dt>
+                <dd className="mt-1 font-medium text-slate-800 dark:text-slate-200">{task.entitlement_name}</dd>
+                <dd className="text-xs text-slate-500 dark:text-slate-400">
+                  {task.entitlement_type}
+                  {task.source_name ? ` · ${task.source_name}` : ''}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-4">
+              <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Accounts</p>
+              {task.accounts.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">No account detail was captured for this task.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {task.accounts.map((account, index) => (
+                    <li key={index} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+                      <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{account.native_id || `account ${account.account_id ?? ''}`}</span>
+                      {account.still_present ? <Badge tone="amber">still present</Badge> : null}
+                      {account.native_id ? (
+                        <button type="button" onClick={() => void copy(account.native_id as string, 'Native ID')} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+                          <Copy className="inline h-3 w-3" /> Copy
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Card>
+
+          <Card title="Why">
+            <dl className="space-y-2 text-sm">
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Reviewer's reason</dt>
+                <dd className="mt-1 text-slate-700 dark:text-slate-300">{task.decided_comment || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Decided by</dt>
+                <dd className="mt-1 text-slate-700 dark:text-slate-300">
+                  {task.decided_by || '—'}
+                  {task.decided_at ? ` · ${new Date(task.decided_at).toLocaleString()}` : ''}
+                </dd>
+              </div>
+              {task.campaign_id ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-400">Campaign</dt>
+                  <dd className="mt-1">
+                    <Link to={`/campaigns/${task.campaign_id}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
+                      {task.campaign_name || `Campaign #${task.campaign_id}`}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Assignment">
+            <dl className="space-y-2 text-sm">
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Assignee</dt>
+                <dd className="mt-1 font-medium text-slate-800 dark:text-slate-200">{task.assignee_name || 'Unassigned'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Route used</dt>
+                <dd className="mt-1 text-slate-700 dark:text-slate-300">
+                  {task.route_used?.role ? (
+                    <>
+                      {ROLE_LABEL[task.route_used.role as string] ?? task.route_used.role}
+                      {(task.route_used.roles_tried as string[] | undefined)?.length ? (
+                        <span className="text-xs text-slate-400"> (tried: {(task.route_used.roles_tried as string[]).join(', ')})</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </dd>
+              </div>
+              {task.detected_at ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-400">Verified by sync</dt>
+                  <dd className="mt-1 text-slate-700 dark:text-slate-300">{new Date(task.detected_at).toLocaleString()}</dd>
+                </div>
+              ) : null}
+              {task.done_by ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-400">Marked done</dt>
+                  <dd className="mt-1 text-slate-700 dark:text-slate-300">
+                    {task.done_by}
+                    {task.done_at ? ` · ${new Date(task.done_at).toLocaleString()}` : ''}
+                  </dd>
+                </div>
+              ) : null}
+              {task.cancelled_by ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-400">Cancelled</dt>
+                  <dd className="mt-1 text-slate-700 dark:text-slate-300">
+                    {task.cancelled_by}
+                    {task.cancel_note ? ` — ${task.cancel_note}` : ''}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </Card>
+
+          {task.status === 'open' ? (
+            <Card title="Actions">
+              <div className="space-y-2">
+                {canAct ? (
+                  <Button icon={<ShieldCheck className="h-4 w-4" />} onClick={() => setDoneOpen(true)} data-testid="task-mark-done">
+                    Mark access removed
+                  </Button>
+                ) : null}
+                <Button variant="secondary" icon={<UserCog className="h-4 w-4" />} onClick={() => setReassignOpen(true)} data-testid="task-reassign">
+                  Reassign
+                </Button>
+                {isAdmin ? (
+                  <Button variant="danger" icon={<XCircle className="h-4 w-4" />} onClick={() => setCancelOpen(true)} data-testid="task-cancel">
+                    Cancel task
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+
+      <Modal
+        open={doneOpen}
+        onClose={() => setDoneOpen(false)}
+        title="Mark access removed"
+        description="Confirm that the entitlement no longer exists on the account."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDoneOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void markDone()} loading={busy === 'done'} disabled={!doneNote.trim()} data-testid="task-done-submit">
+              Mark done
+            </Button>
+          </>
+        }
+      >
+        <Field label="Note (required)" hint="What you removed, and where.">
+          <Textarea value={doneNote} onChange={(event) => setDoneNote(event.target.value)} rows={3} autoFocus />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancel task"
+        description="Use this when the removal is not needed (for example a duplicate)."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCancelOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void cancelTask()} loading={busy === 'cancel'} disabled={!cancelNote.trim()} data-testid="task-cancel-submit">
+              Cancel task
+            </Button>
+          </>
+        }
+      >
+        <Field label="Note (required)">
+          <Textarea value={cancelNote} onChange={(event) => setCancelNote(event.target.value)} rows={3} autoFocus />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={reassignOpen}
+        onClose={() => setReassignOpen(false)}
+        title="Reassign task"
+        description="The same roles and reason as review reassignment."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setReassignOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void reassign()} loading={busy === 'reassign'} disabled={!reassignReason.trim() || (role === 'other' && !otherIdentityId)} data-testid="task-reassign-submit">
+              Reassign
+            </Button>
+          </>
+        }
+      >
+        <Field label="Reassign to">
+          <Select value={role} onChange={(event) => setRole(event.target.value)} data-testid="task-reassign-role">
+            {Object.entries(ROLE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {role === 'other' ? (
+          <Field label="Identity ID" hint="The numeric id of the person who should receive the task.">
+            <Select value={otherIdentityId} onChange={(event) => setOtherIdentityId(event.target.value)} data-testid="task-reassign-other">
+              <option value="">Select…</option>
+              {(identities.data ?? []).map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        <Field label="Reason (required)">
+          <Textarea value={reassignReason} onChange={(event) => setReassignReason(event.target.value)} rows={3} autoFocus />
+        </Field>
+      </Modal>
+    </div>
+  );
+}

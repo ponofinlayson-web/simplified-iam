@@ -22,6 +22,9 @@ import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
 import { MyReviews } from './views/MyReviews';
 import { Approvals } from './views/Approvals';
+import { Remediation } from './views/Remediation';
+import { RemediationDetail } from './views/RemediationDetail';
+import { MyTasksPage } from './views/MyTasks';
 import { Audit } from './views/Audit';
 import { Users } from './views/Users';
 import { Settings } from './views/Settings';
@@ -90,6 +93,9 @@ export function App() {
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
           <Route path="reviews" element={<MyReviews />} />
+          <Route path="my-tasks" element={<MyTasksPage />} />
+          <Route path="remediation" element={<Remediation />} />
+          <Route path="remediation/:id" element={<RemediationDetail />} />
           <Route
             path="approvals"
             element={

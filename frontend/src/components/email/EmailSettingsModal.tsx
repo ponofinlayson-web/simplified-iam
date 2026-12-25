@@ -9,6 +9,7 @@ import type {
 } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
 import { errorMessage } from '../../hooks/useAsync';
+import { ReminderPolicyPanel, TemplatePanel } from '../notifications/NotificationPolicyPanels';
 import {
   Badge,
   Button,
@@ -187,7 +188,7 @@ export function EmailSettingsModal({
   const [sentMessage, setSentMessage] = useState<{ id: number; status: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyError, setBusyError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'connection' | 'notifications'>('connection');
+  const [tab, setTab] = useState<'connection' | 'notifications' | 'reminders' | 'templates'>('connection');
   const [notifications, setNotifications] = useState<EmailNotificationSettings | null>(null);
   const [savingNotifications, setSavingNotifications] = useState(false);
 
@@ -377,10 +378,18 @@ export function EmailSettingsModal({
           tabs={[
             { key: 'connection', label: 'Connection' },
             { key: 'notifications', label: 'Notifications' },
+            { key: 'reminders', label: 'Reminders & escalation' },
+            { key: 'templates', label: 'Message templates' },
           ]}
           defaultTab={tab}
           onChange={(key) => setTab(key)}
         />
+        {tab === 'reminders' ? (
+          <ReminderPolicyPanel />
+        ) : null}
+        {tab === 'templates' ? (
+          <TemplatePanel />
+        ) : null}
         {tab === 'notifications' ? (
           <NotificationsPanel
             settings={notifications}
@@ -389,7 +398,7 @@ export function EmailSettingsModal({
             saving={savingNotifications}
             error={busyError}
           />
-        ) : (
+        ) : tab === 'connection' ? (
         <>
         {settings?.source === 'env' ? (
           <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:bg-sky-500/10 dark:text-sky-200">
@@ -834,7 +843,7 @@ export function EmailSettingsModal({
           <span>Updated {formatDate(settings?.updated_at ?? null) ?? '—'}</span>
         </div>
         </>
-        )}
+        ) : null}
       </div>
     </Modal>
   );

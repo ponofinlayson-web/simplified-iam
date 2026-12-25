@@ -455,10 +455,13 @@ export const policiesApi = {
       `/api/notifications/policies/${eventKey}`,
       body as unknown as Record<string, unknown>,
     ),
-  reset: (eventKey?: string) =>
-    api.post<NotificationPolicy[]>(
-      eventKey ? `/api/notifications/policies/${eventKey}/reset` : '/api/notifications/policies/reset',
-    ),
+  reset: ((eventKey?: string) =>
+    eventKey
+      ? api.post<NotificationPolicy>(`/api/notifications/policies/${eventKey}/reset`)
+      : api.post<NotificationPolicy[]>('/api/notifications/policies/reset')) as {
+    (eventKey: string): Promise<NotificationPolicy>;
+    (): Promise<NotificationPolicy[]>;
+  },
   templates: () => api.get<NotificationTemplate[]>('/api/notifications/templates'),
   updateTemplate: (eventKey: string, body: { subject: string; intro_text: string }) =>
     api.put<NotificationTemplate>(`/api/notifications/templates/${eventKey}`, body),

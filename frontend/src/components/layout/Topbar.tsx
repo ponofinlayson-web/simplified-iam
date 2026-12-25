@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, KeyRound, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Badge } from '../ui/Badge';
 import type { Campaign, Identity } from '../../api/types';
 import { campaignsApi, identitiesApi, reviewsApi } from '../../api';
+import { NotificationBell } from './NotificationBell';
 
 function titleFromPath(pathname: string): { title: string; section?: string } {
   if (pathname === '/' || pathname === '') return { title: 'Dashboard' };
@@ -169,19 +170,7 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           </div>
         ) : null}
       </div>
-      <Link
-        to="/reviews"
-        className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-        aria-label={pending > 0 ? `${pending} reviews pending` : 'My reviews'}
-        title="My reviews"
-      >
-        <Bell className="h-5 w-5" />
-        {pending > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[11px] font-semibold text-white">
-            {pending}
-          </span>
-        ) : null}
-      </Link>
+      <NotificationBell pending={pending} />
       <button
         type="button"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
