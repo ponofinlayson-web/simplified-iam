@@ -146,7 +146,10 @@ async def validation_exception_handler(
 @app.exception_handler(CampaignError)
 async def campaign_error_handler(request: Request, exc: CampaignError) -> JSONResponse:
     """Map campaign rule violations to their HTTP status with the documented {detail} shape."""
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    content: dict[str, Any] = {"detail": exc.detail}
+    if exc.code:
+        content["code"] = exc.code
+    return JSONResponse(status_code=exc.status_code, content=content)
 
 
 @app.exception_handler(Exception)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -24,9 +23,7 @@ HR_FEED = (
 
 
 async def _login(ac: AsyncClient, username: str = "admin", password: str = "admin-password"):
-    response = await ac.post(
-        "/api/auth/login", json={"username": username, "password": password}
-    )
+    response = await ac.post("/api/auth/login", json={"username": username, "password": password})
     assert response.status_code == 200, response.text
 
 
@@ -98,9 +95,7 @@ def _set_flag(source: dict[str, Any], flag: bool) -> dict[str, Any]:
 
 
 async def _authoritative(ac: AsyncClient, source: dict[str, Any]) -> None:
-    response = await ac.put(
-        f"/api/sources/{source['id']}", json={"is_authoritative": True}
-    )
+    response = await ac.put(f"/api/sources/{source['id']}", json={"is_authoritative": True})
     assert response.status_code == 200, response.text
 
 
@@ -227,9 +222,7 @@ async def test_precedence_manager_lock_honoured(client: AsyncClient):
     assert bob["manager_identity_id"] == carol["id"]
     assert bob["manager_locked"] is True
     # Unlock hands the field back to the authoritative source (Carol is also HR feed's manager).
-    unlocked = await client.put(
-        f"/api/identities/{bob['id']}", json={"manager_locked": False}
-    )
+    unlocked = await client.put(f"/api/identities/{bob['id']}", json={"manager_locked": False})
     assert unlocked.status_code == 200
     assert unlocked.json()["manager_locked"] is False
 
@@ -258,3 +251,761 @@ async def test_precedence_authoritative_flag_flip_normalises_order(client: Async
     assert on.status_code == 200
     dan = await _identity(client, "Dan")
     assert dan["attribute_source_id"] == extra["id"]
+
+
+# -------------------------------------------------------------------------------------------
+# §2 Routing / mappings
+# ------------------------------------------------------------------------------------------
+
+
+async def _set_owner_technician(
+    ac: AsyncClient, source: dict[str, Any], owner: int, technician: int
+) -> None:
+    response = await ac.put(
+        f"/api/sources/{source['id']}",
+        json={"owner_identity_id": owner, "technician_identity_id": technician},
+    )
+    assert response.status_code == 200, response.text
+
+
+async def test_routing_settings_defaults_and_roundtrip(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    settings = (await client.get("/api/settings/routing")).json()
+    assert settings["default_revoke_route"] == ["technician", "source_owner", "administrator"]
+    assert settings["default_approval_route"] == ["manager", "source_owner"]
+    assert settings["default_fulfilment_route"] == ["technician", "administrator"]
+    assert settings["default_technician_identity_id"] is None
+    assert settings["fallback_to_admins"] is True
+    assert settings["allow_self_review"] is False
+    assert settings["allow_on_behalf"] is True
+    assert settings["require_justification"] is False
+    assert settings["max_open_per_identity"] == 5
+    alice = await _identity(client, "Alice")
+    saved = await client.put(
+        "/api/settings/routing",
+        json={
+            "default_revoke_route": ["technician", "administrator"],
+            "default_approval_route": ["manager"],
+            "default_fulfilment_route": ["technician"],
+            "default_technician_identity_id": alice["id"],
+            "fallback_to_admins": False,
+            "allow_self_review": True,
+            "allow_on_behalf": False,
+            "require_justification": True,
+            "max_open_per_identity": 3,
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["default_revoke_route"] == ["technician", "administrator"]
+    assert body["default_technician_identity_id"] == alice["id"]
+    assert body["default_technician_name"] == "Alice"
+    assert body["fallback_to_admins"] is False
+    assert body["max_open_per_identity"] == 3
+    # Unknown roles are rejected; an empty route falls back to the seeded default.
+    rejected = await client.put(
+        "/api/settings/routing",
+        json={"default_revoke_route": ["manager", "nonsense"], "default_approval_route": []},
+    )
+    assert rejected.status_code == 422, rejected.text
+    cleaned = await client.put(
+        "/api/settings/routing",
+        json={"default_revoke_route": ["manager", "manager"], "default_approval_route": []},
+    )
+    assert cleaned.status_code == 200, cleaned.text
+    assert cleaned.json()["default_revoke_route"] == ["manager"]
+    assert cleaned.json()["default_approval_route"] == ["manager", "source_owner"]
+    audit = (await client.get("/api/audit?limit=50")).json()
+    assert any(row["action"] == "settings.routing.update" for row in audit["items"])
+
+
+async def test_source_owner_and_technician_mappings(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    listed = (await client.get(f"/api/sources/{employees['id']}")).json()
+    assert listed["owner_identity_id"] == alice["id"]
+    assert listed["technician_identity_id"] == carol["id"]
+    assert listed["technician_name"] == "Carol"
+    assert listed["owner_name"] == "Alice"
+    # The route preview resolves technician → Carol (source) and source_owner → Alice.
+    preview = await client.post(
+        "/api/settings/routing/preview",
+        json={
+            "route": ["technician"],
+            "identity_id": bob["id"],
+            "source_id": employees["id"],
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["identity_id"] == carol["id"]
+    preview = await client.post(
+        "/api/settings/routing/preview",
+        json={"route": ["source_owner"], "identity_id": bob["id"], "source_id": employees["id"]},
+    )
+    assert preview.json()["identity_id"] == alice["id"]
+    # Bob's manager set by hand → locked; unlock → authoritative again.
+    updated = await client.put(
+        f"/api/identities/{bob['id']}", json={"manager_identity_id": carol["id"]}
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["manager_locked"] is True
+    assert updated.json()["manager_identity_id"] == carol["id"]
+    unlocked = await client.put(f"/api/identities/{bob['id']}", json={"manager_locked": False})
+    assert unlocked.status_code == 200
+    assert unlocked.json()["manager_locked"] is False
+
+
+@pytest.mark.parametrize(
+    ("route", "expected_role", "expected_id_key"),
+    [
+        (["manager"], "manager", "manager"),
+        (["source_owner"], "source_owner", "owner"),
+        (["technician"], "technician", "technician"),
+        (["technician", "source_owner", "administrator"], "technician", "technician"),
+        (["source_owner", "technician"], "source_owner", "owner"),
+        (["administrator", "manager"], "administrator", None),
+        (["other"], "other", "other"),
+    ],
+)
+async def test_resolve_route_roles_table_driven(
+    client: AsyncClient, route, expected_role, expected_id_key
+):
+    """Every role resolves to the right person; the first resolvable role wins."""
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    if expected_id_key is None:
+        expected_id = None
+    else:
+        expected_id = {
+            "manager": alice["id"],
+            "owner": alice["id"],
+            "technician": carol["id"],
+            "other": carol["id"],
+        }[expected_id_key]
+    response = await client.post(
+        "/api/settings/routing/preview",
+        json={
+            "route": route,
+            "identity_id": bob["id"],
+            "source_id": employees["id"],
+            "other_identity_id": carol["id"],
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["role"] == expected_role, body
+    assert body["identity_id"] == expected_id, body
+    assert body["is_admin_fallback"] is (
+        expected_role == "administrator" and route[0] != "administrator"
+    )
+
+
+async def test_resolve_route_exclusion_and_fallback(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    bob, _alice, _carol = (
+        await _identity(client, "Bob"),
+        await _identity(client, "Alice"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=bob["id"], technician=bob["id"])
+    # The source owner and technician are both the person under review → both skipped.
+    response = await client.post(
+        "/api/settings/routing/preview",
+        json={
+            "route": ["source_owner", "technician"],
+            "identity_id": bob["id"],
+            "source_id": employees["id"],
+            "exclude_identity_id": bob["id"],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["role"] == "administrator"
+    assert body["is_admin_fallback"] is True
+    assert {row["role"] for row in body["skipped"]} == {"source_owner", "technician"}
+    assert all(row["reason"] == "is the person under review" for row in body["skipped"])
+    # Without the admin fallback nobody is left.
+    response = await client.post(
+        "/api/settings/routing/preview",
+        json={
+            "route": ["source_owner", "technician"],
+            "identity_id": bob["id"],
+            "source_id": employees["id"],
+            "exclude_identity_id": bob["id"],
+            "fallback_to_admins": False,
+        },
+    )
+    body = response.json()
+    assert body["role"] is None
+    assert body["identity_id"] is None
+    assert body["is_admin_fallback"] is False
+
+
+async def test_resolve_route_default_technician_used_when_source_has_none(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await client.put(
+        "/api/settings/routing",
+        json={
+            "default_technician_identity_id": carol["id"],
+            "default_revoke_route": ["technician"],
+            "default_approval_route": ["manager"],
+            "default_fulfilment_route": ["technician"],
+        },
+    )
+    # No per-source technician: the default one is used.
+    response = await client.post(
+        "/api/settings/routing/preview",
+        json={"route": ["technician"], "identity_id": bob["id"], "source_id": employees["id"]},
+    )
+    assert response.json()["identity_id"] == carol["id"]
+    # A per-source technician wins over the default.
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=alice["id"])
+    response = await client.post(
+        "/api/settings/routing/preview",
+        json={"route": ["technician"], "identity_id": bob["id"], "source_id": employees["id"]},
+    )
+    assert response.json()["identity_id"] == alice["id"]
+
+
+# -------------------------------------------------------------------------------------------
+# §3 Certification independence
+# ------------------------------------------------------------------------------------------
+
+
+async def _create_user(
+    ac: AsyncClient, username: str, role: str, identity_id: int | None, password: str
+) -> None:
+    response = await ac.post(
+        "/api/users",
+        json={
+            "username": username,
+            "email": f"{username}@example.com",
+            "password": password,
+            "role": role,
+            "identity_id": identity_id,
+            "must_change_password": False,
+        },
+    )
+    assert response.status_code == 201, response.text
+
+
+async def _login_as(ac: AsyncClient, username: str, password: str) -> None:
+    response = await ac.post("/api/auth/login", json={"username": username, "password": password})
+    assert response.status_code == 200, response.text
+
+
+async def _logout(ac: AsyncClient) -> None:
+    await ac.post("/api/auth/logout")
+
+
+async def _campaign(ac: AsyncClient, reviewer_id: int, **overrides) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "name": "Q1 access review",
+        "reviewer_identity_id": reviewer_id,
+    }
+    payload.update(overrides)
+    response = await ac.post("/api/campaigns", json=payload)
+    assert response.status_code == 201, response.text
+    campaign = response.json()
+    estimate = await ac.post(f"/api/campaigns/{campaign['id']}/generate")
+    assert estimate.status_code == 200, estimate.text
+    started = await ac.post(f"/api/campaigns/{campaign['id']}/start")
+    assert started.status_code == 200, started.text
+    return (await ac.get(f"/api/campaigns/{campaign['id']}")).json()
+
+
+async def _items(ac: AsyncClient, campaign_id: int) -> list[dict[str, Any]]:
+    response = await ac.get(f"/api/campaigns/{campaign_id}/items?limit=500")
+    assert response.status_code == 200, response.text
+    return response.json()["items"]
+
+
+async def test_self_review_auto_reassigns_to_manager_at_generation(client: AsyncClient):
+    """Bob is the reviewer and his own items are in scope → they go to his manager Alice."""
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob = await _identity(client, "Alice"), await _identity(client, "Bob")
+    # Keep the Employees source as Bob's attribute source so his manager is Alice.
+    await client.put(
+        "/api/identities/precedence",
+        json={"source_ids": [employees["id"], _hr["id"]], "confirm": True},
+    )
+    bob = await _identity(client, "Bob")
+    assert bob["manager_identity_id"] == alice["id"], bob
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    items = await _items(client, campaign["id"])
+    mine = [row for row in items if row["identity_id"] == bob["id"]]
+    assert mine, items
+    for row in mine:
+        assert row["assignee_identity_id"] == alice["id"], row
+        assert row["self_review_locked"] is False
+        assert row["reassigned_from_identity_id"] == bob["id"]
+        assert row["reassignment_reason"] == "self-review: assigned to the manager"
+    # The reviewer queue reflects the effective assignee (Alice, not Bob).
+    await _create_user(client, "alice-login", "reviewer", alice["id"], "alice-pass-1")
+    await _create_user(client, "bob-login", "reviewer", bob["id"], "bob-pass-1")
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    queue = await client.get("/api/reviews/queue")
+    assert queue.status_code == 200, queue.text
+    queued_ids = {row["item"]["id"] for row in queue.json()["items"]}
+    assert {row["id"] for row in mine} <= queued_ids, queue.json()
+    # Bob, the campaign reviewer, does not see his own items (they moved to Alice).
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-1")
+    bob_queue = await client.get("/api/reviews/queue")
+    bob_ids = {row["item"]["id"] for row in bob_queue.json()["items"]}
+    assert not ({row["id"] for row in mine} & bob_ids)
+
+
+async def test_self_review_locked_without_manager(client: AsyncClient):
+    """Alice has no manager → her own items stay locked and she gets a 403 with the code."""
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    mine = [row for row in items if row["identity_id"] == alice["id"]]
+    assert mine, items
+    for row in mine:
+        assert row["self_review_locked"] is True, row
+        assert row["assignee_identity_id"] == alice["id"]
+    # Alice (a reviewer login linked to her identity) cannot decide her own item.
+    await _create_user(client, "alice-login", "reviewer", alice["id"], "alice-pass-1")
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    target = mine[0]
+    refused = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "approved", "comment": "looks fine"},
+    )
+    assert refused.status_code == 403, refused.text
+    assert "self_review_requires_override" in refused.text, refused.text
+
+
+async def test_admin_who_is_reviewee_is_also_refused(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    # The bootstrap admin is linked to Alice's identity.
+    users = (await client.get("/api/users")).json()
+    admin_row = next(row for row in users if row["username"] == "admin")
+    linked = await client.put(f"/api/users/{admin_row['id']}", json={"identity_id": alice["id"]})
+    assert linked.status_code == 200, linked.text
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    refused = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "approved", "comment": "admin approving own access"},
+    )
+    assert refused.status_code == 403, refused.text
+    assert "self_review_requires_override" in refused.text
+    # An admin who is NOT the reviewee may decide (override not needed).
+    target_other = next(row for row in items if row["identity_id"] != alice["id"])
+    ok = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target_other['id']}/decide",
+        json={"decision": "approved", "comment": "admin approving someone else"},
+    )
+    assert ok.status_code == 200, ok.text
+
+
+async def test_override_flow_unlocks_and_records_override_id(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    assert target["self_review_locked"] is True
+    # The locked person requests an override with a reason.
+    await _create_user(client, "alice-login", "reviewer", alice["id"], "alice-pass-1")
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    requested = await client.post(
+        "/api/overrides",
+        json={
+            "reference_type": "campaign_item",
+            "reference_id": target["id"],
+            "reason": "I am the only person who knows this system",
+        },
+    )
+    assert requested.status_code == 200, requested.text
+    override = requested.json()
+    assert override["status"] == "pending"
+    # Still locked until an admin approves.
+    still = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "approved", "comment": "trying again"},
+    )
+    assert still.status_code == 403
+    # The bootstrap admin approves (they are not Alice).
+    await _logout(client)
+    await _login(client)
+    approved = await client.post(
+        f"/api/overrides/{override['id']}/decide", json={"approve": True, "note": "ok for audit"}
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    # Now Alice can decide, and the decision carries the override id.
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    decided = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "approved", "comment": "approved under override"},
+    )
+    assert decided.status_code == 200, decided.text
+    items = await _items(client, campaign["id"])
+    done = next(row for row in items if row["id"] == target["id"])
+    assert done["decision"] == "approved"
+    assert done["override_id"] == override["id"]
+    # Audit carries both the request and the decision.
+    await _logout(client)
+    await _login(client)
+    audit = (await client.get("/api/audit?limit=100")).json()
+    actions = {row["action"] for row in audit["items"]}
+    assert {"override.request", "override.decide"} <= actions, actions
+
+
+async def test_override_rejected_keeps_item_locked(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    await _create_user(client, "alice-login", "reviewer", alice["id"], "alice-pass-1")
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    requested = await client.post(
+        "/api/overrides",
+        json={
+            "reference_type": "campaign_item",
+            "reference_id": target["id"],
+            "reason": "please",
+        },
+    )
+    override = requested.json()
+    await _logout(client)
+    await _login(client)
+    rejected = await client.post(
+        f"/api/overrides/{override['id']}/decide", json={"approve": False, "note": "no"}
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "rejected"
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    still = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{target['id']}/decide",
+        json={"decision": "approved", "comment": "still trying"},
+    )
+    assert still.status_code == 403, still.text
+
+
+async def test_admin_cannot_approve_own_override(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    # Link the bootstrap admin to Alice so the request is "for themselves".
+    users = (await client.get("/api/users")).json()
+    admin_row = next(row for row in users if row["username"] == "admin")
+    await client.put(f"/api/users/{admin_row['id']}", json={"identity_id": alice["id"]})
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    # An admin may file the request on the locked person's behalf.
+    requested = await client.post(
+        "/api/overrides",
+        json={
+            "reference_type": "campaign_item",
+            "reference_id": target["id"],
+            "reason": "I am the admin and the reviewee",
+        },
+    )
+    assert requested.status_code == 200, requested.text
+    override = requested.json()
+    own = await client.post(
+        f"/api/overrides/{override['id']}/decide", json={"approve": True, "note": "self"}
+    )
+    assert own.status_code == 403, own.text
+    assert "own access" in own.text, own.text
+    # A second admin, linked to another identity, can approve it.
+    bob = await _identity(client, "Bob")
+    await _create_user(client, "admin-bob", "admin", bob["id"], "bob-pass-1")
+    await _logout(client)
+    await _login_as(client, "admin-bob", "bob-pass-1")
+    approved = await client.post(
+        f"/api/overrides/{override['id']}/decide", json={"approve": True, "note": "second admin"}
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["decided_by"] == "admin-bob"
+
+
+async def test_allow_self_review_campaign_permits_decision(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    campaign = await _campaign(client, reviewer_id=alice["id"], allow_self_review=True)
+    assert campaign["allow_self_review"] is True
+    items = await _items(client, campaign["id"])
+    mine = [row for row in items if row["identity_id"] == alice["id"]]
+    assert mine
+    assert all(row["self_review_locked"] is False for row in mine)
+    # Alice is linked to the bootstrap admin in this test: the admin decides her own item
+    # because the campaign allows self-review.
+    users = (await client.get("/api/users")).json()
+    admin_row = next(row for row in users if row["username"] == "admin")
+    await client.put(f"/api/users/{admin_row['id']}", json={"identity_id": alice["id"]})
+    decided = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/{mine[0]['id']}/decide",
+        json={"decision": "approved", "comment": "self-review allowed"},
+    )
+    assert decided.status_code == 200, decided.text
+    # An admin other than the reviewee is always allowed (and this is recorded).
+    audit = (await client.get("/api/audit?limit=100")).json()
+    decision_entries = [row for row in audit["items"] if row["action"] == "campaign_decision"]
+    assert decision_entries, audit["items"]
+    assert decision_entries[0]["details"]["decision"] == "approved"
+
+
+# -------------------------------------------------------------------------------------------
+# §3 Reassignment
+# ------------------------------------------------------------------------------------------
+
+
+async def test_reassign_to_manager_and_technician_with_reason(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(client, reviewer_id=carol["id"])
+    items = await _items(client, campaign["id"])
+    bob_items = [row for row in items if row["identity_id"] == bob["id"]]
+    assert bob_items
+    target_ids = [row["id"] for row in bob_items]
+    # Carol gets a login so the reassignment also produces an in-app notification.
+    await _create_user(client, "carol-login", "reviewer", carol["id"], "carol-pass-1")
+    # Without a reason → 422 (field required); a blank reason → 400 from the rule.
+    no_reason = await client.post(
+        "/api/reviews/reassign",
+        json={"item_ids": target_ids, "target_role": "technician"},
+    )
+    assert no_reason.status_code == 422, no_reason.text
+    blank_reason = await client.post(
+        "/api/reviews/reassign",
+        json={"item_ids": target_ids, "target_role": "technician", "reason": "   "},
+    )
+    assert blank_reason.status_code == 400, blank_reason.text
+    # Reassign Bob's items to the technician (Carol) — but Carol is the reviewer, which is
+    # allowed: she is not the person under review.
+    response = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": target_ids,
+            "target_role": "technician",
+            "reason": "Bob's manager asked for a second opinion",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["reassigned"] == len(target_ids)
+    items = await _items(client, campaign["id"])
+    for row in items:
+        if row["id"] in target_ids:
+            assert row["assignee_identity_id"] == carol["id"], row
+            assert row["reassignment_reason"] == "Bob's manager asked for a second opinion"
+            assert row["reassigned_from_identity_id"] == carol["id"]  # the campaign reviewer
+            assert row["reassigned_by"] == "admin"
+            assert row["reassigned_at"] is not None
+    # Audit entry + in-app notification for the new assignee (who has a login).
+    audit = (await client.get("/api/audit?limit=200")).json()
+    assert any(row["action"] == "review.reassign" for row in audit["items"])
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    notes = (await client.get("/api/notifications/inbox")).json()
+    assert notes["unread"] >= 1, notes
+    assert any(row["kind"] == "reassignment" for row in notes["items"]), notes
+
+
+async def test_reassign_to_source_owner_and_other(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    items = await _items(client, campaign["id"])
+    # Bob is the reviewer: his own items were auto-reassigned to Alice (manager), so the
+    # remaining pending items are Alice's and Carol's. Alice is the source owner, so her own
+    # items cannot go to "source_owner" (that would be self-review); use Carol's instead.
+    target = next(row for row in items if row["identity_id"] == carol["id"])
+    response = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "source_owner",
+            "reason": "owner knows this entitlement",
+        },
+    )
+    assert response.status_code == 200, response.text
+    items = await _items(client, campaign["id"])
+    updated = next(row for row in items if row["id"] == target["id"])
+    assert updated["assignee_identity_id"] == alice["id"]
+    # "other" must exist and must not be the reviewee.
+    missing = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "other",
+            "target_identity_id": 999999,
+            "reason": "x",
+        },
+    )
+    assert missing.status_code == 422, missing.text
+    to_reviewee = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "other",
+            "target_identity_id": carol["id"],
+            "reason": "not allowed",
+        },
+    )
+    assert to_reviewee.status_code == 400, to_reviewee.text
+    assert "person under review" in to_reviewee.text
+    # "other" with a valid, different identity works and is audited with to_role=other.
+    other = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "other",
+            "target_identity_id": alice["id"],
+            "reason": "delegate to the owner",
+        },
+    )
+    assert other.status_code == 200, other.text
+    items = await _items(client, campaign["id"])
+    updated = next(row for row in items if row["id"] == target["id"])
+    assert updated["assignee_identity_id"] == alice["id"]
+    audit = (await client.get("/api/audit?limit=200")).json()
+    entry = next(
+        row
+        for row in audit["items"]
+        if row["action"] == "review.reassign" and str(row["entity_id"]) == str(target["id"])
+    )
+    assert entry["details"]["to_role"] == "other"
+
+
+async def test_reassign_permissions_and_history(client: AsyncClient):
+    """A non-assignee cannot reassign; the assignee can; history is kept across reassigned items."""
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    # Carol (technician, not an assignee) cannot reassign Bob's queue.
+    await _create_user(client, "carol-login", "reviewer", carol["id"], "carol-pass-1")
+    await _create_user(client, "bob-login", "reviewer", bob["id"], "bob-pass-1")
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    refused = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "technician",
+            "reason": "not my queue",
+        },
+    )
+    assert refused.status_code == 403, refused.text
+    # Bob (the reviewer / effective assignee) can reassign it.
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-1")
+    allowed = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [target["id"]],
+            "target_role": "technician",
+            "reason": "Carol knows this entitlement",
+        },
+    )
+    assert allowed.status_code == 200, allowed.text
+    # Reassignment history is available on the item.
+    items = await _items(client, campaign["id"])
+    updated = next(row for row in items if row["id"] == target["id"])
+    assert updated["reassigned_by"] == "bob-login"
+    assert updated["reassignment_reason"] == "Carol knows this entitlement"
+
+
+async def test_bulk_reassign(client: AsyncClient):
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    items = await _items(client, campaign["id"])
+    # Carol is the technician; her own items can never go to her, so they stay out of the bulk.
+    ids = [
+        row["id"]
+        for row in items
+        if row["decision"] == "pending" and row["identity_id"] != carol["id"]
+    ]
+    response = await client.post(
+        "/api/reviews/reassign",
+        json={"item_ids": ids, "target_role": "technician", "reason": "bulk hand-over"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["reassigned"] == len(ids)
+    items = await _items(client, campaign["id"])
+    assert all(row["assignee_identity_id"] == carol["id"] for row in items if row["id"] in ids)
+    # A bulk set that contains the reviewee is refused as a whole (no partial reassignment).
+    carol_items = [row["id"] for row in items if row["identity_id"] == carol["id"]]
+    refused = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": ids[:1] + carol_items,
+            "target_role": "technician",
+            "reason": "includes the reviewee",
+        },
+    )
+    assert refused.status_code == 400, refused.text

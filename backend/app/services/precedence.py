@@ -156,7 +156,7 @@ async def normalize_after_source_change(
         rows = (
             await db.execute(select(Account.identity_id).where(Account.source_id == source_id))
         ).all()
-        affected = {int(identity_id) for identity_id, in rows if identity_id is not None}
+        affected = {int(identity_id) for (identity_id,) in rows if identity_id is not None}
     affected |= set(await identities_without_source(db))
     if affected:
         await recompute_identities(db, sorted(affected), log=False)

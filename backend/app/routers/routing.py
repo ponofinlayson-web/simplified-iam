@@ -90,8 +90,16 @@ async def preview_route(
         source=source,
         exclude_identity_id=payload.exclude_identity_id,
         other_identity_id=payload.other_identity_id,
-        fallback_to_admins=settings.fallback_to_admins,
-        default_technician_identity_id=settings.default_technician_identity_id,
+        fallback_to_admins=(
+            payload.fallback_to_admins
+            if payload.fallback_to_admins is not None
+            else settings.fallback_to_admins
+        ),
+        default_technician_identity_id=(
+            payload.default_technician_identity_id
+            if payload.default_technician_identity_id is not None
+            else settings.default_technician_identity_id
+        ),
     )
     return RoutePreviewOut(
         role=resolution.role,

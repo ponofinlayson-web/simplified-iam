@@ -142,6 +142,8 @@ class RoutePreviewIn(BaseModel):
     source_id: int | None = None
     exclude_identity_id: int | None = None
     other_identity_id: int | None = None
+    fallback_to_admins: bool | None = None
+    default_technician_identity_id: int | None = None
 
 
 class RoutePreviewOut(BaseModel):

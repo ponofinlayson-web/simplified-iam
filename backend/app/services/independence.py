@@ -41,6 +41,9 @@ AUTO_REASSIGN_REASON = "self-review: assigned to the manager"
 class IndependenceError(CampaignError):
     """An independence rule violation (mapped to {detail} like campaign errors)."""
 
+    def __init__(self, status_code: int, detail: str, *, code: str | None = None) -> None:
+        super().__init__(status_code, detail, code=code)
+
 
 def _audit_ip(request: Any) -> str | None:
     forwarded = getattr(request, "headers", {}).get("x-forwarded-for") if request else None
@@ -94,6 +97,7 @@ async def ensure_item_independence(
         403,
         "You cannot certify your own access. Request an override (an administrator other than "
         "you must approve it) or reassign the item.",
+        code=SELF_REVIEW_CODE,
     )
 
 

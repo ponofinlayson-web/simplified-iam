@@ -11,7 +11,7 @@ import io
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -349,6 +349,19 @@ async def decide_item(
     return campaign
 
 
+def _assignee_matches(reviewer_identity_id: int | None):
+    """The effective assignee is the per-item assignee when set, else the campaign reviewer."""
+    if reviewer_identity_id is None:
+        return false()
+    return or_(
+        CampaignItem.assignee_identity_id == reviewer_identity_id,
+        and_(
+            CampaignItem.assignee_identity_id.is_(None),
+            Campaign.reviewer_identity_id == reviewer_identity_id,
+        ),
+    )
+
+
 async def reviewer_queue(
     db: AsyncSession,
     *,
@@ -368,12 +381,7 @@ async def reviewer_queue(
         .where(Campaign.status == "active", CampaignItem.decision == "pending")
     )
     if not is_admin:
-        query = query.where(
-            or_(
-                Campaign.reviewer_identity_id == reviewer_identity_id,
-                CampaignItem.assignee_identity_id == reviewer_identity_id,
-            )
-        )
+        query = query.where(_assignee_matches(reviewer_identity_id))
     if campaign_id is not None:
         query = query.where(CampaignItem.campaign_id == campaign_id)
 
@@ -384,12 +392,7 @@ async def reviewer_queue(
         .where(Campaign.status == "active", CampaignItem.decision == "pending")
     )
     if not is_admin:
-        count_query = count_query.where(
-            or_(
-                Campaign.reviewer_identity_id == reviewer_identity_id,
-                CampaignItem.assignee_identity_id == reviewer_identity_id,
-            )
-        )
+        count_query = count_query.where(_assignee_matches(reviewer_identity_id))
     total = int(await db.scalar(count_query) or 0)
     rows = (
         (
@@ -445,7 +448,7 @@ async def queue_counts(
         .where(Campaign.status == "active", CampaignItem.decision == "pending")
     )
     if not is_admin:
-        query = query.where(Campaign.reviewer_identity_id == reviewer_identity_id)
+        query = query.where(_assignee_matches(reviewer_identity_id))
     rows = (await db.execute(query)).all()
     horizon = utcnow() + timedelta(days=DUE_SOON_DAYS)
     due_soon = sum(1 for _, _, due_at in rows if isinstance(due_at, datetime) and due_at <= horizon)

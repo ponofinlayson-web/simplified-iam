@@ -36,7 +36,7 @@ async def _actor_identity(db: AsyncSession, user: CurrentUser) -> int | None:
     return identity.id if identity else None
 
 
-@router.get("/tasks", response_model=TaskList)
+@router.get("", response_model=TaskList)
 async def list_tasks(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: CurrentUser,
@@ -96,7 +96,7 @@ async def backfill(
     return result
 
 
-@router.get("/tasks/export.csv")
+@router.get("/export.csv")
 async def export_tasks(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: CurrentUser,
@@ -142,7 +142,7 @@ async def _locked_count(db: AsyncSession, identity_id: int | None) -> int:
     return await locked_count(db, identity_id)
 
 
-@router.get("/tasks/{task_id}", response_model=TaskOut)
+@router.get("/{task_id}", response_model=TaskOut)
 async def get_task(
     task_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -155,7 +155,7 @@ async def get_task(
     return await remediation.task_out(db, task)
 
 
-@router.post("/tasks/{task_id}/done", response_model=TaskOut)
+@router.post("/{task_id}/done", response_model=TaskOut)
 async def mark_done(
     task_id: int,
     payload: TaskNoteIn,
@@ -180,7 +180,7 @@ async def mark_done(
     return await remediation.task_out(db, task)
 
 
-@router.post("/tasks/{task_id}/reassign", response_model=TaskOut)
+@router.post("/{task_id}/reassign", response_model=TaskOut)
 async def reassign_task(
     task_id: int,
     payload: TaskReassignIn,
@@ -206,7 +206,7 @@ async def reassign_task(
     return await remediation.task_out(db, task)
 
 
-@router.post("/tasks/{task_id}/cancel", response_model=TaskOut)
+@router.post("/{task_id}/cancel", response_model=TaskOut)
 async def cancel_task(
     task_id: int,
     payload: TaskNoteIn,

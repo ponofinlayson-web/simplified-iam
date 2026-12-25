@@ -213,7 +213,7 @@ def routing_out(row: RoutingSettings) -> dict[str, Any]:
         "require_justification": bool(row.require_justification),
         "max_open_per_identity": int(row.max_open_per_identity or 5),
         "updated_by": row.updated_by,
-        "updated_at": row.updated_at,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
 
 

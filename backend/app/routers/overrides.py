@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AdminUser, CurrentUser
 from app.db import get_db
-from app.models.campaign import Campaign, CampaignItem
 from app.models.identity import Identity
 from app.models.routing import SelfApprovalOverride
 from app.schemas.governance import (
@@ -18,7 +17,6 @@ from app.schemas.governance import (
     OverrideList,
     OverrideOut,
     OverrideRequestIn,
-    ReassignIn,
 )
 from app.services import independence
 from app.services.campaign_errors import CampaignError
@@ -105,51 +103,3 @@ async def decide_override(
         raise HTTPException(exc.status_code, exc.detail) from exc
     await db.commit()
     return await independence.override_out(db, override)
-
-
-@router.post("/reviews/reassign", response_model=dict)
-async def reassign_reviews(
-    payload: ReassignIn,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
-) -> Any:
-    items = []
-    for item_id in payload.item_ids:
-        item = await db.get(CampaignItem, item_id)
-        if item is None:
-            raise HTTPException(404, f"Review item {item_id} not found")
-        items.append(item)
-    campaign_id = items[0].campaign_id
-    if any(item.campaign_id != campaign_id for item in items):
-        raise HTTPException(422, "All items must belong to the same campaign")
-    campaign = await db.get(Campaign, campaign_id)
-    if campaign is None:
-        raise HTTPException(404, "Campaign not found")
-    try:
-        reassigned = await independence.reassign_items(
-            db,
-            campaign,
-            items,
-            target_role=payload.target_role,
-            target_identity_id=payload.target_identity_id,
-            reason=payload.reason,
-            actor=user.username,
-            actor_identity_id=await _actor_identity(db, user),
-            is_admin=user.role == "admin",
-            ip_address=_client_ip(request),
-        )
-    except CampaignError as exc:
-        # The independence errors carry their own status; keep the {detail} contract.
-        raise HTTPException(exc.status_code, exc.detail) from exc
-    await db.commit()
-    return {
-        "reassigned": [
-            {
-                "id": item.id,
-                "assignee_identity_id": item.assignee_identity_id,
-                "reassigned_from_identity_id": item.reassigned_from_identity_id,
-            }
-            for item in reassigned
-        ]
-    }
