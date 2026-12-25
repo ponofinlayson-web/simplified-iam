@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -30,7 +31,12 @@ from app.models.source import DataSource
 from app.models.user import User
 from app.services.campaign_errors import CampaignError
 from app.services.policies import action_link, close_all_for_reference
-from app.services.routing import RouteResolution, resolve_for_item
+from app.services.routing import (
+    DEFAULT_REVOKE_ROUTE,
+    RouteResolution,
+    load_routing_settings,
+    resolve_for_item,
+)
 
 logger = logging.getLogger("simplified-iam.remediation")
 
@@ -66,6 +72,34 @@ class RemediationError(CampaignError):
 
     def __init__(self, status_code: int, detail: str, *, code: str | None = None) -> None:
         super().__init__(status_code, detail, code=code)
+
+
+OPEN_STATUSES = ("open", "detected")
+
+
+async def open_task_counts(db: AsyncSession, identity_ids: list[int]) -> dict[int, int]:
+    """Open (not done / cancelled) remediation tasks per assignee."""
+    if not identity_ids:
+        return {}
+    rows = await db.execute(
+        select(RemediationTask.assignee_identity_id, func.count())
+        .where(
+            RemediationTask.assignee_identity_id.in_(identity_ids),
+            RemediationTask.status.in_(OPEN_STATUSES),
+        )
+        .group_by(RemediationTask.assignee_identity_id)
+    )
+    return {identity_id: int(count) for identity_id, count in rows.all()}
+
+
+def open_task_cap(db: AsyncSession, maximum: int) -> Callable[[int], Awaitable[bool]]:
+    """An ``at_capacity`` predicate: the assignee already holds ``maximum`` open tasks."""
+
+    async def at_capacity(identity_id: int) -> bool:
+        counts = await open_task_counts(db, [identity_id])
+        return counts.get(identity_id, 0) >= maximum
+
+    return at_capacity
 
 
 def effective_assignee(item: CampaignItem, campaign: Campaign) -> int | None:
@@ -106,9 +140,6 @@ async def open_task_for_item(
     identity = await db.get(Identity, item.identity_id)
     entitlement = await db.get(Entitlement, item.entitlement_id)
     source = await db.get(DataSource, entitlement.source_id) if entitlement else None
-    settings_route = None
-    from app.services.routing import DEFAULT_REVOKE_ROUTE, load_routing_settings
-
     settings = await load_routing_settings(db)
     settings_route = campaign.revoke_route or settings.default_revoke_route or DEFAULT_REVOKE_ROUTE
     resolution: RouteResolution = await resolve_for_item(
@@ -118,6 +149,7 @@ async def open_task_for_item(
         source=source,
         exclude_identity_id=item.identity_id,
         other_identity_id=campaign.route_other_identity_id,
+        at_capacity=open_task_cap(db, settings.max_open_per_identity),
     )
     task = RemediationTask(
         kind="remove",
@@ -335,6 +367,16 @@ async def reassign_task(
         raise RemediationError(
             400, "A task cannot be assigned to the person whose access it removes"
         )
+    if resolution.identity_id is not None:
+        settings = await load_routing_settings(db)
+        counts = await open_task_counts(db, [resolution.identity_id])
+        if counts.get(resolution.identity_id, 0) >= settings.max_open_per_identity:
+            raise RemediationError(
+                400,
+                "That person already has the maximum number of open tasks; "
+                "pick somebody else or raise the limit in Settings → Routing",
+                code="assignee_at_capacity",
+            )
     task.assignee_identity_id = resolution.identity_id
     task.route_used = {
         **(task.route_used or {}),

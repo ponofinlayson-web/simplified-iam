@@ -10,6 +10,7 @@ and the reason is recorded so the audit trail explains the choice. When nothing 
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -100,11 +101,14 @@ async def resolve_route(
     other_identity_id: int | None = None,
     fallback_to_admins: bool = True,
     default_technician_identity_id: int | None = None,
+    at_capacity: Callable[[int], Awaitable[bool]] | None = None,
 ) -> RouteResolution:
     """Return the first role in ``roles`` that resolves to someone other than the excluded person.
 
     ``administrator`` resolves to the admin row (``identity_id = None``); it is always
     "resolvable" because any administrator may act. ``other`` needs ``other_identity_id``.
+    ``at_capacity`` (optional) lets a caller skip a resolved person who already has too many
+    open tasks; the skip is recorded like any other.
     """
     resolution = RouteResolution()
     for role in sanitize_route(roles, ["administrator"]):
@@ -141,6 +145,11 @@ async def resolve_route(
         if exclude_identity_id is not None and candidate == exclude_identity_id:
             resolution.skipped.append({"role": role, "reason": "is the person under review"})
             continue
+        if candidate is not None and at_capacity is not None and await at_capacity(candidate):
+            resolution.skipped.append(
+                {"role": role, "reason": "already has the maximum open tasks"}
+            )
+            continue
         resolution.role = role
         resolution.identity_id = candidate
         return resolution
@@ -160,6 +169,7 @@ async def resolve_for_item(
     source: DataSource | None,
     exclude_identity_id: int | None,
     other_identity_id: int | None = None,
+    at_capacity: Callable[[int], Awaitable[bool]] | None = None,
 ) -> RouteResolution:
     """Resolve a route with the instance's routing settings (fallback + default technician)."""
     settings = await load_routing_settings(db)
@@ -172,6 +182,7 @@ async def resolve_for_item(
         other_identity_id=other_identity_id,
         fallback_to_admins=settings.fallback_to_admins,
         default_technician_identity_id=settings.default_technician_identity_id,
+        at_capacity=at_capacity,
     )
 
 
