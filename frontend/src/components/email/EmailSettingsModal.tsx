@@ -157,7 +157,7 @@ export function EmailSettingsModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved?: (settings: EmailSettings) => void;
+  onSaved?: (settings: EmailSettings | null) => void;
   onOpenLog?: () => void;
 }) {
   const { toast } = useToast();
@@ -294,6 +294,29 @@ export function EmailSettingsModal({
       setBusyError(errorMessage(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const resetToEnvironment = async () => {
+    const ok = window.confirm(
+      'Forget the saved email configuration and hand control back to the environment? ' +
+        'If no SIA_SMTP_* variables are set, email will be unconfigured.',
+    );
+    if (!ok) return;
+    setBusyError(null);
+    try {
+      const result = await emailApi.resetSettings();
+      toast(
+        'success',
+        'Email configuration reset',
+        result.reset
+          ? 'The saved configuration was removed; the environment is in charge again.'
+          : 'There was nothing to reset.',
+      );
+      onSaved?.(null);
+      onClose();
+    } catch (err) {
+      setBusyError(errorMessage(err));
     }
   };
 
@@ -696,6 +719,21 @@ export function EmailSettingsModal({
                   <option value="outbox_only">Outbox only (never send)</option>
                 </Select>
               </Field>
+              {settings?.source === 'db' ? (
+                <div className="flex items-start justify-between gap-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                  <div>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                      Saved configuration
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Remove it to let the deployment's SIA_SMTP_* variables take effect again.
+                    </p>
+                  </div>
+                  <Button variant="danger" onClick={resetToEnvironment} data-testid="email-reset">
+                    Reset to environment
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -333,6 +333,8 @@ export const emailApi = {
   resend: (id: number) =>
     api.post<{ id: number; status: string; attempts: number }>(`/api/email/messages/${id}/resend`),
   pump: (limit = 50) => api.post<EmailPumpResult>(`/api/email/pump?limit=${limit}`),
+  resetSettings: () =>
+    api.delete<{ reset: boolean; source: string }>('/api/email/settings'),
   notificationSettings: () =>
     api.get<EmailNotificationSettings>('/api/email/notification-settings'),
   saveNotificationSettings: (body: EmailNotificationSettings) =>
