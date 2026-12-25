@@ -44,7 +44,7 @@ def _label(policy: NotificationPolicy) -> PolicyOut:
     )
     return PolicyOut(
         event_key=policy.event_key,
-        label=EVENT_LABELS.get(policy.event_key, policy.event_key),
+        label=EVENT_LABELS.get(policy.event_key, policy.event_key.replace("_", " ").capitalize()),
         enabled=bool(policy.enabled),
         repeat_every=int(policy.repeat_every or 1),
         repeat_unit=policy.repeat_unit,

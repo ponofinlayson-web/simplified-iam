@@ -62,8 +62,11 @@ EVENT_LABELS = {
     "remediation_open": "Remediation task open",
     "reassignment": "Review reassigned",
     "self_approval_override_pending": "Self-approval override pending",
+    "self_approval_override_decided": "Self-approval override decided",
     "access_request_approval_pending": "Access request approval pending",
     "access_request_fulfilment_pending": "Access request fulfilment pending",
+    "remediation_detected": "Remediation: removal detected by sync",
+    "remediation_still_present": "Remediation: access still present",
 }
 
 PLACEHOLDER_HELP = {
@@ -908,7 +911,17 @@ async def notify_event(
     user = recipient_user or await user_for_identity(
         db, recipient_identity.id if recipient_identity else None
     )
-    rendered = render_text(subject_template, intro_template, {**context, "occurrence": 1})
+    # The greeting is rendered per recipient exactly as in ``_deliver``: the event context
+    # describes the subject of the event, never who is greeted (no "Hello ," first occurrence).
+    rendered = render_text(
+        subject_template,
+        intro_template,
+        {
+            **context,
+            "occurrence": 1,
+            "recipient_name": recipient_name(recipient_identity, user) or "there",
+        },
+    )
     results: list[NotifyResult] = []
     target = user or recipient_identity
     if target is not None:

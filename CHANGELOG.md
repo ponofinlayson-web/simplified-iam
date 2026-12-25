@@ -22,7 +22,13 @@ Host-verification fixes for 0.8.0.
 - **`{recipient_name}`** in notification templates is rendered per recipient (identity display
   name → username → email; user display name → username → email; `there` as a neutral fallback).
   Administrators on the fallback/escalation path were greeted with the assignee's name and the
-  self-approval-override mail said "Hello ,".
+  self-approval-override mail said "Hello ,". The **first occurrence** of an event (task opened,
+  reassignment, sync-verified outcome) is rendered the same way — found on the host after the
+  first 0.8.1 build, where only the reminders carried the name.
+- **Notification policies are listed by their readable names.** Two seeded policies (removal
+  detected by sync, access still present) had no label, so the policies tab showed their raw event
+  keys (`remediation_detected`, `remediation_still_present`). Every event the app emits now has a
+  label and a test keeps it that way.
 
 ## [0.8.0] - 2026-12-25
 

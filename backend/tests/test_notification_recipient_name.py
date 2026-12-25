@@ -18,7 +18,7 @@ from app.models.identity import Identity
 from app.models.notifications import Notification, NotificationPolicy, ReminderState
 from app.models.routing import SelfApprovalOverride
 from app.models.user import User
-from app.services.policies import _apply_policy, recipient_name
+from app.services.policies import _apply_policy, notify_event, recipient_name
 from tests.conftest import login as _login
 
 pytestmark = pytest.mark.asyncio
@@ -192,3 +192,41 @@ async def test_override_scan_without_overrides_queues_nothing(client) -> None:  
     response = await client.post("/api/notifications/scan")
     assert response.status_code == 200, response.text
     assert response.json()["overrides"] == 0
+
+
+async def test_first_occurrence_greets_the_recipient_by_name(db) -> None:  # noqa: ANN001
+    """``notify_event`` (task opened, reassignment, sync outcome) renders like ``_deliver``.
+
+    Found on the host after 0.8.1: the reminder path greeted by name, the first occurrence
+    still rendered the event context's empty ``recipient_name`` ("Hello ,").
+    """
+    await _seed(db)
+    frank = Identity(username="frank", display_name="Frank Tech", email="frank@corp.example.com")
+    db.add(frank)
+    await db.flush()
+    db.add(
+        User(
+            username="frank",
+            email="frank@corp.example.com",
+            password_hash="x",
+            identity_id=frank.id,
+        )
+    )
+    await db.commit()
+    await notify_event(
+        db,
+        event_key=EVENT,
+        reference_type="remediation_task",
+        reference_id=1,
+        recipient_identity=frank,
+        # The caller's context describes the task's subject - never who is greeted.
+        context={"item_name": "Remove admins", "recipient_name": ""},
+        link="/remediation/1",
+        track=False,
+    )
+    await db.commit()
+    notification = (await _in_app_rows(db))[0]
+    assert notification.body.startswith("Hello Frank Tech,"), notification.body
+    message = (await _messages(db))[0]
+    assert "Hello Frank Tech," in message.body_text
+    assert "Hello ," not in message.body_text
