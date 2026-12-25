@@ -6,6 +6,8 @@ one linked entitlement), then captures every surface the brief names and asserts
 text and geometry rather than only the absence of console errors. For every enabled vendor
 tile (at 1440 and 1280 px, light and dark): the name is whole (``scrollWidth <= clientWidth``)
 and starts with the vendor name, the stats line is one line, the actions sit on their own row.
+For the role list at both widths: no horizontal overflow and the Linked column inside the
+viewport, the first privileged pill one line and <= 360 px, short names on one line.
 
     160-catalog-vendors                enabled-vendor tiles + "Available vendors" rows
     161-catalog-enable-confirm         "Enable GitLab · GitLab?" with the import wording
@@ -325,6 +327,77 @@ def assert_tile_layout(page: Page, width: int, vendors: dict[str, str]) -> None:
         )
 
 
+def assert_role_table(page: Page, width: int) -> None:
+    """The role list under the tiles: every column in view, one-line pills and short names."""
+    table = page.evaluate(
+        """() => {
+          const wrapper = document.querySelector('table')?.parentElement;
+          const ths = [...document.querySelectorAll('table thead th')];
+          const th = (label) => ths.find((el) => el.textContent.trim() === label);
+          const lh = (el) => parseFloat(getComputedStyle(el).lineHeight);
+          const pill = document.querySelector('table tbody [data-testid=privileged-badge]');
+          const basis = (el) =>
+            [...el.querySelectorAll('span')].filter((s) => !s.hasAttribute('aria-hidden'))[1];
+          const nameEls = [
+            ...document.querySelectorAll('table tbody tr td:first-child p.font-medium'),
+          ];
+          const names = nameEls.map((p) => ({
+            name: p.textContent.trim(),
+            lines: Math.round(p.getBoundingClientRect().height / lh(p)),
+          }));
+          return {
+            scroll: wrapper.scrollWidth,
+            client: wrapper.clientWidth,
+            viewport: window.innerWidth,
+            linkedRight: th('Linked')
+              ? Math.round(th('Linked').getBoundingClientRect().right)
+              : null,
+            pill: pill
+              ? {
+                  width: Math.round(pill.getBoundingClientRect().width),
+                  height: pill.clientHeight,
+                  line: lh(pill),
+                  scroll: pill.scrollWidth,
+                  client: pill.clientWidth,
+                  // The basis span is the part that ellipsizes; the pill box itself never scrolls.
+                  basisScroll: basis(pill).scrollWidth,
+                  basisClient: basis(pill).clientWidth,
+                }
+              : null,
+            names,
+          };
+        }"""
+    )
+    assert table["pill"], f"{width}px: no privileged row in the role list"
+    assert table["scroll"] <= table["client"], (
+        f"{width}px: role table overflows horizontally ({table['scroll']} > {table['client']})"
+    )
+    assert table["linkedRight"] is not None and table["linkedRight"] <= table["viewport"], (
+        f"{width}px: Linked header right edge {table['linkedRight']}"
+        f" outside the viewport {table['viewport']}"
+    )
+    pill = table["pill"]
+    assert pill["height"] < 1.6 * pill["line"], (
+        f"{width}px: privileged pill wraps ({pill['height']}px vs line {pill['line']}px)"
+    )
+    assert pill["width"] <= 360, f"{width}px: privileged pill is {pill['width']}px wide (> 360)"
+    assert pill["scroll"] <= pill["client"], (
+        f"{width}px: privileged pill clipped (scroll {pill['scroll']} > client {pill['client']})"
+    )
+    short = [n for n in table["names"] if len(n["name"]) <= 22]
+    wrapped = [n["name"] for n in short if n["lines"] > 1]
+    assert not wrapped, f"{width}px: short role names wrap: {wrapped}"
+    print(
+        f"  role table @{width}px: no horizontal overflow (scroll {table['scroll']}"
+        f" <= client {table['client']}), Linked header right {table['linkedRight']}"
+        f" <= viewport {table['viewport']}, first privileged pill {pill['width']}px wide"
+        f" and one line ({pill['height']}px < {pill['line'] * 1.6:.1f}px; basis"
+        f" {'ellipsized to' if pill['basisScroll'] > pill['basisClient'] else 'fits in'}"
+        f" {pill['basisClient']}px of {pill['basisScroll']}px, full text in title),"
+        f" {len(short)} names of <= 22 chars all on one line"
+    )
+
+
 def login(page: Page, username: str, password: str) -> None:
     page.goto(f"{BASE}/login")
     page.wait_for_selector("input[autocomplete=username]")
@@ -405,10 +478,12 @@ def main() -> None:
         )
         # Tile geometry at the two review widths: the name must be whole, the stats one line.
         assert_tile_layout(page, 1440, seeded["vendors"])
+        assert_role_table(page, 1440)
         page.set_viewport_size({"width": 1280, "height": 1180})
         page.wait_for_timeout(500)
         scroll_into_view(page, "[data-testid=catalog-vendors]")
         assert_tile_layout(page, 1280, seeded["vendors"])
+        assert_role_table(page, 1280)
         page.set_viewport_size({"width": 1440, "height": 1180})
         page.wait_for_timeout(500)
         scroll_into_view(page, "[data-testid=catalog-vendors]")
@@ -506,6 +581,7 @@ def main() -> None:
         scroll_into_view(page, "[data-testid=catalog-vendors]")
         assert_visible(page, "[data-testid=catalog-vendors] h3", "Enabled vendors heading (dark)")
         assert_tile_layout(page, 1440, seeded["vendors"])
+        assert_role_table(page, 1440)
         shot(page, "165-catalog-vendors-dark")
         page.get_by_role("button", name="Toggle theme").click()
 

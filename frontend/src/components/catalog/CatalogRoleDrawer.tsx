@@ -33,7 +33,9 @@ export function basisText(basis: string | null | undefined): string {
 }
 
 /** The privileged flag with its explanation inline (the brief's "explainable" requirement).
- *  `compact` keeps list rows to one line; the full text stays in `title`. */
+ *  `compact` keeps list rows to one line; the full text stays in `title`. A table cell's
+ *  min-content is its pill's cap, so the cap follows the viewport: 22rem would push the Linked
+ *  column out of a 1280 px window. */
 export function PrivilegedExplained({
   basis,
   detail,
@@ -50,12 +52,17 @@ export function PrivilegedExplained({
     <span
       title={explanation}
       data-testid="privileged-badge"
-      className={`inline-flex max-w-full items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30 ${
-        compact ? 'whitespace-nowrap' : ''
+      className={`inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30 ${
+        compact ? 'max-w-[14rem] whitespace-nowrap min-[1400px]:max-w-[22rem]' : 'max-w-full'
       }`}
     >
-      <span aria-hidden="true">⚠</span> <span className="truncate">{label}</span>
-      <span className={`font-normal text-rose-600/80 dark:text-rose-300/80 ${compact ? 'truncate' : 'hidden sm:inline'}`}>
+      <span aria-hidden="true">⚠</span>
+      <span className={compact ? 'min-w-0 truncate' : ''}>{label}</span>
+      <span
+        className={`font-normal text-rose-600/80 dark:text-rose-300/80 ${
+          compact ? 'min-w-0 truncate' : 'hidden sm:inline'
+        }`}
+      >
         · {basisText(basis)}
       </span>
     </span>

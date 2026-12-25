@@ -101,10 +101,10 @@ export function RoleCatalog() {
         header: 'Role',
         sortValue: (row) => row.name,
         render: (row) => (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div>
-              <p className="font-medium text-slate-900 dark:text-slate-100">{row.name}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="whitespace-nowrap font-medium text-slate-900 dark:text-slate-100">{row.name}</p>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={`${row.vendor ?? row.vendor_code}${row.product ? ` · ${row.product}` : ''}`}>
                 {row.vendor ?? row.vendor_code}
                 {row.product ? ` · ${row.product}` : ''}
               </p>

@@ -43,7 +43,9 @@ All notable changes to Simplified-IAM are documented here. Format follows
 - Host-review fixes: the enabled-vendor tile is three stacked rows again (name + docs icon, one-line
   stats, badge + actions) in a content-width grid, so "Datadog · Observability platform" never
   truncates at 1440 or 1280 px; tier badges, the "Linked by" header and list-row privileged pills
-  no longer wrap. `phase_f2_screenshots.py` asserts the tile geometry at both widths.
+  no longer wrap. The list-row pill caps at 22rem (14rem below 1400 px, because a table cell's
+  min-content is its pill's cap) and role names stay on one line, so every column — Linked
+  included — is in view at both widths. `phase_f2_screenshots.py` asserts tile and table geometry.
 - `scripts/live_catalog2_smoke.py` (64 live checks against a running instance) and
   `scripts/phase_f2_screenshots.py` (walkthrough, screenshots 160–165).
 
