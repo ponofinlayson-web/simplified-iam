@@ -13,6 +13,11 @@ interface Props {
   onSaved: (identity: Identity) => void;
 }
 
+/** A username that is already an address (alice@contoso.example) is shown as is. */
+function handleOf(username: string): string {
+  return /^[^@\s]+@[^@\s]+$/.test(username) ? username : `@${username}`;
+}
+
 /**
  * Manual manager with an explicit lock. A locked manager is never overwritten by sync;
  * unlocking returns the identity to the authoritative (precedence) value on the next sync.
@@ -147,7 +152,7 @@ export function ManagerModal({ identity, open, onClose, onSaved }: Props) {
                 >
                   <span className="font-medium text-slate-800 dark:text-slate-100">{row.display_name ?? row.username}</span>
                   <span className="text-xs text-slate-400">
-                    {row.title ?? row.department ?? ''} <span className="font-mono">@{row.username}</span>
+                    {[row.title ?? row.department, handleOf(row.username)].filter(Boolean).join(' · ')}
                   </span>
                 </button>
               </li>

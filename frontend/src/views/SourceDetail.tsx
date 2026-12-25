@@ -246,7 +246,7 @@ export function SourceDetail() {
               {!data.is_active ? <Badge tone="amber">Inactive</Badge> : null}
             </div>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {data.description ?? 'No description.'} ·{' '}
+              {data.description ?? 'No description'} ·{' '}
               {data.sync_interval_minutes ? `Syncs every ${data.sync_interval_minutes} min` : 'Manual sync'} · Guard {data.delete_guard_percent}%
             </p>
           </div>

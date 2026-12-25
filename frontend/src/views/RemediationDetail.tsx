@@ -26,6 +26,12 @@ const ROLE_LABEL: Record<string, string> = {
   other: 'Another person',
 };
 
+/** Roles the router tried before the one that resolved, in order. */
+function fallbackRoles(route: { roles_tried?: unknown }): string[] {
+  const tried = Array.isArray(route.roles_tried) ? (route.roles_tried as string[]) : [];
+  return tried.slice(0, -1);
+}
+
 export function RemediationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -244,8 +250,14 @@ export function RemediationDetail() {
                   {task.route_used?.role ? (
                     <>
                       {ROLE_LABEL[task.route_used.role as string] ?? task.route_used.role}
-                      {(task.route_used.roles_tried as string[] | undefined)?.length ? (
-                        <span className="text-xs text-slate-400"> (tried: {(task.route_used.roles_tried as string[]).join(', ')})</span>
+                      {fallbackRoles(task.route_used).length ? (
+                        <span className="text-xs text-slate-400">
+                          {' '}
+                          (after {fallbackRoles(task.route_used)
+                            .map((role) => ROLE_LABEL[role] ?? role)
+                            .join(', ')}{' '}
+                          had no assignee)
+                        </span>
                       ) : null}
                     </>
                   ) : (

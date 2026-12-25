@@ -21,18 +21,27 @@ function titleFromPath(pathname: string): { title: string; section?: string } {
     if (segments[1]) return { title: 'Identity detail', section: 'Identity' };
     return { title: 'Identities' };
   }
+  if (segments[0] === 'email') return { title: 'Email log', section: 'Settings' };
+  if (segments[0] === 'profile') return { title: 'My profile' };
   const names: Record<string, string> = {
     entitlements: 'Entitlements',
     'access-profiles': 'Access profiles',
+    catalog: 'Role catalog',
     campaigns: 'Campaigns',
     reviews: 'My reviews',
+    'my-tasks': 'My tasks',
+    remediation: 'Remediation',
+    approvals: 'Approvals',
     audit: 'Audit log',
     users: 'Users & roles',
     settings: 'Settings',
     syncs: 'Sync runs',
     uncorrelated: 'Uncorrelated accounts',
   };
-  return { title: names[segments[0]] ?? segments[0] };
+  // An unmapped route still reads as a title ("my-tasks" → "My tasks"), never as a URL segment.
+  return {
+    title: names[segments[0]] ?? segments[0].replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()),
+  };
 }
 
 export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {

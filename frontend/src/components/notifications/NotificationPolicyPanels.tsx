@@ -6,6 +6,11 @@ import { Badge, Button, Card, Field, Input, Select, Skeleton, Textarea, Toggle, 
 
 const UNITS: RepeatUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months'];
 
+/** ``1 day`` / ``3 days`` — the option for the current count reads with the right number. */
+function unitLabel(unit: RepeatUnit, every: number): string {
+  return every === 1 ? unit.replace(/s$/, '') : unit;
+}
+
 export function ReminderPolicyPanel() {
   const { toast } = useToast();
   const [rows, setRows] = useState<NotificationPolicy[] | null>(null);
@@ -111,8 +116,8 @@ export function ReminderPolicyPanel() {
               <th className="px-3 py-2">Event</th>
               <th className="px-3 py-2">Enabled</th>
               <th className="px-3 py-2">Repeat every</th>
-              <th className="px-3 py-2">Max repeats</th>
-              <th className="px-3 py-2">Escalate after</th>
+              <th className="whitespace-nowrap px-3 py-2">Max repeats</th>
+              <th className="whitespace-nowrap px-3 py-2">Escalate after</th>
               <th className="px-3 py-2 text-right">Actions</th>
             </tr>
           </thead>
@@ -156,7 +161,7 @@ export function ReminderPolicyPanel() {
                       >
                         {UNITS.map((unit) => (
                           <option key={unit} value={unit}>
-                            {unit}
+                            {unitLabel(unit, draft.repeat_every)}
                           </option>
                         ))}
                       </Select>

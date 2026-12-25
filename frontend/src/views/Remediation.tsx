@@ -138,7 +138,7 @@ export function Remediation() {
 
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <Select value={status} onChange={(event) => setStatus(event.target.value)} data-testid="remediation-status-filter">
+          <Select className="w-44 shrink-0" value={status} onChange={(event) => setStatus(event.target.value)} data-testid="remediation-status-filter">
             <option value="">All statuses</option>
             {STATUS_ORDER.map((key) => (
               <option key={key} value={key}>
@@ -146,7 +146,7 @@ export function Remediation() {
               </option>
             ))}
           </Select>
-          <Select value={kind} onChange={(event) => setKind(event.target.value)} data-testid="remediation-kind-filter">
+          <Select className="w-44 shrink-0" value={kind} onChange={(event) => setKind(event.target.value)} data-testid="remediation-kind-filter">
             <option value="">All kinds</option>
             <option value="revoke">Revoke</option>
           </Select>
