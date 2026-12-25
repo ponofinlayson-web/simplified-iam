@@ -190,7 +190,11 @@ def main() -> None:
         "offset_unit": "pages",
     }
     status, before = request("GET", "/api/sources")
-    source_count_before = len((before or {}).get("items", []))
+    # Count only Web API sources: a preview could persist no other type, and sibling smokes
+    # (LDAP, Entra) legitimately create their own sources when the smokes run in parallel.
+    source_count_before = sum(
+        1 for s in (before or {}).get("items", []) if s.get("source_type") == "web_api"
+    )
     status, preview = request(
         "POST",
         "/api/sources/web-api/preview",
@@ -219,10 +223,13 @@ def main() -> None:
     )
     check.ok("preview never echoes the secret", BEARER not in json.dumps(preview))
     _, after = request("GET", "/api/sources")
+    source_count_after = sum(
+        1 for s in (after or {}).get("items", []) if s.get("source_type") == "web_api"
+    )
     check.ok(
-        "preview persisted no source",
-        len((after or {}).get("items", [])) == source_count_before,
-        f"sources before={source_count_before} after={len((after or {}).get('items', []))}",
+        "preview persisted no Web API source",
+        source_count_after == source_count_before,
+        f"web_api sources before={source_count_before} after={source_count_after}",
     )
 
     # --- 2. Create + test + sync ------------------------------------------------------
