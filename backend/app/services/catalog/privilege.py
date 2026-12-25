@@ -24,9 +24,24 @@ def _rules() -> dict[str, Any]:
     return json.loads(RULES_FILE.read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def _compiled() -> tuple[list[re.Pattern[str]], list[re.Pattern[str]]]:
+    """Compiled include/exclude patterns (rebuilt together with ``_rules``)."""
+    rules = _rules()
+    include = tuple(_compile(str(item)) for item in rules.get("include") or [])
+    exclude = tuple(_compile(str(item)) for item in rules.get("exclude") or [])
+    return list(include), list(exclude)
+
+
+def rules_document() -> dict[str, Any]:
+    """The rule set as shipped, for the UI (include, exclude, description)."""
+    return dict(_rules())
+
+
 def reload_rules() -> None:
     """Drop the cached rule set (tests and a data refresh)."""
     _rules.cache_clear()
+    _compiled.cache_clear()
 
 
 def _compile(pattern: str) -> re.Pattern[str]:
@@ -51,8 +66,7 @@ def sensitive_actions(actions: list[str]) -> list[str]:
     """Return the actions that make a role privileged, in the order they appear."""
     rules = _rules()
     namespace = str(rules.get("scope_namespace") or "microsoft.directory")
-    include = [_compile(str(item)) for item in rules.get("include") or []]
-    exclude = [_compile(str(item)) for item in rules.get("exclude") or []]
+    include, exclude = _compiled()
     out: list[str] = []
     for action in actions or []:
         text = str(action).strip()

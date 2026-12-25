@@ -114,7 +114,7 @@
     {
       "attributes": {"plan": "all plans"},
       "category": "Collaboration",
-      "description": "Invited members have been invited to join Slack, but haven't yet accepted their invitation. People can add them to channels, mention them, and send them direct messages (DMs). They'll receive email notifications until they create their account.",
+      "description": "Invited members have been invited to join Slack but have not yet accepted their invitation; people can add them to channels, mention them and send them direct messages, and they receive email notifications until they create their account.",
       "is_default": false,
       "key": "invited-member",
       "name": "Invited member",

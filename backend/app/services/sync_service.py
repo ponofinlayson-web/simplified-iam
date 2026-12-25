@@ -105,6 +105,7 @@ class SnapshotFetch:
     bind_account_skipped: int = 0
     pages: int = 0
     app_roles: int = 0
+    directory_roles: int = 0
     membership_mode: str | None = None
 
 
@@ -138,6 +139,7 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
             entries_skipped=int(payload.get("entries_skipped", 0)),
             pages=int(payload.get("pages", 0)),
             app_roles=int(payload.get("app_roles", 0)),
+            directory_roles=int(payload.get("directory_roles", 0)),
             membership_mode=str(payload.get("membership_mode") or ""),
         )
     if source.source_type == "web_api":
@@ -168,6 +170,26 @@ def _transport_details(source: DataSource) -> dict[str, Any]:
     if warnings:
         details["warnings"] = warnings
     return details
+
+
+async def _apply_catalog(db: AsyncSession, source: DataSource, *, actor: str) -> list[str]:
+    """Auto-link the source's fresh entitlements to the role catalog after a sync.
+
+    The catalog is an add-on: any failure is logged and swallowed so it can never fail the
+    aggregation run itself.
+    """
+    from app.services.catalog.effects import apply_to_source
+
+    try:
+        stats = await apply_to_source(db, source.id, actor=actor)
+    except Exception as exc:  # noqa: BLE001 - the sync must succeed regardless of the catalog
+        logger.warning("Catalog auto-link failed for source %s: %s", source.id, exc)
+        return [f"Catalog auto-link skipped: {exc.__class__.__name__}"]
+    if stats["linked"] or stats["suggested"]:
+        return [
+            "Catalog: " + ", ".join(f"{count} {name}" for name, count in stats.items() if count)
+        ]
+    return []
 
 
 async def run_sync(
@@ -210,6 +232,7 @@ async def run_sync(
         result.accounts_linked += linked
         result.entries_skipped += snapshot.entries_skipped
         _append_log(run, f"Correlated {linked} account(s)")
+        result.logs.extend(await _apply_catalog(db, source, actor=actor))
         if snapshot.bind_account_skipped:
             _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")
         if snapshot.entries_skipped:
@@ -218,6 +241,12 @@ async def run_sync(
             _append_log(
                 run,
                 f"Collected {snapshot.app_roles} app role assignment(s) as entitlements",
+            )
+        if snapshot.directory_roles:
+            _append_log(
+                run,
+                f"Collected {snapshot.directory_roles} directory role assignment(s)"
+                " as entitlements",
             )
         if snapshot.membership_mode:
             _append_log(run, f"Group membership resolved via {snapshot.membership_mode}")

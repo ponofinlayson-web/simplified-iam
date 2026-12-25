@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
 from app.models.catalog import CatalogRole, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.models.source import DataSource
+from app.schemas.catalog import effective_privileged
 from app.services.catalog.linker import apply_auto_links, get_settings
 from app.services.catalog.loader import ensure_seeded
 from app.services.catalog.suggestions import delete_link
@@ -47,8 +47,13 @@ async def link_entitlement(
     actor: str = "system",
     audit: bool = True,
     ip_address: str | None = None,
+    extra_audit: dict[str, object] | None = None,
+    sync_privileged: bool = True,
 ) -> EntitlementCatalogLink:
-    """Create or update the link and apply its effects (never downgrade the flag)."""
+    """Create or update the link and apply its effects (never downgrade the flag).
+
+    ``sync_privileged=False`` makes the link without raising the entitlement's privilege flag.
+    """
     vendor_name, product = await _vendor_label(db, role)
     link = await db.get(EntitlementCatalogLink, entitlement.id)
     if link is None:
@@ -60,8 +65,11 @@ async def link_entitlement(
     link.created_by = actor or "system"
     link.dismissed = False
     changed: dict[str, object] = {"link_method": method, "confidence": round(confidence, 2)}
+    if extra_audit:
+        changed.update(extra_audit)
 
-    if not entitlement.is_privileged and role.privileged:
+    # The *effective* flag (tenant override ?? shipped) is what a link applies; never downgrade.
+    if sync_privileged and not entitlement.is_privileged and effective_privileged(role):
         entitlement.is_privileged = True
         changed["privileged"] = True
     if not (entitlement.description or "").strip():
@@ -147,34 +155,19 @@ async def apply_to_source(
 ) -> dict[str, int]:
     """Auto-link + effects for one source after a successful sync.
 
-    A catalog failure must never fail the sync: the caller catches and logs. ``sync_privileged``
-    off means links are still made but the privilege flag is left alone (audited as such).
+    A catalog failure must never fail the sync: the caller catches and logs. With
+    ``sync_privileged`` off, links are still made but the privilege flag is left untouched.
     """
     await ensure_seeded(db)
     source = await db.get(DataSource, source_id)
     settings = await get_settings(db)
-    stats = await apply_auto_links(db, source=source, actor=actor, audit=True)
-    if not settings.sync_privileged and stats["flagged"]:
-        # apply_auto_links flagged through link_entitlement; undo only what the setting forbids.
-        rows = (
-            (
-                await db.execute(
-                    select(Entitlement).where(
-                        Entitlement.source_id == source_id, Entitlement.is_privileged.is_(True)
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for row in rows:
-            link = await db.get(EntitlementCatalogLink, row.id)
-            if link is None:
-                continue
-            role = await db.get(CatalogRole, link.catalog_role_id)
-            if role is not None and role.privileged:
-                row.is_privileged = False
-        stats["flagged"] = 0
+    stats = await apply_auto_links(
+        db,
+        source=source,
+        actor=actor,
+        audit=True,
+        sync_privileged=settings.sync_privileged,
+    )
     await append_audit(
         db,
         actor=actor or "system",

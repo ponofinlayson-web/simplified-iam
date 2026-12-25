@@ -11,6 +11,10 @@ Flow
    requests for the current data shape (see :func:`_membership_mode`).
 4. ``GET /users/{id}/appRoleAssignments`` plus one service-principal lookup per distinct
    resource, when ``include_app_roles`` is on.
+5. ``GET /users/{id}/transitiveMemberOf/microsoft.graph.directoryRole`` per user, when
+   ``include_directory_roles`` is on: one ``role`` entitlement per directory role, carrying
+   ``catalog_key = microsoft-entra-id/<template id>`` so the role catalog links it at
+   confidence 1.0.
 
 Security notes
 --------------
@@ -42,7 +46,9 @@ GRAPH_SCOPE = "https://graph.microsoft.com/.default"
 TOKEN_EXPIRY_MARGIN_SECONDS = 60
 MAX_PAGES = 5000
 APP_ROLE_TYPE = "app_role"
+DIRECTORY_ROLE_TYPE = "role"
 GROUP_TYPE = "group"
+DIRECTORY_ROLE_VENDOR = "microsoft-entra-id"
 
 
 class EntraConnectorError(ValueError):
@@ -59,6 +65,7 @@ class EntraSnapshot:
     pages: int = 0
     membership_requests: int = 0
     app_roles: int = 0
+    directory_roles: int = 0
     membership_mode: str = "group_members"
 
 
@@ -376,8 +383,8 @@ async def _memberships_from_groups(
     page_size: int,
 ) -> dict[str, list[str]]:
     """``GET /groups/{id}/members`` → {user_id: [group names]}."""
-    membership: dict[str, list[str]] = {}
     token = await fetch_token(parsed, secret, client)
+    membership: dict[str, list[str]] = {}
     for group in groups:
         counter: dict[str, int] = {"pages": 0}
         members = await _paged(
@@ -403,8 +410,8 @@ async def _memberships_from_users(
     page_size: int,
 ) -> dict[str, list[str]]:
     """``GET /users/{id}/memberOf`` → {user_id: [group names]}."""
-    membership: dict[str, list[str]] = {}
     token = await fetch_token(parsed, secret, client)
+    membership: dict[str, list[str]] = {}
     for user in users:
         user_id = _text(user.get("id"))
         if not user_id:
@@ -532,13 +539,67 @@ async def _fetch_app_roles(
     return per_user, catalog, len(raw)
 
 
+async def _fetch_directory_roles(
+    client: httpx.AsyncClient,
+    parsed: EntraConfig,
+    secret: str | None,
+    users: list[dict[str, Any]],
+    page_size: int,
+) -> tuple[dict[str, list[str]], list[dict[str, Any]], int]:
+    """Collect active directory-role assignments per user and the resulting entitlements.
+
+    PIM eligible (but not active) assignments are out of scope: the Graph endpoint only
+    returns roles the user is actively assigned to.
+    """
+    per_user: dict[str, list[str]] = {}
+    catalog: list[dict[str, Any]] = []
+    seen: dict[str, dict[str, Any]] = {}
+    assigned = 0
+    for user in users:
+        user_id = _text(user.get("id"))
+        if not user_id:
+            continue
+        counter: dict[str, int] = {"pages": 0}
+        roles = await _paged_with_refresh(
+            client,
+            parsed,
+            secret,
+            f"{parsed.graph_base}/users/{user_id}/transitiveMemberOf/microsoft.graph.directoryRole",
+            {"$select": "id,displayName,description,roleTemplateId", "$top": page_size},
+            counter,
+        )
+        for role in roles:
+            template_id = _text(role.get("roleTemplateId"))
+            name = _text(role.get("displayName"))
+            if not template_id or not name:
+                continue
+            assigned += 1
+            per_user.setdefault(user_id, []).append(name)
+            if name in seen:
+                continue
+            entry = {
+                "name": name,
+                "display_name": name,
+                "description": _text(role.get("description")) or None,
+                "entitlement_type": DIRECTORY_ROLE_TYPE,
+                "attributes": {
+                    "role_template_id": template_id,
+                    "assignment_type": "active",
+                    "catalog_key": f"{DIRECTORY_ROLE_VENDOR}/{template_id}",
+                },
+            }
+            seen[name] = entry
+            catalog.append(entry)
+    return per_user, catalog, assigned
+
+
 async def fetch(
     config: dict[str, Any] | EntraConfig,
     secret: str | None,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> EntraSnapshot:
-    """Fetch users, groups, memberships and app roles from Microsoft Graph."""
+    """Fetch users, groups, memberships, app roles and directory roles from Microsoft Graph."""
     parsed = config if isinstance(config, EntraConfig) else EntraConfig.model_validate(config)
     assert_outbound_allowed(parsed)
     snapshot = EntraSnapshot()
@@ -589,6 +650,14 @@ async def fetch(
                 )
                 snapshot.entitlements.extend(app_role_catalog)
                 snapshot.app_roles = assigned
+            if parsed.include_directory_roles:
+                roles_per_user, role_catalog, assigned_roles = await _fetch_directory_roles(
+                    client, parsed, secret, users, parsed.page_size
+                )
+                for user_id, names in roles_per_user.items():
+                    app_roles_per_user.setdefault(user_id, []).extend(names)
+                snapshot.entitlements.extend(role_catalog)
+                snapshot.directory_roles = assigned_roles
     except EntraConnectorError:
         raise
     except httpx.HTTPError as exc:
@@ -637,11 +706,18 @@ def _assemble_snapshot(
         name = _text(group.get("displayName")) or _text(group.get("id")) or "group"
         member_count = sum(1 for names in membership.values() if name in names)
         snapshot.entitlements.append(_group_entitlement(group, member_count))
+    role_names = {
+        entry["name"]
+        for entry in snapshot.entitlements
+        if entry.get("entitlement_type") == DIRECTORY_ROLE_TYPE
+    }
     for record in snapshot.accounts:
         record.entitlements.extend(membership.get(record.native_id, []))
         for name in app_roles_per_user.get(record.native_id, []):
             record.entitlements.append(name)
-            record.entitlement_types[name] = APP_ROLE_TYPE
+            record.entitlement_types[name] = (
+                DIRECTORY_ROLE_TYPE if name in role_names else APP_ROLE_TYPE
+            )
 
 
 async def validate(
@@ -675,6 +751,7 @@ async def validate(
 
 __all__ = [
     "APP_ROLE_TYPE",
+    "DIRECTORY_ROLE_TYPE",
     "EntraConfig",
     "EntraConnectorError",
     "EntraSnapshot",

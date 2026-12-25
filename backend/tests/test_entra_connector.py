@@ -92,11 +92,35 @@ class Recorder:
         return [str(request.url) for request in self.requests]
 
 
+DIRECTORY_ROLES: dict[str, list[dict[str, Any]]] = {
+    "u1": [
+        {
+            "id": "dir-role-1",
+            "displayName": "User Administrator",
+            "description": "Can manage users and groups.",
+            "roleTemplateId": "fe930be7-5e62-47db-91af-98c3a49a38b1",
+        }
+    ],
+    "u2": [],
+    "u3": [
+        {
+            "id": "dir-role-2",
+            "displayName": "Global Reader",
+            "description": None,
+            "roleTemplateId": "f2ef992c-3afb-46b9-b7cf-a126ee74c451",
+        }
+    ],
+}
+
+
 def route(request: httpx.Request) -> httpx.Response:
     """Stateless fake Graph: page 1 of a collection advertises a nextLink, page 2 does not."""
     url = str(request.url)
     if url.endswith("/oauth2/v2.0/token"):
         return httpx.Response(200, json={"access_token": "token-1", "expires_in": 3600})
+    if "microsoft.graph.directoryRole" in url:
+        user_id = url.split("/users/", 1)[1].split("/", 1)[0]
+        return httpx.Response(200, json={"value": DIRECTORY_ROLES.get(user_id, [])})
     if "/appRoleAssignments" in url:
         return httpx.Response(
             200,
@@ -352,7 +376,9 @@ async def test_fetch_retries_429_once_and_honours_retry_after(
         url = str(request.url)
         if url.endswith("/oauth2/v2.0/token"):
             return httpx.Response(200, json={"access_token": "token-1", "expires_in": 3600})
-        if "/users" in url and "appRoleAssignments" not in url and "/memberOf" not in url:
+        if "/users" in url and not any(
+            part in url for part in ("appRoleAssignments", "/memberOf", "directoryRole")
+        ):
             calls.append(url)
             if len(calls) == 1:
                 return httpx.Response(429, headers={"Retry-After": "2"}, json={"error": {}})
@@ -513,3 +539,179 @@ async def test_connector_test_connection_reports_a_blocked_target_as_config_erro
     monkeypatch.setattr(net, "_resolve_all", lambda host: ("10.0.0.1",))
     with pytest.raises(ConnectorError, match="private or non-routable"):
         await connector_test_connection("entra", CONFIG, SECRET)
+
+
+# ---------------------------------------------------------------------------------------------
+# Directory roles (Phase F §5)
+# ---------------------------------------------------------------------------------------------
+
+
+def _role_urls(recorder: Recorder) -> list[str]:
+    return [url for url in recorder.urls() if "microsoft.graph.directoryRole" in url]
+
+
+@pytest.mark.asyncio
+async def test_fetch_ingests_directory_roles() -> None:
+    clear_token_cache()
+    recorder = Recorder()
+    snapshot = await fetch(
+        {**CONFIG, "include_groups": False, "include_app_roles": False},
+        SECRET,
+        transport=httpx.MockTransport(recorder.handler),
+    )
+    # One request per user, honouring paging like the other steps.
+    assert len(_role_urls(recorder)) == len(USERS)
+    assert "%24select=id%2CdisplayName%2Cdescription%2CroleTemplateId" in _role_urls(recorder)[0]
+    assert snapshot.directory_roles == 2
+    roles = {
+        entry["name"]: entry
+        for entry in snapshot.entitlements
+        if entry["entitlement_type"] == "role"
+    }
+    assert set(roles) == {"User Administrator", "Global Reader"}
+    user_admin = roles["User Administrator"]
+    assert user_admin["description"] == "Can manage users and groups."
+    assert user_admin["attributes"] == {
+        "role_template_id": "fe930be7-5e62-47db-91af-98c3a49a38b1",
+        "assignment_type": "active",
+        "catalog_key": "microsoft-entra-id/fe930be7-5e62-47db-91af-98c3a49a38b1",
+    }
+    assert roles["Global Reader"]["description"] is None  # Graph returned none
+    by_native = {record.native_id: record for record in snapshot.accounts}
+    assert by_native["u1"].entitlement_types["User Administrator"] == "role"
+    assert "User Administrator" in by_native["u1"].entitlements
+    assert by_native["u2"].entitlement_types == {}  # bob: no directory role
+    assert by_native["u3"].entitlement_types["Global Reader"] == "role"
+
+
+@pytest.mark.asyncio
+async def test_fetch_directory_roles_disabled() -> None:
+    clear_token_cache()
+    recorder = Recorder()
+    snapshot = await fetch(
+        {
+            **CONFIG,
+            "include_groups": False,
+            "include_app_roles": False,
+            "include_directory_roles": False,
+        },
+        SECRET,
+        transport=httpx.MockTransport(recorder.handler),
+    )
+    assert _role_urls(recorder) == []
+    assert snapshot.directory_roles == 0
+    assert all(entry["entitlement_type"] != "role" for entry in snapshot.entitlements)
+
+
+@pytest.mark.asyncio
+async def test_fetch_directory_roles_empty_and_malformed() -> None:
+    clear_token_cache()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/oauth2/v2.0/token"):
+            return httpx.Response(200, json={"access_token": "token-1", "expires_in": 3600})
+        if "microsoft.graph.directoryRole" in url:
+            # Entries without a template id or a name are dropped, not failed.
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {"id": "x1", "displayName": "No template"},
+                        {"id": "x2", "roleTemplateId": "t-2"},
+                        {"id": "x3", "displayName": "Fine", "roleTemplateId": "t-3"},
+                    ]
+                },
+            )
+        if "/users" in url:
+            return httpx.Response(200, json={"value": USERS[:1]})
+        return httpx.Response(200, json={"value": []})
+
+    snapshot = await fetch(
+        {**CONFIG, "include_groups": False, "include_app_roles": False},
+        SECRET,
+        transport=httpx.MockTransport(handler),
+    )
+    assert snapshot.directory_roles == 1
+    roles = [entry for entry in snapshot.entitlements if entry["entitlement_type"] == "role"]
+    assert [entry["name"] for entry in roles] == ["Fine"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_directory_roles_follows_paging() -> None:
+    clear_token_cache()
+    pages: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/oauth2/v2.0/token"):
+            return httpx.Response(200, json={"access_token": "token-1", "expires_in": 3600})
+        if "microsoft.graph.directoryRole" in url:
+            pages.append(url)
+            if "skiptoken" not in url:
+                return httpx.Response(
+                    200,
+                    json={
+                        "value": [
+                            {
+                                "id": "d1",
+                                "displayName": "User Administrator",
+                                "roleTemplateId": "fe930be7-5e62-47db-91af-98c3a49a38b1",
+                            }
+                        ],
+                        "@odata.nextLink": url + "&$skiptoken=p2",
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "d2",
+                            "displayName": "Global Reader",
+                            "roleTemplateId": "f2ef992c-3afb-46b9-b7cf-a126ee74c451",
+                        }
+                    ]
+                },
+            )
+        if "/users" in url:
+            return httpx.Response(200, json={"value": USERS[:1]})
+        return httpx.Response(200, json={"value": []})
+
+    snapshot = await fetch(
+        {**CONFIG, "include_groups": False, "include_app_roles": False},
+        SECRET,
+        transport=httpx.MockTransport(handler),
+    )
+    assert len(pages) == 2
+    assert snapshot.directory_roles == 2
+    record = snapshot.accounts[0]
+    assert sorted(record.entitlements) == ["Global Reader", "User Administrator"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_directory_roles_error_is_connector_error() -> None:
+    clear_token_cache()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/oauth2/v2.0/token"):
+            return httpx.Response(200, json={"access_token": "token-1", "expires_in": 3600})
+        if "microsoft.graph.directoryRole" in url:
+            return httpx.Response(403, json={"error": {"message": "Insufficient privileges"}})
+        if "/users" in url:
+            return httpx.Response(200, json={"value": USERS[:1]})
+        return httpx.Response(200, json={"value": []})
+
+    with pytest.raises(EntraConnectorError, match="403"):
+        await fetch(
+            {**CONFIG, "include_groups": False, "include_app_roles": False},
+            SECRET,
+            transport=httpx.MockTransport(handler),
+        )
+
+
+def test_directory_roles_default_on_and_visible_in_schema() -> None:
+    parsed = EntraConfig.model_validate(CONFIG)
+    assert parsed.include_directory_roles is True
+    assert "include_directory_roles" in EntraConfig.model_json_schema()["properties"]

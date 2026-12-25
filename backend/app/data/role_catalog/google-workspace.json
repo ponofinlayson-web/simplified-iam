@@ -99,7 +99,7 @@
     {
       "attributes": {},
       "category": "Identity",
-      "description": "Can perform all actions on users who are not administrators, from the Admin console and the Admin API: view profiles and organizational units, create, delete and rename user accounts, and change passwords. It cannot assign administrator privileges or change an administrator account; only a super admin can. The privilege can be limited to specific organizational units.",
+      "description": "Can perform all actions on non-administrator users from the Admin console and Admin API (view profiles and organizational units, create, delete and rename accounts, change passwords), but cannot assign administrator privileges or change an administrator account; the privilege can be limited to specific organizational units.",
       "is_default": false,
       "key": "user-management-admin",
       "name": "User Management Admin",

@@ -127,6 +127,7 @@ async def fetch_snapshot(
             "entries_skipped": snapshot.entries_skipped,
             "pages": snapshot.pages,
             "app_roles": snapshot.app_roles,
+            "directory_roles": snapshot.directory_roles,
             "membership_mode": snapshot.membership_mode,
             "membership_requests": snapshot.membership_requests,
         }

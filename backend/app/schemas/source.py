@@ -266,6 +266,7 @@ class EntraConfig(BaseModel):
     include_groups: bool = True
     group_types: list[str] = Field(default_factory=list)
     include_app_roles: bool = True
+    include_directory_roles: bool = True
     user_select: str = Field(default=DEFAULT_ENTRA_USER_SELECT, max_length=4096)
 
     @field_validator("tenant_id", "client_id")

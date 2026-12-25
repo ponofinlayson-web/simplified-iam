@@ -28,6 +28,8 @@ from app.routers import (
     auth,
     campaign_export,
     campaigns,
+    catalog,
+    catalog_admin,
     dashboard,
     entitlements,
     entra_auth,
@@ -161,6 +163,8 @@ app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
 app.include_router(campaigns.router)
 app.include_router(campaign_export.router)
+app.include_router(catalog.router)
+app.include_router(catalog_admin.router)
 app.include_router(reviews.router)
 app.include_router(audit.router)
 app.include_router(users.router)

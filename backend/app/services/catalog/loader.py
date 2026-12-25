@@ -22,7 +22,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from app.models.catalog import CatalogMeta, CatalogRole, CatalogVendor, EntitlementCatalogLink
+from app.models.catalog import (
+    CatalogMeta,
+    CatalogRole,
+    CatalogSettings,
+    CatalogVendor,
+    EntitlementCatalogLink,
+)
 from app.models.mixins import utcnow
 from app.schemas.catalog import CatalogRoleData, CatalogVendorData
 from app.services.catalog.privilege import detail_for, sensitive_actions
@@ -163,6 +169,9 @@ def load_catalog_sync(session: Session, *, actor: str = "system") -> LoadResult:
 
     _mark_retired(session, seen_keys, now, result)
     _refresh_vendor_counts(session)
+    if session.get(CatalogSettings, 1) is None:
+        # Settings singleton (also on databases created with create_all; the migration seeds it).
+        session.add(CatalogSettings(id=1))
     meta = session.get(CatalogMeta, 1)
     if meta is None:
         meta = CatalogMeta(id=1)
@@ -228,16 +237,20 @@ async def load_catalog(db: AsyncSession, *, actor: str = "system") -> LoadResult
     return await db.run_sync(load_catalog_sync, actor=actor)
 
 
-async def ensure_seeded(db: AsyncSession) -> None:
+async def ensure_seeded(db: AsyncSession) -> LoadResult | None:
     """Seed the catalog on first access (databases created with ``create_all``).
 
     Mirrors the lazy ``audit_chain_head`` seed: migration 0006 seeds explicitly, and this
-    covers any database that has the tables but no rows.
+    covers any database that has the tables but no rows. The seed commits itself because
+    it runs inside read endpoints whose callers do not commit; otherwise every request would
+    re-seed and roll back. Returns ``None`` when nothing was needed.
     """
     loaded = await db.scalar(select(func.count()).select_from(CatalogRole))
     if loaded:
-        return
-    await load_catalog(db, actor="system")
+        return None
+    result = await load_catalog(db, actor="system")
+    await db.commit()
+    return result
 
 
 async def reload_catalog(db: AsyncSession, *, actor: str = "system") -> LoadResult:

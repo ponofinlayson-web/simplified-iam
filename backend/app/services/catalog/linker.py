@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.catalog import CatalogRole, CatalogSettings, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.models.source import DataSource
+from app.schemas.catalog import effective_privileged
 from app.services.catalog.loader import ensure_seeded
 
 CONNECTOR_VENDOR = {
@@ -152,6 +153,22 @@ def _vendor_for(source: DataSource | None) -> str | None:
     return CONNECTOR_VENDOR.get(source.source_type)
 
 
+def compile_pattern(pattern: str) -> re.Pattern[str] | None:
+    """Compile an admin naming pattern case-insensitively.
+
+    The documented example is ``^(?i)(?:AAD|Entra)[-_ .](.+)$``. Python's ``re`` rejects a
+    global flag that is not at position 0, so a leading ``(?i)`` anywhere is stripped and the
+    flag applied explicitly; the pattern keeps working whichever way the admin wrote it.
+    """
+    cleaned = str(pattern).replace("(?i)", "").strip()
+    if not cleaned:
+        return None
+    try:
+        return re.compile(cleaned, re.IGNORECASE | re.UNICODE)
+    except re.error:
+        return None
+
+
 async def _pattern_candidates(
     db: AsyncSession,
     entitlement: Entitlement,
@@ -167,10 +184,10 @@ async def _pattern_candidates(
     index = await _role_index(db)
     out: list[Candidate] = []
     for pattern in patterns:
-        try:
-            match = re.search(str(pattern), entitlement.name)
-        except re.error:
+        compiled = compile_pattern(str(pattern))
+        if compiled is None:
             continue
+        match = compiled.search(entitlement.name)
         if not match or not match.groups():
             continue
         role_name = normalise(match.group(1))
@@ -196,6 +213,7 @@ async def apply_auto_links(
     dry_run: bool = False,
     actor: str = "system",
     audit: bool = True,
+    sync_privileged: bool = True,
 ) -> dict[str, int]:
     """Link every entitlement of a source (or all) whose candidate is an auto-link.
 
@@ -207,6 +225,7 @@ async def apply_auto_links(
     from app.services.catalog.suggestions import record_suggestion
 
     await ensure_seeded(db)
+    settings = await get_settings(db)
     query = select(Entitlement)
     if source is not None:
         query = query.where(Entitlement.source_id == source.id)
@@ -218,12 +237,19 @@ async def apply_auto_links(
     for entitlement in entitlements:
         candidates = await candidates_for(db, entitlement, sources.get(entitlement.source_id))
         existing = await db.get(EntitlementCatalogLink, entitlement.id)
-        if existing is not None and not existing.dismissed:
+        if existing is not None:
+            # Any stored row is a decision: a real link stays, a dismissed suggestion stays
+            # dismissed so it never comes back.
             continue
         auto = next(
             (item for item in candidates if item.method in ("catalog_key", "exact_name")), None
         )
+        if auto is not None and not settings.auto_link_enabled:
+            # Auto-linking switched off: nothing is written (the suggest endpoint still shows it).
+            continue
         if auto is not None:
+            if sync_privileged and effective_privileged(auto.role):
+                flagged += 1
             if dry_run:
                 linked += 1
                 continue
@@ -235,10 +261,9 @@ async def apply_auto_links(
                 confidence=auto.confidence,
                 actor=actor,
                 audit=audit,
+                sync_privileged=sync_privileged,
             )
             linked += 1
-            if auto.role.privileged:
-                flagged += 1
             continue
         suggestion = next((item for item in candidates if item.method == "pattern"), None)
         if suggestion is not None:

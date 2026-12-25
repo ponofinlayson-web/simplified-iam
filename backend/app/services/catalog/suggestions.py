@@ -68,15 +68,26 @@ async def accept_suggestion(
     *,
     actor: str = "system",
 ) -> None:
-    """Promote a suggestion to a real pattern link with full effects."""
+    """Promote a suggestion to a real link with full effects.
+
+    The link becomes ``manual`` (an admin applied it); the audit entry keeps the pattern
+    confidence so the decision trail shows where the candidate came from.
+    """
     from app.services.catalog.effects import link_entitlement
 
     entitlement = await db.get(Entitlement, link.entitlement_id)
     role = await db.get(CatalogRole, link.catalog_role_id)
     if entitlement is None or role is None:  # pragma: no cover - defensive
         return
+    confidence = link.confidence
     await link_entitlement(
-        db, entitlement, role, method="pattern", confidence=link.confidence, actor=actor
+        db,
+        entitlement,
+        role,
+        method="manual",
+        confidence=confidence,
+        actor=actor,
+        extra_audit={"accepted_from": "pattern", "suggestion_confidence": confidence},
     )
 
 
