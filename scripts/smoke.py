@@ -364,13 +364,41 @@ status, _ = request(
     {"username": f"smoke-reviewer-{RUN}", "password": "Smoke-Pass-123"},
 )
 check.ok("reviewer logs in", status == 200, f"HTTP {status}")
-status, queue = request("GET", "/api/reviews/queue?limit=500")
+# Scoped to this campaign: active campaigns of earlier runs (for the same linked identity)
+# would otherwise widen the queue and break the per-campaign counts below.
+status, queue = request("GET", f"/api/reviews/queue?campaign_id={campaign_id}&limit=500")
 check.ok(
     "GET /api/reviews/queue shows the campaign",
     status == 200 and queue.get("total") == generated["total"] and queue.get("campaigns") == 1,
     f"pending={queue.get('total')} campaigns={queue.get('campaigns')}",
 )
-first_item = queue["items"][0]["item"]
+# Phase H: the reviewer's own access is never theirs to certify. Those items are locked here
+# (the sample identities have no manager chain for identity 1) and are decided by an
+# administrator further below, exactly as an operator would.
+locked = [row for row in queue["items"] if row["item"].get("self_review_locked")]
+check.ok(
+    "the reviewer's own items are locked for self-review",
+    all(row["item"]["identity_id"] == reviewer_identity["id"] for row in locked)
+    and len(locked)
+    == len(
+        [row for row in queue["items"] if row["item"]["identity_id"] == reviewer_identity["id"]]
+    ),
+    f"{len(locked)} locked item(s) for identity {reviewer_identity['id']}",
+)
+first_item = next(
+    row["item"] for row in queue["items"] if not row["item"].get("self_review_locked")
+)
+if locked:
+    status, denied = request(
+        "POST",
+        f"/api/campaigns/{campaign_id}/items/{locked[0]['item']['id']}/decide",
+        {"decision": "approved", "comment": "the reviewer tries their own item"},
+    )
+    check.ok(
+        "the reviewer cannot decide their own locked item (403)",
+        status == 403 and denied.get("code") == "self_review_requires_override",
+        f"HTTP {status} {denied}",
+    )
 status, _ = request(
     "POST",
     f"/api/campaigns/{campaign_id}/items/{first_item['id']}/decide",
@@ -388,8 +416,12 @@ check.ok(
     f"metrics={campaign.get('metrics')}",
 )
 
-# Approve the rest; the campaign must auto-complete on the last decision.
-for entry in queue["items"][1:]:
+# Approve the rest of the reviewer's queue; the campaign must auto-complete on the last decision.
+decided = {first_item["id"]}
+for entry in queue["items"]:
+    if entry["item"].get("self_review_locked") or entry["item"]["id"] in decided:
+        continue
+    decided.add(entry["item"]["id"])
     status, campaign = request(
         "POST",
         f"/api/campaigns/{campaign_id}/items/{entry['item']['id']}/decide",
@@ -401,6 +433,30 @@ for entry in queue["items"][1:]:
             False,
             f"HTTP {status} on item {entry['item']['id']}",
         )
+check.ok("approve remaining items", True, f"{len(decided) - 1} approved by the reviewer")
+
+# An administrator who is not the reviewee decides the locked items (Phase H: never the
+# reviewer themselves). Re-login as admin for this; the cleanup section does so anyway.
+if locked:
+    request("POST", "/api/auth/logout")
+    status, _ = request("POST", "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
+    check.ok("admin logs back in to decide the locked items", status == 200, f"HTTP {status}")
+    for entry in locked:
+        status, campaign = request(
+            "POST",
+            f"/api/campaigns/{campaign_id}/items/{entry['item']['id']}/decide",
+            {
+                "decision": "approved",
+                "comment": "Certified by an administrator other than the reviewee.",
+            },
+        )
+        if status != 200:
+            check.ok(
+                "an administrator decides the locked items",
+                False,
+                f"HTTP {status} on item {entry['item']['id']}",
+            )
+    check.ok("an administrator decides the locked items", True, f"{len(locked)} item(s)")
 check.ok(
     "campaign auto-completes on the last decision",
     campaign.get("status") == "completed" and campaign["metrics"]["pending"] == 0,
