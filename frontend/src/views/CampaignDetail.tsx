@@ -158,13 +158,20 @@ export function CampaignDetail() {
           <p className="font-medium text-slate-800 dark:text-slate-200">
             {item.entitlement_name}
             {item.is_privileged ? (
-              <Badge tone="rose" className="ml-2">
-                Privileged
+              <Badge
+                tone="rose"
+                className="ml-2"
+                data-testid="item-privileged-badge"
+                title={item.catalog ? `${item.catalog.role_name} — ${item.catalog.description ?? ''}` : 'Set manually'}
+              >
+                Privileged{item.catalog ? ` · ${item.catalog.role_name}` : ''}
               </Badge>
             ) : null}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {[item.source_name, item.entitlement_type].filter(Boolean).join(' · ')}
+            {[item.source_name, item.entitlement_type, item.catalog ? `${item.catalog.vendor ?? item.catalog.vendor_code} · ${item.catalog.role_name}` : null]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         </div>
       ),
@@ -461,7 +468,11 @@ export function CampaignDetail() {
         title="Revoke access"
         description={
           revokeTarget
-            ? `${revokeTarget.identity_name || revokeTarget.identity_username} · ${revokeTarget.entitlement_name}`
+            ? `${revokeTarget.identity_name || revokeTarget.identity_username} · ${revokeTarget.entitlement_name}${
+                revokeTarget.is_privileged
+                  ? ` — privileged${revokeTarget.catalog ? ` (${revokeTarget.catalog.role_name}, ${revokeTarget.catalog.vendor ?? revokeTarget.catalog.vendor_code})` : ''}`
+                  : ''
+              }`
             : undefined
         }
         footer={

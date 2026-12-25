@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { KeyRound, ShieldAlert } from 'lucide-react';
-import { entitlementsApi, sourcesApi } from '../api';
+import { catalogApi, entitlementsApi, sourcesApi } from '../api';
 import type { Entitlement, Holder } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Card, DataTable, Drawer, PageSkeleton, Select, Toggle, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { CatalogRoleChip } from '../components/CatalogBadges';
+import { EntitlementCatalogCard } from '../components/catalog/EntitlementCatalogCard';
 
 export function Entitlements() {
   const { user } = useAuth();
@@ -14,14 +17,20 @@ export function Entitlements() {
   const [query, setQuery] = useState('');
   const [source, setSource] = useState('');
   const [privilegedOnly, setPrivilegedOnly] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [vendorRole, setVendorRole] = useState(searchParams.get('vendor_role') ?? '');
   const [selected, setSelected] = useState<Entitlement | null>(null);
   const [holders, setHolders] = useState<Holder[] | null>(null);
 
   const list = useAsync(
-    () => entitlementsApi.list({ q: query || undefined, source_id: source ? Number(source) : undefined, privileged: privilegedOnly || undefined, limit: 200 }),
-    [query, source, privilegedOnly],
+    () => entitlementsApi.list({ q: query || undefined, source_id: source ? Number(source) : undefined, privileged: privilegedOnly || undefined, vendor_role: vendorRole || undefined, limit: 200 }),
+    [query, source, privilegedOnly, vendorRole],
   );
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
+  const vendors = useAsync(() => catalogApi.vendors(), []);
+
+  // Keep the drawer in sync with list reloads (link/unlink refreshes the row).
+  const selectedFresh = selected ? (list.data?.items ?? []).find((item) => item.id === selected.id) ?? selected : null;
 
   const openHolders = async (entitlement: Entitlement) => {
     setSelected(entitlement);
@@ -65,13 +74,23 @@ export function Entitlements() {
       },
       { key: 'holders', header: 'Holders', sortValue: (row) => row.holder_count, render: (row) => <span className="font-medium">{row.holder_count}</span> },
       {
+        key: 'vendor_role',
+        header: 'Vendor role',
+        sortValue: (row) => row.catalog?.role_name ?? '',
+        render: (row) => (row.catalog ? <CatalogRoleChip catalog={row.catalog} /> : <span className="text-xs text-slate-400">—</span>),
+      },
+      {
         key: 'privileged',
         header: 'Privileged',
         sortValue: (row) => (row.is_privileged ? 1 : 0),
         render: (row) => (
           <div className="flex items-center gap-2">
             <Toggle checked={row.is_privileged} onChange={() => void togglePrivileged(row)} disabled={!isAdmin} label="Privileged" />
-            {row.is_privileged ? <Badge tone="rose"><ShieldAlert className="h-3 w-3" /> Privileged</Badge> : null}
+            {row.is_privileged ? (
+              <Badge tone="rose" title={row.privileged_source === 'catalog' ? 'Raised by the linked catalog role' : 'Set manually'}>
+                <ShieldAlert className="h-3 w-3" /> Privileged{row.privileged_source === 'catalog' ? ' (catalog)' : ''}
+              </Badge>
+            ) : null}
           </div>
         ),
       },
@@ -103,6 +122,12 @@ export function Entitlements() {
             <option key={item.id} value={item.id}>{item.name}</option>
           ))}
         </Select>
+        <Select value={vendorRole} onChange={(event) => setVendorRole(event.target.value)} className="w-52" aria-label="Vendor role">
+          <option value="">All vendors</option>
+          {(vendors.data?.items ?? []).map((item) => (
+            <option key={item.code} value={item.code}>{item.vendor} · {item.product}</option>
+          ))}
+        </Select>
         <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <Toggle checked={privilegedOnly} onChange={setPrivilegedOnly} label="Privileged only" />
           <KeyRound className="h-4 w-4" /> Privileged only
@@ -120,15 +145,15 @@ export function Entitlements() {
       />
 
       <Drawer
-        open={selected !== null}
-        title={selected ? (selected.display_name ?? selected.name) : ''}
-        subtitle={selected ? `${selected.entitlement_type} · ${selected.holder_count} holder${selected.holder_count === 1 ? '' : 's'}` : undefined}
+        open={selectedFresh !== null}
+        title={selectedFresh ? (selectedFresh.display_name ?? selectedFresh.name) : ''}
+        subtitle={selectedFresh ? `${selectedFresh.entitlement_type} · ${selectedFresh.holder_count} holder${selectedFresh.holder_count === 1 ? '' : 's'}` : undefined}
         onClose={() => setSelected(null)}
       >
-        {selected ? (
+        {selectedFresh ? (
           <div className="space-y-4">
-            {selected.is_privileged ? <Badge tone="rose">Privileged entitlement</Badge> : null}
-            {selected.description ? <p className="text-sm text-slate-600 dark:text-slate-300">{selected.description}</p> : null}
+            <EntitlementCatalogCard entitlement={selectedFresh} canWrite={isAdmin} onChanged={() => void list.reload()} />
+            {selectedFresh.description ? <p className="text-sm text-slate-600 dark:text-slate-300">{selectedFresh.description}</p> : null}
             <Card title={`Holders (${holders?.length ?? '…'})`} padded={false}>
               <DataTable columns={holderColumns} rows={holders ?? []} loading={holders === null} rowKey={(row) => row.id} pageSize={10} emptyTitle="No holders" />
             </Card>

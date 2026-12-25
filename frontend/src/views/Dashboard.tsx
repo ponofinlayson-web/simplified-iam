@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ClipboardCheck,
   Database,
+  BookOpen,
   KeyRound,
   Layers,
   Link2,
@@ -109,7 +110,13 @@ export function Dashboard() {
         <Stat label="Identities" value={kpi('identities', 0)} icon={<Users className="h-5 w-5" />} hint="Correlated people" />
         <Stat label="Sources" value={kpi('sources', 0)} icon={<Database className="h-5 w-5" />} tone="sky" hint={`${Object.keys(data.sources_by_type ?? {}).length} type(s)`} />
         <Stat label="Accounts" value={kpi('accounts', 0)} icon={<Activity className="h-5 w-5" />} tone="violet" hint="Aggregated across sources" />
-        <Stat label="Entitlements" value={kpi('entitlements', 0)} icon={<KeyRound className="h-5 w-5" />} tone="amber" hint={`${kpi('privileged', 0)} privileged`} />
+        <Stat
+          label="Entitlements"
+          value={kpi('entitlements', 0)}
+          icon={<KeyRound className="h-5 w-5" />}
+          tone="amber"
+          hint={`${kpi('privileged', 0)} privileged${(data.privileged_by_vendor?.length ?? 0) > 0 ? ` · ${data.privileged_by_vendor?.reduce((sum, item) => sum + item.privileged_count, 0) ?? 0} via catalog` : ''}`}
+        />
         <Stat label="Uncorrelated" value={uncorrelatedCount || kpi('uncorrelated', 0)} icon={<Link2 className="h-5 w-5" />} tone={uncorrelatedCount > 0 ? 'rose' : 'emerald'} hint="Accounts without an identity" />
       </div>
 
@@ -186,7 +193,7 @@ export function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-4">
         <Card title="Sync activity" description="Runs over the last 30 days" className="xl:col-span-2">
           {data.sync_activity.some((point) => point.runs > 0) ? (
             <SyncChart data={data.sync_activity} />
@@ -206,6 +213,40 @@ export function Dashboard() {
               icon={<KeyRound className="h-5 w-5" />}
               title="No entitlement data"
               description="Entitlements appear once a source has aggregated accounts with groups or roles."
+            />
+          )}
+        </Card>
+        <Card
+          title="Privileged by vendor"
+          description="Catalog roles driving the privileged flag"
+          actions={
+            <Link to="/catalog" className="link text-sm">
+              Catalog →
+            </Link>
+          }
+        >
+          {(data.privileged_by_vendor?.length ?? 0) > 0 ? (
+            <ul className="space-y-2">
+              {data.privileged_by_vendor?.map((item) => (
+                <li key={item.vendor_code} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {item.vendor}
+                      <span className="font-normal text-slate-500 dark:text-slate-400"> · {item.product}</span>
+                    </p>
+                    <Link to={`/entitlements?vendor_role=${item.vendor_code}`} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+                      View entitlements
+                    </Link>
+                  </div>
+                  <Badge tone="rose">{item.privileged_count}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              icon={<BookOpen className="h-5 w-5" />}
+              title="Nothing linked yet"
+              description="Sync a source to link its entitlements to catalog roles; privileged ones show up here."
             />
           )}
         </Card>

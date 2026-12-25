@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
+  BookOpen,
   ClipboardCheck,
   ScrollText,
   Database,
@@ -56,6 +57,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { to: '/entitlements', label: 'Entitlements', icon: KeyRound, roles: ['admin', 'auditor'] },
       { to: '/access-profiles', label: 'Access Profiles', icon: Layers, roles: ['admin', 'auditor'] },
+      { to: '/catalog', label: 'Role Catalog', icon: BookOpen },
     ],
   },
   {

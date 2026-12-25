@@ -12,9 +12,25 @@ const TONES: Record<BadgeTone, string> = {
   violet: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30',
 };
 
-export function Badge({ tone = 'slate', children, dot = false, className = '' }: { tone?: BadgeTone; children: ReactNode; dot?: boolean; className?: string }) {
+export function Badge({
+  tone = 'slate',
+  children,
+  dot = false,
+  className = '',
+  title,
+}: {
+  tone?: BadgeTone;
+  children: ReactNode;
+  dot?: boolean;
+  className?: string;
+  /** Tooltip / accessible explanation (e.g. why an entitlement is privileged). */
+  title?: string;
+}) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]} ${className}`}>
+    <span
+      title={title}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]} ${className}`}
+    >
       {dot ? <span className="h-1.5 w-1.5 rounded-full bg-current" /> : null}
       {children}
     </span>

@@ -69,6 +69,11 @@ export function ProfileDetailDrawer({
               </Badge>
               <Badge tone="slate">{profile.entitlements.length} entitlements</Badge>
               <Badge tone="indigo">{holders.length} holders</Badge>
+              {(profile.privileged_via_catalog?.length ?? 0) > 0 ? (
+                <Badge tone="rose" title={(profile.privileged_via_catalog ?? []).map((role) => `${role.role_name} (${role.vendor ?? role.vendor_code})`).join(', ')}>
+                  Privileged via catalog · {(profile.privileged_via_catalog ?? []).length} role{(profile.privileged_via_catalog ?? []).length === 1 ? '' : 's'}
+                </Badge>
+              ) : null}
               <Button
                 className="ml-auto"
                 icon={<UserPlus className="h-4 w-4" />}

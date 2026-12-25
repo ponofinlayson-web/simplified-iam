@@ -7,6 +7,12 @@ import type {
   AuditList,
   AuditVerify,
   Campaign,
+  CatalogPendingSuggestion,
+  CatalogRole,
+  CatalogRoleDetail,
+  CatalogSettings,
+  CatalogSuggestion,
+  CatalogVendorCard,
   CampaignItem,
   CampaignScope,
   CampaignStatus,
@@ -161,7 +167,7 @@ export const profilesApi = {
 };
 
 export const entitlementsApi = {
-  list: (params?: ListParams & { source_id?: number; privileged?: boolean }) =>
+  list: (params?: ListParams & { source_id?: number; privileged?: boolean; vendor_role?: string; entitlement_type?: string }) =>
     api.get<EntitlementList>('/api/entitlements', params),
   update: (id: number, body: Record<string, unknown>) =>
     api.put<Entitlement>(`/api/entitlements/${id}`, body),
@@ -250,4 +256,50 @@ export const settingsApi = {
 
 export const dashboardApi = {
   get: () => api.get<Dashboard>('/api/dashboard'),
+};
+
+export const catalogApi = {
+  vendors: () => api.get<{ items: CatalogVendorCard[]; total: number }>('/api/catalog/vendors'),
+  meta: () =>
+    api.get<{ version: string; loaded_at: string; role_count: number }>('/api/catalog/meta'),
+  rules: () =>
+    api.get<{
+      version: string;
+      source_url: string;
+      rules: { id: string; label: string; actions: string[] }[];
+      action_index: Record<string, string[]>;
+    }>('/api/catalog/rules'),
+  roles: (params?: ListParams & { vendor?: string; privileged?: boolean; tier?: string; category?: string; include_retired?: boolean }) =>
+    api.get<{ items: CatalogRole[]; total: number }>('/api/catalog/roles', params),
+  role: (id: number) => api.get<CatalogRoleDetail>(`/api/catalog/roles/${id}`),
+  suggest: (entitlementId: number) =>
+    api.get<CatalogSuggestion[]>('/api/catalog/suggest', { entitlement_id: entitlementId }),
+  suggestions: (params?: ListParams & { source_id?: number }) =>
+    api.get<{ items: CatalogPendingSuggestion[]; total: number }>('/api/catalog/suggestions', params),
+  link: (entitlementId: number, catalogRoleId: number) =>
+    api.post<{ entitlement_id: number; catalog_role_id: number; link_method: string; privileged: boolean }>(
+      '/api/catalog/links',
+      { entitlement_id: entitlementId, catalog_role_id: catalogRoleId },
+    ),
+  unlink: (entitlementId: number) =>
+    api.delete<{ entitlement_id: number; unlinked: boolean }>(`/api/catalog/links/${entitlementId}`),
+  accept: (entitlementId: number) =>
+    api.post<{ entitlement_id: number; accepted: boolean }>(`/api/catalog/links/${entitlementId}/accept`),
+  autoLink: (sourceId: number, dryRun: boolean) =>
+    api.post<{ dry_run: boolean; linked: number; flagged: number; suggested: number }>(
+      '/api/catalog/auto-link',
+      { source_id: sourceId, dry_run: dryRun },
+    ),
+  override: (roleId: number, privileged: boolean | null, notes?: string) =>
+    api.put<{ catalog_role_id: number; shipped_privileged: boolean; effective_privileged: boolean }>(
+      `/api/catalog/roles/${roleId}/override`,
+      { privileged, notes: notes ?? null },
+    ),
+  settings: () => api.get<CatalogSettings>('/api/catalog/settings'),
+  updateSettings: (body: { auto_link_enabled?: boolean; sync_privileged?: boolean; naming_patterns?: Record<string, string[]> }) =>
+    api.put<CatalogSettings>('/api/catalog/settings', body),
+  reload: () =>
+    api.post<{ loaded: boolean; version: string; role_count: number; created: number; updated: number; retired: number; unchanged: number }>(
+      '/api/catalog/reload',
+    ),
 };

@@ -335,6 +335,21 @@ export interface IdentityProfile {
   identity_count: number;
 }
 
+/** Catalog role linked to an entitlement, as rendered next to it (Phase F). */
+export interface CatalogLinkSummary {
+  catalog_role_id: number;
+  role_name: string;
+  vendor_code: string;
+  vendor: string | null;
+  product: string | null;
+  privileged: boolean;
+  privileged_basis: string | null;
+  link_method: string;
+  confidence: number;
+  description: string | null;
+  source_url: string | null;
+}
+
 export interface Entitlement {
   id: number;
   source_id: number;
@@ -345,6 +360,8 @@ export interface Entitlement {
   is_privileged: boolean;
   attributes: Record<string, unknown>;
   holder_count: number;
+  privileged_source: 'catalog' | 'entitlement';
+  catalog: CatalogLinkSummary | null;
 }
 
 export interface EntitlementList {
@@ -370,6 +387,7 @@ export interface AccessProfile {
   is_active: boolean;
   entitlements: { id: number; name: string; is_privileged: boolean; entitlement_type: string }[];
   holder_count: number;
+  privileged_via_catalog?: CatalogLinkSummary[];
 }
 
 export interface SyncRun {
@@ -446,6 +464,97 @@ export interface Dashboard {
   campaign_health: CampaignHealth;
   upcoming_campaigns: CampaignSummary[];
   top_access_profiles: TopAccessProfile[];
+  privileged_by_vendor?: PrivilegedByVendor[];
+}
+
+export interface PrivilegedByVendor {
+  vendor_code: string;
+  vendor: string | null;
+  product: string | null;
+  privileged_count: number;
+}
+
+export type PrivilegedBasis = 'curated' | 'sensitive_action' | 'tier' | 'none' | null;
+
+export interface CatalogVendorCard {
+  code: string;
+  vendor: string;
+  product: string;
+  role_count: number;
+  privileged_count: number;
+  description_license: string;
+  reviewed_at: string;
+  docs_url: string;
+}
+
+export interface CatalogRole {
+  id: number;
+  vendor_code: string;
+  vendor: string | null;
+  product: string | null;
+  name: string;
+  category: string;
+  tier: string;
+  privileged: boolean;
+  privileged_basis: PrivilegedBasis;
+  is_default: boolean;
+  linked_count: number;
+  reviewed_at: string | null;
+  docs_url: string | null;
+}
+
+export interface CatalogRoleDetail extends CatalogRole {
+  key: string;
+  description: string;
+  summary: string | null;
+  privileged_detail: string | null;
+  rationale: string | null;
+  source_url: string;
+  attributes: Record<string, unknown>;
+  actions: string[];
+  retired: boolean;
+  override: { privileged: boolean | null; notes: string | null; updated_by: string | null; updated_at: string | null } | null;
+  linked: {
+    id: number;
+    name: string;
+    source_id: number;
+    source_name: string | null;
+    is_privileged: boolean;
+    link_method: string;
+    confidence: number;
+    dismissed: boolean;
+  }[];
+}
+
+export interface CatalogSuggestion {
+  role_id: number;
+  vendor_code: string;
+  vendor: string | null;
+  product: string | null;
+  role_name: string;
+  confidence: number;
+  reason: string;
+  method: string;
+  privileged: boolean;
+}
+
+export interface CatalogPendingSuggestion {
+  entitlement_id: number;
+  entitlement_name: string;
+  source_id: number | null;
+  source_name: string | null;
+  catalog_role_id: number;
+  role_name: string;
+  vendor_code: string;
+  privileged: boolean;
+  confidence: number;
+}
+
+export interface CatalogSettings {
+  auto_link_enabled: boolean;
+  sync_privileged: boolean;
+  naming_patterns: Record<string, string[]>;
+  updated_at: string | null;
 }
 
 export interface CampaignHealth {
@@ -537,6 +646,8 @@ export interface CampaignItem {
   entitlement_name: string | null;
   entitlement_type: string | null;
   is_privileged: boolean;
+  privileged_source: 'catalog' | 'entitlement';
+  catalog: CatalogLinkSummary | null;
   source_id: number | null;
   source_name: string | null;
   decision: CampaignDecision;

@@ -119,13 +119,18 @@ export function MyReviews() {
                           {entry.item.entitlement_name}
                         </span>
                         {entry.item.is_privileged ? (
-                          <Badge tone="rose" className="ml-2">
-                            Privileged
+                          <Badge
+                            tone="rose"
+                            className="ml-2"
+                            data-testid="item-privileged-badge"
+                            title={entry.item.catalog ? `${entry.item.catalog.role_name} — ${entry.item.catalog.description ?? ''}` : 'Set manually'}
+                          >
+                            Privileged{entry.item.catalog ? ` · ${entry.item.catalog.role_name}` : ''}
                           </Badge>
                         ) : null}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {[entry.item.source_name, entry.item.entitlement_type]
+                        {[entry.item.source_name, entry.item.entitlement_type, entry.item.catalog ? `${entry.item.catalog.vendor ?? entry.item.catalog.vendor_code} · ${entry.item.catalog.role_name}` : null]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
