@@ -11,7 +11,7 @@ import io
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -194,18 +194,24 @@ async def generate_items(
         }
 
     generated = 0
+    new_items: list[CampaignItem] = []
     for identity_id, entitlement_id in sorted(pairs):
         if (identity_id, entitlement_id) in existing:
             continue
-        db.add(
-            CampaignItem(
-                campaign_id=campaign.id,
-                identity_id=identity_id,
-                entitlement_id=entitlement_id,
-            )
+        item = CampaignItem(
+            campaign_id=campaign.id,
+            identity_id=identity_id,
+            entitlement_id=entitlement_id,
         )
+        db.add(item)
+        new_items.append(item)
         generated += 1
     await db.flush()
+    # Phase H: a reviewer's own items are auto-reassigned to the manager or locked.
+    from app.services.independence import apply_generation_rules
+
+    for item in new_items:
+        await apply_generation_rules(db, item, campaign)
     total = len(existing) + generated - replaced
     return {"generated": generated, "total": total, "replaced_pending": replaced}
 
@@ -265,6 +271,14 @@ async def update_draft(db: AsyncSession, campaign: Campaign, payload: CampaignUp
         campaign.due_at = payload.due_at
     if payload.scope is not None:
         campaign.scope = payload.scope.model_dump()
+    if payload.revoke_route is not None:
+        campaign.revoke_route = payload.revoke_route
+    if payload.route_other_identity_id is not None:
+        campaign.route_other_identity_id = payload.route_other_identity_id
+    if payload.allow_self_review is not None:
+        campaign.allow_self_review = payload.allow_self_review
+    if payload.reminder_policy is not None:
+        campaign.reminder_policy = payload.reminder_policy
     await db.flush()
     return campaign
 
@@ -299,7 +313,11 @@ async def decide_item(
     comment: str | None,
     actor: str,
 ) -> Campaign:
-    """Record a decision, then auto-complete the campaign when nothing is pending."""
+    """Record a decision, then auto-complete the campaign when nothing is pending.
+
+    Phase H: a ``revoked`` decision opens a remediation task (routed to a technician), and
+    the decision closes the item's open reminder states.
+    """
     if campaign.status != "active":
         raise CampaignError(409, f"Cannot decide items in a {campaign.status} campaign")
     if item.decision != "pending":
@@ -311,6 +329,13 @@ async def decide_item(
     item.decided_at = utcnow()
     item.decided_by = actor
     await db.flush()
+    if decision == "revoked":
+        from app.services.remediation import open_task_for_item
+
+        await open_task_for_item(db, campaign, item, actor=actor)
+    from app.services.policies import close_all_for_reference
+
+    await close_all_for_reference(db, reference_type="campaign_item", reference_id=item.id)
 
     remaining = await db.scalar(
         select(CampaignItem.id)
@@ -343,7 +368,12 @@ async def reviewer_queue(
         .where(Campaign.status == "active", CampaignItem.decision == "pending")
     )
     if not is_admin:
-        query = query.where(Campaign.reviewer_identity_id == reviewer_identity_id)
+        query = query.where(
+            or_(
+                Campaign.reviewer_identity_id == reviewer_identity_id,
+                CampaignItem.assignee_identity_id == reviewer_identity_id,
+            )
+        )
     if campaign_id is not None:
         query = query.where(CampaignItem.campaign_id == campaign_id)
 
@@ -354,9 +384,12 @@ async def reviewer_queue(
         .where(Campaign.status == "active", CampaignItem.decision == "pending")
     )
     if not is_admin:
-        count_query = count_query.where(Campaign.reviewer_identity_id == reviewer_identity_id)
-    if campaign_id is not None:
-        count_query = count_query.where(CampaignItem.campaign_id == campaign_id)
+        count_query = count_query.where(
+            or_(
+                Campaign.reviewer_identity_id == reviewer_identity_id,
+                CampaignItem.assignee_identity_id == reviewer_identity_id,
+            )
+        )
     total = int(await db.scalar(count_query) or 0)
     rows = (
         (

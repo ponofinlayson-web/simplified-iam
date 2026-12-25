@@ -47,6 +47,14 @@ def _client_ip(request: Request) -> str:
     )
 
 
+async def _actor_identity(db: AsyncSession, user: CurrentUser) -> int | None:
+    """The acting user's identity id (profile link, else a username match)."""
+    if user.identity_id is not None:
+        return user.identity_id
+    identity = await db.scalar(select(Identity).where(Identity.username == user.username))
+    return identity.id if identity else None
+
+
 async def _load_campaign_with_items(db: AsyncSession, campaign_id: int) -> Campaign:
     campaign = await db.get(
         Campaign,
@@ -144,6 +152,10 @@ async def create_campaign(
         reviewer_identity_id=payload.reviewer_identity_id,
         due_at=payload.due_at,
         created_by=admin.username,
+        revoke_route=payload.revoke_route,
+        route_other_identity_id=payload.route_other_identity_id,
+        allow_self_review=bool(payload.allow_self_review),
+        reminder_policy=payload.reminder_policy,
     )
     db.add(campaign)
     await db.flush()
@@ -356,12 +368,23 @@ async def decide_campaign_item(
 ) -> CampaignOut:
     """Approve or revoke one item; revocation requires a comment.
 
-    An admin may decide any campaign; anyone else must be its assigned reviewer.
+    An admin may decide any campaign; anyone else must be the item's effective assignee (the
+    per-item assignee, else the campaign reviewer). Phase H: nobody may certify their own
+    access without an approved override, administrators included.
     """
     campaign = await _load_campaign_with_items(db, campaign_id)
     item = await service.get_item(db, campaign, item_id)
-    service.ensure_can_decide(
-        campaign, is_admin=user.role == "admin", reviewer_identity_id=user.identity_id
+    from app.services.independence import ensure_can_decide_item
+
+    actor_identity_id = await _actor_identity(db, user)
+    is_admin = user.role == "admin"
+    if not is_admin:
+        service.ensure_can_decide(campaign, is_admin=False, reviewer_identity_id=actor_identity_id)
+        assignee = item.assignee_identity_id or campaign.reviewer_identity_id
+        if assignee is not None and assignee != actor_identity_id:
+            raise CampaignError(403, "You are not the assignee for this item")
+    await ensure_can_decide_item(
+        db, campaign, item, actor_identity_id=actor_identity_id, is_admin=is_admin
     )
     await service.decide_item(
         db,

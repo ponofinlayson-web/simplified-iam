@@ -35,6 +35,10 @@ class DataSource(Base, TimestampMixin):
     owner_identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
+    # Phase H: the technical contact responsible for access changes on this source.
+    technician_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
     is_authoritative: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     connector_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
@@ -48,6 +52,12 @@ class DataSource(Base, TimestampMixin):
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     delete_guard_percent: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
 
+    owner: Mapped[Identity | None] = relationship(  # noqa: F821
+        foreign_keys=[owner_identity_id], viewonly=True, lazy="selectin"
+    )
+    technician: Mapped[Identity | None] = relationship(  # noqa: F821
+        foreign_keys=[technician_identity_id], viewonly=True, lazy="selectin"
+    )
     files: Mapped[list[SourceFile]] = relationship(
         back_populates="source",
         cascade="all, delete-orphan",

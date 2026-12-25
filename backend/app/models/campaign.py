@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -18,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.models.identity import Identity
 from app.models.mixins import TimestampMixin, utcnow
 
 CAMPAIGN_STATUSES = ("draft", "active", "completed", "cancelled")
@@ -41,8 +43,17 @@ class Campaign(Base, TimestampMixin):
     due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Phase H: routing overrides. ``None`` means "use the routing settings default".
+    revoke_route: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    route_other_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
+    allow_self_review: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reminder_policy: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
-    reviewer: Mapped[Identity | None] = relationship(viewonly=True)  # noqa: F821
+    reviewer: Mapped[Identity | None] = relationship(  # noqa: F821
+        foreign_keys=[reviewer_identity_id], viewonly=True
+    )
     items: Mapped[list[CampaignItem]] = relationship(  # noqa: F821
         back_populates="campaign", cascade="all, delete-orphan", lazy="selectin"
     )
@@ -76,7 +87,26 @@ class CampaignItem(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    # Phase H: who decides (null = the campaign reviewer), independence and reassignment trail.
+    assignee_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    self_review_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reassigned_from_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
+    reassigned_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reassigned_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reassignment_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    override_id: Mapped[int | None] = mapped_column(
+        ForeignKey("self_approval_overrides.id", ondelete="SET NULL"), nullable=True
+    )
 
     campaign: Mapped[Campaign] = relationship(back_populates="items")
-    identity: Mapped[Identity] = relationship(lazy="joined")  # noqa: F821
+    identity: Mapped[Identity] = relationship(
+        lazy="joined", foreign_keys=[identity_id], viewonly=True
+    )
+    assignee: Mapped[Identity | None] = relationship(
+        lazy="joined", foreign_keys=[assignee_identity_id], viewonly=True
+    )
     entitlement: Mapped[Entitlement] = relationship(lazy="joined")  # noqa: F821

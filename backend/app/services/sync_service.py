@@ -472,9 +472,12 @@ async def email_tick(db: AsyncSession) -> dict[str, int]:
     try:
         from app.services.email.notifications import scan_campaigns, sweep_completed_campaigns
         from app.services.email.outbox import pump_with_lock
+        from app.services.policies import notification_scan
 
         await scan_campaigns(db)
         await sweep_completed_campaigns(db)
+        # Phase H: apply the notification policies (repeats, stop, escalate, in-app rows).
+        await notification_scan(db)
         await db.commit()
         return await pump_with_lock(db)
     except Exception as exc:  # pragma: no cover - defensive

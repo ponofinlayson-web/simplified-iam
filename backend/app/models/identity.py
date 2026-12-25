@@ -35,6 +35,12 @@ class Identity(Base, TimestampMixin):
     identity_profile_id: Mapped[int | None] = mapped_column(
         ForeignKey("identity_profiles.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Phase H: the authoritative source whose profile supplied the attributes (provenance).
+    attribute_source_id: Mapped[int | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # True when an administrator set the manager by hand: sync/recompute never overwrite it.
+    manager_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

@@ -55,6 +55,8 @@ class IdentityUpdate(BaseModel):
         default=None, pattern=r"^(active|inactive|leave|prehire|terminated)$"
     )
     identity_profile_id: int | None = None
+    # Phase H: only the manager can be locked; the lock is cleared by the unlock action.
+    manager_locked: bool | None = None
     attributes: dict[str, Any] | None = None
     is_active: bool | None = None
 
@@ -81,6 +83,10 @@ class IdentityOut(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     account_count: int = 0
+    # Phase H provenance: which authoritative source supplies this identity's attributes.
+    attribute_source_id: int | None = None
+    attribute_source_name: str | None = None
+    manager_locked: bool = False
 
 
 class IdentityList(BaseModel):

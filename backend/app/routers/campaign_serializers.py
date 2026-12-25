@@ -40,6 +40,10 @@ async def campaign_out(
         updated_at=campaign.updated_at,
         completed_at=campaign.completed_at,
         metrics=metrics if metrics is not None else await service.metrics_for(db, campaign),
+        revoke_route=campaign.revoke_route,
+        route_other_identity_id=campaign.route_other_identity_id,
+        allow_self_review=bool(campaign.allow_self_review),
+        reminder_policy=campaign.reminder_policy,
     )
 
 
@@ -72,6 +76,16 @@ def item_out(
         else None,
         "decision": item.decision,
         "comment": item.comment,
+        "assignee_identity_id": item.assignee_identity_id,
+        "assignee_name": (item.assignee.display_name or item.assignee.username)
+        if item.assignee
+        else None,
+        "self_review_locked": bool(item.self_review_locked),
+        "reassigned_from_identity_id": item.reassigned_from_identity_id,
+        "reassigned_by": item.reassigned_by,
+        "reassigned_at": item.reassigned_at,
+        "reassignment_reason": item.reassignment_reason,
+        "override_id": item.override_id,
         "decided_at": item.decided_at,
         "decided_by": item.decided_by,
         "created_at": item.created_at,

@@ -32,6 +32,10 @@ class CampaignBase(BaseModel):
     reviewer_identity_id: int
     due_at: datetime | None = None
     scope: CampaignScope = Field(default_factory=CampaignScope)
+    revoke_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    allow_self_review: bool | None = None
+    reminder_policy: dict[str, Any] | None = None
 
 
 class CampaignCreate(CampaignBase):
@@ -46,6 +50,11 @@ class CampaignUpdate(BaseModel):
     reviewer_identity_id: int | None = None
     due_at: datetime | None = None
     scope: CampaignScope | None = None
+    # Phase H: routing overrides (null = use the routing-settings default route).
+    revoke_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    allow_self_review: bool | None = None
+    reminder_policy: dict[str, Any] | None = None
 
 
 class CampaignMetrics(BaseModel):
@@ -76,6 +85,10 @@ class CampaignOut(BaseModel):
     updated_at: datetime | None
     completed_at: datetime | None
     metrics: CampaignMetrics = Field(default_factory=CampaignMetrics)
+    revoke_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    allow_self_review: bool = False
+    reminder_policy: dict[str, Any] | None = None
 
 
 class CampaignList(BaseModel):
@@ -105,6 +118,15 @@ class CampaignItemOut(BaseModel):
     source_name: str | None = None
     decision: str
     comment: str | None
+    # Phase H: who decides, independence lock and reassignment trail.
+    assignee_identity_id: int | None = None
+    assignee_name: str | None = None
+    self_review_locked: bool = False
+    reassigned_from_identity_id: int | None = None
+    reassigned_by: str | None = None
+    reassigned_at: datetime | None = None
+    reassignment_reason: str | None = None
+    override_id: int | None = None
     decided_at: datetime | None
     decided_by: str | None
     created_at: datetime | None

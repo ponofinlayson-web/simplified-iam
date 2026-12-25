@@ -1,0 +1,80 @@
+"""Remediation task model: every revoke becomes work for a technician."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+from app.models.mixins import TimestampMixin
+
+TASK_KINDS = ("remove", "grant")
+TASK_STATUSES = ("open", "done", "detected", "cancelled")
+VERIFICATION_STATES = ("pending", "removed", "still_present")
+
+
+class RemediationTask(Base, TimestampMixin):
+    """One piece of access to remove (or grant) outside the system, with its evidence.
+
+    ``route_used`` records the roles tried and why each was skipped, so an auditor can see
+    *why* this person was asked. ``verification`` is set by the next sync of the source:
+    ``removed`` for an open task whose entitlement disappeared, ``still_present`` for a task
+    marked done while the access is still held.
+    """
+
+    __tablename__ = "remediation_tasks"
+    __table_args__ = (
+        UniqueConstraint("campaign_item_id", name="uq_remediation_task_campaign_item"),
+        Index("ix_remediation_tasks_status_source", "status", "source_id"),
+        Index("ix_remediation_tasks_assignee_status", "assignee_identity_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), default="remove", nullable=False)
+    campaign_id: Mapped[int | None] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    campaign_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("campaign_items.id", ondelete="SET NULL"), nullable=True
+    )
+    identity_id: Mapped[int] = mapped_column(
+        ForeignKey("identities.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    entitlement_id: Mapped[int] = mapped_column(
+        ForeignKey("entitlements.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[int | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="SET NULL"), nullable=True
+    )
+    assignee_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
+    route_used: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="open", nullable=False)
+    decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    done_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    done_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    detected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancelled_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancel_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification: Mapped[str] = mapped_column(
+        String(16), default="pending", nullable=False, index=True
+    )
+    last_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    identity: Mapped[Identity] = relationship(  # noqa: F821
+        foreign_keys=[identity_id], lazy="joined", viewonly=True
+    )
+    assignee: Mapped[Identity | None] = relationship(  # noqa: F821
+        foreign_keys=[assignee_identity_id], lazy="joined", viewonly=True
+    )
+    entitlement: Mapped[Entitlement] = relationship(  # noqa: F821
+        lazy="joined", viewonly=True
+    )

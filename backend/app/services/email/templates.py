@@ -20,6 +20,7 @@ TEMPLATE_KEYS = (
     "campaign_overdue",
     "campaign_completed",
     "campaign_cancelled",
+    "policy_message",
     "test_message",
 )
 
@@ -292,6 +293,48 @@ def campaign_cancelled(context: dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
+def policy_message(context: dict[str, Any]) -> tuple[str, str, str]:
+    """A notification-policy message: the policy's subject/intro plus the action link.
+
+    The policy layer (``services.policies``) has already rendered the placeholders into
+    ``subject`` / ``intro`` and resolved the absolute ``link``; this template only wraps them
+    in the shared layout so every mail looks the same and always has a text alternative.
+    """
+    subject = str(context.get("subject") or "Notification")
+    intro = str(context.get("intro") or "")
+    occurrence = int(context.get("occurrence", 1) or 1)
+    title = subject if occurrence <= 1 else subject.replace(f"Reminder {occurrence - 1}: ", "")
+    lines = [intro]
+    for key in ("campaign_name", "identity_name", "item_name", "source_name"):
+        value = context.get(key)
+        if value:
+            lines.append(f"{key.replace('_', ' ').capitalize()}: {value}")
+    if context.get("due_date"):
+        lines.append(f"Due: {context['due_date']}")
+    detail_html = (
+        '<table style="border-collapse:collapse;font-size:14px;margin:8px 0 16px">'
+        + "".join(
+            f'<tr><td style="padding:4px 16px 4px 0;color:#475569">'
+            f"{_e(key.replace('_', ' ').capitalize())}</td><td>{_e(value)}</td></tr>"
+            for key in ("campaign_name", "identity_name", "item_name", "source_name")
+            if (value := context.get(key))
+        )
+        + (
+            f'<tr><td style="padding:4px 16px 4px 0;color:#475569">Due</td>'
+            f"<td>{_e(context['due_date'])}</td></tr>"
+            if context.get("due_date")
+            else ""
+        )
+        + "</table>"
+    )
+    link = str(context.get("link") or _base_url())
+    return (
+        subject,
+        _text_layout(title, [line for line in lines if line], button_label="Open", button_url=link),
+        _layout(title, _e(intro), detail_html, button_label="Open", button_url=link),
+    )
+
+
 def test_message(context: dict[str, Any]) -> tuple[str, str, str]:
     """Admin test message: proves the whole path end to end."""
     app = _app_name()
@@ -331,6 +374,7 @@ TEMPLATES = {
     "campaign_overdue": campaign_overdue,
     "campaign_completed": campaign_completed,
     "campaign_cancelled": campaign_cancelled,
+    "policy_message": policy_message,
     "test_message": test_message,
 }
 

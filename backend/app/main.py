@@ -36,7 +36,13 @@ from app.routers import (
     entra_auth,
     identities,
     identity_profiles,
+    notifications,
+    overrides,
+    policies,
+    precedence,
+    remediation,
     reviews,
+    routing,
     setup,
     source_files,
     sources,
@@ -159,6 +165,8 @@ app.include_router(source_files.router)
 app.include_router(accounts.router)
 app.include_router(entitlements.router)
 app.include_router(syncs.router)
+app.include_router(precedence.recompute_router)
+app.include_router(precedence.router)
 app.include_router(identities.router)
 app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
@@ -171,6 +179,11 @@ app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(email.router)
 app.include_router(settings_router.router)
+app.include_router(routing.router)
+app.include_router(remediation.router)
+app.include_router(overrides.router)
+app.include_router(policies.router)
+app.include_router(notifications.router)
 
 
 @app.get("/api/health")

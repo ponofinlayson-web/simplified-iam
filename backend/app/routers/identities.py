@@ -15,6 +15,7 @@ from app.models.access_profile import AccessProfile
 from app.models.account import Account
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
+from app.models.source import DataSource
 from app.schemas.domain import (
     AccountSummary,
     IdentityCreate,
@@ -41,6 +42,9 @@ async def _identity_out(db: AsyncSession, identity: Identity) -> IdentityOut:
     )
     data = IdentityOut.model_validate(identity).model_dump()
     data["account_count"] = int(count or 0)
+    if identity.attribute_source_id:
+        source = await db.get(DataSource, identity.attribute_source_id)
+        data["attribute_source_name"] = source.name if source else None
     return IdentityOut(**data)
 
 
@@ -147,8 +151,11 @@ async def update_identity(
         if clash:
             raise HTTPException(status_code=409, detail="Username already exists")
     for field, value in data.items():
-        if value is not None:
+        if field == "manager_locked" or value is not None:
             setattr(identity, field, value)
+    # Setting a manager by hand locks it; an explicit unlock hands it back to the source.
+    if data.get("manager_identity_id") is not None and "manager_locked" not in data:
+        identity.manager_locked = True
     await append_audit(
         db,
         actor=admin.username,

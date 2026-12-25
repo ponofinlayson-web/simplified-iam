@@ -348,6 +348,8 @@ async def test_template_keys_cover_the_brief() -> None:
         "campaign_overdue",
         "campaign_completed",
         "campaign_cancelled",
+        # Phase H: the policy layer's generic message (subject/intro rendered by the policy).
+        "policy_message",
         "test_message",
     }
     subject, text, html = TEMPLATES["campaign_reminder"](

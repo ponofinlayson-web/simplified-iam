@@ -332,10 +332,26 @@ async def test_reviewer_isolation_and_queue(client: AsyncClient, seeded_db):
     counts = (await client.get("/api/reviews/counts")).json()
     assert counts == {"pending": 3, "campaigns": 1, "due_soon": 0}
 
-    # The reviewer may decide their own campaign...
-    own_item = queue["items"][0]["item"]["id"]
+    # Phase H: the reviewer may decide items about *other* people in their own campaign, but
+    # never their own access (403 + self_review_locked) without an approved override.
+    own_items = [
+        row["item"] for row in queue["items"] if row["item"]["identity_id"] == identities[0]["id"]
+    ]
+    other_items = [
+        row["item"] for row in queue["items"] if row["item"]["identity_id"] != identities[0]["id"]
+    ]
+    assert own_items and other_items, queue
+    assert all(item["self_review_locked"] for item in own_items), own_items
+    own_decided = await client.post(
+        f"/api/campaigns/{mine['id']}/items/{own_items[0]['id']}/decide",
+        json={"decision": "approved"},
+    )
+    assert own_decided.status_code == 403, own_decided.text
+    assert "override" in own_decided.json()["detail"].lower()
+
     approved = await client.post(
-        f"/api/campaigns/{mine['id']}/items/{own_item}/decide", json={"decision": "approved"}
+        f"/api/campaigns/{mine['id']}/items/{other_items[0]['id']}/decide",
+        json={"decision": "approved"},
     )
     assert approved.status_code == 200, approved.text
 

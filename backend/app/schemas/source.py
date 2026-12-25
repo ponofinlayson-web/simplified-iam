@@ -600,6 +600,8 @@ class SourceBase(BaseModel):
         default="delimited_file", pattern=r"^(delimited_file|ldap|entra|web_api)$"
     )
     owner_identity_id: int | None = None
+    # Phase H: the technical contact responsible for access changes on this source.
+    technician_identity_id: int | None = None
     is_authoritative: bool = False
     is_active: bool = True
     connector_config: dict[str, Any] = Field(default_factory=dict)
@@ -639,6 +641,7 @@ class SourceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     owner_identity_id: int | None = None
+    technician_identity_id: int | None = None
     is_authoritative: bool | None = None
     is_active: bool | None = None
     connector_config: dict[str, Any] | None = None
@@ -673,6 +676,11 @@ class SourceOut(BaseModel):
     description: str | None = None
     source_type: str
     owner_identity_id: int | None = None
+    technician_identity_id: int | None = None
+    technician_name: str | None = None
+    technician_email: str | None = None
+    owner_name: str | None = None
+    owner_email: str | None = None
     is_authoritative: bool
     is_active: bool
     connector_config: dict[str, Any]

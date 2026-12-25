@@ -16,6 +16,15 @@ from app.models.email import EmailMessage, EmailSettings, NotificationSettings
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
+from app.models.identity_settings import IdentitySettings
+from app.models.notifications import (
+    Notification,
+    NotificationPolicy,
+    NotificationTemplate,
+    ReminderState,
+)
+from app.models.remediation import RemediationTask
+from app.models.routing import RoutingSettings, SelfApprovalOverride
 from app.models.source import DataSource, SourceFile
 from app.models.sync import SyncRun
 from app.models.user import User
@@ -40,7 +49,15 @@ __all__ = [
     "EntitlementCatalogLink",
     "Identity",
     "IdentityProfile",
+    "IdentitySettings",
+    "Notification",
+    "NotificationPolicy",
     "NotificationSettings",
+    "NotificationTemplate",
+    "ReminderState",
+    "RemediationTask",
+    "RoutingSettings",
+    "SelfApprovalOverride",
     "SourceFile",
     "SyncRun",
     "User",

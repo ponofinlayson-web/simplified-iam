@@ -22,6 +22,7 @@ from app.core.settings import get_settings
 from app.db import get_db
 from app.models.account import Account
 from app.models.entitlement import Entitlement
+from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.source import DataSource
 from app.schemas.source import (
@@ -81,15 +82,32 @@ async def _profile_id(db: AsyncSession, source_id: int) -> int | None:
     return await db.scalar(select(IdentityProfile.id).where(IdentityProfile.source_id == source_id))
 
 
+async def _identity_ref(db: AsyncSession, identity_id: int | None) -> tuple[str | None, str | None]:
+    """Label + email for an owner/technician identity (shown in the source Settings tab)."""
+    if not identity_id:
+        return None, None
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        return None, None
+    return (identity.display_name or identity.username), identity.email
+
+
 async def to_out(db: AsyncSession, source: DataSource) -> SourceOut:
     """Serialize a source with counts (never exposes the connector secret)."""
     accounts, entitlements = await _counts(db, source.id)
+    owner_name, owner_email = await _identity_ref(db, source.owner_identity_id)
+    technician_name, technician_email = await _identity_ref(db, source.technician_identity_id)
     return SourceOut(
         id=source.id,
         name=source.name,
         description=source.description,
         source_type=source.source_type,
         owner_identity_id=source.owner_identity_id,
+        technician_identity_id=source.technician_identity_id,
+        technician_name=technician_name,
+        technician_email=technician_email,
+        owner_name=owner_name,
+        owner_email=owner_email,
         is_authoritative=source.is_authoritative,
         is_active=source.is_active,
         connector_config=dict(source.connector_config or {}),
@@ -146,6 +164,7 @@ def default_identity_mappings(connector_config: dict[str, Any] | None) -> list[d
         ("department", "department"),
         ("title", "title"),
         ("location", "location"),
+        ("manager", "manager"),
     ]
     mappings: list[dict[str, Any]] = []
     seen_identity_attrs: set[str] = set()
@@ -207,6 +226,7 @@ async def create_source(
         description=payload.description,
         source_type=payload.source_type,
         owner_identity_id=payload.owner_identity_id,
+        technician_identity_id=payload.technician_identity_id,
         is_authoritative=payload.is_authoritative,
         is_active=payload.is_active,
         connector_config=payload.connector_config,
@@ -220,6 +240,9 @@ async def create_source(
     await db.flush()
     if source.is_authoritative:
         await _ensure_profile(db, source)
+    from app.services.precedence import normalize_after_source_change
+
+    await normalize_after_source_change(db, source_id=source.id, actor=admin.username)
     await append_audit(
         db,
         actor=admin.username,
@@ -265,6 +288,7 @@ async def update_source(
         "name",
         "description",
         "owner_identity_id",
+        "technician_identity_id",
         "is_active",
         "sync_interval_minutes",
         "delete_guard_percent",
@@ -292,6 +316,10 @@ async def update_source(
         changes["is_authoritative"] = source.is_authoritative
         if source.is_authoritative:
             await _ensure_profile(db, source)
+    if "is_authoritative" in changes or "technician_identity_id" in changes:
+        from app.services.precedence import normalize_after_source_change
+
+        await normalize_after_source_change(db, source_id=source.id, actor=admin.username)
     await append_audit(
         db,
         actor=admin.username,
@@ -325,6 +353,10 @@ async def delete_source(
         ip_address=_client_ip(request),
     )
     await db.delete(source)
+    await db.flush()
+    from app.services.precedence import normalize_after_source_change
+
+    await normalize_after_source_change(db, source_id=source.id, actor=admin.username)
     await db.commit()
 
 

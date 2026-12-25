@@ -17,8 +17,10 @@ from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.mixins import utcnow
 from app.models.source import DataSource
+from app.services import precedence
 from app.services.connectors.delimited_file import MappedRecord
 from app.services.correlation import correlate_source
+from app.services.identity_attributes import record_attr
 
 
 class AggregationError(RuntimeError):
@@ -84,26 +86,8 @@ def _apply_transform(value: Any, transform: str) -> Any:
 
 
 def _record_attr(record: MappedRecord, name: str) -> Any:
-    direct = {
-        "native_id": record.native_id,
-        "account_name": record.account_name,
-        "display_name": record.display_name,
-        "email": record.email,
-        "manager": record.manager,
-        "department": record.department,
-        "title": record.title,
-        "location": record.location,
-    }
-    if name in direct:
-        return direct[name]
-    attributes = record.attributes or {}
-    if name in attributes:
-        return attributes[name]
-    lowered = name.lower()
-    for key, value in attributes.items():
-        if key.lower() == lowered:
-            return value
-    return None
+    """Resolve a source attribute (kept as the aggregation-facing alias of the shared helper)."""
+    return record_attr(record, name)
 
 
 async def _load_identities(db: AsyncSession) -> dict[str, Identity]:
@@ -116,18 +100,6 @@ async def _load_identities(db: AsyncSession) -> dict[str, Identity]:
     return index
 
 
-def _identity_key(profile_mappings: list[dict[str, Any]], record: MappedRecord) -> str | None:
-    for mapping in profile_mappings:
-        if mapping.get("identity_attr") == "username":
-            value = _apply_transform(
-                _record_attr(record, mapping.get("source_attr", "")),
-                mapping.get("transform", "none"),
-            )
-            if value:
-                return str(value)
-    return record.account_name or record.native_id
-
-
 async def upsert_identities(
     db: AsyncSession,
     source: DataSource,
@@ -136,40 +108,8 @@ async def upsert_identities(
     identities: dict[str, Identity],
     result: ApplyResult,
 ) -> None:
-    """Create/update identities from an authoritative source's records."""
-    mappings = profile.attribute_mappings or []
-    created_keys: set[str] = set()
-    for record in records:
-        username = _identity_key(mappings, record)
-        if not username:
-            continue
-        key = username.strip().lower()
-        identity = identities.get(key)
-        if identity is None:
-            identity = Identity(username=username, is_active=True, lifecycle_state="active")
-            identities[key] = identity
-            created_keys.add(key)
-            db.add(identity)
-            result.identities_created += 1
-        else:
-            result.identities_updated += 1
-        identity.identity_profile_id = profile.id
-        for mapping in mappings:
-            attribute = mapping.get("identity_attr")
-            if not attribute or attribute == "username":
-                continue
-            value = _apply_transform(
-                _record_attr(record, mapping.get("source_attr", "")),
-                mapping.get("transform", "none"),
-            )
-            if value not in (None, ""):
-                setattr(identity, attribute, value)
-        manager_value = record.manager
-        if manager_value:
-            manager = identities.get(str(manager_value).strip().lower())
-            if manager is not None and manager is not identity:
-                identity.manager_identity_id = manager.id
-    await db.flush()
+    """Create/update identities from an authoritative source's records (precedence-aware)."""
+    await precedence.upsert_identities(db, source, profile, records, identities, result)
 
 
 async def apply_snapshot(
