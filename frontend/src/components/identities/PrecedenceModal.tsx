@@ -196,13 +196,24 @@ export function PrecedenceModal({ open, onClose, onApplied }: Props) {
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100" data-testid="precedence-source-name">
-                      {source.name}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100" data-testid="precedence-source-name">
+                        {source.name}
+                      </p>
+                      {source.has_profile ? null : (
+                        <span
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                          title={`${source.name} is authoritative but has no identity profile`}
+                          data-testid="precedence-no-profile"
+                        >
+                          <AlertTriangle className="h-3 w-3" aria-hidden />
+                          no profile
+                        </span>
+                      )}
+                    </div>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       {SOURCE_TYPE_LABEL[source.source_type] ?? source.source_type} · {source.account_count} accounts ·{' '}
                       {source.identities} identities
-                      {source.has_profile ? '' : ' · no identity profile'}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
