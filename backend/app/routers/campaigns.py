@@ -16,14 +16,12 @@ from app.core.auth import AdminUser, CurrentUser
 from app.db import get_db
 from app.models.campaign import Campaign, CampaignItem
 from app.models.identity import Identity
-from app.routers.campaign_serializers import campaign_out, item_out
+from app.routers.campaign_serializers import campaign_out
 from app.schemas.campaign import (
     CampaignCreate,
-    CampaignItemList,
     CampaignList,
     CampaignOut,
     CampaignUpdate,
-    DecisionIn,
     EstimateIn,
     EstimateOut,
     GenerateOut,
@@ -32,7 +30,7 @@ from app.services import campaign_service as service
 from app.services import notifications as notifications_service
 from app.services import policies as policies_service
 from app.services.campaign_errors import CampaignError
-from app.services.catalog.queries import link_summaries
+from app.services.routing import load_routing_settings
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
 
@@ -46,14 +44,6 @@ def _client_ip(request: Request) -> str:
         if forwarded
         else (request.client.host if request.client else "unknown")
     )
-
-
-async def _actor_identity(db: AsyncSession, user: CurrentUser) -> int | None:
-    """The acting user's identity id (profile link, else a username match)."""
-    if user.identity_id is not None:
-        return user.identity_id
-    identity = await db.scalar(select(Identity).where(Identity.username == user.username))
-    return identity.id if identity else None
 
 
 async def _load_campaign_with_items(db: AsyncSession, campaign_id: int) -> Campaign:
@@ -145,6 +135,7 @@ async def create_campaign(
     reviewer = await db.get(Identity, payload.reviewer_identity_id)
     if reviewer is None:
         raise HTTPException(status_code=422, detail="Reviewer identity does not exist")
+    routing_settings = await load_routing_settings(db)
     campaign = Campaign(
         name=payload.name,
         description=payload.description,
@@ -155,7 +146,11 @@ async def create_campaign(
         created_by=admin.username,
         revoke_route=payload.revoke_route,
         route_other_identity_id=payload.route_other_identity_id,
-        allow_self_review=bool(payload.allow_self_review),
+        allow_self_review=(
+            payload.allow_self_review
+            if payload.allow_self_review is not None
+            else bool(routing_settings.allow_self_review)
+        ),
         reminder_policy=payload.reminder_policy,
     )
     db.add(campaign)
@@ -323,93 +318,3 @@ async def reopen_campaign(
 ) -> CampaignOut:
     """Return a cancelled campaign to draft."""
     return await _transition(db, request, admin, campaign_id, "reopen", service.reopen_as_draft)
-
-
-@router.get("/{campaign_id}/items", response_model=CampaignItemList)
-async def list_campaign_items(
-    campaign_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _: CurrentUser,
-    decision: str | None = Query(default=None),
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-) -> CampaignItemList:
-    """List a campaign's items, optionally filtered by decision."""
-    await service.get_campaign(db, campaign_id)
-    query = (
-        select(CampaignItem)
-        .where(CampaignItem.campaign_id == campaign_id)
-        .options(selectinload(CampaignItem.identity), selectinload(CampaignItem.entitlement))
-    )
-    if decision:
-        query = query.where(CampaignItem.decision == decision)
-    count_query = (
-        select(func.count())
-        .select_from(CampaignItem)
-        .where(CampaignItem.campaign_id == campaign_id)
-    )
-    if decision:
-        count_query = count_query.where(CampaignItem.decision == decision)
-    total = int(await db.scalar(count_query) or 0)
-    rows = (
-        (await db.execute(query.order_by(CampaignItem.id).limit(limit).offset(offset)))
-        .scalars()
-        .all()
-    )
-    source_names = await service.source_names(db)
-    summaries = await link_summaries(db, [row.entitlement_id for row in rows])
-    return CampaignItemList(
-        items=[item_out(row, source_names, summaries) for row in rows], total=total
-    )
-
-
-@router.post("/{campaign_id}/items/{item_id}/decide", response_model=CampaignOut)
-async def decide_campaign_item(
-    campaign_id: int,
-    item_id: int,
-    payload: DecisionIn,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
-) -> CampaignOut:
-    """Approve or revoke one item; revocation requires a comment.
-
-    An admin may decide any campaign; anyone else must be the item's effective assignee (the
-    per-item assignee, else the campaign reviewer). Phase H: nobody may certify their own
-    access without an approved override, administrators included.
-    """
-    campaign = await _load_campaign_with_items(db, campaign_id)
-    item = await service.get_item(db, campaign, item_id)
-    from app.services.independence import ensure_can_decide_item
-
-    actor_identity_id = await _actor_identity(db, user)
-    is_admin = user.role == "admin"
-    await ensure_can_decide_item(
-        db, campaign, item, actor_identity_id=actor_identity_id, is_admin=is_admin
-    )
-    await service.decide_item(
-        db,
-        campaign,
-        item,
-        decision=payload.decision,
-        comment=payload.comment,
-        actor=user.username,
-    )
-    await append_audit(
-        db,
-        actor=user.username,
-        action="campaign_decision",
-        entity_type="campaign_item",
-        entity_id=item.id,
-        details={
-            "campaign_id": campaign.id,
-            "identity_id": item.identity_id,
-            "entitlement_id": item.entitlement_id,
-            "decision": item.decision,
-            "comment": item.comment,
-        },
-        ip_address=_client_ip(request),
-    )
-    await db.commit()
-    await db.refresh(campaign)
-    return await campaign_out(db, campaign)

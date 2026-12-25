@@ -27,6 +27,7 @@ from app.routers import (
     audit,
     auth,
     campaign_export,
+    campaign_items,
     campaigns,
     catalog,
     catalog_admin,
@@ -174,6 +175,7 @@ app.include_router(identities.router)
 app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
 app.include_router(campaigns.router)
+app.include_router(campaign_items.router)
 app.include_router(campaign_export.router)
 app.include_router(catalog.router)
 app.include_router(catalog_admin.router)

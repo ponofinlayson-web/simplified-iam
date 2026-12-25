@@ -1060,6 +1060,62 @@ async def test_bulk_reassign(client: AsyncClient):
     assert refused.status_code == 400, refused.text
 
 
+async def test_reassign_on_the_brief_path_and_campaign_defaults(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    # A campaign takes ``allow_self_review`` from the routing settings when the payload omits it.
+    settings = await client.get("/api/settings/routing")
+    assert settings.status_code == 200, settings.text
+    assert settings.json()["allow_self_review"] is False
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    assert campaign["allow_self_review"] is False
+    turned_on = await client.put("/api/settings/routing", json={"allow_self_review": True})
+    assert turned_on.status_code == 200, turned_on.text
+    try:
+        inherited = await _campaign(client, reviewer_id=bob["id"], name="Inherits self-review")
+        assert inherited["allow_self_review"] is True
+        explicit = await _campaign(
+            client, reviewer_id=bob["id"], name="Explicit off", allow_self_review=False
+        )
+        assert explicit["allow_self_review"] is False
+    finally:
+        await client.put("/api/settings/routing", json={"allow_self_review": False})
+
+    # The brief's path reassigns exactly like POST /api/reviews/reassign.
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] != bob["id"])
+    response = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/reassign",
+        json={"item_ids": [target["id"]], "target_role": "technician", "reason": "brief path"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["reassigned"] == 1
+    items = await _items(client, campaign["id"])
+    moved = next(row for row in items if row["id"] == target["id"])
+    assert moved["assignee_identity_id"] == carol["id"]
+    assert moved["reassignment_reason"] == "brief path"
+    # An item of another campaign is refused under this campaign's path.
+    other = await _campaign(client, reviewer_id=carol["id"], name="Other campaign")
+    other_items = await _items(client, other["id"])
+    foreign = next(row for row in other_items if row["identity_id"] != carol["id"])
+    mixed = await client.post(
+        f"/api/campaigns/{campaign['id']}/items/reassign",
+        json={"item_ids": [foreign["id"]], "target_role": "technician", "reason": "foreign"},
+    )
+    assert mixed.status_code == 404, mixed.text
+    missing = await client.post(
+        "/api/campaigns/999999/items/reassign",
+        json={"item_ids": [target["id"]], "target_role": "technician", "reason": "no campaign"},
+    )
+    assert missing.status_code == 404, missing.text
+
+
 # --------------------------------------------------------------------------------------------
 # 4. Remediation tasks
 # -------------------------------------------------------------------------------------------
@@ -1149,6 +1205,56 @@ async def test_revoke_opens_one_task_per_item_routed_to_technician(client: Async
     assert page["entitlement_name"] == "admins"
     assert page["campaign_id"] == campaign["id"]
     assert page["campaign_name"] == campaign["name"]
+
+
+async def test_max_open_per_identity_skips_a_full_assignee(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    campaign = await _campaign(
+        client, reviewer_id=bob["id"], revoke_route=["technician", "administrator"]
+    )
+    capped = await client.put("/api/settings/routing", json={"max_open_per_identity": 1})
+    assert capped.status_code == 200, capped.text
+    # Carol may hold one task. Alice's revoke (Carol is her technician) takes that slot…
+    await _revoke_one(client, campaign, "Alice", "one")
+    data = await _tasks(client)
+    first = data["items"][0]
+    assert first["assignee_identity_id"] == carol["id"]
+    assert first["route_used"]["skipped"] == []
+    # …so Bob's revoke falls through to administrators, with the reason recorded.
+    await _revoke_one(client, campaign, "Bob", "two")
+    data = await _tasks(client)
+    assert data["total"] == 2, data
+    overflow = next(row for row in data["items"] if row["id"] != first["id"])
+    assert overflow["assignee_identity_id"] is None
+    assert overflow["route_used"]["role"] == "administrator"
+    # "administrator" is named in the route, so this is not the fallback row.
+    assert overflow["route_used"]["is_admin_fallback"] is False
+    assert overflow["route_used"]["skipped"] == [
+        {"role": "technician", "reason": "already has the maximum open tasks"}
+    ]
+    # A manual reassign onto a full assignee is refused with a clear sentence, not silently moved.
+    refused = await client.post(
+        f"/api/remediation/{overflow['id']}/reassign",
+        json={"target_role": "technician", "reason": "back to Carol"},
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"].startswith("That person already has the maximum")
+    # Raising the limit lets the same reassign through.
+    raised = await client.put("/api/settings/routing", json={"max_open_per_identity": 5})
+    assert raised.status_code == 200, raised.text
+    allowed = await client.post(
+        f"/api/remediation/{overflow['id']}/reassign",
+        json={"target_role": "technician", "reason": "back to Carol"},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["assignee_identity_id"] == carol["id"]
 
 
 async def test_mark_done_refused_for_the_identity_and_requires_note(client: AsyncClient):
