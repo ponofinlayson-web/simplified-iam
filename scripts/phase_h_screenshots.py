@@ -5,8 +5,8 @@ Seeds governance data through the API (the real user path where it matters, API 
 then captures every surface the brief names and asserts rendered text rather than only the
 absence of console errors:
 
-    80-precedence-modal          Identities → Precedence: a source mid-drag over another row,
-                                 the live impact preview below (identities / managers / values)
+    80-precedence-modal          Identities → Precedence: a pending reorder (a source moved with its
+                                 arrow button) and the live impact preview below
     81-identity-provenance       identity detail → the Provenance card (attribute source,
                                  locked manager, every attribute with its source)
     82-identities-manager        Identities: the Manager column with a lock badge and the
@@ -113,8 +113,8 @@ EMPLOYEES_CSV = (
 SECOND_CSV = (
     "id,name,email,department,manager,groups\n"
     f"1,Alice Manager,alice@{DOMAIN},Platform,,admins;engineering\n"
-    f"2,Bob Worker,bob@{DOMAIN},Sales,frank@{DOMAIN},sales;engineering\n"
-    f"3,Frank Tech,frank@{DOMAIN},Operations,alice@{DOMAIN},ops\n"
+    f"2,Bob Worker,bob@{DOMAIN},Sales,alice@{DOMAIN},sales;engineering\n"
+    f"3,Frank Tech,frank@{DOMAIN},Operations,bob@{DOMAIN},ops\n"
 )
 
 
@@ -288,13 +288,37 @@ def seed() -> dict:
     assert alice_items, "Alice has no items about herself in scope"
 
     # One pending override request from Alice for her first locked item (the Approvals shot).
-    status, overrides = api("GET", "/api/overrides?limit=50")
-    pending_for = {
-        row["reference_id"]: row
+    # Pending rows sort last and SQLite reuses ids, so read every pending row (not the first
+    # page) and retire requests that predate their campaign (its deleted predecessor) or whose
+    # campaign is gone (campaign_id is null on the row).
+    status, overrides = api("GET", "/api/overrides?status=pending&limit=200")
+    pending_rows = [
+        row
         for row in (overrides or {}).get("items", [])
         if row.get("reference_type") == "campaign_item"
+    ]
+    status, campaigns = api("GET", "/api/campaigns?limit=200")
+    campaign_started = {
+        row["id"]: row.get("created_at") for row in (campaigns or {}).get("items", [])
     }
-    if alice_items[0]["id"] not in pending_for:
+    for row in pending_rows:
+        campaign_created = campaign_started.get(row.get("campaign_id"))
+        orphaned = campaign_created is None or row["created_at"] < campaign_created
+        if not orphaned:
+            continue
+        status, _ = api(
+            "POST",
+            f"/api/overrides/{row['id']}/decide",
+            {"approve": False, "note": "The reviewed item no longer exists (retired by the seed)."},
+        )
+        assert status == 200, f"retiring stale override {row['id']} failed: {_}"
+        row["status"] = "rejected"
+    pending_ids = {
+        row["reference_id"]
+        for row in pending_rows
+        if row["status"] == "pending" and row["reference_id"] in {r["id"] for r in rows}
+    }
+    if alice_items[0]["id"] not in pending_ids:
         status, _ = api(
             "POST",
             "/api/overrides",
@@ -377,8 +401,14 @@ def wait_no_toast(page: Page) -> None:
 
 def scroll_modal_to(page: Page, selector: str) -> None:
     """Scroll an element to the top of the modal body (the window does not scroll)."""
+    scroll_modal_by(page, selector, "top")
+    page.wait_for_timeout(350)
+
+
+def scroll_modal_by(page: Page, selector: str, edge: str) -> None:
+    """Align ``selector`` with the modal body's ``edge`` (``top`` or ``bottom``)."""
     page.evaluate(
-        """(selector) => {
+        """([selector, edge]) => {
           const el = document.querySelector(selector);
           if (!el) return;
           let body = el;
@@ -387,12 +417,59 @@ def scroll_modal_to(page: Page, selector: str) -> None:
             body = body.parentElement;
           }
           if (!body) return;
-          body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+          const shift = el.getBoundingClientRect()[edge] - body.getBoundingClientRect()[edge];
+          body.scrollTop += edge === 'top' ? shift - 8 : shift + 8;
         }""",
-        selector,
+        [selector, edge],
     )
     page.wait_for_timeout(350)
 
+
+def impact_counters(page: Page) -> dict[str, int]:
+    """The three impact-preview counters, keyed by their label."""
+    return page.evaluate(
+        """() => Object.fromEntries(
+             [...document.querySelectorAll('[data-testid="precedence-impact"] .grid > div')]
+             .map((card) => [card.querySelectorAll('p')[1].textContent.trim(),
+                             Number(card.querySelectorAll('p')[0].textContent)]))"""
+    )
+
+
+def impact_counters_line(page: Page) -> str:
+    counters = impact_counters(page)
+    return (
+        f"{counters.get('Attribute source')} attribute sources / "
+        f"{counters.get('Manager changed')} managers / {counters.get('Value changes')} values"
+    )
+
+
+def box_gap(page: Page, inner: str, outer: str, edge: str) -> float | None:
+    """``outer`` box edge minus ``inner`` box edge, in px (negative = ``inner`` spills out)."""
+    return page.evaluate(
+        """([innerSel, outerSel, edge]) => {
+          const a = document.querySelector(innerSel), b = document.querySelector(outerSel);
+          if (!a || !b) return null;
+          const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+          if (edge === 'bottom') return Math.round(rb.bottom - ra.bottom);
+          return Math.round(ra.top - rb.top);
+        }""",
+        [inner, outer, edge],
+    )
+
+
+def assert_fully_inside(page: Page, selector: str, container: str, label: str) -> None:
+    """The element's box must lie wholly within the container's (nothing sliced by a footer)."""
+    page.wait_for_timeout(200)
+    top = box_gap(page, selector, container, "top")
+    bottom = box_gap(page, selector, container, "bottom")
+    assert top is not None and bottom is not None and top >= 0 and bottom >= 0, (
+        f"{label}: not fully inside {container} (top={top}, bottom={bottom})"
+    )
+    print(f"  asserted {label} fully visible ({top}px below the top, {bottom}px above the bottom)")
+
+
+# The modal's scrollable body (Modal.tsx: header / div.overflow-y-auto / footer siblings).
+MODAL_BODY = '[role="dialog"] > div.overflow-y-auto'
 
 # |label bottom - digit bottom| for every tab count pill on the page.
 TAB_PILL_BASELINE_GAP_JS = """
@@ -451,7 +528,7 @@ def main() -> None:
 
         page.on("response", on_response)
 
-        # ---- 80. precedence modal, mid-drag with impact preview --------------------------------
+        # ---- 80. precedence modal with a REAL pending reorder and its impact preview -----------
         login(page, "admin", ADMIN_PASSWORD)
         page.goto(f"{BASE}/identities")
         page.wait_for_selector('[data-testid="open-precedence"]')
@@ -466,19 +543,44 @@ def main() -> None:
             for i in range(rows.count())
         ]
         assert "Shots employees" in names and "Shots second feed" in names, names
+        assert names.index("Shots second feed") < names.index("Shots employees"), (
+            f"the seed must put Shots second feed above Shots employees, got {names}"
+        )
         print(f"  asserted order: {' > '.join(names)}")
-        # Mid-drag: the first row is being dragged over the second (ring highlight + drop target).
-        rows.nth(0).dispatch_event("dragstart")
-        page.wait_for_timeout(200)
-        rows.nth(1).dispatch_event("dragover", {"clientY": 0})
-        page.wait_for_timeout(250)
-        shot(page, "80-precedence-modal")
+        # A real pending reorder: move the second feed below the employees feed with its button.
+        # Both feeds carry the same three people with different departments and managers, so the
+        # preview must report attribute-source, manager and value changes.
+        page.get_by_role("button", name="Move Shots second feed down").click()
+        page.wait_for_selector('[data-testid="precedence-impact"] .grid', timeout=10_000)
+        page.wait_for_function(
+            "() => !document.querySelector('[data-testid=\"precedence-impact\"]')"
+            "?.textContent.includes('Recalculating')",
+            timeout=10_000,
+        )
+        page.wait_for_timeout(500)
+        counters = impact_counters(page)
+        assert all(value > 0 for value in counters.values()), f"impact preview counters: {counters}"
         impact = page.locator('[data-testid="precedence-impact"]').inner_text()
-        assert "identities" in impact.lower(), f"impact preview missing counts: {impact}"
-        print(f"  asserted impact preview: {impact.splitlines()[0][:90]}")
-        rows.nth(1).dispatch_event("drop")
-        page.wait_for_timeout(900)
-        page.click('[data-testid="precedence-apply"]')
+        assert "The new order changes nothing" not in impact, impact
+        assert "No identities are affected" not in impact, impact
+        apply_button = page.locator('[data-testid="precedence-apply"]')
+        assert apply_button.is_enabled(), "precedence-apply must be enabled for a pending reorder"
+        assert page.get_by_text("Order saved").count() == 0, "the order must read as unsaved"
+        assert "Unsaved order" in page.locator('[role="dialog"]').inner_text()
+        draft_names = [
+            page.locator('[data-testid="precedence-row"]')
+            .nth(i)
+            .locator('[data-testid="precedence-source-name"]')
+            .inner_text()
+            for i in range(rows.count())
+        ]
+        first, second = draft_names.index("Shots employees"), draft_names.index("Shots second feed")
+        assert first < second, draft_names
+        print(f"  asserted pending reorder: {' > '.join(draft_names)}")
+        print(f"  asserted impact preview {counters}: {impact_counters_line(page)}")
+        shot(page, "80-precedence-modal")
+        # Applying the draft puts Shots employees on top, which the later steps rely on.
+        apply_button.click()
         page.wait_for_selector("text=Precedence applied", timeout=20_000)
         wait_no_toast(page)
         # Two "Close" controls live in this modal (the X and the footer button).
@@ -566,6 +668,8 @@ def main() -> None:
         page.wait_for_selector('[data-testid="route-preview-result"]', timeout=15_000)
         result = page.locator('[data-testid="route-preview-result"]').inner_text()
         assert "Frank" in result, f"the preview did not resolve to the technician: {result}"
+        # Roles read as labels with a space after the badge, never raw keys glued to "tried:".
+        assert " as Technician tried: Technician" in result, result
         print(f"  asserted route preview: {result.splitlines()[0][:90]}")
         scroll_modal_to(page, '[data-testid="routing-card"]')
         shot(page, "85-routing-settings")
@@ -576,7 +680,17 @@ def main() -> None:
         page.get_by_role("tab", name="Reminders & escalation").click()
         page.wait_for_selector('[data-testid="policy-row-certification_review_pending"]')
         expect_text(page, "Certification review pending", "policy table has the review-pending row")
-        scroll_modal_to(page, '[data-testid="reminder-policy-panel"]')
+        policy_rows = page.locator('[data-testid^="policy-row-"]')
+        assert policy_rows.count() == 9, f"expected 9 policy rows, got {policy_rows.count()}"
+        # Scroll so the LAST row sits wholly above the footer; the review saw only 8 rows.
+        scroll_modal_by(page, '[data-testid="policy-row-remediation_still_present"]', "bottom")
+        assert_fully_inside(
+            page,
+            '[data-testid="policy-row-remediation_still_present"]',
+            MODAL_BODY,
+            "the 9th (last) policy row",
+        )
+        print("  asserted all 9 policy rows rendered; the last one is fully above the footer")
         shot(page, "86-policies-tab")
         page.get_by_role("tab", name="Message templates").click()
         page.wait_for_selector('[data-testid="template-row-certification_review_pending"]')
@@ -593,7 +707,21 @@ def main() -> None:
         chip = page.locator('[data-testid="placeholder-pending_count"]')
         assert chip.get_attribute("title") == "Items still waiting"
         print(f"  asserted {len(chips)} placeholder chips incl. {{pending_count}}; {caption!r}")
-        scroll_modal_to(page, '[data-testid="template-panel"]')
+        template_rows = page.locator('[data-testid^="template-row-"]')
+        assert template_rows.count() == 9, f"expected 9 template cards, got {template_rows.count()}"
+        # Scroll the LAST card (not the whole panel) so it is wholly above the footer.
+        last_card = '[data-testid="template-row-remediation_still_present"]'
+        scroll_modal_by(page, last_card, "bottom")
+        assert_fully_inside(
+            page, last_card, MODAL_BODY, "the last template card (remediation still present)"
+        )
+        save_box = box_gap(
+            page, '[data-testid="template-save-remediation_still_present"]', MODAL_BODY, "bottom"
+        )
+        assert save_box is not None and save_box >= 0, (
+            f"the last card's Save button is sliced (gap={save_box})"
+        )
+        print("  asserted the last template card's Save/Undo are inside the modal body")
         shot(page, "87-templates-tab")
         page.get_by_role("button", name="Close").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
@@ -679,6 +807,29 @@ def main() -> None:
         assert "Notification" in dropdown or "notification" in dropdown, dropdown
         lines = [line for line in dropdown.splitlines() if line.strip()]
         print(f"  asserted bell dropdown: {lines[1][:90] if len(lines) > 1 else lines[0][:90]}")
+        # The list is a max-h-80 scroller: scroll it to the end so the LAST item is whole.
+        bell_root = '[data-testid="notification-bell-dropdown"]'
+        bell_items = bell_root + ' [data-testid^="notification-item-"]'
+        bell_list = bell_root + " .overflow-y-auto"
+        page.evaluate(
+            "sel => { const list = document.querySelector(sel);"
+            " if (list) list.scrollTop = list.scrollHeight; }",
+            bell_list,
+        )
+        page.wait_for_timeout(300)
+        assert page.locator(bell_items).count() >= 1, "the bell needs at least one notification"
+        last_item = page.evaluate(
+            "sel => { const nodes = [...document.querySelectorAll(sel)];"
+            " if (!nodes.length) return 0;"
+            " const n = nodes[nodes.length - 1]; n.setAttribute('data-last-item', '1');"
+            " return n.innerText.split('\\n').length; }",
+            bell_items,
+        )
+        assert last_item == 3, (
+            f"the last notification should show title, body and timestamp ({last_item} lines)"
+        )
+        assert_fully_inside(page, '[data-last-item="1"]', bell_list, "the last notification")
+        print("  asserted the last notification is whole: title, body and timestamp in view")
         shot(page, "94-notification-bell")
         page.keyboard.press("Escape")
 
