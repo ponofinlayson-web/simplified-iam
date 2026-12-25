@@ -1,0 +1,29 @@
+# Demo overlay: an in-network Mailpit SMTP sink for Phase G email.
+#
+#   docker compose -f docker-compose.yml -f compose.mailpit.yml up -d --build
+#   python3 scripts/live_email_smoke.py
+#
+# Mailpit listens on 1025 (SMTP) / 8025 (UI) inside the compose network only: no host port
+# is published, so nothing on the host can reach it and the shared host's ports stay free.
+services:
+  app:
+    environment:
+      SIA_SMTP_ENABLED: "true"
+      SIA_SMTP_HOST: mailpit
+      SIA_SMTP_PORT: "1025"
+      SIA_SMTP_SECURITY: none
+      SIA_SMTP_AUTH: none
+      SIA_SMTP_FROM_EMAIL: simplified-iam@localhost
+      SIA_SMTP_FROM_NAME: Simplified-IAM
+      # An operator-supplied bootstrap password is NOT flagged for a forced change, so demo
+      # logins and smoke tests can rely on admin / admin.
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: simplified-iam-mailpit
+    restart: unless-stopped
+    # `expose` (not `ports`) keeps Mailpit reachable only on the compose network: publishing
+    # even a bare container port picks a random host port, which the shared host must not get.
+    expose:
+      - "1025"
+      - "8025"

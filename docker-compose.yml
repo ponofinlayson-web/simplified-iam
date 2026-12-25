@@ -23,6 +23,17 @@ services:
       SIA_ENTRA_OIDC_CLIENT_SECRET: ${SIA_ENTRA_OIDC_CLIENT_SECRET:-}
       SIA_ENTRA_OIDC_AUTHORITY: ${SIA_ENTRA_OIDC_AUTHORITY:-}
       SIA_APP_BASE_URL: ${SIA_APP_BASE_URL:-}
+      # Phase G: email (SMTP). Empty by default so nothing tries to send mail; the
+      # compose.mailpit.yml overlay points these at the in-network Mailpit service.
+      SIA_SMTP_ENABLED: ${SIA_SMTP_ENABLED:-false}
+      SIA_SMTP_HOST: ${SIA_SMTP_HOST:-}
+      SIA_SMTP_PORT: ${SIA_SMTP_PORT:-}
+      SIA_SMTP_SECURITY: ${SIA_SMTP_SECURITY:-none}
+      SIA_SMTP_AUTH: ${SIA_SMTP_AUTH:-none}
+      SIA_SMTP_USERNAME: ${SIA_SMTP_USERNAME:-}
+      SIA_SMTP_PASSWORD: ${SIA_SMTP_PASSWORD:-}
+      SIA_SMTP_FROM_EMAIL: ${SIA_SMTP_FROM_EMAIL:-}
+      SIA_SMTP_FROM_NAME: ${SIA_SMTP_FROM_NAME:-}
       # SSRF guard: keep false outside a local demo. The mock-entra overlay turns it on
       # because the fake tenant lives on a private compose-network address.
       SIA_ALLOW_PRIVATE_URLS: ${SIA_ALLOW_PRIVATE_URLS:-false}
