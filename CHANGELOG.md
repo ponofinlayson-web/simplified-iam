@@ -61,8 +61,13 @@ independence, and notification policies with strong seeded defaults.
 - A remediation task that falls back to **any administrator** now notifies every admin's inbox
   at once and tracks the reminder state immediately; previously the notice waited for the next
   scheduler scan (up to 30 s).
-- Identities → manager picker requested 300 rows against the API's 200 cap and came up empty;
-  the reassign modal opened with no items on every campaign visit.
+- Identities → manager picker requested 300 rows against the API's 200 cap and came up empty.
+  The manager, reassign and remediation pickers rendered blank options because they read a
+  `name` field that identities do not have (`display_name` is used, then username/email/#id).
+- The reassign modal only opens once an item is targeted (`items` non-empty), instead of on
+  every campaign visit.
+- `GET /api/reviews/queue?campaign_id=` filtered the rows but not `total`, which reported every
+  pending item of the reviewer while the page held a single campaign's.
 
 ### Verification
 
