@@ -219,8 +219,11 @@ export function RoutingCard() {
             </span>{' '}
             as <Badge tone={preview.is_admin_fallback ? 'amber' : 'indigo'}>{ROLE_LABEL[preview.role ?? ''] ?? preview.role ?? '—'}</Badge>
             <span className="ml-2 text-slate-500 dark:text-slate-400">
-              tried: {preview.roles_tried.join(' → ') || '—'}
-              {preview.skipped.length ? ` · skipped: ${preview.skipped.map((row) => `${row.role} (${row.reason})`).join(', ')}` : ''}
+              {' '}
+              tried: {preview.roles_tried.map((role) => ROLE_LABEL[role] ?? role).join(' → ') || '—'}
+              {preview.skipped.length
+                ? ` · skipped: ${preview.skipped.map((row) => `${ROLE_LABEL[row.role] ?? row.role} (${row.reason})`).join(', ')}`
+                : ''}
             </span>
           </div>
         ) : null}

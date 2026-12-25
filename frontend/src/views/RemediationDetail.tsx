@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, ShieldCheck, UserCog, XCircle } from 'lucide-react';
 import { remediationApi, routingApi } from '../api';
-import { identityLabel } from '../components/governance/RoutingCard';
+import { ROLE_LABEL, identityLabel } from '../components/governance/RoutingCard';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -18,13 +18,6 @@ import {
   statusTone,
   useToast,
 } from '../components/ui';
-
-const ROLE_LABEL: Record<string, string> = {
-  manager: 'Manager',
-  source_owner: 'Source owner',
-  technician: 'Technician',
-  other: 'Another person',
-};
 
 /** Roles the router tried before the one that resolved, in order. */
 function fallbackRoles(route: { roles_tried?: unknown }): string[] {
