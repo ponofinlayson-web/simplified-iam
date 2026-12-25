@@ -47,6 +47,8 @@ ROLE_LIST_KEYS = {
     "privileged_basis",
     "is_default",
     "linked_count",
+    "reviewed_at",
+    "docs_url",
 }
 ROLE_DETAIL_KEYS = ROLE_LIST_KEYS | {
     "key",

@@ -257,6 +257,28 @@ status, denied = request("POST", "/api/sources", payload | {"name": "should-fail
 check.ok("auditor cannot create sources", status == 403, f"HTTP {status} {denied}")
 status, forbidden = request("GET", "/api/users")
 check.ok("auditor cannot list users", status == 403, f"HTTP {status}")
+status, catalog_vendors = request("GET", "/api/catalog/vendors")
+check.ok(
+    "auditor reads the role catalog",
+    status == 200 and catalog_vendors.get("total", 0) >= 4,
+    f"{catalog_vendors.get('total')} vendors",
+)
+status, catalog_csv = request("GET", "/api/catalog/export.csv", raw_text=True)
+check.ok(
+    "auditor exports the catalog CSV",
+    status == 200 and isinstance(catalog_csv, str) and "privileged" in catalog_csv.splitlines()[0],
+    f"HTTP {status}, {len(catalog_csv.splitlines()) if isinstance(catalog_csv, str) else 0} lines",
+)
+status, catalog_roles = request("GET", "/api/catalog/roles?privileged=true&limit=1")
+role_id = catalog_roles["items"][0]["id"]
+status, forbidden_link = request(
+    "POST", "/api/catalog/links", {"entitlement_id": 1, "catalog_role_id": role_id}
+)
+check.ok("auditor cannot link to the catalog", status == 403, f"HTTP {status}")
+status, forbidden_override = request(
+    "PUT", f"/api/catalog/roles/{role_id}/override", {"privileged": False}
+)
+check.ok("auditor cannot override a catalog role", status == 403, f"HTTP {status}")
 
 # 11. Certification campaign: create via API, review as the assigned reviewer, export CSV
 request("POST", "/api/auth/logout")

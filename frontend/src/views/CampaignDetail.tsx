@@ -161,7 +161,7 @@ export function CampaignDetail() {
               <Badge
                 tone="rose"
                 className="ml-2"
-                data-testid="item-privileged-badge"
+                testId="item-privileged-badge"
                 title={item.catalog ? `${item.catalog.role_name} — ${item.catalog.description ?? ''}` : 'Set manually'}
               >
                 Privileged{item.catalog ? ` · ${item.catalog.role_name}` : ''}

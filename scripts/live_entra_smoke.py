@@ -6,7 +6,8 @@ Boots nothing itself. Point it at the API (default http://localhost:8095) with t
 
 1. logs in as the bootstrap admin and removes any Entra sources it created before,
 2. creates an Entra source aimed at the mock tenant, tests it (token fetch), syncs it and
-   asserts the aggregated users, groups and app roles,
+   asserts the aggregated users, groups and app roles, plus the directory-role assignments
+   ingested as ``role`` entitlements and auto-linked to the shipped catalog,
 3. runs the full OIDC sign-in flow with a cookie-jar client — ``GET /api/auth/entra/login``
    → mock authorize page → ``/api/auth/entra/callback`` — and asserts the resulting session
    belongs to the demo identity (``alice@contoso.example``),
@@ -49,6 +50,7 @@ AUTHORITY = f"http://{MOCK_HOST}:{MOCK_PORT}/{TENANT}/v2.0"
 EXPECTED_USERS = 3
 EXPECTED_GROUPS = 3
 EXPECTED_APP_ROLES = 2
+EXPECTED_DIRECTORY_ROLES = 2  # alice: User Administrator, carol: Global Reader
 DEMO_USER = "alice@contoso.example"
 
 jar = http.cookiejar.CookieJar()
@@ -241,6 +243,63 @@ check.ok(
     "app role assignments aggregated as entitlements",
     len(app_roles) >= EXPECTED_APP_ROLES,
     f"total={len(app_roles)} names={[e.get('name') for e in app_roles]}",
+)
+
+# --- 2b. Directory role assignments → 'role' entitlements, auto-linked to the catalog ---
+directory_roles = [e for e in entitlement_items if e.get("entitlement_type") == "role"]
+check.ok(
+    "directory role assignments aggregated as 'role' entitlements",
+    len(directory_roles) >= EXPECTED_DIRECTORY_ROLES,
+    f"total={len(directory_roles)} names={[e.get('name') for e in directory_roles]}",
+)
+user_admin = next((e for e in directory_roles if e.get("name") == "User Administrator"), None)
+check.ok("alice's 'User Administrator' entitlement exists", user_admin is not None)
+if user_admin:
+    check.ok(
+        "User Administrator is auto-linked to the catalog role",
+        (user_admin.get("catalog") or {}).get("role_name") == "User Administrator"
+        and (user_admin.get("catalog") or {}).get("link_method") == "catalog_key",
+        f"catalog={json.dumps(user_admin.get('catalog'))[:160]}",
+    )
+    check.ok(
+        "User Administrator is privileged via the catalog",
+        user_admin.get("is_privileged") is True
+        and user_admin.get("privileged_source") == "catalog",
+        f"privileged_source={user_admin.get('privileged_source')}",
+    )
+    status, _, holders = request("GET", f"/api/entitlements/{user_admin['id']}/holders")
+    check.ok(
+        "User Administrator is held by alice",
+        status == 200
+        and any(h.get("account_name") == "alice@contoso.example" for h in holders or []),
+        f"holders={[h.get('account_name') for h in holders or []]}",
+    )
+global_reader = next((e for e in directory_roles if e.get("name") == "Global Reader"), None)
+check.ok(
+    "Global Reader linked and not privileged (vendor labels it, the rule set does not)",
+    global_reader is not None
+    and (global_reader.get("catalog") or {}).get("role_name") == "Global Reader"
+    and global_reader.get("is_privileged") is False,
+    f"privileged={global_reader.get('is_privileged') if global_reader else None}",
+)
+status, _, roles = request(
+    "GET", "/api/catalog/roles?vendor=microsoft-entra-id&q=User%20Administrator"
+)
+role_items = (roles or {}).get("items", [])
+exact = next((r for r in role_items if r.get("name") == "User Administrator"), None)
+check.ok(
+    "catalog lists the Entra role as privileged with a linked tenant entitlement",
+    exact is not None and bool(exact.get("privileged")) and exact.get("linked_count") == 1,
+    f"items={[(r.get('name'), r.get('privileged'), r.get('linked_count')) for r in role_items]}",
+)
+status, _, detail = request("GET", f"/api/catalog/roles/{exact['id']}")
+check.ok(
+    "role detail carries the vendor description, sensitive actions and source link",
+    status == 200
+    and bool(detail.get("description"))
+    and isinstance(detail.get("actions"), list)
+    and bool(detail.get("source_url")),
+    f"actions={len(detail.get('actions') or [])} basis={detail.get('privileged_basis')}",
 )
 
 # --- 3. OIDC sign-in flow ------------------------------------------------------------

@@ -9,14 +9,23 @@ interface AsyncState<T> {
   setData: (data: T | null) => void;
 }
 
-export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []): AsyncState<T> {
+export function useAsync<T>(
+  loader: () => Promise<T>,
+  deps: unknown[] = [],
+  options: { enabled?: boolean } = {},
+): AsyncState<T> {
+  const enabled = options.enabled ?? true;
   const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
 
   const run = useCallback(async () => {
     const id = ++request.current;
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const result = await loader();
@@ -30,7 +39,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []): Asy
       if (id === request.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [...deps, enabled]);
 
   useEffect(() => {
     void run();

@@ -1,10 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { catalogApi, sourcesApi } from '../../api';
 import type { CatalogPendingSuggestion, CatalogSettings } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
-import { Badge, Button, Card, DataTable, Select, Toggle, useToast } from '../ui';
+import { Badge, Button, Card, DataTable, Field, Input, Select, Toggle, useToast } from '../ui';
 import type { Column } from '../ui';
+
+const CONNECTOR_TYPES: { value: string; label: string }[] = [
+  { value: 'delimited_file', label: 'Delimited file' },
+  { value: 'ldap', label: 'LDAP' },
+  { value: 'entra', label: 'Entra ID' },
+  { value: 'web_api', label: 'Web API' },
+];
+const PATTERN_HINT = 'Python regex, case-insensitive. The first capture group is the catalog role name, e.g. ^Entra-(.+)$ maps an LDAP group "Entra-Global Reader" to the Global Reader role. One pattern per line; matches become suggestions, never automatic links.';
 
 /** Admin-only: auto-link settings, catalog reload, pending pattern suggestions. */
 export function CatalogAdminPanel({ onChanged }: { onChanged: () => void }) {
@@ -146,6 +154,11 @@ export function CatalogAdminPanel({ onChanged }: { onChanged: () => void }) {
           </div>
         </Card>
       </div>
+      <PatternEditor
+        patterns={current?.naming_patterns ?? {}}
+        busy={busy}
+        onSave={(naming_patterns) => void save({ naming_patterns })}
+      />
       <Card title={`Pending suggestions (${pending.data?.total ?? 0})`} description="Pattern matches waiting for an admin decision. Accepting links the entitlement and applies the catalog flag." padded={false}>
         <DataTable
           columns={columns}
@@ -158,5 +171,61 @@ export function CatalogAdminPanel({ onChanged }: { onChanged: () => void }) {
         />
       </Card>
     </div>
+  );
+}
+
+
+/** Per-connector naming patterns: tenant-defined, suggestions only (confidence 0.6). */
+function PatternEditor({
+  patterns,
+  busy,
+  onSave,
+}: {
+  patterns: Record<string, string[]>;
+  busy: boolean;
+  onSave: (patterns: Record<string, string[]>) => void;
+}) {
+  const toDraft = (value: Record<string, string[]>) =>
+    Object.fromEntries(CONNECTOR_TYPES.map((type) => [type.value, (value[type.value] ?? []).join('\n')]));
+  const [draft, setDraft] = useState<Record<string, string>>(() => toDraft(patterns));
+  useEffect(() => setDraft(toDraft(patterns)), [patterns]);
+  const dirty = CONNECTOR_TYPES.some((type) => (draft[type.value] ?? '') !== (patterns[type.value] ?? []).join('\n'));
+
+  const save = () => {
+    const next: Record<string, string[]> = {};
+    for (const type of CONNECTOR_TYPES) {
+      const lines = (draft[type.value] ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (lines.length > 0) next[type.value] = lines;
+    }
+    onSave(next);
+  };
+
+  return (
+    <Card
+      title="Naming patterns"
+      description="Map tenant group names to catalog roles when names do not match exactly."
+      actions={
+        <Button variant="secondary" disabled={!dirty || busy} onClick={save}>
+          Save patterns
+        </Button>
+      }
+    >
+      <div className="grid gap-4 md:grid-cols-2">
+        {CONNECTOR_TYPES.map((type) => (
+          <Field key={type.value} label={type.label} hint={type.value === 'ldap' ? PATTERN_HINT : undefined}>
+            <Input
+              value={draft[type.value] ?? ''}
+              onChange={(event) => setDraft((current) => ({ ...current, [type.value]: event.target.value }))}
+              placeholder="^Entra-(.+)$"
+              className="font-mono text-xs"
+              aria-label={`${type.label} naming patterns`}
+            />
+          </Field>
+        ))}
+      </div>
+    </Card>
   );
 }

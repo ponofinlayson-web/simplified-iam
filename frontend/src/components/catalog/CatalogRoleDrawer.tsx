@@ -103,7 +103,7 @@ export function CatalogRoleDrawer({
   onUnlink: (entitlementId: number) => Promise<void>;
   canWrite: boolean;
 }) {
-  const detail = useAsync(() => catalogApi.role(roleId as number), [roleId]);
+  const detail = useAsync(() => catalogApi.role(roleId as number), [roleId], { enabled: roleId !== null });
   const [actionsOpen, setActionsOpen] = useState(false);
   const role = detail.data;
 

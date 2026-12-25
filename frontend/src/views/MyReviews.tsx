@@ -122,7 +122,7 @@ export function MyReviews() {
                           <Badge
                             tone="rose"
                             className="ml-2"
-                            data-testid="item-privileged-badge"
+                            testId="item-privileged-badge"
                             title={entry.item.catalog ? `${entry.item.catalog.role_name} — ${entry.item.catalog.description ?? ''}` : 'Set manually'}
                           >
                             Privileged{entry.item.catalog ? ` · ${entry.item.catalog.role_name}` : ''}

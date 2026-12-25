@@ -106,14 +106,15 @@ class CatalogRoleList(BaseModel):
     linked_count: int = 0
     vendor: str | None = None
     product: str | None = None
+    reviewed_at: str | None = None
+    docs_url: str | None = None
 
     @classmethod
     def from_role(
         cls,
         role: CatalogRole,
         *,
-        vendor: str | None = None,
-        product: str | None = None,
+        vendor: CatalogVendorOut | None = None,
         privileged: bool,
         linked_count: int = 0,
     ) -> CatalogRoleList:
@@ -127,8 +128,10 @@ class CatalogRoleList(BaseModel):
             privileged_basis=role.privileged_basis,  # type: ignore[arg-type]
             is_default=role.is_default,
             linked_count=linked_count,
-            vendor=vendor,
-            product=product,
+            vendor=vendor.vendor if vendor else None,
+            product=vendor.product if vendor else None,
+            reviewed_at=vendor.reviewed_at if vendor else None,
+            docs_url=vendor.docs_url if vendor else None,
         )
 
 

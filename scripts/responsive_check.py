@@ -19,7 +19,7 @@ with sync_playwright() as p:
         page.fill("input[type=password]", "admin")
         page.keyboard.press("Enter")
         page.wait_for_selector("text=Dashboard", timeout=20000)
-        for path in ("/campaigns", "/access-profiles", "/audit", "/users"):
+        for path in ("/campaigns", "/access-profiles", "/catalog", "/audit", "/users"):
             page.goto(f"{BASE}{path}")
             page.wait_for_timeout(900)
             overflow = page.evaluate(

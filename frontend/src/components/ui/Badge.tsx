@@ -18,6 +18,7 @@ export function Badge({
   dot = false,
   className = '',
   title,
+  testId,
 }: {
   tone?: BadgeTone;
   children: ReactNode;
@@ -25,10 +26,13 @@ export function Badge({
   className?: string;
   /** Tooltip / accessible explanation (e.g. why an entitlement is privileged). */
   title?: string;
+  /** Stable hook for walkthrough scripts (rendered as data-testid). */
+  testId?: string;
 }) {
   return (
     <span
       title={title}
+      data-testid={testId}
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]} ${className}`}
     >
       {dot ? <span className="h-1.5 w-1.5 rounded-full bg-current" /> : null}
