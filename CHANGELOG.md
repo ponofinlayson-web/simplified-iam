@@ -5,6 +5,77 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+Phase G — Email: one settings modal that can handle any SMTP setup, a durable outbox, and
+certification notifications delivered by mail (launched, reminders, overdue escalation,
+completed, cancelled).
+
+### Added
+- **Email settings** (migration `0007`): `email_settings` singleton and `notification_settings`
+  singleton. Connection security `none | starttls | ssl`, authentication `none | password |
+  oauth2_client`, write-only secret and OAuth2 client secret (`has_secret` /
+  `has_oauth2_client_secret` over the API, never values), `from`/`reply-to`/`envelope_from`,
+  optional `tls_ca_pem`, `verify_tls` (default **true**), HELO hostname, timeout, extra headers
+  and a development sink (`outbox_only` → the row is `skipped`, never fake-sent).
+- **Environment mode**: with no DB row and `SIA_SMTP_HOST` set, the effective config comes from
+  `SIA_SMTP_*` (`source = env`, read-only in the modal, *Test connection* and *Send test email*
+  still work). Saving in the UI creates the DB row; the new admin-only
+  `DELETE /api/email/settings` ("Reset to environment") removes it again.
+- **12 provider presets** in `app/services/email/presets.py` (Microsoft 365, Gmail, Google
+  Workspace relay, Amazon SES, SendGrid, Mailgun, Postmark, Brevo, Zoho, Yahoo/AOL, self-hosted
+  relay, local Mailpit) that **pre-fill only** — every field stays editable. Each carries the
+  vendor note and a link to the vendor's current documentation.
+- **Sender** (`app/services/email/sender.py`, stdlib `smtplib` + `email.message.EmailMessage`):
+  blocking I/O off the event loop, per-operation timeout, an `SSLContext` built from
+  `verify_tls` + `tls_ca_pem`, **fail-closed STARTTLS**, implicit TLS for `ssl`, `login()` for
+  password auth and `AUTH XOAUTH2` with a client-credentials token (cached in-process until 60 s
+  before expiry). Errors normalised to
+  `dns | connect | tls | auth | refused | timeout | protocol | rejected`, each with one
+  plain-language sentence and never a secret.
+- **Outbox** `email_messages` with a compare-and-set claim (`UPDATE … WHERE status='pending'`) so
+  two workers can never send the same row, exponential backoff `1, 5, 15, 60, 240` minutes then
+  `failed` after 6 attempts, per-recipient results, a `dedupe_key` unique per
+  (campaign, recipient, template, reminder day), skip reasons (`no_recipient_email`, `dev_sink`,
+  …), a delivery log and resend.
+- **API** (`/api/email`): `GET/PUT/DELETE settings`, `GET presets`, `POST test-connection`
+  (per-step results), `POST test-message`, `GET messages?status=&template=&limit=`,
+  `GET messages/{id}`, `POST messages/{id}/resend`, `POST pump`, `GET/PUT notification-settings`.
+  Readers (auditor) may read settings (masked) and the log; every write is admin-only and audited
+  (`email.settings_update`, `.settings_reset`, `.test`, `.test_connection`, `.resend`, `.pump`,
+  `.notification_settings`).
+- **Certification notifications by mail**: `campaign_launched` (one per reviewer with an email),
+  `campaign_reminder` (N days before due, deduped), `campaign_overdue` (reviewer + optional admin
+  escalation, once per campaign), `campaign_completed` / `campaign_cancelled` (to the creator).
+  Templates render a shared layout with the app name and `app_base_url`, always with a plain-text
+  alternative. Manual "Complete" with pending items notifies too.
+- **Frontend**: the **Email** card on Settings (status pill, from address, preset, **Configure**,
+  **Delivery log**), the **`EmailSettingsModal`** (preset picker with vendor notes and doc links,
+  connection/auth fields, write-only secrets, OAuth2 fields, Advanced with TLS warning + CA + HELO
+  + timeout + header rows + dev sink + *Reset to environment*, a **Notifications** tab, step-by-step
+  connection test, test message with Message-ID and a link to the log), and the **Delivery log**
+  view (`/email/log`: status/template filters, table, detail drawer with a sandboxed HTML preview,
+  text and redacted context, **Resend**).
+- **Compose** overlay `compose.mailpit.yml` (Mailpit, internal `1025`/`8025`, **no host port**) and
+  `SIA_SMTP_*` passthrough in `docker-compose.yml` (empty by default).
+- `scripts/live_email_smoke.py` — 31 live checks against a running stack + Mailpit.
+- `scripts/phase_g_screenshots.py` — UI walkthrough, screenshots 70–77.
+- `aiosmtpd` as a **dev** dependency for in-process SMTP integration tests.
+
+### Changed
+- Local/dev addresses such as `simplified-iam@localhost` and `ops@mailpit` are now accepted for
+  `from_email` / `reply_to` / `envelope_from` (a domain without a dot, ASCII alphanumerics, `-`
+  or `_` only). Every dotted domain still goes through pydantic's full `EmailStr` check, and
+  malformed addresses still return 422.
+- `GET /api/email/settings` serialised `timeout_seconds = None` in env mode, because SQLAlchemy
+  column defaults are not applied to a transient (never-inserted) object. The env row now sets
+  the defaults explicitly and a regression test pins the full payload key set for both modes.
+
+### Fixed
+- The email settings modal could never return to environment-managed configuration once a row
+  was saved; the DB row always won. **Reset to environment** closes that one-way door.
+
+
 ## [0.6.0] - 2026-12-25
 
 Phase F — SaaS role catalog and explainable privileged classification: shipped vendor role

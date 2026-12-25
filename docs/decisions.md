@@ -320,3 +320,59 @@ One line per notable choice, with rationale. Newest last.
   and the dashboard KPI ("n via catalog", "Privileged by vendor"). SailPoint shows the
   source-aligned type on the access item for the same reason: a reviewer who has to leave the
   campaign to understand *why* something is privileged usually does not.
+
+## Phase G — Email: one modal for any SMTP setup, notifications by mail
+
+- **Runtime is stdlib `smtplib` + `email.message.EmailMessage`, not `aiosmtplib`.** Blocking
+  socket I/O is pushed off the event loop with `anyio.to_thread.run_sync`, one connection per
+  pump batch, reconnect on failure. That keeps the dependency surface at zero (the brief requires
+  a decision entry for any new runtime dependency) and gives exact control over `AUTH XOAUTH2`
+  and a fail-closed STARTTLS. `aiosmtpd` is a **dev**-only dependency used by the in-process SMTP
+  integration tests (plain, STARTTLS with a self-signed cert, implicit TLS, auth success/failure,
+  recipient rejection, refused, timeout, XOAUTH2 with a fake token server and one refresh+retry).
+- **Settings live in the database, with an environment fallback and an explicit hand-back.** The
+  `email_settings` singleton (`id = 1`) is the effective config once saved (`source = db`); with
+  no row and `SIA_SMTP_HOST` set, the effective config comes from `SIA_SMTP_*` (`source = env`,
+  read-only in the modal, but *Test connection* and *Send test email* still work). Saving in the
+  UI always creates the DB row. A new admin-only `DELETE /api/email/settings` deletes the row so
+  an operator can hand control back to the deployment — without it the UI could never return to
+  env mode. This fixes the Phase A/B behaviour where `PUT /api/settings` only mutated the
+  process-global cached `Settings` and vanished on restart.
+- **Private relay hosts and private IPs are allowed by design; the SSRF guard still applies to
+  the OAuth2 token URL.** A self-hosted IAM will legitimately talk to `mail.internal.corp`,
+  `127.0.0.1:1025` or a LAN Postfix, so SMTP is not gated by `allow_private_urls`. The one
+  outbound **HTTP** request is the client-credentials token fetch, which keeps the standard
+  `app/core/net.py` semantics (`SIA_ALLOW_PRIVATE_URLS` applies, exactly like every other
+  user-supplied URL in the app).
+- **`user@localhost`-style dev addresses are valid; everything else is still `EmailStr`.** A
+  self-hosted deployment that relays through a LAN host or Mailpit needs `simplified-iam@localhost`
+  and `ops@mailpit`, which pydantic's `EmailStr` rejects ("the part after the @-sign should have a
+  period"). The validator accepts a domain without a dot only when it is ASCII alphanumerics,
+  `-` or `_`, and runs the full `pydantic.networks.validate_email` check on every dotted domain.
+  Because such a domain is not publicly resolvable it cannot be used to relay mail anywhere real.
+  Garbage (`no-at-sign`, `@`, `user@`, `@domain`, `user@@x`, `user@bad domain`) still returns 422.
+- **`dev_sink = outbox_only` marks the row `skipped`, never `sent`.** The log must stay honest: a
+  message that was never handed to an SMTP server reads `skipped` with `skip_reason = dev_sink`.
+  Faking `sent` with a synthetic Message-ID would make a delivery log useless for exactly the
+  question it exists to answer ("did it leave the building?").
+- **Reminders are deduped by a real unique key, not by a scan flag.** `dedupe_key` is unique per
+  (`campaign_id`, `recipient`, `template_key`, `reminder_day`), so the scheduler can run twice,
+  overlap, or restart mid-tick and no reviewer ever gets the same reminder twice. Launch,
+  overdue-escalation and completion mails are keyed the same way.
+- **A compare-and-set claim per message prevents a double send.** The pump claims each row with
+  `UPDATE … WHERE status = 'pending'` (returning the claimed ids) before touching SMTP, so two
+  workers — or two overlapping scheduler ticks — can never deliver the same row. Backoff is
+  `1, 5, 15, 60, 240` minutes, then `failed` after 6 attempts.
+- **The outbox context is redacted, and secrets never reach it.** `notify()` builds the context
+  from template-safe values only; the connection secret and the OAuth2 client secret are never in
+  `context`, `last_error`, audit details or logs. Errors are normalised to
+  `dns | connect | tls | auth | refused | timeout | protocol | rejected` with one plain-language
+  sentence each, so the delivery log explains *why* without leaking *what*.
+- **Manual "Complete" with pending items sends `campaign_completed` too.** The brief requires it;
+  the notification is emitted from the same service function the scheduler uses, so there is one
+  code path and the frozen-time tests cover both entry points.
+- **Secrets at rest are still plaintext in the DB — encryption is deferred to Phase J.** The
+  secret columns are write-only over the API (`has_secret` / `has_oauth2_client_secret`, never
+  values), masked in audit details, and excluded from the outbox context, but the column value is
+  not encrypted. Phase J (security hardening) owns at-rest encryption; noting the deferral here
+  so it is a recorded decision and not an omission.

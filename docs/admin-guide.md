@@ -495,7 +495,106 @@ each entitlement it holds. Revoked decisions are the evidence for removing acces
 Every lifecycle action and every decision is audited (`campaign.create`, `.generate`, `.start`,
 `.complete`, `.cancel`, `.reopen`, `campaign_decision.approved` / `.revoked`).
 
-## 10. Backups
+## 10. Email and notifications
+
+Certification notifications are delivered by mail, so email must be configured before the first
+campaign starts. Everything happens in **one modal**: **Settings → Email → Configure**.
+
+### The modal
+
+1. **Provider** — a list of presets that **pre-fill only**; nothing is locked and every field stays
+   editable. The note under the list explains the vendor's requirement (for example "SMTP AUTH
+   must be enabled for the mailbox") with a link to the vendor's current documentation.
+2. **Connection** — host, port, connection security (**None**, **STARTTLS** or **implicit TLS**),
+   authentication (**None**, **username + password** or **OAuth2 client credentials**). The
+   password is **write-only**: the modal shows a "set" state, never the value. Choosing OAuth2
+   reveals the tenant, client ID, client secret (also write-only), token URL (defaults to the
+   Microsoft v2.0 endpoint) and scope.
+3. **From / reply-to** — the address every notification is sent from and where replies go.
+4. **Advanced** (collapsed by default) — TLS verification with a visible warning, an optional CA
+   certificate (PEM), the HELO hostname, the timeout, extra headers and the **development sink**
+   (queue without sending, marked `skipped` in the log).
+5. **Notifications tab** — which events send mail and how many days before the due date a
+   reminder goes out.
+
+The footer has **Test connection** (a step-by-step result — DNS, connect, TLS/STARTTLS,
+authentication, close — without sending anything), **Send test email** (asks for a recipient,
+shows the Message-ID and links to the delivery log), **Save** and **Cancel**.
+
+A configuration can also come from the **environment** (`SIA_SMTP_HOST`, `SIA_SMTP_PORT`,
+`SIA_SMTP_SECURITY`, `SIA_SMTP_AUTH`, `SIA_SMTP_USERNAME`, `SIA_SMTP_PASSWORD`,
+`SIA_SMTP_FROM_EMAIL`, `SIA_SMTP_FROM_NAME`, plus `SIA_SMTP_VERIFY_TLS` and
+`SIA_SMTP_CA_PEM_FILE`). In that mode the modal is read-only with the note "Configured by the
+environment; change the deployment to edit", but **Test connection** and **Send test email** still
+work. Saving in the UI creates the database row and takes over. **Settings → Email → Configure →
+Advanced → Reset to environment** (or `DELETE /api/email/settings`) deletes the row and hands
+control back to the deployment.
+
+### Presets
+
+| Provider | Host | Port | Security | Authentication |
+|---|---|---|---|---|
+| Microsoft 365 / Exchange Online | `smtp.office365.com` | 587 | STARTTLS | password or OAuth2 client |
+| Gmail | `smtp.gmail.com` | 587 | STARTTLS | password (app password) |
+| Google Workspace SMTP relay | `smtp-relay.gmail.com` | 587 | STARTTLS | none or password |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | 587 (or 465) | STARTTLS (or SSL) | password |
+| SendGrid | `smtp.sendgrid.net` | 587 | STARTTLS | password (`apikey` / API key) |
+| Mailgun | `smtp.mailgun.org` | 587 | STARTTLS | password |
+| Postmark | `smtp.postmarkapp.com` | 587 | STARTTLS | password |
+| Brevo | `smtp-relay.brevo.com` | 587 | STARTTLS | password |
+| Zoho Mail | `smtp.zoho.com` (.eu / .in) | 465 | SSL | password |
+| Yahoo / AOL | `smtp.mail.yahoo.com` | 465 | SSL | password (app password) |
+| Self-hosted relay (Postfix, Exchange, LAN) | your relay | 25 / 587 / 465 | none / STARTTLS / SSL | none or password |
+| Local development (Mailpit) | `mailpit` | 1025 | none | none |
+
+Internal relay names and private IP addresses are allowed by design — a self-hosted IAM is
+expected to talk to `mail.internal.corp`.
+
+### OAuth2 client credentials for Microsoft 365
+
+Microsoft is retiring basic authentication for SMTP, so a tenant that blocks it needs OAuth2. In
+**Entra ID → App registrations**, register an application and add an **application permission**
+for `smtp.send` under `Office 365 Exchange Online` (`https://outlook.office365.com/.default`),
+then grant admin consent. Create a **client secret** and note the **directory (tenant) ID** and
+the **application (client) ID**.
+
+In the modal pick the **Microsoft 365** preset, set **Authentication** to **OAuth2 client
+credentials**, and enter the tenant ID, client ID and client secret. The token URL defaults to
+`https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token` and the scope to
+`https://outlook.office365.com/.default`; only change them for a national cloud. The sender
+address must be a mailbox in that tenant that the application is allowed to send from. The token
+is cached in-process until 60 seconds before it expires, and the sender authenticates with
+`AUTH XOAUTH2`.
+
+### LAN relays, TLS and a private CA
+
+A relay on the LAN usually presents a certificate signed by your own CA. Turn TLS verification
+**off** only as a last resort — the modal warns and asks for confirmation — and prefer pasting
+the CA certificate (PEM) into **Advanced → CA certificate**: verification then succeeds without
+disabling the check. A self-signed relay certificate therefore works with verification on once
+its CA is trusted.
+
+### Troubleshooting by error code
+
+Every delivery failure is normalised to one code with a plain-language sentence in the log:
+
+| Code | Meaning | What to check |
+|---|---|---|
+| `dns` | the host did not resolve | hostname typo, DNS from the app container |
+| `connect` | the TCP connection failed | port, firewall, relay listening |
+| `tls` | the TLS handshake or verification failed | security mode, CA certificate, system clock |
+| `auth` | the server rejected the credentials | username/password, app password, OAuth2 consent |
+| `refused` | the server refused the recipient or the sender | relay allow-list, from address, sender permissions |
+| `timeout` | the server did not answer in time | timeout setting, greylisting, slow relay |
+| `protocol` | the server answered outside the SMTP contract | security mode mismatch (STARTTLS vs SSL) |
+| `rejected` | the server rejected the message | content, size, policy |
+
+A failed message is retried with exponential backoff (1, 5, 15, 60, 240 minutes) and marked
+`failed` after six attempts. **Settings → Email → Delivery log** shows every message with its
+status, attempts and last error; open one to read the text and HTML bodies and click **Resend**
+after fixing the configuration.
+
+## 11. Backups
 
 SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
 Uploaded source files are stored in the database, so a single backup covers everything.

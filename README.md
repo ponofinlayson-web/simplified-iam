@@ -70,6 +70,28 @@ small server and actually read the source of. That is Simplified-IAM.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
 
+### Available in Phase G (v0.7.0)
+
+- **Email settings, one modal** — configure any SMTP setup in a single modal: provider presets
+  that only pre-fill (Microsoft 365, Gmail, Google Workspace relay, Amazon SES, SendGrid, Mailgun,
+  Postmark, Brevo, Zoho, Yahoo/AOL, a self-hosted relay, local Mailpit), connection security
+  (none / STARTTLS / implicit TLS), authentication (none / password / OAuth2 client credentials),
+  a **write-only** secret, from/reply-to, TLS verification with an optional CA, HELO, timeout,
+  extra headers and a dev sink. **Test connection** runs step by step (DNS, connect, TLS,
+  authentication, close) without sending; **Send test email** reports the Message-ID. The
+  configuration is **persisted in the database** and can alternatively come from `SIA_SMTP_*`
+  environment variables (read-only in the UI, still testable; **Reset to environment** hands
+  control back).
+- **Durable outbox** — every notification is a row in `email_messages`, pumped by the scheduler
+  with exponential backoff (`1, 5, 15, 60, 240` min, `failed` after 6 attempts), a
+  compare-and-set claim so two workers never send the same row, dedupe keys, skip reasons
+  (including an honest `skipped` for the dev sink), a delivery log with filters, a detail drawer
+  (sandboxed HTML preview, text, redacted context) and **Resend**.
+- **Certification notifications by mail** — campaign launched (one per reviewer), reminders
+  before the due date, overdue with optional admin escalation, completed and cancelled (to the
+  creator). Templates share a layout with the app name and a link back to the campaign, and
+  always include a plain-text alternative.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
