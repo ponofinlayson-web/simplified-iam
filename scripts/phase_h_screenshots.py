@@ -394,6 +394,20 @@ def scroll_modal_to(page: Page, selector: str) -> None:
     page.wait_for_timeout(350)
 
 
+# |label bottom - digit bottom| for every tab count pill on the page.
+TAB_PILL_BASELINE_GAP_JS = """
+() => [...document.querySelectorAll('[role="tab"] .rounded-full')].map(pill => {
+  const tab = pill.parentElement;
+  const text = (node) =>
+    [...node.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+  const a = document.createRange(), b = document.createRange();
+  a.selectNodeContents(text(tab));
+  b.selectNodeContents(text(pill));
+  return Math.abs(a.getClientRects()[0].bottom - b.getClientRects()[0].bottom);
+})
+"""
+
+
 def main() -> None:
     seeded = seed()
     print(
@@ -490,6 +504,15 @@ def main() -> None:
         bob_row.locator('[data-testid="manager-cell"]').click()
         page.wait_for_selector('[data-testid="manager-save"]')
         page.wait_for_selector('[data-testid="manager-unlock"]')
+        # Footer labels never wrap: each is a single text line and not clipped.
+        footer_lines = page.evaluate(
+            "() => ['manager-unlock', 'manager-save'].map(id => {"
+            ' const b = document.querySelector(`[data-testid="${id}"]`);'
+            " const r = document.createRange(); r.selectNodeContents(b);"
+            " return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; })"
+        )
+        assert footer_lines == [1, 1], footer_lines
+        print("  asserted manager footer labels each on one line")
         expect_text(page, "Locked — sync keeps this manager", "manager modal lock badge")
         shot(page, "83-manager-modal")
         page.get_by_role("button", name="Close").click()
@@ -615,6 +638,10 @@ def main() -> None:
         )
         assert stamps.count() > 0 and wrapped == 0, (stamps.count(), wrapped)
         print(f"  asserted {stamps.count()} Requested timestamps each on one line")
+        # The count pill shares the tab label's baseline (items-baseline), so the digit's
+        # text box bottom equals the label's.
+        gap = page.evaluate(TAB_PILL_BASELINE_GAP_JS)
+        assert gap and max(gap) <= 0.5, gap
         shot(page, "90-approvals-tab")
 
         # ---- 92/93. remediation admin page + task ----------------------------------------------
@@ -650,7 +677,7 @@ def main() -> None:
         page.wait_for_timeout(500)
         dropdown = page.locator('[data-testid="notification-bell-dropdown"]').inner_text()
         assert "Notification" in dropdown or "notification" in dropdown, dropdown
-        lines = dropdown.splitlines()
+        lines = [line for line in dropdown.splitlines() if line.strip()]
         print(f"  asserted bell dropdown: {lines[1][:90] if len(lines) > 1 else lines[0][:90]}")
         shot(page, "94-notification-bell")
         page.keyboard.press("Escape")
