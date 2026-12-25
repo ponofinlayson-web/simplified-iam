@@ -393,6 +393,8 @@ async def reviewer_queue(
     )
     if not is_admin:
         count_query = count_query.where(_assignee_matches(reviewer_identity_id))
+    if campaign_id is not None:
+        count_query = count_query.where(CampaignItem.campaign_id == campaign_id)
     total = int(await db.scalar(count_query) or 0)
     rows = (
         (

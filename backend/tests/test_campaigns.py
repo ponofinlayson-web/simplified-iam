@@ -321,16 +321,23 @@ async def test_reviewer_isolation_and_queue(client: AsyncClient, seeded_db):
         await client.post(f"/api/campaigns/{campaign['id']}/generate")
         await client.post(f"/api/campaigns/{campaign['id']}/start")
 
+    # A campaign filter narrows ``total`` too (the count query used to ignore it).
+    second = await create_draft(client, reviewer_identity_id=identities[0]["id"])
+    await client.post(f"/api/campaigns/{second['id']}/generate")
+    await client.post(f"/api/campaigns/{second['id']}/start")
+
     await client.post("/api/auth/logout")
     await login(client, "reviewer", "reviewer-password")
     queue = (await client.get("/api/reviews/queue")).json()
-    assert queue["total"] == 3, queue  # only the campaign assigned to this reviewer
-    assert all(row["campaign_id"] == mine["id"] for row in queue["items"])
-    assert queue["items"][0]["item"]["identity_name"] == "Alice"
-    assert queue["items"][0]["item"]["source_name"] == "Employees"
+    assert queue["total"] == 6, queue  # only the two campaigns assigned to this reviewer
+    scoped = (await client.get(f"/api/reviews/queue?campaign_id={mine['id']}")).json()
+    assert scoped["total"] == 3 and scoped["campaigns"] == 1, scoped
+    assert all(row["campaign_id"] == mine["id"] for row in scoped["items"])
+    assert scoped["items"][0]["item"]["identity_name"] == "Alice"
+    assert scoped["items"][0]["item"]["source_name"] == "Employees"
 
     counts = (await client.get("/api/reviews/counts")).json()
-    assert counts == {"pending": 3, "campaigns": 1, "due_soon": 0}
+    assert counts == {"pending": 6, "campaigns": 2, "due_soon": 0}
 
     # Phase H: the reviewer may decide items about *other* people in their own campaign, but
     # never their own access (403 + self_review_locked) without an approved override.
