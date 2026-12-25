@@ -12,6 +12,7 @@ exactly what a fresh sync of the winning source would have produced.
 from __future__ import annotations
 
 import logging
+from ast import literal_eval
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -456,6 +457,23 @@ def _holds_list_repr(value: str | None) -> bool:
     return text.startswith("[") and text.endswith("]") and any(m in text for m in _REPR_LIST)
 
 
+def _unwrap_list_repr(value: str | None) -> str | None:
+    """Recover the scalar a pre-0.8.1 column lost: the first element of the list repr.
+
+    ``"['jdoe@corp.example.com']"`` → ``jdoe@corp.example.com``. Uses ``literal_eval`` (no
+    code execution) and falls back to ``None`` when the text is not a well-formed list.
+    """
+    if not value:
+        return None
+    try:
+        parsed = literal_eval(value.strip())
+    except (ValueError, SyntaxError):
+        return None
+    if isinstance(parsed, (list, tuple)):
+        return scalar(next((item for item in parsed if item not in (None, "")), None))
+    return scalar(parsed)
+
+
 async def repair_scalar_columns(db: AsyncSession) -> int:
     """Repair identities whose scalar columns hold a Python list repr (pre-0.8.1 upgrade).
 
@@ -483,12 +501,12 @@ async def repair_scalar_columns(db: AsyncSession) -> int:
         return 0
     result = await recompute_identities(db, broken, log=False)
     repaired = result.value_changes
-    # Rows the recompute could not reach (no authoritative account with a profile) never held
-    # a real value in that column: clear the repr rather than keep it.
+    # Rows the recompute could not reach (no authoritative account with a profile) still
+    # hold the real value inside the repr: unwrap it rather than discard the data.
     for identity in candidates:
         for name in MAPPED_IDENTITY_FIELDS:
             if _holds_list_repr(getattr(identity, name)):
-                setattr(identity, name, None)
+                setattr(identity, name, _unwrap_list_repr(getattr(identity, name)))
                 repaired += 1
     await db.commit()
     if repaired:

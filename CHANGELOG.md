@@ -5,6 +5,25 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-25
+
+Host-verification fixes for 0.8.0.
+
+### Fixed
+
+- **Identity attributes from multi-valued directory attributes** are one clean scalar. A profile
+  column mapped from an LDAP attribute the connector stored as a list (`mail`, `department`,
+  `title`, `manager`, …) used to land as the Python list repr (`"['jdoe@corp.example.com']"`)
+  on the identity and in correlation keys. Values are normalised to the first non-empty string
+  before any transform, `manager` is read from the stored attributes when the typed field is
+  empty, and the LDAP connector passes `manager` through. On boot, identities that already hold
+  a list repr are recomputed from their accounts once (values a recompute cannot reach are
+  unwrapped to the first element; a value that merely contains `['` is left alone).
+- **`{recipient_name}`** in notification templates is rendered per recipient (identity display
+  name → username → email; user display name → username → email; `there` as a neutral fallback).
+  Administrators on the fallback/escalation path were greeted with the assignee's name and the
+  self-approval-override mail said "Hello ,".
+
 ## [0.8.0] - 2026-12-25
 
 Phase H run 1 — Governance: authoritative precedence, routing of revokes to technicians, reviewer

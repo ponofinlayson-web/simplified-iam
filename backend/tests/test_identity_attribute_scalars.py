@@ -170,20 +170,24 @@ async def test_boot_repair_fixes_rows_written_by_the_old_code(db) -> None:  # no
 
 
 @pytest.mark.asyncio
-async def test_boot_repair_clears_a_row_no_source_can_explain(db) -> None:  # noqa: ANN001
+async def test_boot_repair_unwraps_a_row_no_source_can_explain(db) -> None:  # noqa: ANN001
+    """With no account to recompute from, the value inside the repr is recovered, not lost."""
     db.add(
         Identity(
             username="ghost",
             email="['ghost@corp.example.com']",
+            department="['Sales', 'EMEA']",
             display_name=None,
             is_active=True,
             lifecycle_state="active",
         )
     )
     await db.commit()
-    assert await repair_scalar_columns(db) == 1
+    assert await repair_scalar_columns(db) == 2
     ghost = await db.scalar(select(Identity).where(Identity.username == "ghost"))
-    assert ghost.email is None
+    assert ghost.email == "ghost@corp.example.com"
+    assert ghost.department == "Sales"
+    assert await repair_scalar_columns(db) == 0
 
 
 @pytest.mark.asyncio
