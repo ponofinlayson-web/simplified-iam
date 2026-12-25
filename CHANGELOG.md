@@ -40,6 +40,10 @@ All notable changes to Simplified-IAM are documented here. Format follows
   carry `origin`.
 - The role list and drawer label tiers **Tier 0 · owner / Tier 1 · admin / Tier 2 · member** over
   the unchanged stored vocabulary; vendor toggles and the custom-role delete use in-app modals.
+- Host-review fixes: the enabled-vendor tile is three stacked rows again (name + docs icon, one-line
+  stats, badge + actions) in a content-width grid, so "Datadog · Observability platform" never
+  truncates at 1440 or 1280 px; tier badges, the "Linked by" header and list-row privileged pills
+  no longer wrap. `phase_f2_screenshots.py` asserts the tile geometry at both widths.
 - `scripts/live_catalog2_smoke.py` (64 live checks against a running instance) and
   `scripts/phase_f2_screenshots.py` (walkthrough, screenshots 160–165).
 

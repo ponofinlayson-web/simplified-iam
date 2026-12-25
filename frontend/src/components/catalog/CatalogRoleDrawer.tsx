@@ -32,17 +32,32 @@ export function basisText(basis: string | null | undefined): string {
   }
 }
 
-/** The privileged flag with its explanation inline: the brief's "explainable" requirement. */
-export function PrivilegedExplained({ basis, detail, label = 'Privileged' }: { basis: string | null; detail?: string | null; label?: string }) {
+/** The privileged flag with its explanation inline (the brief's "explainable" requirement).
+ *  `compact` keeps list rows to one line; the full text stays in `title`. */
+export function PrivilegedExplained({
+  basis,
+  detail,
+  label = 'Privileged',
+  compact = false,
+}: {
+  basis: string | null;
+  detail?: string | null;
+  label?: string;
+  compact?: boolean;
+}) {
   const explanation = [basisText(basis), detail ?? ''].filter(Boolean).join(' — ');
   return (
     <span
       title={explanation}
       data-testid="privileged-badge"
-      className="inline-flex max-w-full items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30"
+      className={`inline-flex max-w-full items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30 ${
+        compact ? 'whitespace-nowrap' : ''
+      }`}
     >
-      <span aria-hidden="true">⚠</span> {label}
-      <span className="hidden font-normal text-rose-600/80 sm:inline dark:text-rose-300/80">· {basisText(basis)}</span>
+      <span aria-hidden="true">⚠</span> <span className="truncate">{label}</span>
+      <span className={`font-normal text-rose-600/80 dark:text-rose-300/80 ${compact ? 'truncate' : 'hidden sm:inline'}`}>
+        · {basisText(basis)}
+      </span>
     </span>
   );
 }
@@ -152,7 +167,7 @@ export function CatalogRoleDrawer({
       ),
     },
     { key: 'source', header: 'Source', render: (row) => row.source_name ?? `#${row.source_id}` },
-    { key: 'method', header: 'Linked by', render: (row) => <Badge tone={row.link_method === 'manual' ? 'violet' : 'sky'}>{row.link_method}</Badge> },
+    { key: 'method', header: 'Linked by', className: 'whitespace-nowrap', render: (row) => <Badge tone={row.link_method === 'manual' ? 'violet' : 'sky'}>{row.link_method}</Badge> },
     { key: 'flag', header: 'Flag', render: (row) => (row.is_privileged ? <Badge tone="rose">Privileged</Badge> : <span className="text-xs text-slate-500">No</span>) },
     { key: 'confidence', header: 'Confidence', sortValue: (row) => row.confidence, render: (row) => `${Math.round(row.confidence * 100)}%` },
     {

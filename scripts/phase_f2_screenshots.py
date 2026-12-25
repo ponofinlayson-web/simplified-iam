@@ -3,7 +3,9 @@
 
 Seeds through the API (enable Datadog, one privileged custom role with two attributes and
 one linked entitlement), then captures every surface the brief names and asserts rendered
-text and geometry rather than only the absence of console errors:
+text and geometry rather than only the absence of console errors. For every enabled vendor
+tile (at 1440 and 1280 px, light and dark): the name is whole (``scrollWidth <= clientWidth``)
+and starts with the vendor name, the stats line is one line, the actions sit on their own row.
 
     160-catalog-vendors                enabled-vendor tiles + "Available vendors" rows
     161-catalog-enable-confirm         "Enable GitLab · GitLab?" with the import wording
@@ -107,6 +109,8 @@ def seed() -> dict:
     if not cards[VENDOR]["enabled"]:
         status, _ = api("PATCH", f"/api/catalog/vendors/{VENDOR}", {"enabled": True})
         assert status == 200, f"enabling {VENDOR} failed: {_}"
+        status, vendors = api("GET", "/api/catalog/vendors")
+        cards = {card["code"]: card for card in (vendors or {}).get("items", [])}
 
     # One source whose single entitlement is linked to the custom role (so the delete
     # confirmation has a non-zero count to show).
@@ -188,7 +192,8 @@ def seed() -> dict:
         {"entitlement_id": entitlement["id"], "catalog_role_id": custom["id"]},
     )
     assert status == 200, f"linking failed: {status} {link}"
-    return {"role": custom, "entitlement": entitlement}
+    vendor_names = {code: card["vendor"] for code, card in cards.items() if card["enabled"]}
+    return {"role": custom, "entitlement": entitlement, "vendors": vendor_names}
 
 
 def shot(page: Page, name: str) -> None:
@@ -262,6 +267,62 @@ def wait_no_toast(page: Page) -> None:
         "() => ![...document.querySelectorAll('[role=status]')].some(t => t.offsetParent !== null)",
         timeout=10_000,
     )
+
+
+def assert_tile_layout(page: Page, width: int, vendors: dict[str, str]) -> None:
+    """Every enabled tile: full name untruncated, stats on one line, actions on their own row."""
+    tiles = page.evaluate(
+        """() => [...document.querySelectorAll('[data-testid^=vendor-card-]')].map((card) => {
+          const name = card.querySelector('[data-testid^=vendor-name-]');
+          const stats = card.querySelector('[data-testid^=vendor-stats-]');
+          const actions = card.querySelector('[data-testid^=vendor-add-role-]')
+            || card.querySelector('[data-testid^=vendor-disable-]');
+          const lh = (el) => parseFloat(getComputedStyle(el).lineHeight)
+            || parseFloat(getComputedStyle(el).fontSize) * 1.5;
+          const cr = (el) => el ? el.getBoundingClientRect() : null;
+          return {
+            code: card.dataset.testid.slice('vendor-card-'.length),
+            name: name.textContent.trim(),
+            nameScroll: name.scrollWidth, nameClient: name.clientWidth,
+            statsHeight: stats.clientHeight, statsLine: lh(stats),
+            statsScroll: stats.scrollWidth, statsClient: stats.clientWidth,
+            actionsTop: actions ? Math.round(cr(actions).top) : null,
+            statsBottom: Math.round(cr(stats).bottom),
+            tileWidth: Math.round(cr(card).width),
+          };
+        })"""
+    )
+    assert tiles, "no enabled vendor tiles rendered"
+    for tile in tiles:
+        vendor = vendors[tile["code"]]
+        assert tile["name"].startswith(vendor), (
+            f"{width}px {tile['code']}: name '{tile['name']}' does not start with '{vendor}'"
+        )
+        assert tile["nameScroll"] <= tile["nameClient"], (
+            f"{width}px {tile['code']}: name truncated"
+            f" (scroll {tile['nameScroll']} > client {tile['nameClient']})"
+        )
+        assert tile["statsHeight"] < 1.6 * tile["statsLine"], (
+            f"{width}px {tile['code']}: stats wrapped"
+            f" ({tile['statsHeight']}px vs line {tile['statsLine']}px)"
+        )
+        assert tile["statsScroll"] <= tile["statsClient"], (
+            f"{width}px {tile['code']}: stats clipped"
+            f" (scroll {tile['statsScroll']} > client {tile['statsClient']})"
+        )
+        if tile["actionsTop"] is not None:
+            assert tile["actionsTop"] >= tile["statsBottom"], (
+                f"{width}px {tile['code']}: actions share the stats row"
+                f" ({tile['actionsTop']} < {tile['statsBottom']})"
+            )
+        print(
+            f"  tile {tile['code']} @{width}px: '{tile['name']}' untruncated"
+            f" (scroll {tile['nameScroll']} <= client {tile['nameClient']}), stats one line"
+            f" ({tile['statsHeight']}px < {tile['statsLine'] * 1.6:.1f}px),"
+            f" actions on their own row"
+            f" (top {tile['actionsTop']} >= stats bottom {tile['statsBottom']}),"
+            f" tile {tile['tileWidth']}px"
+        )
 
 
 def login(page: Page, username: str, password: str) -> None:
@@ -339,6 +400,18 @@ def main() -> None:
             page.wait_for_timeout(400)
         scroll_into_view(page, "[data-testid=catalog-vendors]")
         assert_visible(page, "[data-testid=catalog-vendors] h3", "Enabled vendors heading")
+        assert_visible(
+            page, "[data-testid=catalog-available-vendors]", "Available vendors list", card=True
+        )
+        # Tile geometry at the two review widths: the name must be whole, the stats one line.
+        assert_tile_layout(page, 1440, seeded["vendors"])
+        page.set_viewport_size({"width": 1280, "height": 1180})
+        page.wait_for_timeout(500)
+        scroll_into_view(page, "[data-testid=catalog-vendors]")
+        assert_tile_layout(page, 1280, seeded["vendors"])
+        page.set_viewport_size({"width": 1440, "height": 1180})
+        page.wait_for_timeout(500)
+        scroll_into_view(page, "[data-testid=catalog-vendors]")
         assert_visible(
             page, "[data-testid=catalog-available-vendors]", "Available vendors list", card=True
         )
@@ -432,6 +505,7 @@ def main() -> None:
         page.wait_for_selector("[data-testid=catalog-vendors]")
         scroll_into_view(page, "[data-testid=catalog-vendors]")
         assert_visible(page, "[data-testid=catalog-vendors] h3", "Enabled vendors heading (dark)")
+        assert_tile_layout(page, 1440, seeded["vendors"])
         shot(page, "165-catalog-vendors-dark")
         page.get_by_role("button", name="Toggle theme").click()
 

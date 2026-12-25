@@ -124,13 +124,13 @@ export function RoleCatalog() {
         header: 'Privileged',
         sortValue: (row) => (row.privileged ? 1 : 0),
         render: (row) =>
-          row.privileged ? <PrivilegedExplained basis={row.privileged_basis} /> : <span className="text-xs text-slate-500">No</span>,
+          row.privileged ? <PrivilegedExplained basis={row.privileged_basis} compact /> : <span className="text-xs text-slate-500">No</span>,
       },
       {
         key: 'tier',
         header: 'Tier',
         sortValue: (row) => row.tier,
-        render: (row) => (row.tier === 'none' || row.tier === 'other' ? '—' : <Badge tone="amber">{TIER_LABELS[row.tier] ?? row.tier}</Badge>),
+        render: (row) => (row.tier === 'none' || row.tier === 'other' ? '—' : <Badge tone="amber" className="whitespace-nowrap">{TIER_LABELS[row.tier] ?? row.tier}</Badge>),
       },
       { key: 'default', header: 'Default', render: (row) => (row.is_default ? <Badge tone="indigo">Default</Badge> : '—') },
       {
@@ -188,7 +188,10 @@ export function RoleCatalog() {
 
           <section data-testid="catalog-vendors">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Enabled vendors</h3>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Columns follow the content width, not the viewport: 3 at 1440 (sidebar open), 2 at
+                1280, so the longest stats line ("142 roles · 29 privileged · reviewed …") never
+                clips in a tile. */}
+            <div className="mt-2 grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))]">
               {enabledVendors.map((item) => {
                 const active = vendor === item.code;
                 return (
@@ -204,38 +207,46 @@ export function RoleCatalog() {
                       }
                     }}
                     aria-pressed={active}
-                    className={`card flex items-start justify-between gap-3 p-4 text-left transition-shadow hover:shadow-card ${active ? 'ring-2 ring-indigo-500' : ''}`}
+                    className={`card p-4 text-left transition-shadow hover:shadow-card ${active ? 'ring-2 ring-indigo-500' : ''}`}
                     data-testid={`vendor-card-${item.code}`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {item.vendor} <span className="font-normal text-slate-500 dark:text-slate-400">· {item.product}</span>
-                        </p>
-                        <Badge tone="emerald" testId={`vendor-state-${item.code}`}>Enabled</Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {item.role_count} roles · {item.privileged_count} privileged · reviewed {item.reviewed_at}
+                    {/* Row 1: name across the full tile, docs icon top-right (the Phase F look). */}
+                    <div className="flex items-start justify-between gap-3">
+                      <p
+                        className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-100"
+                        title={`${item.vendor} · ${item.product}`}
+                        data-testid={`vendor-name-${item.code}`}
+                      >
+                        {item.vendor} <span className="font-normal text-slate-500 dark:text-slate-400">· {item.product}</span>
                       </p>
-                      {active ? <p className="mt-1 text-xs text-indigo-600 dark:text-indigo-400">Filtering the list below</p> : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
                       <a
                         href={item.docs_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
+                        className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
                         title="Vendor documentation"
                         aria-label={`${item.vendor} documentation`}
+                        onClick={(event) => event.stopPropagation()}
                       >
                         <BookOpen className="h-4 w-4" />
                       </a>
+                    </div>
+                    {/* Row 2: stats on one line. */}
+                    <p
+                      className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400"
+                      data-testid={`vendor-stats-${item.code}`}
+                    >
+                      {item.role_count} roles · {item.privileged_count} privileged · reviewed {item.reviewed_at}
+                    </p>
+                    {/* Row 3: state badge, then the admin actions on the right. */}
+                    <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                      <Badge tone="emerald" testId={`vendor-state-${item.code}`}>Enabled</Badge>
                       {isAdmin ? (
-                        <>
+                        <span className="ml-auto flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => setCustomRoleVendor(item)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-500/10"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-500/10"
                             title={`Add a custom role to ${item.product}`}
                             data-testid={`vendor-add-role-${item.code}`}
                           >
@@ -244,15 +255,16 @@ export function RoleCatalog() {
                           <button
                             type="button"
                             onClick={() => setConfirmVendor({ vendor: item, mode: 'disable' })}
-                            className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-rose-400"
+                            className="whitespace-nowrap rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-rose-400"
                             title={`Disable ${item.product}: its roles become dormant, nothing is deleted`}
                             data-testid={`vendor-disable-${item.code}`}
                           >
                             Disable
                           </button>
-                        </>
+                        </span>
                       ) : null}
                     </div>
+                    {active ? <p className="mt-1 text-xs text-indigo-600 dark:text-indigo-400">Filtering the list below</p> : null}
                   </div>
                 );
               })}
