@@ -336,8 +336,10 @@ def assert_role_table(page: Page, width: int) -> None:
           const th = (label) => ths.find((el) => el.textContent.trim() === label);
           const lh = (el) => parseFloat(getComputedStyle(el).lineHeight);
           const pill = document.querySelector('table tbody [data-testid=privileged-badge]');
-          const basis = (el) =>
-            [...el.querySelectorAll('span')].filter((s) => !s.hasAttribute('aria-hidden'))[1];
+          const parts = (el) =>
+            [...el.querySelectorAll('span')].filter((s) => !s.hasAttribute('aria-hidden'));
+          const basis = (el) => parts(el)[1];
+          const label = (el) => parts(el)[0];
           const nameEls = [
             ...document.querySelectorAll('table tbody tr td:first-child p.font-medium'),
           ];
@@ -362,6 +364,10 @@ def assert_role_table(page: Page, width: int) -> None:
                   // The basis span is the part that ellipsizes; the pill box itself never scrolls.
                   basisScroll: basis(pill).scrollWidth,
                   basisClient: basis(pill).clientWidth,
+                  // The flag label must never truncate - only the basis may.
+                  labelScroll: label(pill).scrollWidth,
+                  labelClient: label(pill).clientWidth,
+                  label: label(pill).textContent.trim(),
                 }
               : null,
             names,
@@ -384,6 +390,10 @@ def assert_role_table(page: Page, width: int) -> None:
     assert pill["scroll"] <= pill["client"], (
         f"{width}px: privileged pill clipped (scroll {pill['scroll']} > client {pill['client']})"
     )
+    assert pill["labelScroll"] <= pill["labelClient"] and pill["label"] == "Privileged", (
+        f"{width}px: the flag label itself is truncated: {pill['label']!r}"
+        f" (scroll {pill['labelScroll']} > client {pill['labelClient']})"
+    )
     short = [n for n in table["names"] if len(n["name"]) <= 22]
     wrapped = [n["name"] for n in short if n["lines"] > 1]
     assert not wrapped, f"{width}px: short role names wrap: {wrapped}"
@@ -393,7 +403,8 @@ def assert_role_table(page: Page, width: int) -> None:
         f" <= viewport {table['viewport']}, first privileged pill {pill['width']}px wide"
         f" and one line ({pill['height']}px < {pill['line'] * 1.6:.1f}px; basis"
         f" {'ellipsized to' if pill['basisScroll'] > pill['basisClient'] else 'fits in'}"
-        f" {pill['basisClient']}px of {pill['basisScroll']}px, full text in title),"
+        f" {pill['basisClient']}px of {pill['basisScroll']}px, full text in title; label"
+        f" {pill['label']!r} untruncated),"
         f" {len(short)} names of <= 22 chars all on one line"
     )
 

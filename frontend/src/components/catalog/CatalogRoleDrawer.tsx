@@ -35,7 +35,8 @@ export function basisText(basis: string | null | undefined): string {
 /** The privileged flag with its explanation inline (the brief's "explainable" requirement).
  *  `compact` keeps list rows to one line; the full text stays in `title`. A table cell's
  *  min-content is its pill's cap, so the cap follows the viewport: 22rem would push the Linked
- *  column out of a 1280 px window. */
+ *  column out of a 1280 px window. Only the basis span shrinks: the flag label itself is
+ *  never ellipsized ("⚠ Privil…" was the first attempt's regression). */
 export function PrivilegedExplained({
   basis,
   detail,
@@ -57,7 +58,7 @@ export function PrivilegedExplained({
       }`}
     >
       <span aria-hidden="true">⚠</span>
-      <span className={compact ? 'min-w-0 truncate' : ''}>{label}</span>
+      <span className="shrink-0 whitespace-nowrap">{label}</span>
       <span
         className={`font-normal text-rose-600/80 dark:text-rose-300/80 ${
           compact ? 'min-w-0 truncate' : 'hidden sm:inline'
