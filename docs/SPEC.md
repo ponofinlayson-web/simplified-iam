@@ -283,20 +283,34 @@ accessibility, responsive to 1280px (desktop-first, usable at 1024), consistent 
 - Internal relay hosts and private IPs are allowed by design for SMTP; secrets never appear in
   errors, logs, audit details or the outbox.
 
-### F11 - Access requests & approvals (Phase H)
+### F11 - Governance routing, reviewer independence, remediation and access requests (Phase H, two runs)
 
-- Any signed-in user with a linked identity requests an **access profile** (for themselves, or a
-  manager for direct reports, or an administrator for anyone); inactive or non-requestable profiles
-  and access the recipient already holds are refused; duplicates and volume caps are enforced.
-- Routing: manager of the recipient, owner of the profile, administrators as fallback; modes per
-  profile (`default | none | manager | owner | manager_and_owner`), all required approvals in
-  parallel, a rejection ends the request, rejection needs a comment, and **nobody approves their own
-  submission**. Profiles with privileged entitlements are never auto-approved.
-- In-app notifications (bell, unread) and email through the outbox for submitted, approved,
-  rejected, cancelled, fulfilled and "ready to fulfil".
-- **No write-back**: approved requests are fulfilled by an administrator (checklist, mark
-  fulfilled) or detected automatically when a sync shows the recipient holds every entitlement of
-  the profile. Every state change is audited.
+Owner requirements (2026-12-24): routed notifications with action links that repeat at a
+configurable frequency until acted upon; who/what/when/why configurable with strong seeded
+defaults; self-approval impossible by default and overridable only through a separate approval;
+SailPoint's vocabulary for "who" (manager, source owner, technician); authoritative precedence
+as a global tie-breaker where the top source supplies all identity attributes.
+
+- **Authoritative precedence**: an ordered list of authoritative sources (drag-and-drop modal with
+  impact preview); an identity's attributes and manager come from the top authoritative source in
+  which it has an account; provenance is stored per identity and recomputed without re-syncing when
+  the order changes. Managers can be set by hand (locked) in the Identities modal; sources have an
+  **owner** and a **technician** (the technical contact responsible for access changes).
+- **Notification policies** (seeded defaults, editable): per event â€” enabled, repeat every N
+  minutes/hours/days/weeks/months while nobody acts, maximum repeats, escalation to administrators,
+  subject and intro text with placeholders â€” delivered in-app (bell) and by email with the action link.
+- **Reviewer independence**: a reviewer never decides their own access (administrators included);
+  such items are auto-reassigned to the manager or locked until an administrator approves a
+  **self-approval override** (never for themselves). Reviews and approvals can be **reassigned** to
+  the manager, technician, source owner or another identity (never the person under review), with a
+  mandatory reason, notification and audit entry.
+- **Remediation tasks**: every revoke opens a task for the technician (fallback source owner,
+  administrators) with what to remove; closed by the technician or **verified by the next sync**;
+  "still present after sync" is surfaced. **Access requests** for access profiles follow the same
+  routing (manager / source owner / technician / administrator / other), in parallel approvals,
+  with locked self-approval rows; an approved request becomes a **grant task** closed by hand or by
+  sync detection. No write-back anywhere; every change is audited and exportable for SOX / ISO
+  27001 / SOC 2 / NIST / PCI evidence.
 
 ### F12 - Policies & risk signals (Phase I)
 
@@ -439,6 +453,6 @@ A phase is done when **all** hold:
 | **E** | Campaigns, access profiles, audit UI, polish, docs, release prep | docs/briefs/phase-e.md |
 | **F** | SaaS role catalog + explainable privileged classification (Entra directory-role ingestion, entitlement links, overrides) | docs/briefs/phase-f.md |
 | **G** | Email: SMTP integration (one settings modal for any provider), notification outbox with retries, certification notifications | docs/briefs/phase-g.md |
-| **H** | Access requests & approvals (routing, comments, in-app + email notifications) | docs/briefs/phase-h.md |
+| **H** | Governance foundation & access requests: authoritative precedence (drag-and-drop), manager/source owner/technician mappings, notification policies with repeating reminders, reviewer independence with overrides, reassignment, remediation tasks; access requests & approvals with grant tasks (0.8.0, 0.9.0) | docs/briefs/phase-h.md (run 1, 0.8.0), docs/briefs/phase-h2.md (run 2, 0.9.0) |
 | **I** | Policies: separation of duties, violations, preventive checks; risk signals (dormant accounts, privileged exposure, service accounts) | docs/briefs/phase-i.md |
-| **J** | Governance automation (campaign templates, recurrence, reminders/escalation), scheduled reports, production readiness (Postgres live, multi-worker, backup/upgrade, metrics, hardening) — 1.0.0 | docs/briefs/phase-j.md (run 1, 0.10.0), docs/briefs/phase-j2.md (run 2, 1.0.0) |
+| **J** | Governance automation (campaign templates, recurrence, reminders/escalation), scheduled reports, production readiness (Postgres live, multi-worker, backup/upgrade, metrics, hardening) — 1.0.0 | docs/briefs/phase-j.md (run 1, 0.11.0), docs/briefs/phase-j2.md (run 2, 1.0.0) |
