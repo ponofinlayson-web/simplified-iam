@@ -30,6 +30,7 @@ from app.schemas.campaign import (
 )
 from app.services import campaign_service as service
 from app.services import notifications as notifications_service
+from app.services import policies as policies_service
 from app.services.campaign_errors import CampaignError
 from app.services.catalog.queries import link_summaries
 
@@ -267,6 +268,11 @@ async def _notify_lifecycle(db: AsyncSession, action: str, campaign: Campaign) -
     try:
         if action == "start":
             await notifications_service.notify_campaign_launched(db, campaign)
+            # Phase H: open the policy-tracked reminder state per assignee right away.
+            counter = {"sent": 0, "escalations": 0, "campaigns": 0, "tasks": 0, "overrides": 0}
+            await policies_service.scan_campaign(
+                db, campaign, now=policies_service.utcnow(), counter=counter
+            )
         elif action in ("complete", "cancel"):
             await notifications_service.notify_campaign_closed(
                 db, campaign, completed=(action == "complete")

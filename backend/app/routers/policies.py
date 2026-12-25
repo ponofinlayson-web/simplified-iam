@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
-from app.core.auth import AdminUser, CurrentUser
+from app.core.auth import AdminUser, CurrentUser, ReadUser
 from app.db import get_db
 from app.models.notifications import (
     NotificationPolicy,
@@ -256,16 +256,36 @@ async def reset_templates(
 @router.get("/states", response_model=dict)
 async def list_states(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _user: CurrentUser,
+    user: ReadUser,
     event_key: str | None = None,
-    open_only: bool = True,
+    open: bool = Query(default=True),
+    open_only: bool | None = Query(default=None),
 ) -> Any:
-    return await service.list_states(db, event_key=event_key, open_only=open_only)
+    """Reminder states (admin/auditor): what is scheduled, for whom, and how often it has fired."""
+    return await service.list_states(
+        db, event_key=event_key, open_only=open_only if open_only is not None else open
+    )
 
 
 @router.post("/scan", response_model=dict)
-async def run_scan(db: Annotated[AsyncSession, Depends(get_db)], admin: AdminUser) -> Any:
-    return await service.notification_scan(db)
+async def run_scan(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> Any:
+    """Run one notification scan now (smokes/tests); audit the trigger."""
+    result = await service.notification_scan(db)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="notification.scan",
+        entity_type="notification_policy",
+        entity_id=0,
+        details=dict(result),
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    return result
 
 
 @router.post("/preview", response_model=dict)

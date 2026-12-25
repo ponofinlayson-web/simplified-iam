@@ -433,6 +433,49 @@ async def open_reminders(
     return list((await db.execute(query)).scalars().all())
 
 
+async def list_states(
+    db: AsyncSession, *, event_key: str | None = None, open_only: bool = True
+) -> dict[str, Any]:
+    """Reminder states with their recipient, for the admin's "what is scheduled" view."""
+    rows = await open_reminders(db, event_key=event_key, open_only=open_only)
+    user_ids = {row.recipient_user_id for row in rows if row.recipient_user_id is not None}
+    names: dict[int, str] = {}
+    if user_ids:
+        for user in (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars():
+            names[user.id] = user.username
+    items = [
+        {
+            "id": row.id,
+            "event_key": row.event_key,
+            "reference_type": row.reference_type,
+            "reference_id": row.reference_id,
+            "recipient_user_id": row.recipient_user_id,
+            "recipient_username": names.get(row.recipient_user_id or 0),
+            "occurrence": row.occurrence,
+            "first_sent_at": row.first_sent_at,
+            "last_sent_at": row.last_sent_at,
+            "next_due_at": row.next_due_at,
+            "escalated_at": row.escalated_at,
+            "closed_at": row.closed_at,
+        }
+        for row in rows
+    ]
+    return {"items": items, "total": len(items)}
+
+
+async def _reminder_state(
+    db: AsyncSession, *, event_key: str, reference_type: str, reference_id: int, user_id: int
+) -> ReminderState | None:
+    return await db.scalar(
+        select(ReminderState).where(
+            ReminderState.event_key == event_key,
+            ReminderState.reference_type == reference_type,
+            ReminderState.reference_id == reference_id,
+            ReminderState.recipient_user_id == user_id,
+        )
+    )
+
+
 async def _apply_policy(
     db: AsyncSession,
     *,
@@ -447,7 +490,13 @@ async def _apply_policy(
     escalation_recipients: list[User] | None = None,
     counter: dict[str, int],
 ) -> None:
-    """Create or advance the reminder state of every recipient for one reference."""
+    """Create or advance the reminder state of every recipient for one reference.
+
+    Each primary recipient has their own schedule: the first occurrence is sent at once, later
+    ones only once ``next_due_at`` has passed and ``max_repeats`` has not been reached. When the
+    occurrence of this round reaches ``escalate_after_repeats``, every administrator (who is not
+    already a recipient) receives that occurrence too, once per occurrence.
+    """
     if not policy.enabled:
         return
     subject_template, intro_template = await template_for(db, event_key)
@@ -456,31 +505,20 @@ async def _apply_policy(
         subject_template = policy.subject
     if policy.intro_text and policy.intro_text != default_intro(event_key):
         intro_template = policy.intro_text
-    targets: list[tuple[Identity | None, User | None]] = list(recipients)
-    for user in escalation_recipients or []:
-        targets.append((None, user))
-    for recipient_identity, recipient_user in targets:
-        user_id = recipient_user.id if recipient_user is not None else None
-        state = None
-        if user_id is not None:
-            state = await db.scalar(
-                select(ReminderState).where(
-                    ReminderState.event_key == event_key,
-                    ReminderState.reference_type == reference_type,
-                    ReminderState.reference_id == reference_id,
-                    ReminderState.recipient_user_id == user_id,
-                )
-            )
-        occurrence = 1
-        if state is not None and state.closed_at is None:
-            if state.next_due_at > now:
-                continue
-            if policy.max_repeats is not None and state.occurrence >= policy.max_repeats:
-                continue
-            occurrence = state.occurrence + 1
-        elif state is not None:
-            continue
-        dedupe_extra = f"occ{occurrence}"
+    targets: list[tuple[Identity | None, User | None]] = [
+        *recipients,
+        *((None, admin) for admin in escalation_recipients or []),
+    ]
+    seen_users: set[int] = set()
+    round_occurrence = 0
+
+    async def send(
+        recipient_identity: Identity | None,
+        recipient_user: User | None,
+        occurrence: int,
+        *,
+        escalation: bool,
+    ) -> None:
         await _deliver(
             db,
             event_key=event_key,
@@ -490,40 +528,94 @@ async def _apply_policy(
             recipient_user=recipient_user,
             context={**context, "occurrence": occurrence},
             occurrence=occurrence,
-            dedupe_extra=dedupe_extra,
+            dedupe_extra=f"occ{occurrence}",
             policy=policy,
             subject_template=subject_template,
             intro_template=intro_template,
             link=link,
         )
         counter["sent"] += 1
+        if escalation:
+            counter["escalations"] += 1
+        if recipient_user is None:
+            return
+        state = await _reminder_state(
+            db,
+            event_key=event_key,
+            reference_type=reference_type,
+            reference_id=reference_id,
+            user_id=recipient_user.id,
+        )
+        if state is None:
+            state = ReminderState(
+                event_key=event_key,
+                reference_type=reference_type,
+                reference_id=reference_id,
+                recipient_user_id=recipient_user.id,
+                first_sent_at=now,
+                occurrence=occurrence,
+            )
+            db.add(state)
+        elif state.closed_at is not None:
+            state.closed_at = None
+            state.first_sent_at = now
+            state.escalated_at = None
+        state.occurrence = occurrence
+        state.last_sent_at = now
+        state.next_due_at = next_due(now, policy.repeat_every, policy.repeat_unit)
+        if policy.escalate_after_repeats is not None and occurrence >= int(
+            policy.escalate_after_repeats
+        ):
+            state.escalated_at = state.escalated_at or now
+
+    for recipient_identity, recipient_user in targets:
+        user_id = recipient_user.id if recipient_user is not None else None
         if user_id is not None:
-            if state is None:
-                state = ReminderState(
-                    event_key=event_key,
-                    reference_type=reference_type,
-                    reference_id=reference_id,
-                    recipient_user_id=user_id,
-                    first_sent_at=now,
-                    last_sent_at=now,
-                    occurrence=occurrence,
-                    next_due_at=next_due(now, policy.repeat_every, policy.repeat_unit),
-                )
-                db.add(state)
+            if user_id in seen_users:
+                continue
+            seen_users.add(user_id)
+            state = await _reminder_state(
+                db,
+                event_key=event_key,
+                reference_type=reference_type,
+                reference_id=reference_id,
+                user_id=user_id,
+            )
+            if state is not None and state.closed_at is None:
+                if state.next_due_at > now:
+                    continue
+                if policy.max_repeats is not None and state.occurrence >= int(policy.max_repeats):
+                    continue
+                occurrence = state.occurrence + 1
+            elif state is not None:
+                continue
             else:
-                state.occurrence = occurrence
-                state.last_sent_at = now
-                state.next_due_at = next_due(now, policy.repeat_every, policy.repeat_unit)
+                occurrence = 1
+        else:
+            occurrence = 1
+        await send(recipient_identity, recipient_user, occurrence, escalation=False)
+        round_occurrence = max(round_occurrence, occurrence)
+
+    escalate_at = policy.escalate_after_repeats
+    if escalate_at is not None and round_occurrence >= int(escalate_at):
+        for admin in await admins(db):
+            if admin.id in seen_users:
+                continue
+            seen_users.add(admin.id)
+            admin_state = await _reminder_state(
+                db,
+                event_key=event_key,
+                reference_type=reference_type,
+                reference_id=reference_id,
+                user_id=admin.id,
+            )
             if (
-                policy.escalate_after_repeats is not None
-                and occurrence >= policy.escalate_after_repeats
-                and state.escalated_at is None
+                admin_state is not None
+                and admin_state.closed_at is None
+                and admin_state.occurrence >= round_occurrence
             ):
-                state.escalated_at = now
-        if occurrence == 1 and user_id is None:
-            # Mail-only recipients still get the initial notice; nothing to schedule without a
-            # login to key the state on, so repeats are tracked only for users.
-            continue
+                continue
+            await send(None, admin, round_occurrence, escalation=True)
     await db.flush()
 
 
@@ -543,73 +635,93 @@ async def notification_scan(db: AsyncSession, *, now: datetime | None = None) ->
     return counter
 
 
-async def _scan_campaigns(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
-    """Pending campaign items per (campaign, effective assignee)."""
-    campaigns = (
-        (await db.execute(select(Campaign).where(Campaign.status == "active"))).scalars().all()
-    )
-    if not campaigns:
-        return
+async def scan_campaign(
+    db: AsyncSession, campaign: Campaign, *, now: datetime, counter: dict[str, int]
+) -> None:
+    """Apply the review-pending / overdue policy for one active campaign, per effective assignee."""
     rows = (
         await db.execute(
             select(
-                CampaignItem.campaign_id,
                 CampaignItem.identity_id,
                 CampaignItem.assignee_identity_id,
                 func.count(CampaignItem.id),
             )
-            .where(
-                CampaignItem.campaign_id.in_([campaign.id for campaign in campaigns]),
-                CampaignItem.decision == "pending",
-            )
-            .group_by(
-                CampaignItem.campaign_id,
-                CampaignItem.identity_id,
-                CampaignItem.assignee_identity_id,
-            )
+            .where(CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending")
+            .group_by(CampaignItem.identity_id, CampaignItem.assignee_identity_id)
         )
     ).all()
-    by_campaign: dict[int, list[Any]] = {}
-    for row in rows:
-        by_campaign.setdefault(int(row[0]), []).append(row)
+    if not rows:
+        return
+    counter["campaigns"] += 1
+    is_overdue = campaign.due_at is not None and campaign.due_at < now
+    event_key = "certification_overdue" if is_overdue else "certification_review_pending"
+    policy = await policy_for(db, event_key, campaign.reminder_policy)
+    if not policy.enabled:
+        return
+    pending_total = sum(int(row[2]) for row in rows)
+    seen_assignees: set[int | None] = set()
+    for _identity_id, assignee_id, _count in rows:
+        assignee = assignee_id or campaign.reviewer_identity_id
+        if assignee in seen_assignees:
+            continue
+        seen_assignees.add(assignee)
+        assignee_identity = await db.get(Identity, assignee) if assignee else None
+        user = await user_for_identity(db, assignee)
+        if assignee_identity is None and user is None:
+            continue
+        context = await _campaign_context(
+            db, campaign, pending_total, event_key, assignee_identity_id=assignee
+        )
+        await _apply_policy(
+            db,
+            event_key=event_key,
+            reference_type="campaign",
+            reference_id=campaign.id,
+            recipients=[(assignee_identity, user)],
+            context=context,
+            link=action_link("campaign", campaign.id),
+            policy=policy,
+            now=now,
+            counter=counter,
+        )
+
+
+async def _scan_campaigns(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
+    """Pending campaign items per (campaign, effective assignee).
+
+    Campaign states are closed once the campaign is no longer active or nothing is pending.
+    """
+    campaigns = (await db.execute(select(Campaign))).scalars().all()
     for campaign in campaigns:
-        groups = by_campaign.get(campaign.id)
-        if not groups:
+        if campaign.status != "active":
+            await _close_campaign_states(db, campaign, counter)
             continue
-        counter["campaigns"] += 1
-        is_overdue = campaign.due_at is not None and campaign.due_at < now
-        event_key = "certification_overdue" if is_overdue else "certification_review_pending"
-        policy = await policy_for(db, event_key, campaign.reminder_policy)
-        if not policy.enabled:
-            continue
-        pending_total = sum(int(row[3]) for row in groups)
-        seen_assignees: set[int | None] = set()
-        for _campaign_id, _identity_id, assignee_id, _count in groups:
-            assignee = assignee_id or campaign.reviewer_identity_id
-            if assignee in seen_assignees:
-                continue
-            seen_assignees.add(assignee)
-            assignee_identity = await db.get(Identity, assignee) if assignee else None
-            user = await user_for_identity(db, assignee)
-            if assignee_identity is None and user is None:
-                continue
-            context = await _campaign_context(db, campaign, pending_total, event_key)
-            await _apply_policy(
-                db,
-                event_key=event_key,
-                reference_type="campaign",
-                reference_id=campaign.id,
-                recipients=[(assignee_identity, user)],
-                context=context,
-                link=action_link("campaign", campaign.id),
-                policy=policy,
-                now=now,
-                counter=counter,
+        pending = await db.scalar(
+            select(func.count(CampaignItem.id)).where(
+                CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending"
             )
+        )
+        if not pending:
+            await _close_campaign_states(db, campaign, counter)
+            continue
+        await scan_campaign(db, campaign, now=now, counter=counter)
+
+
+async def _close_campaign_states(
+    db: AsyncSession, campaign: Campaign, counter: dict[str, int]
+) -> None:
+    closed = await close_all_for_reference(db, reference_type="campaign", reference_id=campaign.id)
+    if closed:
+        counter["closed"] = counter.get("closed", 0) + closed
 
 
 async def _campaign_context(
-    db: AsyncSession, campaign: Campaign, pending_total: int, event_key: str
+    db: AsyncSession,
+    campaign: Campaign,
+    pending_total: int,
+    event_key: str,
+    *,
+    assignee_identity_id: int | None = None,
 ) -> dict[str, Any]:
     return {
         "app_name": get_settings().app_name or "Simplified-IAM",
@@ -618,6 +730,8 @@ async def _campaign_context(
         "due_date": format_utc(campaign.due_at) if campaign.due_at else "—",
         "pending_count": pending_total,
         "event_label": EVENT_LABELS.get(event_key, event_key),
+        "recipient_name": await identity_name(db, assignee_identity_id),
+        "identity_name": await identity_name(db, assignee_identity_id),
     }
 
 
@@ -668,6 +782,9 @@ async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) 
             "due_date": "—",
             "pending_count": 1,
             "event_label": EVENT_LABELS["remediation_open"],
+            "recipient_name": (assignee_identity.display_name or assignee_identity.username)
+            if assignee_identity
+            else "",
         }
         await _apply_policy(
             db,
@@ -718,6 +835,7 @@ async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, in
             "pending_count": 1,
             "event_label": EVENT_LABELS["self_approval_override_pending"],
             "reason": override.reason,
+            "recipient_name": "",
         }
         await _apply_policy(
             db,

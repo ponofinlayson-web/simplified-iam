@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -1287,3 +1288,334 @@ async def test_remediation_csv_rbac_and_dashboard_counts(client: AsyncClient):
     dashboard = (await client.get("/api/dashboard")).json()
     assert dashboard["kpis"]["open_remediation"]["value"] == 1
     assert dashboard["kpis"]["overdue_tasks"]["value"] == 0
+
+
+# --------------------------------------------------------------------------------------------
+# 5. Notification policies, templates, reminder states, bell
+# -------------------------------------------------------------------------------------------
+
+from sqlalchemy import select  # noqa: E402
+
+import app.db as app_db  # noqa: E402
+from app.models.campaign import Campaign  # noqa: E402
+from app.models.notifications import ReminderState  # noqa: E402
+
+SEEDED = {
+    "certification_review_pending": (7, "days", None, None),
+    "certification_overdue": (1, "days", None, 1),
+    "remediation_open": (3, "days", None, 3),
+    "reassignment": (1, "days", 1, None),
+    "self_approval_override_pending": (2, "days", 10, 3),
+    "access_request_approval_pending": (2, "days", 10, 3),
+    "access_request_fulfilment_pending": (2, "days", 10, 3),
+}
+
+
+async def _open_task(client: AsyncClient) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Two sources, owner/technician mapped, logins for Alice/Bob/Carol, one open task for Carol."""
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
+    await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    await _revoke_one(client, campaign, "Alice", "Left the admins group")
+    return (await _tasks(client))["items"][0], campaign, carol
+
+
+async def _policy_rows(client: AsyncClient) -> dict[str, dict[str, Any]]:
+    rows = (await client.get("/api/notifications/policies")).json()
+    return {row["event_key"]: row for row in rows}
+
+
+async def _backdate_states(minutes: float = 2) -> None:
+    """Make every open reminder state due now (frozen clock instead of sleeping)."""
+    moment = datetime.now(UTC) - timedelta(minutes=minutes)
+    async with app_db.SessionLocal() as db:
+        for row in (await db.execute(select(ReminderState))).scalars():
+            row.next_due_at = moment
+        await db.commit()
+
+
+async def test_policies_seeded_defaults_roundtrip_reset_audit(client: AsyncClient):
+    await _open_task(client)
+    rows = await _policy_rows(client)
+    assert set(rows) == set(SEEDED)
+    for key, (every, unit, max_repeats, escalate) in SEEDED.items():
+        assert rows[key]["repeat_every"] == every, key
+        assert rows[key]["repeat_unit"] == unit, key
+        assert rows[key]["max_repeats"] == max_repeats, key
+        assert rows[key]["escalate_after_repeats"] == escalate, key
+        assert rows[key]["enabled"] is True, key
+        assert "{link}" not in rows[key]["intro_text"]  # the link is appended, not a placeholder
+    payload = {
+        "enabled": True,
+        "repeat_every": 1,
+        "repeat_unit": "minutes",
+        "max_repeats": 4,
+        "escalate_after_repeats": 2,
+        "subject": "Custom {item_name}",
+        "intro_text": "Custom intro for {identity_name}",
+    }
+    updated = await client.put("/api/notifications/policies/remediation_open", json=payload)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["repeat_every"] == 1
+    assert updated.json()["repeat_unit"] == "minutes"
+    assert updated.json()["repeat_label"] == "every 1 minute"
+    audit = (await client.get("/api/audit?action=notification.policy_update")).json()
+    assert audit["total"] >= 1
+    bad = await client.put(
+        "/api/notifications/policies/remediation_open",
+        json={**payload, "max_repeats": 2, "escalate_after_repeats": 3},
+    )
+    assert bad.status_code == 422, bad.text
+    crlf = await client.put(
+        "/api/notifications/policies/remediation_open", json={**payload, "subject": "a\r\nb"}
+    )
+    assert crlf.status_code == 422, crlf.text
+    one = await client.post("/api/notifications/policies/remediation_open/reset")
+    assert one.status_code == 200
+    assert one.json()["repeat_every"] == 3
+    await client.put(
+        "/api/notifications/policies/certification_overdue",
+        json={**payload, "subject": "x", "intro_text": "y"},
+    )
+    all_rows = await client.post("/api/notifications/policies/reset")
+    assert all_rows.status_code == 200
+    assert {r["event_key"]: r["repeat_every"] for r in all_rows.json()}[
+        "certification_overdue"
+    ] == 1
+    # Anyone signed in may read; only admins may write.
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-1")
+    assert (await client.get("/api/notifications/policies")).status_code == 200
+    refused = await client.put("/api/notifications/policies/remediation_open", json=payload)
+    assert refused.status_code == 403
+
+
+async def test_templates_render_reset_and_update(client: AsyncClient):
+    await _login(client)
+    rows = (await client.get("/api/notifications/templates")).json()
+    assert {row["event_key"] for row in rows} == set(SEEDED)
+    remediation = next(r for r in rows if r["event_key"] == "remediation_open")
+    assert "Remove the access" in remediation["intro_text"]
+    updated = await client.put(
+        "/api/notifications/templates/remediation_open",
+        json={"subject": "Please {item_name}", "intro_text": "Hi {recipient_name}"},
+    )
+    assert updated.status_code == 200, updated.text
+    preview = await client.post(
+        "/api/notifications/preview",
+        json={"subject": "Reminder {occurrence}: {item_name}", "intro_text": "{link}"},
+    )
+    assert preview.status_code == 200
+    assert preview.json() == {
+        "subject": "Reminder 2: Admin Portal",
+        "intro": "http://localhost:8095/reviews",
+    }
+    reset = await client.post("/api/notifications/templates/reset")
+    assert reset.status_code == 200
+    again = next(r for r in reset.json() if r["event_key"] == "remediation_open")
+    assert again["intro_text"] == remediation["intro_text"]
+    audit = (await client.get("/api/audit?action=notification.template_update")).json()
+    assert audit["total"] >= 1
+
+
+async def test_reminder_repeat_schedule_and_close_on_action(client: AsyncClient):
+    task, campaign, carol = await _open_task(client)
+    states = (
+        await client.get("/api/notifications/states?event_key=remediation_open&open=true")
+    ).json()
+    assert states["total"] == 1
+    state = states["items"][0]
+    assert state["event_key"] == "remediation_open"
+    assert state["reference_type"] == "remediation_task"
+    assert state["reference_id"] == task["id"]
+    assert state["recipient_username"] == "carol-login"
+    assert state["occurrence"] == 1
+    assert state["next_due_at"] > state["last_sent_at"]
+    first = await client.post("/api/notifications/scan")
+    assert first.status_code == 200, first.text
+    # Nothing is due yet for the task: its state is unchanged by the scan.
+    after = (await client.get("/api/notifications/states?event_key=remediation_open")).json()
+    assert after["items"][0]["occurrence"] == 1
+    policy = (await _policy_rows(client))["remediation_open"]
+    changed = await client.put(
+        "/api/notifications/policies/remediation_open",
+        json={
+            "enabled": True,
+            "repeat_every": 1,
+            "repeat_unit": "minutes",
+            "max_repeats": policy["max_repeats"],
+            "escalate_after_repeats": 2,
+            "subject": policy["subject"],
+            "intro_text": policy["intro_text"],
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    await _backdate_states()
+    second = await client.post("/api/notifications/scan")
+    assert second.json()["sent"] >= 1, second.text
+    states = (await client.get("/api/notifications/states?event_key=remediation_open")).json()
+    assert states["items"][0]["occurrence"] == 2
+    idle = await client.post("/api/notifications/scan")
+    assert idle.status_code == 200
+    still = (await client.get("/api/notifications/states?event_key=remediation_open")).json()
+    assert still["items"][0]["occurrence"] == 2  # idempotent within the interval
+    outbox = (await client.get("/api/email/messages?limit=200")).json()
+    reminder = next(
+        m
+        for m in outbox["items"]
+        if m["reference_id"] == str(task["id"]) and "Reminder" in m["subject"]
+    )
+    detail = (await client.get(f"/api/email/messages/{reminder['id']}")).json()
+    assert "/remediation/" in detail["body_text"]
+    assert "reminder 1" in detail["body_text"]
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    inbox = (await client.get("/api/notifications/inbox?unread_only=true")).json()
+    reminders = [n for n in inbox["items"] if n["kind"] == "remediation_open"]
+    assert len(reminders) == 2
+    assert f"/remediation/{task['id']}" in reminders[0]["link"]
+    marked = await client.post("/api/notifications/read", json={"ids": [reminders[0]["id"]]})
+    assert marked.json()["unread"] == 1
+    done = await client.post(
+        f"/api/remediation/{task['id']}/done", json={"note": "Removed from admins"}
+    )
+    assert done.status_code == 200, done.text
+    await _logout(client)
+    await _login(client)
+    async with app_db.SessionLocal() as db:
+        row = await db.get(ReminderState, state["id"])
+        assert row is not None and row.closed_at is not None
+    third = await client.post("/api/notifications/scan")
+    assert third.status_code == 200
+    assert (
+        await client.get("/api/notifications/states?event_key=remediation_open&open=true")
+    ).json()["total"] == 0
+
+
+async def test_max_repeats_stop_and_escalation_to_admins(client: AsyncClient):
+    task, campaign, carol = await _open_task(client)
+    policy = (await _policy_rows(client))["remediation_open"]
+    changed = await client.put(
+        "/api/notifications/policies/remediation_open",
+        json={
+            "enabled": True,
+            "repeat_every": 1,
+            "repeat_unit": "minutes",
+            "max_repeats": 3,
+            "escalate_after_repeats": 2,
+            "subject": policy["subject"],
+            "intro_text": policy["intro_text"],
+        },
+    )
+    assert changed.status_code == 200, changed.text
+
+    def _task_states(payload: dict[str, Any]) -> dict[str, int]:
+        return {
+            row["recipient_username"]: row["occurrence"]
+            for row in payload["items"]
+            if row["event_key"] == "remediation_open"
+        }
+
+    # Occurrence 2 reaches the escalation threshold → administrators are notified too.
+    await _backdate_states()
+    second = (await client.post("/api/notifications/scan")).json()
+    assert second["escalations"] >= 1, second
+    assert _task_states((await client.get("/api/notifications/states")).json()) == {
+        "carol-login": 2,
+        "admin": 2,
+    }
+    # Occurrence 3: the last one for both (max_repeats = 3).
+    await _backdate_states()
+    await client.post("/api/notifications/scan")
+    assert _task_states((await client.get("/api/notifications/states")).json()) == {
+        "carol-login": 3,
+        "admin": 3,
+    }
+    # Occurrence 4 would exceed max_repeats for both: nothing more is sent.
+    await _backdate_states()
+    fourth = (await client.post("/api/notifications/scan")).json()
+    assert fourth["escalations"] == 0, fourth
+    assert _task_states((await client.get("/api/notifications/states")).json()) == {
+        "carol-login": 3,
+        "admin": 3,
+    }
+    escalated = [
+        row
+        for row in (await client.get("/api/notifications/states")).json()["items"]
+        if row["event_key"] == "remediation_open"
+    ]
+    assert all(row["escalated_at"] is not None for row in escalated)
+
+
+async def test_campaign_reminders_per_assignee_and_policy_override(client: AsyncClient):
+    await _login(client)
+    await _two_sources(client)
+    alice, bob, carol = (
+        await _identity(client, "Alice"),
+        await _identity(client, "Bob"),
+        await _identity(client, "Carol"),
+    )
+    await _logins_for(client, alice, bob, carol)
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    states = (
+        await client.get("/api/notifications/states?event_key=certification_review_pending")
+    ).json()
+    # Bob reviews Alice/Carol; his own items were auto-reassigned to Alice: one state each.
+    assert {row["recipient_username"] for row in states["items"]} == {"bob-login", "alice-login"}
+    assert {row["reference_type"] for row in states["items"]} == {"campaign"}
+    bob_state = next(row for row in states["items"] if row["recipient_username"] == "bob-login")
+    assert bob_state["reference_id"] == campaign["id"]
+    outbox = (await client.get("/api/email/messages?limit=200")).json()
+    launch = next(
+        m
+        for m in outbox["items"]
+        if m["template_key"] == "policy_message"
+        and m["reference_id"] == str(campaign["id"])
+        and "bob-login@example.com" in m["to"]
+        and "waiting for your decision" in m["subject"]
+    )
+    detail = (await client.get(f"/api/email/messages/{launch['id']}")).json()
+    assert f"/reviews?campaign_id={campaign['id']}" in detail["body_text"]
+    assert "Hello Bob" in detail["body_text"]
+    # Past due → certification_overdue (escalate after 1 → administrators too).
+    now = datetime.now(UTC)
+    async with app_db.SessionLocal() as db:
+        row = await db.get(Campaign, campaign["id"])
+        assert row is not None
+        row.due_at = now - timedelta(days=1)
+        for st in (
+            await db.execute(
+                select(ReminderState).where(
+                    ReminderState.event_key == "certification_review_pending"
+                )
+            )
+        ).scalars():
+            st.closed_at = now
+        await db.commit()
+    scan = (await client.post("/api/notifications/scan")).json()
+    assert scan["sent"] >= 2, scan  # bob + admin (escalate after 1)
+    overdue = (await client.get("/api/notifications/states?event_key=certification_overdue")).json()
+    assert {row["recipient_username"] for row in overdue["items"]} == {
+        "bob-login",
+        "alice-login",
+        "admin",
+    }
+    # Deciding every item closes the campaign states (close on action).
+    for item in await _items(client, campaign["id"]):
+        await client.post(
+            f"/api/campaigns/{campaign['id']}/items/{item['id']}/decide",
+            json={"decision": "approved", "comment": "ok"},
+        )
+    await client.post("/api/notifications/scan")
+    overdue_states = (
+        await client.get("/api/notifications/states?event_key=certification_overdue&open=true")
+    ).json()
+    assert overdue_states["total"] == 0
