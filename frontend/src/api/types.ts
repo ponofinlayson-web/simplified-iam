@@ -1096,8 +1096,14 @@ export interface NotificationPolicyPayload {
 
 export interface NotificationTemplate {
   event_key: string;
+  label: string;
   subject: string;
   intro_text: string;
+}
+
+export interface NotificationPlaceholder {
+  name: string;
+  help: string;
 }
 
 export interface ReminderState {

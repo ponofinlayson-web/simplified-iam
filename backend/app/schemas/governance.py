@@ -311,8 +311,14 @@ class TemplateIn(BaseModel):
 
 class TemplateOut(BaseModel):
     event_key: str
+    label: str
     subject: str
     intro_text: str
+
+
+class PlaceholderOut(BaseModel):
+    name: str
+    help: str
 
 
 class NotificationItem(BaseModel):

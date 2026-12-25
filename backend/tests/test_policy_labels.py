@@ -11,9 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from app.models.notifications import POLICY_DEFAULTS, NotificationPolicy
-from app.routers.policies import _label
-from app.services.policies import EVENT_LABELS
+from app.models.notifications import POLICY_DEFAULTS, NotificationPolicy, NotificationTemplate
+from app.routers.policies import _label, _template_out
+from app.services.policies import (
+    _PLACEHOLDER_RE,
+    EVENT_LABELS,
+    PLACEHOLDER_HELP,
+    PLACEHOLDERS,
+    placeholder_catalogue,
+)
 from tests.conftest import login as _login
 
 SEEDED_KEYS = [row[0] for row in POLICY_DEFAULTS]
@@ -60,3 +66,44 @@ async def test_policies_endpoint_labels_every_seeded_row(client) -> None:  # noq
     assert [row["event_key"] for row in rows] == SEEDED_KEYS
     for row in rows:
         assert row["label"] != row["event_key"] and " " in row["label"], row
+
+
+# ---------------------------------------------------------------------------------------------
+# Templates and the placeholder catalogue - one source, no drift
+# ---------------------------------------------------------------------------------------------
+
+
+def test_every_placeholder_used_by_the_seeded_defaults_is_in_the_catalogue() -> None:
+    """``{pending_count}`` was missing from the hand-copied UI list; the list must be complete."""
+    used: set[str] = set()
+    for row in POLICY_DEFAULTS:
+        used.update(f"{{{name}}}" for name in _PLACEHOLDER_RE.findall(f"{row[6]} {row[7]}"))
+    assert used, "the seeded defaults use no placeholders - update the pattern"
+    missing = sorted(used - set(PLACEHOLDERS))
+    assert not missing, missing
+
+
+def test_every_catalogued_placeholder_has_help_text() -> None:
+    drift = set(PLACEHOLDERS) ^ set(PLACEHOLDER_HELP)
+    assert not drift, sorted(drift)
+    for name, help_text in placeholder_catalogue():
+        assert help_text.strip(), name
+
+
+def test_template_labels_come_from_the_same_table_as_policy_labels() -> None:
+    for key in SEEDED_KEYS:
+        row = NotificationTemplate(event_key=key, subject="s", intro_text="i")
+        assert _template_out(row).label == _label(_policy(key)).label == EVENT_LABELS[key]
+
+
+@pytest.mark.asyncio
+async def test_templates_and_placeholders_endpoints(client) -> None:  # noqa: ANN001
+    await _login(client)
+    templates = (await client.get("/api/notifications/templates")).json()
+    assert [row["event_key"] for row in templates] == SEEDED_KEYS
+    for row in templates:
+        assert row["label"] == EVENT_LABELS[row["event_key"]], row
+    catalogue = (await client.get("/api/notifications/placeholders")).json()
+    assert [item["name"] for item in catalogue] == list(PLACEHOLDERS)
+    assert "{pending_count}" in {item["name"] for item in catalogue}
+    assert all(item["help"] for item in catalogue)

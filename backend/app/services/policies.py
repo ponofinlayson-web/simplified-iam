@@ -83,6 +83,16 @@ PLACEHOLDER_HELP = {
 }
 
 
+def label_for(event_key: str) -> str:
+    """Readable label for a notification event, shared by the policy and template payloads."""
+    return EVENT_LABELS.get(event_key, event_key.replace("_", " ").capitalize())
+
+
+def placeholder_catalogue() -> list[tuple[str, str]]:
+    """Every placeholder the renderer understands, in display order, with its help text."""
+    return [(name, PLACEHOLDER_HELP.get(name, "")) for name in PLACEHOLDERS]
+
+
 # --------------------------------------------------------------------------------------------
 # Schedule arithmetic
 # --------------------------------------------------------------------------------------------

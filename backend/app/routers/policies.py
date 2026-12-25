@@ -17,9 +17,8 @@ from app.models.notifications import (
     default_intro,
     default_subject,
 )
-from app.schemas.governance import PolicyIn, PolicyOut, TemplateIn, TemplateOut
+from app.schemas.governance import PlaceholderOut, PolicyIn, PolicyOut, TemplateIn, TemplateOut
 from app.services import policies as service
-from app.services.policies import EVENT_LABELS
 
 router = APIRouter(prefix="/api/notifications", tags=["notification-policies"])
 
@@ -44,7 +43,7 @@ def _label(policy: NotificationPolicy) -> PolicyOut:
     )
     return PolicyOut(
         event_key=policy.event_key,
-        label=EVENT_LABELS.get(policy.event_key, policy.event_key.replace("_", " ").capitalize()),
+        label=service.label_for(policy.event_key),
         enabled=bool(policy.enabled),
         repeat_every=int(policy.repeat_every or 1),
         repeat_unit=policy.repeat_unit,
@@ -185,14 +184,26 @@ async def reset_policy(
     return _label(row)
 
 
+def _template_out(row: NotificationTemplate) -> TemplateOut:
+    return TemplateOut(
+        event_key=row.event_key,
+        label=service.label_for(row.event_key),
+        subject=row.subject,
+        intro_text=row.intro_text,
+    )
+
+
+@router.get("/placeholders", response_model=list[PlaceholderOut])
+async def list_placeholders(_user: CurrentUser) -> Any:
+    """The placeholder catalogue the templates render with, so the UI never hard-codes it."""
+    return [PlaceholderOut(name=name, help=help) for name, help in service.placeholder_catalogue()]
+
+
 @router.get("/templates", response_model=list[TemplateOut])
 async def list_templates(db: Annotated[AsyncSession, Depends(get_db)], _user: CurrentUser) -> Any:
     await service.ensure_seeded(db)
     rows = (await db.execute(select(NotificationTemplate))).scalars().all()
-    return [
-        TemplateOut(event_key=row.event_key, subject=row.subject, intro_text=row.intro_text)
-        for row in rows
-    ]
+    return [_template_out(row) for row in rows]
 
 
 @router.put("/templates/{event_key}", response_model=TemplateOut)
@@ -222,7 +233,7 @@ async def update_template(
         ip_address=_client_ip(request),
     )
     await db.commit()
-    return TemplateOut(event_key=row.event_key, subject=row.subject, intro_text=row.intro_text)
+    return _template_out(row)
 
 
 @router.post("/templates/reset", response_model=list[TemplateOut])
@@ -247,10 +258,7 @@ async def reset_templates(
         ip_address=_client_ip(request),
     )
     await db.commit()
-    return [
-        TemplateOut(event_key=row.event_key, subject=row.subject, intro_text=row.intro_text)
-        for row in rows
-    ]
+    return [_template_out(row) for row in rows]
 
 
 @router.get("/states", response_model=dict)

@@ -49,6 +49,7 @@ import type {
   IdentityAttributeSource,
   MyTasks,
   NotificationInbox,
+  NotificationPlaceholder,
   NotificationPolicy,
   NotificationPolicyPayload,
   NotificationTemplate,
@@ -463,6 +464,7 @@ export const policiesApi = {
     (): Promise<NotificationPolicy[]>;
   },
   templates: () => api.get<NotificationTemplate[]>('/api/notifications/templates'),
+  placeholders: () => api.get<NotificationPlaceholder[]>('/api/notifications/placeholders'),
   updateTemplate: (eventKey: string, body: { subject: string; intro_text: string }) =>
     api.put<NotificationTemplate>(`/api/notifications/templates/${eventKey}`, body),
   resetTemplates: () => api.post<NotificationTemplate[]>('/api/notifications/templates/reset'),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { policiesApi } from '../../api';
-import type { NotificationPolicy, NotificationTemplate, RepeatUnit } from '../../api/types';
+import type { NotificationPlaceholder, NotificationPolicy, NotificationTemplate, RepeatUnit } from '../../api/types';
 import { errorMessage } from '../../hooks/useAsync';
 import { Badge, Button, Card, Field, Input, Select, Skeleton, Textarea, Toggle, useToast } from '../ui';
 
@@ -222,11 +222,10 @@ export function ReminderPolicyPanel() {
   );
 }
 
-const PLACEHOLDERS = ['{app_name}', '{recipient_name}', '{identity_name}', '{item_name}', '{source_name}', '{campaign_name}', '{due_date}', '{occurrence}', '{link}'];
-
 export function TemplatePanel() {
   const { toast } = useToast();
   const [rows, setRows] = useState<NotificationTemplate[] | null>(null);
+  const [placeholders, setPlaceholders] = useState<NotificationPlaceholder[]>([]);
   const [drafts, setDrafts] = useState<Record<string, NotificationTemplate>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -234,8 +233,9 @@ export function TemplatePanel() {
   const load = async () => {
     setError(null);
     try {
-      const loaded = await policiesApi.templates();
+      const [loaded, catalogue] = await Promise.all([policiesApi.templates(), policiesApi.placeholders()]);
       setRows(loaded);
+      setPlaceholders(catalogue);
       setDrafts(Object.fromEntries(loaded.map((row) => [row.event_key, row])));
     } catch (err) {
       setError(errorMessage(err));
@@ -303,10 +303,10 @@ export function TemplatePanel() {
 
       <Card className="p-3">
         <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Placeholders</p>
-        <div className="mt-1 flex flex-wrap gap-1.5">
-          {PLACEHOLDERS.map((name) => (
-            <Badge key={name} tone="slate">
-              <span className="font-mono">{name}</span>
+        <div className="mt-1 flex flex-wrap gap-1.5" data-testid="template-placeholders">
+          {placeholders.map((item) => (
+            <Badge key={item.name} tone="slate" testId={`placeholder-${item.name.slice(1, -1)}`} title={item.help}>
+              <span className="font-mono">{item.name}</span>
             </Badge>
           ))}
         </div>
@@ -320,7 +320,10 @@ export function TemplatePanel() {
           const dirty = draft.subject !== row.subject || draft.intro_text !== row.intro_text;
           return (
             <div key={row.event_key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800" data-testid={`template-row-${row.event_key}`}>
-              <p className="font-mono text-xs text-slate-500 dark:text-slate-400">{row.event_key}</p>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200" data-testid={`template-label-${row.event_key}`}>
+                {row.label}
+              </p>
+              <p className="font-mono text-[11px] text-slate-400">{row.event_key}</p>
               <Field label="Subject" hint="No line breaks allowed.">
                 <Input
                   value={draft.subject}

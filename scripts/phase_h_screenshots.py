@@ -561,6 +561,15 @@ def main() -> None:
             '[data-testid="template-subject-certification_review_pending"]'
         ).input_value()
         print(f"  asserted review_pending template subject: '{subject}'")
+        # Captions are readable labels; the placeholder list is the backend catalogue, not a copy.
+        caption = page.locator('[data-testid="template-label-remediation_open"]').inner_text()
+        assert caption == "Remediation task open", caption
+        chip_nodes = page.locator('[data-testid="template-placeholders"] > [data-testid]')
+        chips = [node.get_attribute("data-testid") for node in chip_nodes.all()]
+        assert "placeholder-pending_count" in chips and len(chips) == 10, chips
+        chip = page.locator('[data-testid="placeholder-pending_count"]')
+        assert chip.get_attribute("title") == "Items still waiting"
+        print(f"  asserted {len(chips)} placeholder chips incl. {{pending_count}}; {caption!r}")
         scroll_modal_to(page, '[data-testid="template-panel"]')
         shot(page, "87-templates-tab")
         page.get_by_role("button", name="Close").click()
