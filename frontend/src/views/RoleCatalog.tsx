@@ -15,6 +15,13 @@ import type { Column } from '../components/ui';
 type Tab = 'roles' | 'admin';
 type VendorMode = 'enable' | 'disable';
 
+/** Stored tiers are the shipped vocabulary (owner | admin | member | other); labels name the tier level. */
+const TIER_LABELS: Record<string, string> = {
+  owner: 'Tier 0 · owner',
+  admin: 'Tier 1 · admin',
+  member: 'Tier 2 · member',
+};
+
 export function RoleCatalog() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -102,7 +109,7 @@ export function RoleCatalog() {
                 {row.product ? ` · ${row.product}` : ''}
               </p>
             </div>
-            {row.origin === 'custom' ? <Badge tone="violet">Custom</Badge> : null}
+            {row.origin === 'custom' ? <Badge tone="violet" testId={`role-origin-custom-${row.id}`}>Custom</Badge> : null}
           </div>
         ),
       },
@@ -123,7 +130,7 @@ export function RoleCatalog() {
         key: 'tier',
         header: 'Tier',
         sortValue: (row) => row.tier,
-        render: (row) => (row.tier === 'none' || row.tier === 'other' ? '—' : <Badge tone="amber">{row.tier}</Badge>),
+        render: (row) => (row.tier === 'none' || row.tier === 'other' ? '—' : <Badge tone="amber">{TIER_LABELS[row.tier] ?? row.tier}</Badge>),
       },
       { key: 'default', header: 'Default', render: (row) => (row.is_default ? <Badge tone="indigo">Default</Badge> : '—') },
       {

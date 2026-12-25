@@ -4,9 +4,16 @@ import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 import { catalogApi } from '../../api';
 import type { CatalogRoleDetail } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
-import { Badge, Button, Card, DataTable, Drawer, EmptyState, Field, Textarea, Toggle, useToast } from '../ui';
+import { Badge, Button, Card, DataTable, Drawer, EmptyState, Field, Modal, Textarea, Toggle, useToast } from '../ui';
 import type { Column } from '../ui';
 import { CustomRoleModal } from './CustomRoleModal';
+
+/** Stored tiers are the shipped vocabulary (owner | admin | member | other); labels name the tier level. */
+const TIER_LABELS: Record<string, string> = {
+  owner: 'Tier 0 · owner',
+  admin: 'Tier 1 · admin',
+  member: 'Tier 2 · member',
+};
 
 export function basisText(basis: string | null | undefined): string {
   switch (basis) {
@@ -114,16 +121,13 @@ export function CatalogRoleDrawer({
   const detail = useAsync(() => catalogApi.role(roleId as number), [roleId], { enabled: roleId !== null });
   const [actionsOpen, setActionsOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const role = detail.data;
 
   const remove = async () => {
     if (!role) return;
-    const count = role.linked_count;
-    const consequence =
-      count > 0
-        ? `${count} linked entitlement${count === 1 ? '' : 's'} lose${count === 1 ? 's' : ''} the link; their privileged flag is kept.`
-        : 'It has no linked entitlements.';
-    if (!window.confirm(`Delete the custom role "${role.name}"? ${consequence}`)) return;
+    setDeleting(true);
     try {
       const out = await catalogApi.deleteCustomRole(role.id);
       toast('success', 'Custom role deleted', `${out.links_removed} link${out.links_removed === 1 ? '' : 's'} removed.`);
@@ -131,6 +135,9 @@ export function CatalogRoleDrawer({
       onClose();
     } catch (err) {
       toast('error', 'Delete failed', err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
     }
   };
 
@@ -175,15 +182,15 @@ export function CatalogRoleDrawer({
           <div className="flex flex-wrap items-center gap-2">
             {role.privileged ? <PrivilegedExplained detail={role.privileged_detail} basis={role.privileged_basis} /> : <Badge tone="slate">Not privileged</Badge>}
             {role.is_default ? <Badge tone="indigo">Default role</Badge> : null}
-            {role.tier !== 'none' ? <Badge tone="amber">Tier {role.tier}</Badge> : null}
+            {role.tier !== 'none' && role.tier !== 'other' ? <Badge tone="amber">{TIER_LABELS[role.tier] ?? `Tier ${role.tier}`}</Badge> : null}
             {role.retired ? <Badge tone="amber">Retired by vendor</Badge> : null}
             {role.origin === 'custom' ? <Badge tone="violet" testId="origin-badge">Custom role</Badge> : null}
             {canWrite && role.origin === 'custom' ? (
               <>
-                <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setEditing(true)}>
+                <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setEditing(true)} data-testid="custom-role-edit">
                   Edit
                 </Button>
-                <Button variant="ghost" className="!px-2 !py-1 text-xs text-rose-600 dark:text-rose-400" onClick={() => void remove()}>
+                <Button variant="ghost" className="!px-2 !py-1 text-xs text-rose-600 dark:text-rose-400" onClick={() => setConfirmingDelete(true)} data-testid="custom-role-delete">
                   Delete
                 </Button>
               </>
@@ -282,6 +289,32 @@ export function CatalogRoleDrawer({
           onChanged?.();
         }}
       />
+      {role && confirmingDelete ? (
+        <Modal
+          open
+          title={`Delete the custom role "${role.name}"?`}
+          onClose={() => (deleting ? null : setConfirmingDelete(false))}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={() => void remove()} loading={deleting} data-testid="custom-role-delete-confirm">
+                Delete role
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="custom-role-delete-count">
+            {role.linked_count > 0
+              ? `${role.linked_count} linked entitlement${role.linked_count === 1 ? '' : 's'} lose${role.linked_count === 1 ? 's' : ''} the link; the privileged flag of each is kept.`
+              : 'It has no linked entitlements.'}
+          </p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            This removes the role from {role.vendor ?? role.vendor_code} and writes an audit entry. Shipped roles cannot be deleted.
+          </p>
+        </Modal>
+      ) : null}
     </Drawer>
   );
 }
