@@ -629,6 +629,14 @@ def main() -> None:
         page.wait_for_selector('[data-testid="task-mark-done"]')
         expect_text(page, "What to remove", "task detail: what to remove")
         expect_text(page, "Why", "task detail: why")
+        # Each account row leads with a name the technician recognises, then says
+        # which system it is on — not a bare connector row id.
+        account_row = page.locator('[data-testid="task-accounts"] li').first
+        label = page.locator('[data-testid="task-account-label"]').first.inner_text()
+        detail = account_row.locator("p").first.inner_text()
+        assert label != "" and not label.isdigit(), label
+        assert detail.startswith("native ID ") and " on " in detail, detail
+        print(f"  asserted account row: {label!r} / {detail!r}")
         shot(page, "93-remediation-task")
 
         # ---- 91/94. as Frank: my tasks + the bell -----------------------------------------------

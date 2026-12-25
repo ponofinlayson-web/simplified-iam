@@ -1042,7 +1042,18 @@ export interface RemediationTask {
   cancel_note: string | null;
   last_verified_at: string | null;
   created_at: string;
-  accounts: { identity_id?: number; account_id?: number; native_id?: string; still_present?: boolean }[];
+  accounts: RemediationTaskAccount[];
+}
+
+export interface RemediationTaskAccount {
+  id: number;
+  native_id: string;
+  account_name: string | null;
+  display_name: string | null;
+  email: string | null;
+  source_id: number;
+  source_name: string | null;
+  attributes: Record<string, unknown>;
 }
 
 export interface TaskList {

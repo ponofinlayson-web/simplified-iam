@@ -159,23 +159,46 @@ export function RemediationDetail() {
               </div>
             </dl>
 
-            <div className="mt-4">
+            <div className="mt-4" data-testid="task-accounts">
               <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Accounts</p>
               {task.accounts.length === 0 ? (
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">No account detail was captured for this task.</p>
               ) : (
                 <ul className="mt-2 space-y-2">
-                  {task.accounts.map((account, index) => (
-                    <li key={index} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
-                      <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{account.native_id || `account ${account.account_id ?? ''}`}</span>
-                      {account.still_present ? <Badge tone="amber">still present</Badge> : null}
-                      {account.native_id ? (
-                        <button type="button" onClick={() => void copy(account.native_id as string, 'Native ID')} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
-                          <Copy className="inline h-3 w-3" /> Copy
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
+                  {task.accounts.map((account) => {
+                    // The name a technician recognises beats the connector's row id.
+                    const label =
+                      account.account_name ||
+                      account.display_name ||
+                      (account.attributes.display_name as string | undefined) ||
+                      account.native_id;
+                    const detail = [
+                      label !== account.native_id ? `native ID ${account.native_id}` : null,
+                      account.source_name ? `on ${account.source_name}` : null,
+                    ].filter((part): part is string => part !== null);
+                    return (
+                      <li key={account.id} className="rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-slate-800 dark:text-slate-200" data-testid="task-account-label">
+                            {label}
+                          </span>
+                          {account.email && account.email !== label ? (
+                            <span className="text-xs text-slate-500 dark:text-slate-400">{account.email}</span>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => void copy(account.native_id, 'Native ID')}
+                            className="ml-auto text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                          >
+                            <Copy className="inline h-3 w-3" /> Copy native ID
+                          </button>
+                        </div>
+                        {detail.length > 0 ? (
+                          <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{detail.join(' · ')}</p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>

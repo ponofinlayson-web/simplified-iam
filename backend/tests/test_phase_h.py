@@ -1202,6 +1202,13 @@ async def test_revoke_opens_one_task_per_item_routed_to_technician(client: Async
     page = (await client.get(f"/api/remediation/{task['id']}")).json()
     assert page["identity_name"] == "Alice"
     assert {account["native_id"] for account in page["accounts"]} == {"1"}
+    # Each account names the source it lives on, so a technician with two connectors
+    # that both have a row "1" knows which system to fix.
+    (account,) = page["accounts"]
+    assert account["source_name"] == "Employees" == page["source_name"]
+    assert account["source_id"] == page["source_id"]
+    assert account["account_name"] and account["id"]
+    assert {"display_name", "email", "attributes"} <= set(account)
     assert page["entitlement_name"] == "admins"
     assert page["campaign_id"] == campaign["id"]
     assert page["campaign_name"] == campaign["name"]

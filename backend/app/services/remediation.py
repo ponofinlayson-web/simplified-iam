@@ -549,6 +549,17 @@ async def task_out(db: AsyncSession, task: RemediationTask) -> dict[str, Any]:
         .scalars()
         .all()
     )
+    account_source_ids = {account.source_id for account in accounts}
+    account_sources = (
+        {
+            row.id: row.name
+            for row in (
+                await db.execute(select(DataSource).where(DataSource.id.in_(account_source_ids)))
+            ).scalars()
+        }
+        if account_source_ids
+        else {}
+    )
     return {
         "id": task.id,
         "kind": task.kind,
@@ -590,7 +601,10 @@ async def task_out(db: AsyncSession, task: RemediationTask) -> dict[str, Any]:
                 "id": account.id,
                 "native_id": account.native_id,
                 "account_name": account.account_name,
+                "display_name": account.display_name,
+                "email": account.email,
                 "source_id": account.source_id,
+                "source_name": account_sources.get(account.source_id),
                 "attributes": dict(account.attributes or {}),
             }
             for account in accounts
