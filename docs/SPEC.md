@@ -298,6 +298,18 @@ accessibility, responsive to 1280px (desktop-first, usable at 1024), consistent 
   fulfilled) or detected automatically when a sync shows the recipient holds every entitlement of
   the profile. Every state change is audited.
 
+### F12 - Policies & risk signals (Phase I)
+
+- Separation-of-duties policies pair two sets of access (entitlements, access profiles, catalog
+  roles). The engine evaluates identities, records violations with evidence after every sync and
+  on demand, and **prevents** new ones: access requests and manual profile assignments that would
+  create a violation are blocked or flagged for the approver. Acknowledge/resolve are bookkeeping
+  only — there is no auto-remediation.
+- Risk signals per identity — dormant accounts, privileged exposure, service accounts (privileged
+  or dormant), leavers with active access — rolled into an explainable 0–100 score and level.
+  Thresholds, weights, service-account patterns and the per-source last-activity attribute are
+  configurable; signals are only as fresh as the last sync.
+
 ## 5. Connector config reference (JSON shapes)
 
 ```jsonc
