@@ -445,6 +445,58 @@ async def test_test_message_is_delivered_and_logged(admin_client: AsyncClient) -
         server.stop()
 
 
+async def test_test_message_is_not_starved_by_an_older_pending_row(
+    admin_client: AsyncClient,
+) -> None:
+    """A leftover pending row must not consume the test message's delivery slot."""
+    from datetime import timedelta
+
+    from app.db import SessionLocal
+    from app.models.email import EmailMessage
+
+    server = SMTPServer().start()
+    try:
+        CAPTURED.clear()
+        saved = await admin_client.put(
+            "/api/email/settings",
+            json={
+                "enabled": True,
+                "host": "127.0.0.1",
+                "port": server.port,
+                "security": "none",
+                "auth": "none",
+                "from_email": "sia@example.com",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        # Older than anything the request creates, as a launch mail for a deleted campaign is.
+        async with SessionLocal() as session:
+            session.add(
+                EmailMessage(
+                    to=["gone@example.com"],
+                    subject="Certification campaign started: deleted",
+                    body_text="stale",
+                    body_html="<p>stale</p>",
+                    template_key="campaign_launched",
+                    reference_type="campaign",
+                    reference_id="1",
+                    status="pending",
+                    attempts=0,
+                    next_attempt_at=utcnow() - timedelta(days=1),
+                )
+            )
+            await session.commit()
+
+        response = await admin_client.post(
+            "/api/email/test-message", json={"to": "reviewer@example.com"}
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["status"] == "sent", response.text
+        assert [item["to"] for item in CAPTURED] == [["reviewer@example.com"]]
+    finally:
+        server.stop()
+
+
 async def test_dev_sink_marks_the_test_message_skipped(admin_client: AsyncClient) -> None:
     saved = await admin_client.put(
         "/api/email/settings",

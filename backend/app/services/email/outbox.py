@@ -248,7 +248,11 @@ def _public_status(status: str | None) -> str:
 
 
 async def claim_due(
-    db: AsyncSession, *, limit: int = PUMP_LIMIT, now: datetime | None = None
+    db: AsyncSession,
+    *,
+    limit: int = PUMP_LIMIT,
+    now: datetime | None = None,
+    only_id: int | None = None,
 ) -> list[int]:
     """Flip up to ``limit`` due ``pending`` rows to ``sending``, one compare-and-set each.
 
@@ -256,16 +260,19 @@ async def claim_due(
     message can only be claimed once. ``sending`` is the in-flight state; the API maps it back
     to ``pending`` (see ``_public_status``), so the documented status set stays
     ``pending | sent | failed | cancelled | skipped``.
+
+    ``only_id`` restricts the claim to one row, so a caller that needs a specific message
+    delivered now (the admin test message) is not starved by an unrelated older row.
     """
     moment = now or utcnow()
-    candidates = (
-        await db.execute(
-            select(EmailMessage.id)
-            .where(EmailMessage.status == "pending", EmailMessage.next_attempt_at <= moment)
-            .order_by(EmailMessage.next_attempt_at, EmailMessage.id)
-            .limit(limit)
-        )
-    ).scalars()
+    query = (
+        select(EmailMessage.id)
+        .where(EmailMessage.status == "pending", EmailMessage.next_attempt_at <= moment)
+        .order_by(EmailMessage.next_attempt_at, EmailMessage.id)
+    )
+    if only_id is not None:
+        query = query.where(EmailMessage.id == only_id)
+    candidates = (await db.execute(query.limit(limit))).scalars()
     claimed: list[int] = []
     for message_id in candidates:
         result = await db.execute(
@@ -291,6 +298,7 @@ async def _pump_batch(
     *,
     limit: int,
     now: datetime | None = None,
+    only_id: int | None = None,
 ) -> dict[str, int]:
     """Claim and deliver due messages; the caller commits."""
     stats = {
@@ -301,7 +309,7 @@ async def _pump_batch(
         "retried": 0,
         "cancelled": 0,
     }
-    claimed = await claim_due(db, limit=limit, now=now)
+    claimed = await claim_due(db, limit=limit, now=now, only_id=only_id)
     stats["claimed"] = len(claimed)
     if not claimed:
         return stats
@@ -361,7 +369,11 @@ async def _pump_batch(
 
 
 async def pump(
-    db: AsyncSession, *, limit: int = PUMP_LIMIT, now: datetime | None = None
+    db: AsyncSession,
+    *,
+    limit: int = PUMP_LIMIT,
+    now: datetime | None = None,
+    only_id: int | None = None,
 ) -> dict[str, int]:
     """Deliver due messages. Commits; safe to call from the scheduler or an admin endpoint."""
     from app.services.email.settings_service import resolve_config
@@ -377,7 +389,7 @@ async def pump(
             "retried": 0,
             "cancelled": 0,
         }
-    stats = await _pump_batch(db, config, limit=limit, now=now)
+    stats = await _pump_batch(db, config, limit=limit, now=now, only_id=only_id)
     await db.commit()
     return stats
 

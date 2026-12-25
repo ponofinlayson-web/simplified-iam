@@ -236,7 +236,10 @@ async def send_test_message(
         row.skip_reason = outbox.SKIP_DEV_SINK
         await db.commit()
     else:
-        result = await outbox.pump(db, limit=1)
+        # Deliver *this* row, not "the oldest due row": a leftover pending row (for example a
+        # launch mail for a deleted campaign) would otherwise win the single claim and leave
+        # the operator's test message unsent.
+        result = await outbox.pump(db, limit=1, only_id=row.id)
         if result["sent"] == 0 and row.status == "pending":
             row.status = "failed"
             row.last_error = "The test message could not be delivered."

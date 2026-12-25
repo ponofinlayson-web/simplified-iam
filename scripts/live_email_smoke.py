@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Live email smoke test against a running Simplified-IAM + Mailpit (Phase G).
 
-Boots nothing itself. Run it **inside the app container** so the compose hostname ``mailpit``
-resolves, with the ``mailpit`` overlay already up:
+Boots nothing itself. The production image does not contain ``scripts/``, so copy the script
+in and run it with the app interpreter so the compose hostname ``mailpit`` resolves (the
+``mailpit`` overlay must already be up):
 
+    docker cp scripts/live_email_smoke.py simplified-iam-app:/tmp/live_email_smoke.py
     docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \\
-        /app/.venv/bin/python /app/scripts/live_email_smoke.py
+        /app/.venv/bin/python /tmp/live_email_smoke.py
 
-It walks the whole email surface, 16 checks:
+Or run it from the host with ``SIA_MAILPIT_URL`` pointed at the mailpit container's IP (it is
+not published on the host): ``docker inspect`` the address, then
+``SIA_MAILPIT_URL=http://<ip>:8025 python3 scripts/live_email_smoke.py``.
+
+It walks the whole email surface, 32 checks:
 
 1.  the env-configured status is reported (``source=env``, ``can_edit=false``),
 2.  the preset list is complete (>= 10 incl. custom + local dev),
@@ -15,7 +21,7 @@ It walks the whole email surface, 16 checks:
 4.  the connection test passes step by step against Mailpit,
 5.  a test message is delivered and lands in Mailpit with the right envelope and bodies,
 6.  the delivery log exposes it with the documented filters,
-7.  starting a campaign queues the reviewer launch message,
+7.  starting a campaign returns 200 / ``active`` and queues the reviewer launch message,
 8.  a pump delivers it and Mailpit holds it,
 9.  a second scan queues nothing new (reminder / launch dedupe),
 10. a bad port fails with a normalised error code,
@@ -264,13 +270,22 @@ else:
         print(f"  skip  campaign leg (create returned {status}: {campaign})")
     else:
         campaign_id = campaign["id"]
+        campaign_instance = campaign.get("created_at")
         request("POST", f"/api/campaigns/{campaign_id}/generate")
-        request("POST", f"/api/campaigns/{campaign_id}/start")
+        status, started = request("POST", f"/api/campaigns/{campaign_id}/start")
+        check.ok(
+            "campaign start succeeds",
+            status == 200 and (started or {}).get("status") == "active",
+            f"status={status} campaign_status={(started or {}).get('status')}",
+        )
+        # Only rows created for *this* campaign instance. Matching on reference_id alone
+        # would also count a stale row left by a deleted campaign that reused the id.
         status, queued = request("GET", "/api/email/messages?template=campaign_launched&limit=50")
         launched = [
             item
             for item in (queued or {}).get("items", [])
             if item["reference_id"] == str(campaign_id)
+            and item["created_at"] >= (campaign_instance or "")
         ]
         check.ok(
             "campaign start queues the launch mail",
@@ -279,7 +294,7 @@ else:
         )
         # --- 8. pump delivers it --------------------------------------------------------
         request("POST", "/api/email/pump")
-        found = find_in_mailpit("", "Certification campaign started")
+        found = find_in_mailpit("", f"Certification campaign started: {campaign_payload['name']}")
         check.ok("campaign mail delivered to Mailpit", found is not None)
         # --- 9. dedupe ------------------------------------------------------------------
         request("POST", "/api/email/pump")
@@ -291,6 +306,7 @@ else:
                     item
                     for item in (again or {}).get("items", [])
                     if item["reference_id"] == str(campaign_id)
+                    and item["created_at"] >= (campaign_instance or "")
                 ]
             )
             == len(launched),
