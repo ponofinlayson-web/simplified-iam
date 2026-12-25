@@ -682,3 +682,149 @@ export interface GenerateResult {
   total: number;
   replaced_pending: number;
 }
+
+export type EmailSecurity = 'none' | 'starttls' | 'ssl';
+export type EmailAuth = 'none' | 'password' | 'oauth2_client';
+export type EmailDevSink = 'none' | 'outbox_only';
+
+export interface EmailPreset {
+  code: string;
+  label: string;
+  host: string | null;
+  port: number | null;
+  security: string;
+  auth: string;
+  note: string;
+  docs_url: string | null;
+  username_hint?: string;
+  sort_order?: number;
+}
+
+export interface EmailSettings {
+  enabled: boolean;
+  preset: string;
+  host: string | null;
+  port: number | null;
+  security: string;
+  auth: string;
+  username: string | null;
+  has_secret: boolean;
+  oauth2_tenant: string | null;
+  oauth2_client_id: string | null;
+  has_oauth2_client_secret: boolean;
+  oauth2_scope: string | null;
+  oauth2_token_url: string | null;
+  from_email: string | null;
+  from_name: string | null;
+  reply_to: string | null;
+  envelope_from: string | null;
+  helo_hostname: string | null;
+  timeout_seconds: number;
+  verify_tls: boolean;
+  has_tls_ca: boolean;
+  headers: Record<string, string>;
+  dev_sink: string;
+  source: string;
+  verified_at: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+  status: string;
+  can_edit: boolean;
+}
+
+export interface EmailSettingsPayload {
+  enabled: boolean;
+  preset: string;
+  host: string | null;
+  port: number | null;
+  security: string;
+  auth: string;
+  username: string | null;
+  secret?: string | null;
+  oauth2_tenant: string | null;
+  oauth2_client_id: string | null;
+  oauth2_client_secret?: string | null;
+  oauth2_scope: string | null;
+  oauth2_token_url: string | null;
+  from_email: string | null;
+  from_name: string | null;
+  reply_to: string | null;
+  envelope_from: string | null;
+  helo_hostname: string | null;
+  timeout_seconds: number;
+  verify_tls: boolean;
+  tls_ca_pem?: string | null;
+  headers: Record<string, string>;
+  dev_sink: string;
+}
+
+export interface EmailTestStep {
+  step: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface EmailTestConnectionResult {
+  ok: boolean;
+  steps: EmailTestStep[];
+  error_code: string | null;
+  message: string | null;
+}
+
+export interface EmailTestMessageResult {
+  id: number;
+  to: string[];
+  subject: string;
+  status: string;
+  message_id: string | null;
+}
+
+export interface EmailNotificationSettings {
+  campaign_launched: boolean;
+  campaign_reminder: boolean;
+  campaign_overdue: boolean;
+  campaign_completed: boolean;
+  campaign_cancelled: boolean;
+  sync_failed_alert: boolean;
+  reminder_days_before: number[];
+  overdue_escalate_to_admins: boolean;
+}
+
+export interface EmailMessage {
+  id: number;
+  to: string[];
+  cc: string[];
+  subject: string;
+  template_key: string | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  status: string;
+  skip_reason: string | null;
+  attempts: number;
+  last_error_code: string | null;
+  last_error: string | null;
+  sent_at: string | null;
+  message_id: string | null;
+  created_at: string;
+  last_attempt_at: string | null;
+}
+
+export interface EmailMessageDetail extends EmailMessage {
+  body_text: string;
+  body_html: string | null;
+  context: Record<string, unknown>;
+}
+
+export interface EmailMessageList {
+  items: EmailMessage[];
+  total: number;
+}
+
+export interface EmailPumpResult {
+  claimed: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+  retried: number;
+  cancelled: number;
+}

@@ -24,6 +24,7 @@ import { MyReviews } from './views/MyReviews';
 import { Audit } from './views/Audit';
 import { Users } from './views/Users';
 import { Settings } from './views/Settings';
+import { EmailLog } from './views/EmailLog';
 import { SyncRuns } from './views/SyncRuns';
 import { Uncorrelated } from './views/Uncorrelated';
 import { MyAccess } from './views/MyAccess';
@@ -102,6 +103,14 @@ export function App() {
             element={
               <RequireAuth adminOnly>
                 <Settings />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="email/log"
+            element={
+              <RequireAuth adminOnly={false}>
+                <EmailLog />
               </RequireAuth>
             }
           />

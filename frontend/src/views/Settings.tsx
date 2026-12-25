@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { authApi, settingsApi } from '../api';
 import type { AppSettings } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, Card, Field, Input, PageSkeleton, Skeleton, Toggle, useToast } from '../components/ui';
+import { EmailSettingsModal } from '../components/email/EmailSettingsModal';
+import { emailApi } from '../api';
+import type { EmailSettings } from '../api/types';
 
 function SSOStatus() {
   const { data, loading, error } = useAsync(() => authApi.options(), []);
@@ -113,6 +117,8 @@ export function Settings() {
         <SSOStatus />
       </Card>
 
+      <EmailCard />
+
       <Card title="Aggregation">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Default delete guard (%)" hint="Abort a run when more accounts than this disappear">
@@ -151,5 +157,92 @@ export function Settings() {
         </Button>
       </div>
     </div>
+  );
+}
+
+const EMAIL_STATUS_LABELS: Record<string, string> = {
+  not_configured: 'Not configured',
+  disabled: 'Disabled',
+  unverified: 'Configured — not verified',
+  verified: 'Verified',
+  env: 'Configured by environment',
+};
+
+function EmailCard() {
+  const navigate = useNavigate();
+  const [settings, setSettings] = useState<EmailSettings | null>(null);
+  const [open, setOpen] = useState(false);
+  const { data, loading, error, reload } = useAsync(() => emailApi.settings(), []);
+  useEffect(() => {
+    if (data) setSettings(data);
+  }, [data]);
+
+  const status = settings?.status ?? 'not_configured';
+  const tone =
+    status === 'verified'
+      ? 'emerald'
+      : status === 'env'
+        ? 'sky'
+        : status === 'disabled' || status === 'unverified'
+          ? 'amber'
+          : 'slate';
+
+  return (
+    <Card
+      title="Email"
+      description="SMTP settings and notification preferences. Certification notifications are delivered by mail."
+    >
+      {loading && !data ? (
+        <Skeleton className="h-16" />
+      ) : error ? (
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-slate-400">Status</dt>
+              <dd className="mt-1">
+                <Badge tone={tone} dot testId="email-status">
+                  {EMAIL_STATUS_LABELS[status] ?? status}
+                  {status === 'verified' && settings?.verified_at
+                    ? ` ${new Date(settings.verified_at).toLocaleDateString()}`
+                    : ''}
+                </Badge>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-slate-400">From</dt>
+              <dd className="mt-1 text-slate-700 dark:text-slate-300">
+                {settings?.from_email ?? '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-slate-400">Preset</dt>
+              <dd className="mt-1 text-slate-700 dark:text-slate-300">{settings?.preset ?? '—'}</dd>
+            </div>
+          </dl>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setOpen(true)} data-testid="email-configure">
+              Configure
+            </Button>
+            <Button variant="ghost" onClick={() => navigate('/email/log')} data-testid="email-log">
+              Delivery log
+            </Button>
+          </div>
+        </div>
+      )}
+      <EmailSettingsModal
+        open={open}
+        onClose={() => setOpen(false)}
+        onSaved={(saved) => {
+          setSettings(saved);
+          void reload();
+        }}
+        onOpenLog={() => {
+          setOpen(false);
+          navigate('/email/log');
+        }}
+      />
+    </Card>
   );
 }

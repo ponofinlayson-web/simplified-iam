@@ -17,6 +17,15 @@ import type {
   CampaignScope,
   CampaignStatus,
   Dashboard,
+  EmailMessageDetail,
+  EmailMessageList,
+  EmailNotificationSettings,
+  EmailPreset,
+  EmailPumpResult,
+  EmailSettings,
+  EmailSettingsPayload,
+  EmailTestConnectionResult,
+  EmailTestMessageResult,
   GenerateResult,
   Entitlement,
   EntitlementList,
@@ -303,5 +312,32 @@ export const catalogApi = {
   reload: () =>
     api.post<{ loaded: boolean; version: string; role_count: number; created: number; updated: number; retired: number; unchanged: number }>(
       '/api/catalog/reload',
+    ),
+};
+
+export const emailApi = {
+  settings: () => api.get<EmailSettings>('/api/email/settings'),
+  saveSettings: (body: EmailSettingsPayload) =>
+    api.put<EmailSettings>('/api/email/settings', body as unknown as Record<string, unknown>),
+  presets: () => api.get<EmailPreset[]>('/api/email/presets'),
+  testConnection: (body: EmailSettingsPayload) =>
+    api.post<EmailTestConnectionResult>(
+      '/api/email/test-connection',
+      body as unknown as Record<string, unknown>,
+    ),
+  testMessage: (to: string) =>
+    api.post<EmailTestMessageResult>('/api/email/test-message', { to }),
+  messages: (params?: { status?: string; template?: string; limit?: number; offset?: number }) =>
+    api.get<EmailMessageList>('/api/email/messages', params),
+  message: (id: number) => api.get<EmailMessageDetail>(`/api/email/messages/${id}`),
+  resend: (id: number) =>
+    api.post<{ id: number; status: string; attempts: number }>(`/api/email/messages/${id}/resend`),
+  pump: (limit = 50) => api.post<EmailPumpResult>(`/api/email/pump?limit=${limit}`),
+  notificationSettings: () =>
+    api.get<EmailNotificationSettings>('/api/email/notification-settings'),
+  saveNotificationSettings: (body: EmailNotificationSettings) =>
+    api.put<EmailNotificationSettings>(
+      '/api/email/notification-settings',
+      body as unknown as Record<string, unknown>,
     ),
 };
