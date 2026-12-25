@@ -24,6 +24,7 @@ import {
 import type { Column } from '../components/ui';
 import { DecisionBadge, ProgressBar, StatusBadge, formatDue } from '../components/campaigns/CampaignBits';
 import { ReassignModal } from '../components/campaigns/ReassignModal';
+import { ROLE_LABEL } from '../components/governance/RoutingCard';
 
 type TabKey = 'overview' | 'queue' | 'items' | 'report';
 
@@ -415,6 +416,29 @@ export function CampaignDetail() {
               <dt className="text-slate-500 dark:text-slate-400">Created by</dt>
               <dd className="font-medium text-slate-800 dark:text-slate-200">
                 {campaign.created_by || '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500 dark:text-slate-400">Revokes go to</dt>
+              <dd
+                className="font-medium text-slate-800 dark:text-slate-200"
+                data-testid="campaign-route-summary"
+              >
+                {(campaign.revoke_route ?? ['technician', 'source_owner', 'administrator'])
+                  .map((role) => ROLE_LABEL[role] ?? role)
+                  .join(' → ')}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500 dark:text-slate-400">Self-review</dt>
+              <dd className="font-medium text-slate-800 dark:text-slate-200">
+                {campaign.allow_self_review ? (
+                  'Allowed in this campaign'
+                ) : (
+                  <span className="text-amber-700 dark:text-amber-400">
+                    Locked — override needs an administrator
+                  </span>
+                )}
               </dd>
             </div>
           </dl>

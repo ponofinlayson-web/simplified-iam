@@ -639,6 +639,10 @@ export interface Campaign {
   created_at: string | null;
   updated_at: string | null;
   completed_at: string | null;
+  revoke_route: string[] | null;
+  route_other_identity_id: number | null;
+  allow_self_review: boolean;
+  reminder_policy: Record<string, unknown> | null;
   metrics: CampaignMetrics;
 }
 

@@ -166,7 +166,10 @@ export function RoutingCard() {
               placeholder={form.default_technician_name ?? 'Select identity'}
             />
           </Field>
-          <Field label="Max open per identity" hint="Refuse a new task above this many open tasks">
+          <Field
+            label="Max open per identity"
+            hint="A person at this many open tasks is skipped for new ones (the task goes to the next role). A manual reassign onto them is refused."
+          >
             <input
               type="number"
               min={1}

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search } from 'lucide-react';
-import { Button, Field, Input, Modal, Textarea, useToast } from '../ui';
-import { campaignsApi, identitiesApi, sourcesApi } from '../../api';
-import type { Campaign, Identity, Source } from '../../api/types';
+import { ArrowDown, ArrowUp, Search, Trash2 } from 'lucide-react';
+import { Button, Field, Input, Modal, Select, Textarea, Toggle, useToast } from '../ui';
+import { campaignsApi, identitiesApi, routingApi, sourcesApi } from '../../api';
+import type { Campaign, Identity, RoutingSettings, Source } from '../../api/types';
+import { IdentitySelect, ROLE_LABEL, ROUTE_ROLES } from '../governance/RoutingCard';
 
 interface Form {
   name: string;
@@ -13,6 +14,9 @@ interface Form {
   source_ids: number[];
   reviewer_identity_id: number | null;
   due_at: string;
+  revoke_route: string[] | null;
+  route_other_identity_id: number | null;
+  allow_self_review: boolean;
 }
 
 const EMPTY: Form = {
@@ -22,6 +26,9 @@ const EMPTY: Form = {
   source_ids: [],
   reviewer_identity_id: null,
   due_at: '',
+  revoke_route: null,
+  route_other_identity_id: null,
+  allow_self_review: false,
 };
 
 interface Estimate {
@@ -46,12 +53,23 @@ export function CampaignCreateModal({
   const [reviewerQuery, setReviewerQuery] = useState('');
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [saving, setSaving] = useState(false);
+  const [defaultRoute, setDefaultRoute] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
     setForm(EMPTY);
     setReviewerQuery('');
     setEstimate(null);
+    routingApi
+      .get()
+      .then((settings: RoutingSettings) => {
+        setDefaultRoute(settings.default_revoke_route);
+        setForm((current) => ({
+          ...current,
+          allow_self_review: settings.allow_self_review,
+        }));
+      })
+      .catch(() => setDefaultRoute([]));
     Promise.all([sourcesApi.list(), identitiesApi.list({ limit: 200 })])
       .then(([sourceList, identityList]) => {
         setSources(sourceList.items);
@@ -59,6 +77,12 @@ export function CampaignCreateModal({
       })
       .catch(() => toast('error', 'Could not load sources or identities'));
   }, [open, toast]);
+
+  const revokeRoute = form.revoke_route ?? defaultRoute;
+
+  function updateRevokeRoute(next: string[]) {
+    setForm((current) => ({ ...current, revoke_route: next }));
+  }
 
   const selectedReviewer = useMemo(
     () => identities.find((identity) => identity.id === form.reviewer_identity_id) ?? null,
@@ -124,6 +148,9 @@ export function CampaignCreateModal({
           all_sources: form.all_sources,
           source_ids: form.all_sources ? [] : form.source_ids,
         },
+        revoke_route: form.revoke_route ?? revokeRoute,
+        route_other_identity_id: form.route_other_identity_id,
+        allow_self_review: form.allow_self_review,
       });
       toast('success', 'Campaign created', `"${created.name}" is ready. Generate review items to begin.`);
       onCreated?.(created);
@@ -291,6 +318,104 @@ export function CampaignCreateModal({
               </span>
             </div>
           </Field>
+        </div>
+
+        <Field
+          label="Revokes go to"
+          hint="Who is asked to remove revoked access in this campaign. The default comes from Settings → Routing."
+        >
+          <ol className="flex flex-wrap items-center gap-2">
+            {revokeRoute.length === 0 ? (
+              <li className="text-xs text-slate-400">Empty — administrators</li>
+            ) : (
+              revokeRoute.map((role, index) => (
+                <li key={`${role}-${index}`} className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    {ROLE_LABEL[role] ?? role}
+                    <button
+                      type="button"
+                      className="ml-1 rounded p-0.5 text-slate-400 hover:text-rose-600"
+                      aria-label={`Remove ${role}`}
+                      onClick={() => updateRevokeRoute(revokeRoute.filter((_, i) => i !== index))}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                    {index > 0 ? (
+                      <button
+                        type="button"
+                        className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        aria-label={`Move ${role} up`}
+                        onClick={() => {
+                          const next = [...revokeRoute];
+                          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                          updateRevokeRoute(next);
+                        }}
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                    {index < revokeRoute.length - 1 ? (
+                      <button
+                        type="button"
+                        className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        aria-label={`Move ${role} down`}
+                        onClick={() => {
+                          const next = [...revokeRoute];
+                          [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                          updateRevokeRoute(next);
+                        }}
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </span>
+                  {index < revokeRoute.length - 1 ? <span className="text-slate-400">→</span> : null}
+                </li>
+              ))
+            )}
+            <Select
+              value=""
+              onChange={(event) => {
+                const role = event.target.value;
+                if (!role) return;
+                updateRevokeRoute([...revokeRoute, role]);
+              }}
+              className="w-44"
+              aria-label="Add role to revokes"
+            >
+              <option value="">Add role…</option>
+              {ROUTE_ROLES.filter((role) => !revokeRoute.includes(role)).map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABEL[role]}
+                </option>
+              ))}
+            </Select>
+          </ol>
+          {revokeRoute.includes('other') ? (
+            <div className="mt-2" data-testid="campaign-route-other">
+              <IdentitySelect
+                value={form.route_other_identity_id}
+                onChange={(id) => setForm((current) => ({ ...current, route_other_identity_id: id }))}
+                placeholder="Pick the identity for “Other”"
+                testId="campaign-route-other-select"
+              />
+            </div>
+          ) : null}
+        </Field>
+
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+          <div>
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Allow self-review</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Reviewers cannot certify their own access unless an administrator approves an override.
+              Turn this on only for this campaign.
+            </p>
+          </div>
+          <Toggle
+            checked={form.allow_self_review}
+            onChange={(checked) => setForm((current) => ({ ...current, allow_self_review: checked }))}
+            label="Allow self-review"
+          />
         </div>
       </div>
     </Modal>
