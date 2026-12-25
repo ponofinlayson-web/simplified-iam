@@ -22,10 +22,11 @@ completed, cancelled).
   `SIA_SMTP_*` (`source = env`, read-only in the modal, *Test connection* and *Send test email*
   still work). Saving in the UI creates the DB row; the new admin-only
   `DELETE /api/email/settings` ("Reset to environment") removes it again.
-- **12 provider presets** in `app/services/email/presets.py` (Microsoft 365, Gmail, Google
-  Workspace relay, Amazon SES, SendGrid, Mailgun, Postmark, Brevo, Zoho, Yahoo/AOL, self-hosted
-  relay, local Mailpit) that **pre-fill only** — every field stays editable. Each carries the
-  vendor note and a link to the vendor's current documentation.
+- **12 provider presets + Custom** in `app/services/email/presets.py` (Microsoft 365, Gmail,
+  Google Workspace relay, Amazon SES, SendGrid, Mailgun, Postmark, Brevo, Zoho, Yahoo/AOL,
+  self-hosted relay, local Mailpit, plus a blank Custom entry) that **pre-fill only** — every
+  field stays editable. Each carries the vendor note and a link to the vendor's current
+  documentation.
 - **Sender** (`app/services/email/sender.py`, stdlib `smtplib` + `email.message.EmailMessage`):
   blocking I/O off the event loop, per-operation timeout, an `SSLContext` built from
   `verify_tls` + `tls_ca_pem`, **fail-closed STARTTLS**, implicit TLS for `ssl`, `login()` for
