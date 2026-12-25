@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Building2, Layers, Mail, MapPin, UserRound } from 'lucide-react';
-import { identitiesApi, sourcesApi } from '../api';
-import type { Identity } from '../api/types';
+import { Building2, Database, Layers, Lock, Mail, MapPin, UserRound, UserRoundCog } from 'lucide-react';
+import { identitiesApi, precedenceApi, sourcesApi } from '../api';
+import type { Identity, IdentityAttributeSource } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, EmptyState, PageSkeleton, Skeleton, statusTone, Tabs, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 import { Avatar } from './Identities';
+import { ManagerModal } from '../components/identities/ManagerModal';
+import { useAuth } from '../auth/AuthContext';
 
 type TabKey = 'accounts' | 'access' | 'timeline';
 
@@ -15,7 +17,9 @@ export function IdentityDetail() {
   const identityId = Number(id);
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [tab, setTab] = useState<TabKey>('accounts');
+  const [managerOpen, setManagerOpen] = useState(false);
 
   const identity = useAsync(() => identitiesApi.get(identityId), [identityId]);
   const accounts = useAsync(() => identitiesApi.accounts(identityId), [identityId]);
@@ -23,6 +27,12 @@ export function IdentityDetail() {
   const profiles = useAsync(() => identitiesApi.accessProfiles(identityId), [identityId]);
   const timeline = useAsync(() => identitiesApi.timeline(identityId), [identityId]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
+  const provenance = useAsync(() => precedenceApi.attributeSource(identityId), [identityId]);
+  const managers = useAsync(
+    () => (identity.data?.manager_identity_id ? identitiesApi.get(identity.data.manager_identity_id) : Promise.resolve(null)),
+    [identity.data?.manager_identity_id],
+    { enabled: Boolean(identity.data?.manager_identity_id) },
+  );
 
   const deleteIdentity = async () => {
     if (!window.confirm('Delete this identity? Its accounts become uncorrelated.')) return;
@@ -106,15 +116,52 @@ export function IdentityDetail() {
                 {data.department ? <span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-slate-400" /> {data.department}</span> : null}
                 {data.title ? <span className="flex items-center gap-1.5"><UserRound className="h-3.5 w-3.5 text-slate-400" /> {data.title}</span> : null}
                 {data.location ? <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-slate-400" /> {data.location}</span> : null}
+                <span className="flex items-center gap-1.5" data-testid="identity-manager-line">
+                  <UserRound className="h-3.5 w-3.5 text-slate-400" />
+                  {managers.data ? (
+                    <Link to={`/identities/${managers.data.id}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                      {managers.data.display_name ?? managers.data.username}
+                    </Link>
+                  ) : (
+                    <span className="text-slate-400">No manager</span>
+                  )}
+                  {data.manager_locked ? (
+                    <Badge tone="amber" className="ml-1" testId="identity-manager-locked">
+                      <Lock className="mr-1 h-3 w-3" /> locked
+                    </Badge>
+                  ) : null}
+                </span>
               </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={() => navigate('/identities')}>Back</Button>
+            <Button
+              variant="secondary"
+              icon={<UserRoundCog className="h-4 w-4" />}
+              onClick={() => setManagerOpen(true)}
+              disabled={!(user?.role === 'admin')}
+              data-testid="identity-set-manager"
+            >
+              Manager
+            </Button>
             <Button variant="danger" onClick={() => void deleteIdentity()}>Delete</Button>
           </div>
         </div>
       </Card>
+
+      <ProvenanceCard provenance={provenance.data} identity={data} manager={managers.data} loading={provenance.loading} />
+
+      <ManagerModal
+        identity={data}
+        open={managerOpen}
+        onClose={() => setManagerOpen(false)}
+        onSaved={() => {
+          void identity.reload();
+          void provenance.reload();
+          void managers.reload();
+        }}
+      />
 
       <Tabs<TabKey>
         defaultTab="accounts"
@@ -200,5 +247,112 @@ export function IdentityDetail() {
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Where this identity's attributes come from: the winning authoritative source (by rank),
+ * which fields it supplies, and which fields an administrator set by hand (locked).
+ */
+function ProvenanceCard({
+  provenance,
+  identity,
+  manager,
+  loading,
+}: {
+  provenance: IdentityAttributeSource | null;
+  identity: Identity;
+  manager: Identity | null;
+  loading: boolean;
+}) {
+  return (
+    <Card title="Provenance" description="Which source supplies this identity's attributes (strict top-wins)" padded={false} data-testid="provenance-card">
+      {loading && !provenance ? (
+        <div className="p-5"><Skeleton className="h-16" /></div>
+      ) : provenance && provenance.source_id !== null ? (
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-w-0">
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Attribute source</dt>
+            <dd className="mt-1 flex items-center gap-1.5 font-medium text-slate-900 dark:text-slate-100" data-testid="provenance-source">
+              <Database className="h-3.5 w-3.5 text-indigo-500" />
+              <Link to={`/sources/${provenance.source_id}`} className="truncate hover:text-indigo-600 hover:underline dark:hover:text-indigo-400">
+                {provenance.source_name ?? `Source #${provenance.source_id}`}
+              </Link>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Rank</dt>
+            <dd className="mt-1 text-slate-700 dark:text-slate-300">
+              {provenance.rank !== null ? `#${provenance.rank} in precedence` : '—'}
+              <span className="ml-2">
+                <Badge tone={provenance.authoritative ? 'emerald' : 'slate'}>
+                  {provenance.authoritative ? 'Authoritative' : 'Not authoritative'}
+                </Badge>
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Fields supplied</dt>
+            <dd className="mt-1 flex flex-wrap gap-1" data-testid="provenance-fields">
+              {(provenance.fields.length ? provenance.fields : ['(none)']).map((field) => (
+                <Badge key={field} tone="slate" className="font-mono text-[11px]">{field}</Badge>
+              ))}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Set by hand</dt>
+            <dd className="mt-1 flex flex-wrap gap-1" data-testid="provenance-manual">
+              {provenance.manual_fields.length === 0 ? (
+                <span className="text-slate-400">Nothing — fully authoritative</span>
+              ) : (
+                provenance.manual_fields.map((field) => (
+                  <Badge key={field} tone="amber" className="font-mono text-[11px]">
+                    <Lock className="mr-1 h-3 w-3" />{field}
+                  </Badge>
+                ))
+              )}
+            </dd>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Manager</dt>
+            <dd className="mt-1 text-slate-700 dark:text-slate-300" data-testid="provenance-manager">
+              {manager ? (
+                <>
+                  <Link to={`/identities/${manager.id}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                    {manager.display_name ?? manager.username}
+                  </Link>
+                  <span className="text-slate-400"> · </span>
+                  {identity.manager_locked ? (
+                    <span className="text-amber-700 dark:text-amber-300">set by hand (locked); sync will not replace it</span>
+                  ) : (
+                    <span className="text-slate-500 dark:text-slate-400">from {provenance.source_name ?? 'the authoritative source'}</span>
+                  )}
+                </>
+              ) : (
+                <span className="text-slate-400">No manager</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <div className="px-5 py-4 text-sm text-slate-500 dark:text-slate-400" data-testid="provenance-manual-only">
+          <p>
+            No authoritative source supplies this identity.{' '}
+            {provenance?.manual_fields.length ? (
+              <>
+                Fields set by hand:{' '}
+                {provenance.manual_fields.map((field) => (
+                  <Badge key={field} tone="amber" className="mr-1 font-mono text-[11px]">
+                    <Lock className="mr-1 h-3 w-3" />{field}
+                  </Badge>
+                ))}
+              </>
+            ) : (
+              'It was created manually and is not claimed by any authoritative source.'
+            )}
+          </p>
+        </div>
+      )}
+    </Card>
   );
 }

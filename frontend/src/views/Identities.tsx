@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
-import { identitiesApi, sourcesApi } from '../api';
+import { ArrowDownWideNarrow, Lock, UserPlus } from 'lucide-react';
+import { identitiesApi, precedenceApi, sourcesApi } from '../api';
 import type { Identity } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, DataTable, Modal, PageSkeleton, Select, statusTone, Field, Input, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../hooks/useAsync';
+import { ManagerModal } from '../components/identities/ManagerModal';
+import { PrecedenceModal } from '../components/identities/PrecedenceModal';
 
 const STATES = ['active', 'inactive', 'leave', 'prehire', 'terminated'];
 
@@ -41,9 +43,18 @@ export function Identities() {
   const [state, setState] = useState('');
   const [source, setSource] = useState('');
   const [creating, setCreating] = useState(false);
+  const [precedenceOpen, setPrecedenceOpen] = useState(false);
+  const [managerTarget, setManagerTarget] = useState<Identity | null>(null);
 
   const identities = useAsync(() => identitiesApi.list({ q: query || undefined, lifecycle_state: state || undefined, source_id: source ? Number(source) : undefined, limit: 200 }), [query, state, source]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
+  const precedence = useAsync(() => precedenceApi.get(), []);
+
+  const managerNames = useMemo(() => {
+    const map = new Map<number, Identity>();
+    for (const row of identities.data?.items ?? []) map.set(row.id, row);
+    return map;
+  }, [identities.data]);
 
   const columns = useMemo<Column<Identity>[]>(
     () => [
@@ -65,7 +76,52 @@ export function Identities() {
       },
       { key: 'username', header: 'Username', sortValue: (row) => row.username, render: (row) => <span className="font-mono text-xs">{row.username}</span> },
       { key: 'email', header: 'Email', sortValue: (row) => row.email ?? '', render: (row) => row.email ?? '—' },
+      {
+        key: 'manager',
+        header: 'Manager',
+        sortValue: (row) => managerNames.get(row.manager_identity_id ?? -1)?.display_name ?? '',
+        render: (row) => {
+          const manager = row.manager_identity_id !== null ? managerNames.get(row.manager_identity_id) : undefined;
+          return (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setManagerTarget(row);
+              }}
+              disabled={!isAdmin}
+              className="group inline-flex max-w-[220px] items-center gap-1.5 rounded text-left text-sm text-slate-700 hover:text-indigo-600 disabled:hover:text-slate-700 dark:text-slate-300 dark:hover:text-indigo-400"
+              title={isAdmin ? 'Set or lock the manager' : 'Managers can be set by administrators'}
+              data-testid="manager-cell"
+            >
+              <span className="truncate">{manager ? manager.display_name ?? manager.username : '—'}</span>
+              {row.manager_locked ? (
+                <Lock className="h-3 w-3 shrink-0 text-amber-500" aria-label="Manager locked" />
+              ) : null}
+            </button>
+          );
+        },
+      },
       { key: 'department', header: 'Department', sortValue: (row) => row.department ?? '', render: (row) => row.department ?? '—' },
+      {
+        key: 'source',
+        header: 'Attributes from',
+        sortValue: (row) => row.attribute_source_name ?? '',
+        render: (row) =>
+          row.attribute_source_name ? (
+            <Link
+              to={`/sources/${row.attribute_source_id}`}
+              onClick={(event) => event.stopPropagation()}
+              className="link"
+              title="Authoritative source supplying this identity's attributes"
+              data-testid="attribute-source-cell"
+            >
+              {row.attribute_source_name}
+            </Link>
+          ) : (
+            <span className="text-slate-400">manual</span>
+          ),
+      },
       {
         key: 'state',
         header: 'Lifecycle',
@@ -76,9 +132,8 @@ export function Identities() {
           </Badge>
         ),
       },
-      { key: 'accounts', header: 'Accounts', sortValue: (row) => row.account_count, render: (row) => row.account_count },
     ],
-    [],
+    [managerNames, isAdmin],
   );
 
   return (
@@ -88,10 +143,31 @@ export function Identities() {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Identities</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">People in your organization, correlated from authoritative sources.</p>
         </div>
-        <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setCreating(true)} disabled={!isAdmin}>
-          New identity
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            icon={<ArrowDownWideNarrow className="h-4 w-4" />}
+            onClick={() => setPrecedenceOpen(true)}
+            disabled={!isAdmin}
+            data-testid="open-precedence"
+          >
+            Precedence
+          </Button>
+          <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setCreating(true)} disabled={!isAdmin}>
+            New identity
+          </Button>
+        </div>
       </div>
+
+      {precedence.data ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400" data-testid="precedence-summary">
+          <ArrowDownWideNarrow className="h-3.5 w-3.5 text-indigo-500" />
+          <span>
+            Authoritative order: <span className="font-medium text-slate-700 dark:text-slate-200">{precedence.data.order.map((item) => item.name).join(' › ') || 'none yet'}</span>
+          </span>
+          <span>· strict top-wins</span>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" className="input w-64" placeholder="Search name, username, email…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search identities" />
@@ -135,6 +211,23 @@ export function Identities() {
       )}
 
       <CreateIdentityModal open={creating} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); void identities.reload(); toast('success', 'Identity created'); }} />
+      <ManagerModal
+        identity={managerTarget}
+        open={managerTarget !== null}
+        onClose={() => setManagerTarget(null)}
+        onSaved={() => {
+          void identities.reload();
+          void precedence.reload();
+        }}
+      />
+      <PrecedenceModal
+        open={precedenceOpen}
+        onClose={() => setPrecedenceOpen(false)}
+        onApplied={() => {
+          void identities.reload();
+          void precedence.reload();
+        }}
+      />
     </div>
   );
 }

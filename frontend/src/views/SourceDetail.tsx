@@ -22,6 +22,7 @@ import type {
 } from '../api/types';
 import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
 import { WebApiConfigCard } from '../components/webapi/WebApiConfigCard';
+import { IdentitySelect } from '../components/governance/RoutingCard';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -627,11 +628,15 @@ function SourceSettings({
   const [guard, setGuard] = useState(source.delete_guard_percent);
   const [active, setActive] = useState(source.is_active);
   const [authoritative, setAuthoritative] = useState(source.is_authoritative);
+  const [ownerId, setOwnerId] = useState<number | null>(source.owner_identity_id);
+  const [technicianId, setTechnicianId] = useState<number | null>(source.technician_identity_id ?? null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const isAdmin = user?.role === 'admin';
 
   const save = async () => {
     setSaving(true);
+    setError(null);
     try {
       await sourcesApi.update(source.id, {
         name,
@@ -640,8 +645,12 @@ function SourceSettings({
         delete_guard_percent: guard,
         is_active: active,
         is_authoritative: authoritative,
+        owner_identity_id: ownerId,
+        technician_identity_id: technicianId,
       });
       onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the source');
     } finally {
       setSaving(false);
     }
@@ -655,6 +664,12 @@ function SourceSettings({
         </Field>
         <Field label="Sync interval (minutes)" hint="Empty = manual only">
           <Input type="number" min={5} value={interval} onChange={(event) => setInterval(event.target.value)} disabled={!isAdmin} />
+        </Field>
+        <Field label="Owner" hint="Accountable for this source; fallback for reviews about it">
+          <IdentitySelect value={ownerId} onChange={setOwnerId} disabled={!isAdmin} testId="source-owner" />
+        </Field>
+        <Field label="Technician" hint="Carries out revokes for this source; empty = default technician">
+          <IdentitySelect value={technicianId} onChange={setTechnicianId} disabled={!isAdmin} testId="source-technician" />
         </Field>
         <Field label="Description" className="sm:col-span-2">
           <Textarea value={description} onChange={(event) => setDescription(event.target.value)} disabled={!isAdmin} />
@@ -677,9 +692,12 @@ function SourceSettings({
         <Button variant="danger" onClick={onDelete} disabled={!isAdmin} icon={<Trash2 className="h-4 w-4" />}>
           Delete source
         </Button>
-        <Button loading={saving} onClick={() => void save()} disabled={!isAdmin}>
-          Save changes
-        </Button>
+        <div className="flex items-center gap-3">
+          {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
+          <Button loading={saving} onClick={() => void save()} disabled={!isAdmin} data-testid="source-settings-save">
+            Save changes
+          </Button>
+        </div>
       </div>
     </Card>
   );

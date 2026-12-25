@@ -153,6 +153,17 @@ async def test_precedence_top_source_supplies_all_attributes(client: AsyncClient
     carol = await _identity(client, "Carol")
     assert carol["attribute_source_id"] == hr["id"]
 
+    # The identity detail provenance card: winning source, rank, fields, manual fields.
+    provenance = (
+        await client.get(f"/api/identities/precedence/source/{bob['id']}")
+    ).json()
+    assert provenance["source_id"] == hr["id"]
+    assert provenance["source_name"] == "HR feed"
+    assert provenance["rank"] == 1
+    assert provenance["authoritative"] is True
+    assert "department" in provenance["fields"]
+    assert provenance["manual_fields"] == []
+
 
 async def test_precedence_low_source_sync_never_writes_attributes(client: AsyncClient):
     await _login(client)

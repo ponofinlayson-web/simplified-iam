@@ -208,6 +208,10 @@ export interface Source {
   account_count: number;
   entitlement_count: number;
   identity_profile_id: number | null;
+  owner_name?: string | null;
+  technician_identity_id?: number | null;
+  technician_name?: string | null;
+  technician_email?: string | null;
 }
 
 export interface SourceList {
@@ -279,6 +283,9 @@ export interface Identity {
   created_at: string | null;
   updated_at: string | null;
   account_count: number;
+  attribute_source_id?: number | null;
+  attribute_source_name?: string | null;
+  manager_locked?: boolean;
 }
 
 export interface IdentityList {
@@ -655,6 +662,14 @@ export interface CampaignItem {
   decided_at: string | null;
   decided_by: string | null;
   created_at: string | null;
+  assignee_identity_id?: number | null;
+  assignee_name?: string | null;
+  self_review_locked?: boolean;
+  reassigned_from_identity_id?: number | null;
+  reassigned_by?: string | null;
+  reassigned_at?: string | null;
+  reassignment_reason?: string | null;
+  override_id?: number | null;
 }
 
 export interface ReviewQueueEntry {
@@ -827,4 +842,304 @@ export interface EmailPumpResult {
   failed: number;
   retried: number;
   cancelled: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase H — identity precedence, routing, certification independence, remediation, policies
+// ---------------------------------------------------------------------------------------------
+
+export interface PrecedenceSource {
+  id: number;
+  name: string;
+  source_type: string;
+  rank: number;
+  account_count: number;
+  identities: number;
+  has_profile: boolean;
+  profile_name: string | null;
+}
+
+export interface PrecedenceOut {
+  order: PrecedenceSource[];
+  source_ids: number[];
+  authoritative_missing_profile: PrecedenceSource[];
+  non_authoritative: PrecedenceSource[];
+  updated_by: string | null;
+  updated_at: string | null;
+  total_identities: number;
+  unclaimed_identities: number;
+}
+
+export interface PrecedenceImpactSample {
+  identity_id: number;
+  username: string;
+  display_name: string | null;
+  from_source_id: number | null;
+  to_source_id: number | null;
+  manager: Record<string, unknown> | null;
+  fields: string[] | null;
+}
+
+export interface PrecedenceImpact {
+  order: number[];
+  source_ids: number[];
+  attribute_source_changed: number;
+  manager_changed: number;
+  value_changes: number;
+  identities_affected: number;
+  unchanged: boolean;
+  sample: PrecedenceImpactSample[];
+}
+
+export interface PrecedenceRecompute {
+  identities: number;
+  attribute_source_changed: number;
+  manager_changed: number;
+  value_changes: number;
+  changes: Record<string, unknown>[];
+}
+
+export interface PrecedenceApplied extends PrecedenceOut {
+  recompute: PrecedenceRecompute;
+}
+
+export interface IdentityAttributeSource {
+  identity_id: number;
+  source_id: number | null;
+  source_name: string | null;
+  rank: number | null;
+  authoritative: boolean;
+  fields: string[];
+  manual_fields: string[];
+}
+
+export type RouteRole = 'manager' | 'source_owner' | 'technician' | 'administrator' | 'other';
+
+export interface RoutingSettings {
+  default_revoke_route: string[];
+  default_approval_route: string[];
+  default_fulfilment_route: string[];
+  default_technician_identity_id: number | null;
+  default_technician_name: string | null;
+  fallback_to_admins: boolean;
+  allow_self_review: boolean;
+  allow_on_behalf: boolean;
+  require_justification: boolean;
+  max_open_per_identity: number;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface RoutingSettingsPayload {
+  default_revoke_route: string[];
+  default_approval_route: string[];
+  default_fulfilment_route: string[];
+  default_technician_identity_id: number | null;
+  fallback_to_admins: boolean;
+  allow_self_review: boolean;
+  allow_on_behalf: boolean;
+  require_justification: boolean;
+  max_open_per_identity: number;
+}
+
+export interface RoutePreview {
+  role: string | null;
+  identity_id: number | null;
+  identity_name: string | null;
+  is_admin_fallback: boolean;
+  roles_tried: string[];
+  skipped: { role: string; reason: string }[];
+}
+
+export interface RoutingIdentity {
+  id: number;
+  name: string;
+  username: string;
+  email: string | null;
+  role: string;
+}
+
+export type ReassignTarget = 'manager' | 'source_owner' | 'technician' | 'other';
+
+export interface ReassignPayload {
+  item_ids: number[];
+  target_role: ReassignTarget;
+  target_identity_id?: number | null;
+  reason: string;
+}
+
+export interface ReassignResult {
+  reassigned: number;
+  items: {
+    id: number;
+    assignee_identity_id: number | null;
+    reassigned_from_identity_id: number | null;
+  }[];
+}
+
+export interface OverrideRequest {
+  reference_type?: 'campaign_item' | 'access_request_approval';
+  reference_id: number;
+  reason: string;
+  requested_for_identity_id?: number | null;
+}
+
+export interface SelfReviewOverride {
+  id: number;
+  reference_type: string;
+  reference_id: number;
+  campaign_id: number | null;
+  requested_for_identity_id: number | null;
+  requested_for_name: string | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | string;
+  requested_by: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+}
+
+export interface OverrideList {
+  items: SelfReviewOverride[];
+  total: number;
+}
+
+export type TaskStatus = 'open' | 'done' | 'detected' | 'cancelled' | string;
+
+export interface RemediationTask {
+  id: number;
+  kind: string;
+  status: TaskStatus;
+  verification: string;
+  campaign_id: number | null;
+  campaign_name: string | null;
+  campaign_item_id: number | null;
+  identity_id: number;
+  identity_name: string | null;
+  identity_username: string | null;
+  identity_email: string | null;
+  entitlement_id: number;
+  entitlement_name: string | null;
+  entitlement_type: string | null;
+  source_id: number | null;
+  source_name: string | null;
+  assignee_identity_id: number | null;
+  assignee_name: string | null;
+  route_used: { role?: string; roles_tried?: string[]; skipped?: unknown[]; [key: string]: unknown };
+  decided_by: string | null;
+  decided_at: string | null;
+  decided_comment: string | null;
+  done_by: string | null;
+  done_at: string | null;
+  done_note: string | null;
+  detected_at: string | null;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  cancel_note: string | null;
+  last_verified_at: string | null;
+  created_at: string;
+  accounts: { identity_id?: number; account_id?: number; native_id?: string; still_present?: boolean }[];
+}
+
+export interface TaskList {
+  items: RemediationTask[];
+  total: number;
+  counts: Record<string, number>;
+}
+
+export interface MyTasks {
+  identity_id: number | null;
+  tasks: RemediationTask[];
+  reviews: {
+    id: number;
+    campaign_id: number;
+    campaign_name: string | null;
+    identity_id: number;
+    entitlement_id: number;
+    reassignment_reason: string | null;
+  }[];
+  locked: number;
+}
+
+export type RepeatUnit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months';
+
+export interface NotificationPolicy {
+  event_key: string;
+  label: string;
+  enabled: boolean;
+  repeat_every: number;
+  repeat_unit: RepeatUnit;
+  repeat_label: string;
+  max_repeats: number | null;
+  max_label: string;
+  escalate_after_repeats: number | null;
+  escalate_label: string;
+  subject: string;
+  intro_text: string;
+  default_subject: string;
+  default_intro_text: string;
+}
+
+export interface NotificationPolicyPayload {
+  enabled: boolean;
+  repeat_every: number;
+  repeat_unit: RepeatUnit;
+  max_repeats: number | null;
+  escalate_after_repeats: number | null;
+  subject: string;
+  intro_text: string;
+}
+
+export interface NotificationTemplate {
+  event_key: string;
+  subject: string;
+  intro_text: string;
+}
+
+export interface ReminderState {
+  id: number;
+  event_key: string;
+  reference_type: string;
+  reference_id: string | number;
+  recipient_user_id: number | null;
+  recipient_username: string | null;
+  occurrence: number;
+  first_sent_at: string | null;
+  last_sent_at: string | null;
+  next_due_at: string | null;
+  escalated_at: string | null;
+  closed_at: string | null;
+}
+
+export interface ReminderStateList {
+  items: ReminderState[];
+  total: number;
+}
+
+export interface ScanResult {
+  sent: number;
+  escalations: number;
+  campaigns: number;
+  tasks: number;
+  overrides: number;
+  closed?: number;
+}
+
+export interface NotificationItem {
+  id: number;
+  kind: string;
+  title: string;
+  body: string;
+  reference_type: string | null;
+  reference_id: string | null;
+  link: string | null;
+  created_at: string | null;
+  read_at: string | null;
+}
+
+export interface NotificationInbox {
+  items: NotificationItem[];
+  total: number;
+  unread: number;
 }

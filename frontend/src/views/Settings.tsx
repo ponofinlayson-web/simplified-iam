@@ -7,6 +7,7 @@ import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, Card, Field, Input, PageSkeleton, Skeleton, Toggle, useToast } from '../components/ui';
 import { EmailSettingsModal } from '../components/email/EmailSettingsModal';
+import { RoutingCard } from '../components/governance/RoutingCard';
 import { emailApi } from '../api';
 import type { EmailSettings } from '../api/types';
 
@@ -118,6 +119,8 @@ export function Settings() {
       </Card>
 
       <EmailCard />
+
+      <RoutingCard />
 
       <Card title="Aggregation">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

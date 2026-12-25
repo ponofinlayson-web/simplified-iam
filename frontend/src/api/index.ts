@@ -46,6 +46,29 @@ import type {
   UncorrelatedAccount,
   User,
   WebApiPreview,
+  IdentityAttributeSource,
+  MyTasks,
+  NotificationInbox,
+  NotificationPolicy,
+  NotificationPolicyPayload,
+  NotificationTemplate,
+  OverrideList,
+  OverrideRequest,
+  PrecedenceApplied,
+  PrecedenceImpact,
+  PrecedenceOut,
+  PrecedenceRecompute,
+  ReassignResult,
+  RemediationTask,
+  ReminderStateList,
+  ReassignTarget,
+  RoutePreview,
+  RoutingIdentity,
+  RoutingSettings,
+  RoutingSettingsPayload,
+  ScanResult,
+  SelfReviewOverride,
+  TaskList,
 } from './types';
 
 export interface ListParams extends Query {
@@ -160,6 +183,11 @@ export const identitiesApi = {
   create: (body: Record<string, unknown>) => api.post<Identity>('/api/identities', body),
   update: (id: number, body: Record<string, unknown>) =>
     api.put<Identity>(`/api/identities/${id}`, body),
+  setManager: (id: number, managerIdentityId: number | null, locked: boolean) =>
+    api.put<Identity>(`/api/identities/${id}`, {
+      manager_identity_id: managerIdentityId,
+      manager_locked: locked,
+    }),
   remove: (id: number) => api.delete<void>(`/api/identities/${id}`),
   accounts: (id: number) => api.get<import('./types').AccountSummary[]>(`/api/identities/${id}/accounts`),
   entitlements: (id: number) => api.get<IdentityEntitlement[]>(`/api/identities/${id}/entitlements`),
@@ -239,6 +267,12 @@ export const reviewsApi = {
       decision,
       comment,
     }),
+  reassign: (body: {
+    item_ids: number[];
+    target_role: 'manager' | 'source_owner' | 'technician' | 'other';
+    target_identity_id?: number | null;
+    reason: string;
+  }) => api.post<ReassignResult>('/api/reviews/reassign', body as unknown as Record<string, unknown>),
 };
 
 export const syncsApi = {
@@ -342,4 +376,104 @@ export const emailApi = {
       '/api/email/notification-settings',
       body as unknown as Record<string, unknown>,
     ),
+};
+
+// ---------------------------------------------------------------------------------------------
+// Phase H
+// ---------------------------------------------------------------------------------------------
+
+export const precedenceApi = {
+  get: () => api.get<PrecedenceOut>('/api/identities/precedence'),
+  preview: (source_ids: number[], confirm = false) =>
+    api.post<PrecedenceImpact>('/api/identities/precedence/preview', {
+      source_ids,
+      confirm,
+    }),
+  apply: (source_ids: number[]) =>
+    api.put<PrecedenceApplied>('/api/identities/precedence', { source_ids, confirm: true }),
+  recompute: () => api.post<PrecedenceRecompute>('/api/identities/recompute'),
+  attributeSource: (identityId: number) =>
+    api.get<IdentityAttributeSource>(`/api/identities/precedence/source/${identityId}`),
+};
+
+export const routingApi = {
+  get: () => api.get<RoutingSettings>('/api/settings/routing'),
+  update: (body: RoutingSettingsPayload) =>
+    api.put<RoutingSettings>('/api/settings/routing', body as unknown as Record<string, unknown>),
+  preview: (body: {
+    route: string[];
+    identity_id: number;
+    source_id?: number | null;
+    exclude_identity_id?: number | null;
+    other_identity_id?: number | null;
+  }) => api.post<RoutePreview>('/api/settings/routing/preview', body),
+  identities: (q?: string) => api.get<RoutingIdentity[]>('/api/settings/routing/identities', { q }),
+};
+
+export const overridesApi = {
+  list: (params?: { status?: string; limit?: number; offset?: number }) =>
+    api.get<OverrideList>('/api/overrides', params),
+  request: (body: OverrideRequest) =>
+    api.post<SelfReviewOverride>('/api/overrides', body as unknown as Record<string, unknown>),
+  decide: (overrideId: number, approve: boolean, note?: string) =>
+    api.post<SelfReviewOverride>(`/api/overrides/${overrideId}/decide`, { approve, note: note || null }),
+};
+
+export const remediationApi = {
+  list: (params?: {
+    status?: string;
+    kind?: string;
+    source_id?: number;
+    assignee?: number;
+    q?: string;
+    mine?: boolean;
+    limit?: number;
+    offset?: number;
+  }) => api.get<TaskList>('/api/remediation', params),
+  get: (id: number) => api.get<RemediationTask>(`/api/remediation/${id}`),
+  my: () => api.get<MyTasks>('/api/remediation/my'),
+  backfill: () => api.post<{ created: number; skipped?: number }>('/api/remediation/backfill'),
+  exportCsvUrl: (params?: { status?: string; assignee?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.status) search.set('status', params.status);
+    if (params?.assignee) search.set('assignee', String(params.assignee));
+    const query = search.toString();
+    return `/api/remediation/export.csv${query ? `?${query}` : ''}`;
+  },
+  done: (id: number, note: string) =>
+    api.post<RemediationTask>(`/api/remediation/${id}/done`, { note }),
+  reassign: (id: number, body: { target_role: ReassignTarget; target_identity_id?: number | null; reason: string }) =>
+    api.post<RemediationTask>(`/api/remediation/${id}/reassign`, body as unknown as Record<string, unknown>),
+  cancel: (id: number, note: string) =>
+    api.post<RemediationTask>(`/api/remediation/${id}/cancel`, { note }),
+};
+
+export const policiesApi = {
+  list: () => api.get<NotificationPolicy[]>('/api/notifications/policies'),
+  update: (eventKey: string, body: NotificationPolicyPayload) =>
+    api.put<NotificationPolicy>(
+      `/api/notifications/policies/${eventKey}`,
+      body as unknown as Record<string, unknown>,
+    ),
+  reset: (eventKey?: string) =>
+    api.post<NotificationPolicy[]>(
+      eventKey ? `/api/notifications/policies/${eventKey}/reset` : '/api/notifications/policies/reset',
+    ),
+  templates: () => api.get<NotificationTemplate[]>('/api/notifications/templates'),
+  updateTemplate: (eventKey: string, body: { subject: string; intro_text: string }) =>
+    api.put<NotificationTemplate>(`/api/notifications/templates/${eventKey}`, body),
+  resetTemplates: () => api.post<NotificationTemplate[]>('/api/notifications/templates/reset'),
+  states: (params?: { event_key?: string; open?: boolean; limit?: number; offset?: number }) =>
+    api.get<ReminderStateList>('/api/notifications/states', params),
+  scan: () => api.post<ScanResult>('/api/notifications/scan'),
+  preview: (body: { subject: string; intro_text: string }) =>
+    api.post<{ subject: string; intro: string }>('/api/notifications/preview', body),
+};
+
+export const notificationsApi = {
+  inbox: (params?: { unread_only?: boolean; limit?: number; offset?: number }) =>
+    api.get<NotificationInbox>('/api/notifications/inbox', params),
+  unreadCount: () => api.get<{ unread: number }>('/api/notifications/unread-count'),
+  markRead: (ids?: number[]) =>
+    api.post<{ unread: number }>('/api/notifications/read', ids ? { ids } : {}),
 };

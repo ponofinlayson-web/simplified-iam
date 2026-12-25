@@ -231,9 +231,34 @@ async def identity_attribute_source(
         if identity.attribute_source_id
         else None
     )
+    rank: int | None = None
+    fields: list[str] = []
+    if source is not None:
+        rank_map = await precedence.precedence_rank(db)
+        rank = rank_map.get(source.id)
+        profile = (
+            await db.scalar(select(IdentityProfile).where(IdentityProfile.source_id == source.id))
+            if source is not None
+            else None
+        )
+        if profile is not None:
+            fields = [
+                str(mapping.get("identity_attr"))
+                for mapping in profile.attribute_mappings or []
+                if mapping.get("identity_attr")
+                and mapping.get("identity_attr") != "username"
+                and mapping.get("identity_attr") in precedence.MAPPED_IDENTITY_FIELDS
+            ]
     return {
         "identity_id": identity.id,
         "attribute_source_id": identity.attribute_source_id,
         "attribute_source_name": source.name if source else None,
         "manager_locked": identity.manager_locked,
+        "source_id": source.id if source else None,
+        "source_name": source.name if source else None,
+        "rank": rank,
+        "authoritative": bool(source and source.is_authoritative),
+        "fields": fields,
+        # Only the manager can be locked by hand; everything else follows the winning source.
+        "manual_fields": ["manager"] if identity.manager_locked else [],
     }
