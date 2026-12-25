@@ -732,6 +732,46 @@ async def test_override_rejected_keeps_item_locked(client: AsyncClient):
     assert still.status_code == 403, still.text
 
 
+async def test_override_rejected_then_requested_again_replaces_the_row(client: AsyncClient):
+    """The ledger keeps one row per reference: a decided request is replaced, never a 500."""
+    await _login(client)
+    await _two_sources(client)
+    alice = await _identity(client, "Alice")
+    campaign = await _campaign(client, reviewer_id=alice["id"])
+    items = await _items(client, campaign["id"])
+    target = next(row for row in items if row["identity_id"] == alice["id"])
+    await _create_user(client, "alice-login", "reviewer", alice["id"], "alice-pass-1")
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    first = await client.post(
+        "/api/overrides",
+        json={"reference_type": "campaign_item", "reference_id": target["id"], "reason": "first"},
+    )
+    assert first.status_code in (200, 201), first.text
+    await _logout(client)
+    await _login(client)
+    rejected = await client.post(
+        f"/api/overrides/{first.json()['id']}/decide", json={"approve": False, "note": "no"}
+    )
+    assert rejected.status_code == 200, rejected.text
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    second = await client.post(
+        "/api/overrides",
+        json={"reference_type": "campaign_item", "reference_id": target["id"], "reason": "second"},
+    )
+    assert second.status_code in (200, 201), second.text
+    assert second.json()["status"] == "pending"
+    # SQLite reuses the deleted row's id, so the replacement is proven by the ledger, not the id.
+    listing = await client.get("/api/overrides?status=pending&limit=500")
+    mine = [
+        row
+        for row in listing.json()["items"]
+        if row["reference_type"] == "campaign_item" and row["reference_id"] == target["id"]
+    ]
+    assert len(mine) == 1 and mine[0]["reason"] == "second", mine
+
+
 async def test_admin_cannot_approve_own_override(client: AsyncClient):
     await _login(client)
     await _two_sources(client)

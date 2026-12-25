@@ -202,7 +202,7 @@ async def request_override(
         target_identity = requested_for_identity_id
     if existing is not None:
         # A decided request may be replaced by a new one (the ledger keeps one row per reference).
-        db.delete(existing)
+        await db.delete(existing)
         await db.flush()
     override = SelfApprovalOverride(
         reference_type=reference_type,
