@@ -291,6 +291,30 @@ async def identity_name(db: AsyncSession, identity_id: int | None) -> str:
     return identity.display_name or identity.username
 
 
+def recipient_name(recipient_identity: Identity | None, recipient_user: User | None) -> str:
+    """The name a message greets: identity display name → username → user display name.
+
+    Rendered per recipient, never taken from the event context (which describes the subject
+    of the event, not who is being addressed). Empty when nothing is known; ``_deliver``
+    substitutes a neutral fallback so no body ever says "Hello ,".
+    """
+    if recipient_identity is not None:
+        return (
+            (recipient_identity.display_name or "").strip()
+            or (recipient_identity.username or "").strip()
+            or (recipient_identity.email or "").strip()
+            or ""
+        )
+    if recipient_user is not None:
+        return (
+            (getattr(recipient_user, "display_name", None) or "").strip()
+            or (recipient_user.username or "").strip()
+            or (recipient_user.email or "").strip()
+            or ""
+        )
+    return ""
+
+
 async def _in_app(
     db: AsyncSession,
     *,
@@ -331,8 +355,16 @@ async def _deliver(
     intro_template: str,
     link: str,
 ) -> list[NotifyResult]:
-    """One occurrence: in-app row (when the recipient has a login) + mail through the outbox."""
+    """One occurrence: in-app row (when the recipient has a login) + mail through the outbox.
+
+    ``recipient_name`` is resolved here, per recipient, and overrides whatever the event
+    context carried (the context describes the event's subject, not who is greeted).
+    """
     results: list[NotifyResult] = []
+    context = {
+        **context,
+        "recipient_name": recipient_name(recipient_identity, recipient_user) or "there",
+    }
     rendered = render_text(subject_template, intro_template, context)
     subject = rendered.subject
     intro = rendered.intro
@@ -835,7 +867,6 @@ async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, in
             "pending_count": 1,
             "event_label": EVENT_LABELS["self_approval_override_pending"],
             "reason": override.reason,
-            "recipient_name": "",
         }
         await _apply_policy(
             db,
