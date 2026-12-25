@@ -199,6 +199,13 @@ async def notify(
         address,
         dedupe_extra,
     )
+    # Pre-check, then insert inside a savepoint: a colliding key (a concurrent writer, or a
+    # reused reference id) must neither roll back the caller's transaction nor leave the
+    # session unusable. ``db.rollback()`` here would discard the caller's pending writes and
+    # expire every ORM object, which turns the next attribute access into MissingGreenlet.
+    existing = await db.scalar(select(EmailMessage.id).where(EmailMessage.dedupe_key == dedupe))
+    if existing is not None:
+        return NotifyResult(await db.get(EmailMessage, existing), duplicate=True)
     row = EmailMessage(
         dedupe_key=dedupe,
         to=[address],
@@ -214,14 +221,16 @@ async def notify(
         attempts=0,
         next_attempt_at=utcnow(),
     )
-    db.add(row)
     try:
-        await db.flush()
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
     except IntegrityError:
         # A concurrent writer queued the same reminder first: the unique dedupe key wins.
-        await db.rollback()
-        existing = await db.scalar(select(EmailMessage).where(EmailMessage.dedupe_key == dedupe))
-        return NotifyResult(existing, duplicate=True)
+        existing_row = await db.scalar(
+            select(EmailMessage).where(EmailMessage.dedupe_key == dedupe)
+        )
+        return NotifyResult(existing_row, duplicate=True)
     return NotifyResult(row)
 
 

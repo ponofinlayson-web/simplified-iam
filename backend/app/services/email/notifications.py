@@ -88,6 +88,16 @@ def _base_context(campaign: Campaign, reviewer: Identity | None) -> dict[str, An
     }
 
 
+def _instance_key(campaign: Campaign) -> str:
+    """Identify the campaign *instance*, not only its numeric id.
+
+    SQLite reuses a row id after a delete, so ``(template, reference_id, address)`` alone would
+    make a new campaign look like a duplicate of a deleted one and swallow its launch mail.
+    ``created_at`` is immutable and unique per instance.
+    """
+    return campaign.created_at.isoformat() if campaign.created_at else "-"
+
+
 async def notify_campaign_launched(db: AsyncSession, campaign: Campaign) -> list[NotifyResult]:
     """One message per reviewer of a campaign that just went active."""
     if campaign.status != "active":
@@ -116,6 +126,7 @@ async def notify_campaign_launched(db: AsyncSession, campaign: Campaign) -> list
         context,
         reference_type="campaign",
         reference_id=campaign.id,
+        dedupe_extra=_instance_key(campaign),
         respect_settings=False,
     )
     return [result]
@@ -150,6 +161,7 @@ async def notify_campaign_closed(
                 context,
                 reference_type="campaign",
                 reference_id=campaign.id,
+                dedupe_extra=_instance_key(campaign),
                 respect_settings=False,
             )
         )
@@ -199,33 +211,35 @@ async def _pending_counts(db: AsyncSession, campaign_ids: list[int]) -> dict[int
     return {int(campaign_id): int(count) for campaign_id, count in rows}
 
 
-async def _sent_reminder_days(
-    db: AsyncSession, campaign_ids: list[int], template_key: str
+async def _reminder_days_this_instance(
+    db: AsyncSession, campaigns: list[Campaign]
 ) -> dict[int, set[int]]:
-    """Reminder days already queued per campaign (from the dedupe key suffix)."""
+    """Reminder days already queued for *these* campaign instances.
+
+    Keys carry the instance (``created_at``), so a reminder queued for a deleted campaign that
+    reused the id cannot suppress this campaign's reminder.
+    """
     from app.models.email import EmailMessage
 
-    if not campaign_ids:
+    if not campaigns:
         return {}
     rows = (
         await db.execute(
             select(EmailMessage.reference_id, EmailMessage.dedupe_key).where(
                 EmailMessage.reference_type == "campaign",
-                EmailMessage.reference_id.in_([str(item) for item in campaign_ids]),
-                EmailMessage.template_key == template_key,
+                EmailMessage.template_key == TEMPLATE_REMINDER,
             )
         )
     ).all()
+    instances = {str(campaign.id): _instance_key(campaign) for campaign in campaigns}
     out: dict[int, set[int]] = {}
     for reference_id, dedupe_key in rows:
-        if reference_id is None or not dedupe_key:
+        if reference_id is None or not dedupe_key or reference_id not in instances:
             continue
-        try:
-            campaign_id = int(reference_id)
-            day = int(dedupe_key.rsplit(":", 1)[-1])
-        except ValueError:
+        instance, _, day = dedupe_key.rpartition("#")
+        if not instance.endswith(instances[reference_id]) or not day.isdigit():
             continue
-        out.setdefault(campaign_id, set()).add(day)
+        out.setdefault(int(reference_id), set()).add(int(day))
     return out
 
 
@@ -251,7 +265,7 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
         return created
     campaign_ids = [campaign.id for campaign in active]
     pending = await _pending_counts(db, campaign_ids)
-    already = await _sent_reminder_days(db, campaign_ids, TEMPLATE_REMINDER)
+    already = await _reminder_days_this_instance(db, active)
     for campaign in active:
         reviewer = await _reviewer_identity(db, campaign)
         if reviewer is None:
@@ -277,7 +291,8 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
                         {**context, "days_before": day},
                         reference_type="campaign",
                         reference_id=campaign.id,
-                        dedupe_extra=str(day),
+                        # Day stays the last segment: _sent_reminder_days parses that suffix.
+                        dedupe_extra=f"{_instance_key(campaign)}#{day}",
                         respect_settings=False,
                     )
                     if not result.duplicate:
@@ -290,7 +305,7 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
                 {**context, "days_before": 0},
                 reference_type="campaign",
                 reference_id=campaign.id,
-                dedupe_extra="overdue",
+                dedupe_extra=f"{_instance_key(campaign)}#overdue",
                 respect_settings=False,
             )
             if not result.duplicate:
@@ -305,7 +320,7 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
                         {**context, "days_before": 0, "escalation": True},
                         reference_type="campaign",
                         reference_id=campaign.id,
-                        dedupe_extra=f"overdue-admin-{admin.id}",
+                        dedupe_extra=f"{_instance_key(campaign)}#overdue-admin-{admin.id}",
                         respect_settings=False,
                     )
                     if not admin_result.duplicate:
@@ -331,12 +346,14 @@ async def sweep_completed_campaigns(db: AsyncSession) -> int:
     queued = 0
     for campaign in closed:
         template = TEMPLATE_COMPLETED if campaign.status == "completed" else TEMPLATE_CANCELLED
+        instance = _instance_key(campaign)
         existing = await db.scalar(
             select(EmailMessage.id)
             .where(
                 EmailMessage.reference_type == "campaign",
                 EmailMessage.reference_id == str(campaign.id),
                 EmailMessage.template_key == template,
+                EmailMessage.dedupe_key.endswith(f":{instance}"),
             )
             .limit(1)
         )

@@ -89,6 +89,61 @@ async def test_notify_enqueues_and_dedupes(db: AsyncSession) -> None:
     assert len(rows) == 1
 
 
+async def test_notify_keeps_the_callers_pending_writes_on_a_dedupe_collision(
+    db: AsyncSession,
+) -> None:
+    """A colliding dedupe key must not roll back the caller's transaction."""
+    args = dict(
+        recipient="reviewer@example.com",
+        template_key="campaign_launched",
+        context={"campaign_name": "Q1"},
+        reference_type="campaign",
+        reference_id=1,
+        dedupe_extra="2026-01-01T00:00:00",
+        respect_settings=False,
+    )
+    first = await outbox.notify(db, **args)
+    assert first.duplicate is False
+    await db.commit()
+
+    # The caller's own uncommitted write, unrelated to the colliding mail.
+    pending = EmailMessage(
+        to=["someone@example.com"],
+        template_key="test_message",
+        subject="unrelated pending write",
+        status="pending",
+    )
+    db.add(pending)
+    await db.flush()
+
+    second = await outbox.notify(db, **args)
+    assert second.duplicate is True
+    assert second.row is not None and second.row.id == first.row.id
+    await db.commit()
+
+    rows = (await db.execute(select(EmailMessage))).scalars().all()
+    assert pending in rows
+    assert len([row for row in rows if row.dedupe_key == first.row.dedupe_key]) == 1
+
+
+async def test_notify_does_not_leave_the_session_unusable(db: AsyncSession) -> None:
+    """After a collision the caller can keep using the same session and commit."""
+    args = dict(
+        recipient="reviewer@example.com",
+        template_key="campaign_completed",
+        context={"campaign_name": "Q1"},
+        reference_type="campaign",
+        reference_id=4,
+        respect_settings=False,
+    )
+    await outbox.notify(db, **args)
+    collision = await outbox.notify(db, **args)
+    assert collision.duplicate is True
+    db.add(EmailMessage(to=["x@example.com"], template_key="test_message", subject="later"))
+    await db.commit()
+    assert len((await db.execute(select(EmailMessage))).scalars().all()) == 2
+
+
 async def test_notify_skips_when_there_is_no_recipient(db: AsyncSession) -> None:
     result = await outbox.notify(
         db,

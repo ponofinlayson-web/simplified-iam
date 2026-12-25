@@ -128,6 +128,114 @@ async def test_campaign_full_lifecycle_and_autocomplete(admin_client: AsyncClien
     assert any(row["action"] == "campaign_decision" for row in audit)
 
 
+async def test_start_survives_a_stale_launch_mail_dedupe_key(admin_client: AsyncClient) -> None:
+    """A colliding launch-mail row must not 500 or silently drop the transition."""
+    from app.db import SessionLocal
+    from app.models.email import EmailMessage
+    from app.services.email.outbox import _dedupe_key
+
+    await seed_two_sources(admin_client)
+    identities = (await admin_client.get("/api/identities")).json()["items"]
+    reviewer = identities[0]
+    campaign = await create_draft(admin_client)
+    assert campaign["id"] == 1, campaign
+
+    # A row left by a *deleted* campaign that reused this id: same (template, id, address),
+    # different instance, so it must not suppress the new launch mail.
+    stale_key = _dedupe_key(
+        "campaign_launched", "campaign", "1", reviewer["email"], "2020-01-01T00:00:00"
+    )
+    async with SessionLocal() as session:
+        session.add(
+            EmailMessage(
+                dedupe_key=stale_key,
+                to=[reviewer["email"]],
+                subject="Certification campaign started",
+                body_text="stale",
+                body_html="<p>stale</p>",
+                template_key="campaign_launched",
+                reference_type="campaign",
+                reference_id="1",
+                status="sent",
+                attempts=1,
+            )
+        )
+        await session.commit()
+
+    generated = await admin_client.post("/api/campaigns/1/generate")
+    assert generated.status_code == 200, generated.text
+    started = await admin_client.post("/api/campaigns/1/start")
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "active"
+
+    audit = (await admin_client.get("/api/audit?limit=200")).json()["items"]
+    assert any(
+        row["action"] == "campaign.start" and str(row["entity_id"]) == "1" for row in audit
+    ), [row["action"] for row in audit]
+
+    listing = (await admin_client.get("/api/email/messages?template=campaign_launched")).json()
+    launch = [item for item in listing["items"] if item["reference_id"] == "1"]
+    assert len(launch) == 2, launch
+    fresh = [
+        item
+        for item in launch
+        if (await admin_client.get(f"/api/email/messages/{item['id']}")).json()["body_text"]
+        != "stale"
+    ]
+    assert len(fresh) == 1, launch
+    assert fresh[0]["status"] == "pending"
+
+
+async def test_a_reused_campaign_id_gets_its_own_launch_mail(admin_client: AsyncClient) -> None:
+    """Deleting a campaign frees its numeric id; the next one must still get launch mail."""
+    await seed_two_sources(admin_client)
+    first = await create_draft(admin_client, name="First")
+    await admin_client.post(f"/api/campaigns/{first['id']}/generate")
+    assert (await admin_client.post(f"/api/campaigns/{first['id']}/start")).status_code == 200
+    deleted = await admin_client.delete(f"/api/campaigns/{first['id']}")
+    assert deleted.status_code == 204, deleted.text
+
+    second = await create_draft(admin_client, name="Second")
+    assert second["id"] == first["id"], "SQLite is expected to reuse the freed id"
+    await admin_client.post(f"/api/campaigns/{second['id']}/generate")
+    started = await admin_client.post(f"/api/campaigns/{second['id']}/start")
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "active"
+
+    messages = (await admin_client.get("/api/email/messages?template=campaign_launched")).json()
+    launch = [
+        item
+        for item in messages["items"]
+        if item["reference_id"] == str(second["id"]) and item["status"] == "pending"
+    ]
+    assert len(launch) == 2, launch
+
+
+async def test_a_failing_notification_hook_does_not_undo_the_transition(
+    admin_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mail is best-effort: a raising hook must not fail or roll back a lifecycle change."""
+    from app.services import notifications as notifications_service
+
+    await seed_two_sources(admin_client)
+    campaign = await create_draft(admin_client)
+    await admin_client.post(f"/api/campaigns/{campaign['id']}/generate")
+
+    async def boom(*args: object, **kwargs: object) -> list[object]:
+        raise RuntimeError("mailer exploded")
+
+    monkeypatch.setattr(notifications_service, "notify_campaign_launched", boom)
+    started = await admin_client.post(f"/api/campaigns/{campaign['id']}/start")
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "active"
+
+    audit = (await admin_client.get("/api/audit?limit=200")).json()["items"]
+    assert any(
+        row["action"] == "campaign.start" and str(row["entity_id"]) == str(campaign["id"])
+        for row in audit
+    ), [row["action"] for row in audit]
+
+
 async def test_regenerate_is_idempotent_and_keeps_decisions(admin_client: AsyncClient):
     await seed_two_sources(admin_client)
     campaign = await create_draft(admin_client)

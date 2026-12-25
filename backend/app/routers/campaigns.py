@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
@@ -33,6 +34,8 @@ from app.services.campaign_errors import CampaignError
 from app.services.catalog.queries import link_summaries
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
+
+logger = logging.getLogger("simplified-iam.campaigns")
 
 
 def _client_ip(request: Request) -> str:
@@ -234,18 +237,30 @@ async def _transition(
     action: str,
     transition: Callable[[AsyncSession, Campaign], Awaitable[None]],
 ) -> CampaignOut:
-    """Apply a lifecycle transition, audit it and return the refreshed campaign."""
+    """Apply a lifecycle transition, audit it and return the refreshed campaign.
+
+    Mail is best-effort: a failure while queueing a notification is logged and must neither
+    undo nor fail the transition, so the status change and its audit entry always commit.
+    """
     campaign = await _load_campaign_with_items(db, campaign_id)
     await transition(db, campaign)
     await _audit(db, request, admin, action, campaign)
-    if action == "start":
-        await notifications_service.notify_campaign_launched(db, campaign)
-    elif action in ("complete", "cancel"):
-        await notifications_service.notify_campaign_closed(
-            db, campaign, completed=(action == "complete")
-        )
+    await _notify_lifecycle(db, action, campaign)
     await db.commit()
     return await campaign_out(db, campaign)
+
+
+async def _notify_lifecycle(db: AsyncSession, action: str, campaign: Campaign) -> None:
+    """Queue the lifecycle mail, isolating the caller's transaction from mail problems."""
+    try:
+        if action == "start":
+            await notifications_service.notify_campaign_launched(db, campaign)
+        elif action in ("complete", "cancel"):
+            await notifications_service.notify_campaign_closed(
+                db, campaign, completed=(action == "complete")
+            )
+    except Exception:
+        logger.exception("Could not queue the %s notification for campaign %s", action, campaign.id)
 
 
 @router.post("/{campaign_id}/start", response_model=CampaignOut)
