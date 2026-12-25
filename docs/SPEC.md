@@ -105,14 +105,31 @@ many entitlements.
 - **AuditEntry**: append-only; `actor`, `action`, `entity_type`, `entity_id`, `details` JSON,
   `created_at`, `prev_hash`, `hash` (SHA-256 chain). `GET /api/audit/verify` walks the chain.
 
-### 3.8 SaaS role catalog (Phase F)
+### 3.8 SaaS role catalog (Phase F, F2)
 
 - **CatalogVendor / CatalogRole**: shipped, versioned data — vendor, product, docs URL, licence
-  note, reviewed date; role `key` (stable across refreshes), `name`, vendor `description`,
-  `category`, `tier` (owner/admin/member/other), `privileged` + `privileged_basis`
-  (`vendor_marked | sensitive_action | curated`) + `privileged_detail`, `source_url`, `actions`
-  (Entra), `is_default`.
+  note, reviewed date, `enabled` (tenant's choice; seeded from the file's `enabled_by_default` on
+  first sight and never changed by a reload); role `key` (stable across refreshes), `name`, vendor
+  `description`, `category`, `tier` (owner/admin/member/other), `privileged` + `privileged_basis`
+  (`vendor_marked | sensitive_action | curated | custom`) + `privileged_detail`, `source_url`,
+  `actions` (Entra), `is_default`, `origin` (`native | custom`).
+- **Ten vendors, five enabled by default** (`microsoft-entra-id`, `google-workspace`, `okta`,
+  `github`, `slack`; disabled until enabled: `atlassian`, `gitlab`, `datadog`, `zendesk`, `aws`).
+  A **disabled vendor is not part of the environment**: its roles are excluded from every active
+  surface (role lists and detail, suggestions, auto-link, link creation, link summaries, the
+  dashboard KPI, access-profile pickers, reviewer badges, the CSV export) and privileged
+  inheritance is computed at read time (`effective_privileged`), so disabling and re-enabling
+  need no re-sync. Disabling deletes nothing: roles, links, overrides and custom roles stay and
+  return unchanged. `PATCH /api/catalog/vendors/{code}` (admin) toggles; enabling runs the
+  vendor-scoped auto-link and audits `catalog.vendor_enabled {vendor, roles, privileged,
+  links_created}`, disabling audits `catalog.vendor_disabled {vendor, roles, dormant_links}`.
 - **CatalogRoleOverride**: tenant-level `privileged` override; shipped data is never edited.
+- **Custom roles** live inside an enabled vendor with the native-role attributes:
+  `POST /api/catalog/vendors/{code}/roles`, `PUT` / `DELETE /api/catalog/roles/{id}` (custom
+  only; native → 403 `native_role_read_only`). Key = admin's slug, unique per vendor (409);
+  privileged requires a reason (422); `privileged_basis = "custom"`; the loader never overwrites
+  or retires a custom row; deleting cascades its links and audits `links_removed`. Every role
+  payload and the CSV export carry `origin`.
 - **EntitlementCatalogLink**: at most one catalog role per entitlement; `link_method`
   (auto/manual/pattern), `confidence`, `dismissed`. A link never downgrades `is_privileged` and
   fills an empty entitlement description from the vendor text.

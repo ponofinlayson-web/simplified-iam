@@ -485,3 +485,64 @@ One line per notable choice, with rationale. Newest last.
   allow_self_review / reminder_policy`, the `CampaignItem` reassignment columns, `remediation_tasks`
   and `notification_policies` / states — one migration because the phase is one feature (who acts)
   and the FKs between them are created together.
+
+## Phase F2 — Ten vendors, per-vendor enablement, custom roles
+
+- **The vendor set is ten, and the brief's first fallback replaced Zoom.** Atlassian, GitLab,
+  Datadog and Zendesk were built from their current official pages (two of the brief's starting
+  URLs 404 — Atlassian's account-roles pages and Zendesk's "Assigning roles to agents" — so the
+  vendor's live role reference was used instead). Zoom's help center answers HTTP 200 with a
+  JavaScript shell (`Loading…`), its search API returns 404 and the text renderer returns the
+  same shell, so its role list cannot be quoted or summarised without inventing it; the brief's
+  first fallback, **AWS managed policies for job functions**, is the tenth vendor. Every
+  substitution and fetch date is recorded in the data README; the ten files total 250 roles.
+- **New vendors ship disabled; `enabled_by_default` is applied on first sight only.**
+  `CatalogVendor.enabled` (migration `0009`, backfilled by re-running the loader, indexed) is
+  seeded from the file's `enabled_by_default` (default `true`; `false` for the five F2 vendors) and
+  never written again by a reload: a tenant's choice outlives every data refresh, and a vendor
+  that ships for the first time appears in "Available vendors" until an administrator opts in.
+  `schema_version` stays `1` because the field is additive with a default. The loader discovers
+  `*.json` files (except `sensitive-actions.json`) so adding a vendor is adding a file.
+- **"Disabled" is one query predicate, not a deletion and not a re-sync.** `active_role_clause()`
+  (not retired **and** vendor enabled) is reused by every read surface — role lists and detail,
+  suggestions, auto-link at sync and on demand, link creation, link summaries and the
+  entitlement catalog card, the dashboard KPI and `role_counts_by_privilege`, access-profile
+  pickers, reviewer badges, the CSV export and `catalog_meta.role_count`. Privileged inheritance
+  is computed at read time like `_effective_expr`: an entitlement whose privilege rests only on a
+  dormant link reports `effective_privileged = false` while its stored `is_privileged` is kept, so
+  disabling a vendor needs no sync and re-enabling restores the classification instantly.
+  Dormant links are hidden from the entitlement's `catalog` summary (the UI shows the amber
+  "dormant" state from `is_privileged && !effective_privileged`); the rows stay in the database.
+- **Enabling is importing; disabling is audited as a count of what went dormant.**
+  `PATCH /api/catalog/vendors/{code}` (admin; 403 otherwise, 404 unknown, idempotent no-op on
+  the current state) runs the existing auto-link **scoped to that vendor** on enable and audits
+  `catalog.vendor_enabled {vendor, roles, privileged, links_created}`; disable audits
+  `catalog.vendor_disabled {vendor, roles, dormant_links}`, where `dormant_links` counts every
+  non-dismissed link to the vendor's roles — including pending pattern suggestions, which are
+  stored link rows with no privilege effect. On a tenant with no `catalog_key` attributes the
+  naming-pattern rule records suggestions rather than links (`links_created = 0`): that is the
+  Phase F rule ("patterns are suggestions, applied by a human"), so the enable toast reports the
+  suggestion count too and the admin accepts them from the Linking tab.
+- **Custom roles are rows with `origin = "custom"`; the loader never touches them.**
+  `CatalogRole.origin` (`native` | `custom`, indexed) plus `created_by / created_at / updated_at`
+  (same migration). The loader's upsert and `_mark_retired` skip custom rows, so a reload can
+  neither overwrite nor retire a tenant's role. `key` is the admin's slug (generated from the
+  name, editable) under the existing per-vendor unique constraint — a duplicate key *or* name
+  is a 409. `privileged_basis = "custom"`, and a privileged role must carry `privileged_detail`
+  (or `rationale`) or the API answers 422: the classification stays explainable. Defaults:
+  `category = Other`, `tier = other`, `is_default = false`, `source_url = ""` (the link is
+  hidden), `attributes` an editable key/value list stored as JSON like native roles. Native roles
+  stay read-only apart from the override: `PUT`/`DELETE` → 403 `native_role_read_only`.
+- **The UI tier vocabulary names levels; the stored vocabulary is unchanged.** The brief names
+  tiers `tier0 / tier1 / tier2 / other`; the shipped data and every API payload use
+  `owner / admin / member / other`. Custom roles store the same vocabulary and the modal, the
+  role list and the drawer label it **"Tier 0 · owner", "Tier 1 · admin", "Tier 2 · member"** —
+  one vocabulary in the database, the brief's words on screen, no migration of shipped data.
+- **Delete confirmations are in-app modals.** The custom-role delete (and the vendor toggles)
+  use the design system's `Modal`, not `window.confirm`: a native dialog cannot be captured,
+  styled or read by a screen reader consistently. The delete modal states the linked-entitlement
+  count and that each entitlement keeps its privileged flag (the link-never-downgrades rule).
+- **Migration `0009_catalog_enablement.py`** adds `catalog_vendors.enabled` (+ index),
+  `catalog_roles.origin` (+ index) and the custom-role audit columns, and seeds by calling the
+  loader itself so an existing tenant gets the five new vendors (disabled) and the `enabled`
+  value of the five it already had in one upgrade. `down_revision = "0008_governance_routing"`.

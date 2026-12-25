@@ -5,6 +5,44 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
+
+- **Five more vendors in the shipped role catalog** — Atlassian cloud administration (6 roles),
+  GitLab (8), Datadog (4), Zendesk Support (6) and AWS IAM job functions (11) join the Phase F
+  five, 250 roles in all, each from the vendor's official documentation with fetch dates and
+  licence notes in the data README. Zoom was replaced by AWS: its help center serves only a
+  JavaScript shell, so its role list cannot be quoted without inventing it. The loader now
+  discovers every `*.json` file, so adding a vendor is adding a file (`schema_version` stays 1).
+- **Per-vendor enablement** — `CatalogVendor.enabled`, seeded from the file's
+  `enabled_by_default` on first sight only (the five new vendors ship disabled) and never changed
+  by a reload. Admins enable a vendor from **Available vendors** (confirmation with the role and
+  privileged counts; the roles are imported and naming-pattern suggestions run for that vendor)
+  and can disable any vendor again. A disabled vendor is excluded from every active surface —
+  role lists and detail, suggestions, auto-link, link creation, link summaries, access-profile
+  pickers, reviewer badges, the dashboard KPI and the CSV export — through one query predicate,
+  so no re-sync is needed and nothing is deleted: links, overrides and custom roles return
+  unchanged on re-enable. Privileged inheritance is computed at read time
+  (`effective_privileged`): an entitlement whose privilege rested only on a dormant link keeps
+  its stored flag and shows an amber **dormant** badge. `PATCH /api/catalog/vendors/{code}`
+  (admin; 403 otherwise; idempotent) audits `catalog.vendor_enabled {vendor, roles, privileged,
+  links_created}` and `catalog.vendor_disabled {vendor, roles, dormant_links}`. Non-admins see
+  the state and a hint. Migration `0009_catalog_enablement.py`.
+- **Custom roles** — admins define roles inside an enabled vendor with the native-role attributes
+  (name; key generated from the name and editable, unique per vendor; description, summary,
+  category, tier, default, source URL, key/value attributes) and the same explainable privileged
+  flag: a privileged custom role requires a reason (422), `privileged_basis = "custom"`.
+  `POST /api/catalog/vendors/{code}/roles`, `PUT` / `DELETE /api/catalog/roles/{id}` (custom
+  only; shipped roles answer 403 `native_role_read_only`), 409 on a duplicate key or name.
+  Custom roles carry `origin = "custom"`, a violet **Custom** badge, **Edit** and **Delete** (an
+  in-app confirmation that shows the linked-entitlement count; links are removed, privileged
+  flags kept). The loader never overwrites or retires a custom role. Audited as
+  `catalog.custom_role_created / _updated / _deleted`. Every role payload and the CSV export
+  carry `origin`.
+- The role list and drawer label tiers **Tier 0 · owner / Tier 1 · admin / Tier 2 · member** over
+  the unchanged stored vocabulary; vendor toggles and the custom-role delete use in-app modals.
+- `scripts/live_catalog2_smoke.py` (64 live checks against a running instance) and
+  `scripts/phase_f2_screenshots.py` (walkthrough, screenshots 160–165).
+
 ## [0.8.1] - 2026-12-25
 
 Host-verification fixes for 0.8.0.

@@ -334,11 +334,14 @@ python3 scripts/acceptance_evidence.py
 
 ## 6. Role catalog
 
-Simplified-IAM ships a catalog of the built-in roles of Microsoft Entra ID (142 roles), Google
-Workspace, Okta, GitHub and Slack (215 roles in total, version `2026.11.03-1`). Each role carries
-the vendor's description, a category and tier, a source link and the date the entry was reviewed.
-The catalog is **shipped data**: nothing calls a vendor site at runtime, and the only way it
-changes is a data refresh (below) or an operator decision.
+Simplified-IAM ships a catalog of the built-in roles of **ten vendors** — Microsoft Entra ID
+(142 roles), Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog, Zendesk and AWS
+IAM job functions (250 roles in total, version `2026.12.25-1`). Five are enabled on a fresh
+install (Entra ID, Google Workspace, Okta, GitHub, Slack: 215 roles); the other five are shipped
+disabled until an administrator enables them (below). Each role carries the vendor's description,
+a category and tier, a source link and the date the entry was reviewed. The catalog is **shipped
+data**: nothing calls a vendor site at runtime, and the only way it changes is a data refresh
+(below) or an operator decision.
 
 ### Why a role is privileged
 
@@ -349,12 +352,55 @@ The **Privileged** flag is never a bare label. Hover it (or open the role) to se
 | `Rule` (`sensitive_action`) | One of the role's Entra actions matches the sensitive-action rule set. The detail names the matching action(s), e.g. `microsoft.directory/users/password/update`. The rule set itself is shown on the catalog page ("Sensitive-action rule") and served at `GET /api/catalog/rules`. |
 | `Vendor` (`vendor_marked`) | The vendor's own description labels the role privileged/administrator (GitHub, Okta, Slack, Google Workspace — no action vocabulary exists). |
 | `Curated` (`curated`) | No action matched, but the role grants broad access (Exchange, SharePoint, Intune, Teams, Dynamics 365, Power Platform, Windows 365, Domain Name Administrator). The vendor sentence is the rationale. |
+| `Custom` (`custom`) | A tenant-defined role (below). The administrator's *Why is this privileged?* text is the detail; it is required when the role is marked privileged. |
 
-**Access → Role Catalog** lists vendors as cards (role count, privileged count, review date) and
-their roles in a table with search and *Privileged only* / *Tier* / *Vendor* filters. Click a role
-for the full description, summary, the collapsible **Sensitive actions** table, the source link,
-review date and the linked entitlements. Every signed-in role can read the catalog; the write
-actions below are admin-only (an auditor gets HTTP 403).
+**Access → Role Catalog** lists enabled vendors as cards (role count, privileged count, review
+date) and their roles in a table with search and *Privileged only* / *Tier* / *Vendor* filters.
+The header reads `Catalog v · N roles (enabled) · P privileged`. Click a role for the full
+description, summary, the collapsible **Sensitive actions** table, the source link, review date
+and the linked entitlements. Every signed-in role can read the catalog; the write actions below
+are admin-only (an auditor gets HTTP 403).
+
+### Enable and disable vendors
+
+Only an **enabled** vendor is part of the environment: its roles are listed, suggested, linked and
+used for privileged classification. A disabled vendor's roles are absent from every one of those
+surfaces, from the dashboard KPI and from the CSV export. Disabling never deletes anything —
+links, overrides and custom roles stay in the database and return unchanged when the vendor is
+enabled again.
+
+- **Enable**: the **Available vendors** card lists the vendors that ship disabled (vendor ·
+  product, `N roles · M privileged`, documentation link). **Enable** opens a confirmation
+  ("Enabling this imports its N native roles into your catalog (M flagged privileged)…");
+  **Enable & import native roles** adds the roles, runs the naming-pattern suggestions for that
+  vendor so links can be made at once, refreshes the counts and writes `catalog.vendor_enabled`
+  to the audit trail. The vendor then appears as an enabled card and can filter the role list.
+- **Disable**: every enabled card has a small **Disable** action. The confirmation states how many
+  roles leave the catalog and that existing links and overrides are kept. Entitlements whose
+  privileged flag rested only on a role of this vendor keep the stored flag but are shown as
+  **not effective** (amber *dormant* badge) until the vendor is enabled again — no re-sync is
+  needed in either direction. The audit entry `catalog.vendor_disabled` records the number of
+  dormant links.
+- Non-administrators see the state and the hint "Administrators enable vendors"; the buttons are
+  hidden. The tenant's choice survives every catalog reload; a vendor that ships for the first
+  time takes its `enabled_by_default` from the data file.
+
+### Custom roles
+
+Inside an **enabled** vendor, administrators can define roles the vendor does not ship — an
+internal "Release Manager", a bundled access package — with the same attributes native roles have.
+**Add custom role** on a vendor card opens *Add custom role to {Vendor}*: Name, Key (a slug
+generated from the name, editable, unique per vendor), Description, Summary, Category, Tier
+(Tier 0 owner / Tier 1 admin / Tier 2 member / Other), **Privileged** with a mandatory *Why is
+this privileged?* when on, Default role, Source URL (optional) and **Attributes** as key/value
+rows.
+
+Custom roles carry a violet **Custom** badge in the list and the drawer, with **Edit** (the same
+modal) and **Delete** (a confirmation that shows how many entitlements are linked; their
+privileged flag is kept). Shipped roles say "Shipped with the app — only the privileged override
+is editable" and refuse edits and deletes (HTTP 403 `native_role_read_only`). A catalog refresh
+never overwrites or retires a custom role; disabling the vendor keeps it dormant with the rest.
+The audit trail records `catalog.custom_role_created / _updated / _deleted`.
 
 ### Overriding a role
 
@@ -402,9 +448,11 @@ sync). Nothing is ever auto-linked from a pattern.
 ### Refreshing or adding a vendor
 
 The data lives in `backend/app/data/role_catalog/` (one JSON file per vendor plus
-`sensitive-actions.json`); the schema, per-vendor source URLs with review dates, the licence rule
-(verbatim text only where CC BY 4.0 permits, otherwise a summary with the source link) and the
-full procedure are in its `README.md`. In short:
+`sensitive-actions.json`; the loader discovers every `*.json` file, so adding a vendor is adding a
+file — set `enabled_by_default` to `false` for a vendor that should ship disabled); the schema,
+per-vendor source URLs with review dates, the licence rule (verbatim text only where CC BY 4.0
+permits, otherwise a summary with the source link) and the full procedure are in its `README.md`.
+In short:
 
 - **Entra**: download the permissions-reference page and run
   `python3 scripts/build_entra_catalog.py /tmp/permissions-reference.html` (the script writes
@@ -413,10 +461,12 @@ full procedure are in its `README.md`. In short:
 - `cd backend && uv run pytest tests/test_role_catalog.py`, then **Reload catalog** on the admin
 panel (or `POST /api/catalog/reload`) and read the diff (`created / updated / retired /
 unchanged`). A refresh never deletes a role that is linked; missing roles are marked *retired*.
+It never touches a tenant's enabled/disabled choice or a custom role, and it keeps upserting the
+shipped data of disabled vendors too, so enabling one is instant and its data stays current.
 
-**Export CSV** downloads the effective view (vendor, product, role, key, category, tier,
+**Export CSV** downloads the effective view (vendor, product, role, key, origin, category, tier,
 privileged, effective privileged, basis, detail, default, retired, source URL) — admins and
-auditors.
+auditors. Disabled vendors are excluded.
 
 ## 7. Audit
 

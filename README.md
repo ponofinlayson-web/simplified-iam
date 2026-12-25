@@ -57,18 +57,42 @@ small server and actually read the source of. That is Simplified-IAM.
   optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
   save, and the base URL plus every followed link pass the same SSRF guard as every other
   connector.
-- **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of Microsoft Entra
-  ID, Google Workspace, Okta, GitHub and Slack (vendor description, category, tier, source link,
-  review date) with an **explainable privileged flag**: a visible include/exclude sensitive-action
-  rule set (Microsoft `isPrivileged` semantics), a vendor-marked basis and a small curated set
-  with rationales. Entitlements link to catalog roles by connector key or exact name, through
-  tenant naming patterns whose matches are **suggestions only** (preview → pending → accept /
-  dismiss), or by hand; a linked entitlement inherits the privileged flag (never lowered) and a
-  description when it has none. Admins can override a role for their tenant without touching
-  shipped data. The catalog surfaces where decisions are made: the **Role Catalog** page,
-  entitlement detail/list, certification items, access profiles and the dashboard.
+- **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of **ten vendors**
+  (Microsoft Entra ID, Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog,
+  Zendesk, AWS IAM job functions; 250 roles, five vendors enabled by default and the rest one
+  click away) with vendor description, category, tier, source link and review date, and an
+  **explainable privileged flag**: a visible include/exclude sensitive-action rule set
+  (Microsoft `isPrivileged` semantics), a vendor-marked basis, a small curated set with
+  rationales and tenant-defined **custom roles**. Admins **enable vendors per tenant** (a
+  disabled vendor is out of every list, suggestion, KPI and export — no re-sync, nothing
+  deleted), **add custom roles** with the native-role attributes, and override a role for their
+  tenant without touching shipped data. Entitlements link to catalog roles by connector key or
+  exact name, through tenant naming patterns whose matches are **suggestions only** (preview →
+  pending → accept / dismiss), or by hand; a linked entitlement inherits the privileged flag
+  (never lowered) and a description when it has none. The catalog surfaces where decisions are
+  made: the **Role Catalog** page, entitlement detail/list, certification items, access profiles
+  and the dashboard.
 - **UI** — React + Tailwind, light and dark themes, tables with sort/search/pagination, drawers,
   toasts, skeleton loading, empty states, 404 and error boundaries.
+
+### Available in Phase F2
+
+- **Ten vendors, per-vendor enablement** — the catalog grows to ten vendors (Atlassian, GitLab,
+  Datadog, Zendesk and AWS IAM job functions join Entra ID, Google Workspace, Okta, GitHub and
+  Slack; 250 roles). The five new vendors ship **disabled**: an administrator enables one from
+  **Available vendors** (confirmation with the role and privileged counts; the roles are imported
+  and naming-pattern suggestions run for that vendor) and can disable any vendor again. A
+  disabled vendor is out of every list, suggestion, dashboard KPI and CSV export, computed at read
+  time — **no re-sync** — and nothing is deleted: links, overrides and custom roles return
+  unchanged on re-enable. Entitlements whose privilege rested on a disabled vendor's role show an
+  amber **dormant** badge instead of silently losing or keeping an unexplained flag. Both
+  toggles are audited (`catalog.vendor_enabled` / `catalog.vendor_disabled`).
+- **Custom roles** — inside an enabled vendor, admins define roles the vendor does not ship
+  (name, key, description, category, tier, default, source URL, key/value attributes) with the
+  same **explainable privileged flag** (a reason is required) and the same linking. Custom roles
+  carry a **Custom** badge with Edit / Delete (the delete confirmation shows the linked count);
+  shipped roles stay read-only apart from the override, and a catalog refresh never touches a
+  custom role.
 
 ### Available in Phase G (v0.7.0)
 
