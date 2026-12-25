@@ -269,7 +269,7 @@ async def test_precedence_authoritative_flag_flip_normalises_order(client: Async
 
 
 async def _set_owner_technician(
-    ac: AsyncClient, source: dict[str, Any], owner: int, technician: int
+    ac: AsyncClient, source: dict[str, Any], owner: int | None, technician: int | None
 ) -> None:
     response = await ac.put(
         f"/api/sources/{source['id']}",
@@ -1205,6 +1205,46 @@ async def test_revoke_opens_one_task_per_item_routed_to_technician(client: Async
     assert page["entitlement_name"] == "admins"
     assert page["campaign_id"] == campaign["id"]
     assert page["campaign_name"] == campaign["name"]
+
+
+async def test_admin_fallback_task_notifies_admins_at_once_and_tracks_them(client: AsyncClient):
+    await _login(client)
+    employees, _hr = await _two_sources(client)
+    bob = await _identity(client, "Bob")
+    # No owner, no technician and no default → the administrator fallback.
+    await _set_owner_technician(client, employees, owner=None, technician=None)
+    await client.put("/api/settings/routing", json={"default_technician_identity_id": None})
+    campaign = await _campaign(client, reviewer_id=bob["id"])
+    item_id = await _revoke_one(client, campaign, "Alice", "Fallback to the admins")
+    task = (await _tasks(client))["items"][0]
+    assert task["campaign_item_id"] == item_id
+    assert task["assignee_identity_id"] is None
+    assert task["route_used"]["role"] == "administrator"
+    assert task["route_used"]["identity_id"] is None
+    # The open notice reaches every administrator's inbox now, not on the next scan tick.
+    inbox = (await client.get("/api/notifications/inbox")).json()
+    note = next(row for row in inbox["items"] if row["kind"] == "remediation_open")
+    assert f"/remediation/{task['id']}" in note["link"]
+    states = (
+        await client.get("/api/notifications/states?event_key=remediation_open&open=true")
+    ).json()
+    mine = [
+        row
+        for row in states["items"]
+        if row["reference_id"] == task["id"] and row["recipient_username"] == "admin"
+    ]
+    assert len(mine) == 1 and mine[0]["occurrence"] == 1
+    # The scan does not send the first occurrence a second time (the campaign reminder is
+    # a different policy and may fire).
+    scan = (await client.post("/api/notifications/scan")).json()
+    assert scan["tasks"] == 1, scan
+    inbox = (await client.get("/api/notifications/inbox")).json()
+    notes = [
+        row
+        for row in inbox["items"]
+        if row["kind"] == "remediation_open" and f"/remediation/{task['id']}" in row["link"]
+    ]
+    assert len(notes) == 1, notes
 
 
 async def test_max_open_per_identity_skips_a_full_assignee(client: AsyncClient):

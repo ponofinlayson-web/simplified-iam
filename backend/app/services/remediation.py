@@ -211,7 +211,7 @@ async def _notify_task(
         "reason": task.decided_comment or "",
     }
     if task.assignee_identity_id is None:
-        # Any administrator: notify every admin's login through the policy scan; also send now.
+        # Any administrator: every admin's login is told now and tracked for the scan.
         from app.services.policies import admins
 
         for admin in await admins(db):
@@ -224,6 +224,7 @@ async def _notify_task(
                 context=context,
                 link=action_link("remediation_task", task.id),
                 dedupe_extra=f"open-{admin.id}",
+                recipient_user=admin,
             )
         return
     await notify_event(

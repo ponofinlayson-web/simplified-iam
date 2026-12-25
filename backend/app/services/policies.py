@@ -863,15 +863,20 @@ async def notify_event(
     campaign_id: int | None = None,
     dedupe_extra: str | None = None,
     track: bool = True,
+    recipient_user: User | None = None,
 ) -> list[NotifyResult]:
     """Send the **first** occurrence of an event now (reassignment, task opened, …).
 
     When ``track`` is set the reminder state is created so the scan continues the schedule.
+    ``recipient_user`` addresses a login directly (an administrator fallback) instead of
+    resolving the user from ``recipient_identity``.
     """
     policy = await policy_for(db, event_key)
     counter = {"sent": 0}
     subject_template, intro_template = await template_for(db, event_key)
-    user = await user_for_identity(db, recipient_identity.id if recipient_identity else None)
+    user = recipient_user or await user_for_identity(
+        db, recipient_identity.id if recipient_identity else None
+    )
     rendered = render_text(subject_template, intro_template, {**context, "occurrence": 1})
     results: list[NotifyResult] = []
     target = user or recipient_identity
