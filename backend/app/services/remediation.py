@@ -393,6 +393,40 @@ async def cancel_task(
     return task
 
 
+async def _notify_verification(db: AsyncSession, task: RemediationTask, *, event_key: str) -> None:
+    """Tell the assignee (mail + in-app) that a sync verified or flagged the task."""
+    from app.services.policies import notify_event
+
+    identity = await db.get(Identity, task.identity_id)
+    entitlement = await db.get(Entitlement, task.entitlement_id)
+    source = await db.get(DataSource, task.source_id) if task.source_id else None
+    assignee = (
+        await db.get(Identity, task.assignee_identity_id) if task.assignee_identity_id else None
+    )
+    if assignee is None:
+        # Nobody to tell: any administrator is notified by the policy scan (fallback route).
+        return
+    await notify_event(
+        db,
+        event_key=event_key,
+        reference_type="remediation_task",
+        reference_id=task.id,
+        recipient_identity=assignee,
+        context={
+            "app_name": "Simplified-IAM",
+            "identity_name": (identity.display_name or identity.username) if identity else "",
+            "item_name": entitlement.name if entitlement else "",
+            "source_name": source.name if source else "",
+            "campaign_name": "",
+            "due_date": "—",
+            "pending_count": 1,
+            "reason": task.done_note or "",
+        },
+        link=action_link("remediation_task", task.id),
+        track=False,
+    )
+
+
 async def verify_after_sync(
     db: AsyncSession, source_id: int, *, actor: str = "system"
 ) -> dict[str, int]:
@@ -431,6 +465,7 @@ async def verify_after_sync(
             await close_all_for_reference(
                 db, reference_type="remediation_task", reference_id=task.id
             )
+            await _notify_verification(db, task, event_key="remediation_detected")
         elif task.status == "done" and still:
             task.verification = "still_present"
             result["still_present"] += 1
@@ -448,6 +483,7 @@ async def verify_after_sync(
                 },
                 ip_address=None,
             )
+            await _notify_verification(db, task, event_key="remediation_still_present")
         elif task.status == "done" and not still:
             task.verification = "removed"
     await db.flush()

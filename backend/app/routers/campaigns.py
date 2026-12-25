@@ -384,11 +384,6 @@ async def decide_campaign_item(
 
     actor_identity_id = await _actor_identity(db, user)
     is_admin = user.role == "admin"
-    if not is_admin:
-        service.ensure_can_decide(campaign, is_admin=False, reviewer_identity_id=actor_identity_id)
-        assignee = item.assignee_identity_id or campaign.reviewer_identity_id
-        if assignee is not None and assignee != actor_identity_id:
-            raise CampaignError(403, "You are not the assignee for this item")
     await ensure_can_decide_item(
         db, campaign, item, actor_identity_id=actor_identity_id, is_admin=is_admin
     )

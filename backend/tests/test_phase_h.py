@@ -154,9 +154,7 @@ async def test_precedence_top_source_supplies_all_attributes(client: AsyncClient
     assert carol["attribute_source_id"] == hr["id"]
 
     # The identity detail provenance card: winning source, rank, fields, manual fields.
-    provenance = (
-        await client.get(f"/api/identities/precedence/source/{bob['id']}")
-    ).json()
+    provenance = (await client.get(f"/api/identities/precedence/source/{bob['id']}")).json()
     assert provenance["source_id"] == hr["id"]
     assert provenance["source_name"] == "HR feed"
     assert provenance["rank"] == 1
@@ -862,6 +860,45 @@ async def test_reassign_to_manager_and_technician_with_reason(client: AsyncClien
     notes = (await client.get("/api/notifications/inbox")).json()
     assert notes["unread"] >= 1, notes
     assert any(row["kind"] == "reassignment" for row in notes["items"]), notes
+    # The new assignee decides the reassigned item even when they are *not* the campaign
+    # reviewer; the effective assignee rule supersedes the old reviewer-only check.
+    await _logout(client)
+    await _login(client)
+    campaign_b = await _campaign(client, reviewer_id=alice["id"], name="Second campaign")
+    items_b = await _items(client, campaign_b["id"])
+    bob_item = next(row for row in items_b if row["identity_id"] == bob["id"])
+    response = await client.post(
+        "/api/reviews/reassign",
+        json={
+            "item_ids": [bob_item["id"]],
+            "target_role": "technician",
+            "reason": "Carol owns the joiner/mover/leaver feed",
+        },
+    )
+    assert response.status_code == 200, response.text
+    await _create_user(client, "bob-login", "auditor", bob["id"], "bob-pass-123")
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    response = await client.post(
+        f"/api/campaigns/{campaign_b['id']}/items/{bob_item['id']}/decide",
+        json={"decision": "revoked", "comment": "Leaver: access already removed in the feed"},
+    )
+    assert response.status_code == 200, response.text
+    items_b = await _items(client, campaign_b["id"])
+    row = next(r for r in items_b if r["id"] == bob_item["id"])
+    assert row["decision"] == "revoked" and row["decided_by"] == "carol-login"
+    # Someone who is neither the assignee nor the reviewer is refused.
+    other_item = next(
+        r for r in items_b if r["decision"] == "pending" and not r["self_review_locked"]
+    )
+    await _logout(client)
+    await _login_as(client, "bob-login", "bob-pass-123")
+    response = await client.post(
+        f"/api/campaigns/{campaign_b['id']}/items/{other_item['id']}/decide",
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 403, response.text
+    assert "assignee" in response.json()["detail"].lower()
 
 
 async def test_reassign_to_source_owner_and_other(client: AsyncClient):
@@ -1170,6 +1207,8 @@ async def test_sync_verification_detected_and_still_present(client: AsyncClient)
     )
     await _set_owner_technician(client, employees, owner=alice["id"], technician=carol["id"])
     await _set_owner_technician(client, hr, owner=alice["id"], technician=carol["id"])
+    await _create_user(client, "carol-login", "auditor", carol["id"], "carol-pass-1")
+    await _create_user(client, "alice-login", "auditor", alice["id"], "alice-pass-1")
     campaign = await _campaign(client, reviewer_id=bob["id"])
     await _revoke_one(client, campaign, "Alice", "Left the admins group")
     task = (await _tasks(client))["items"][0]
@@ -1208,6 +1247,22 @@ async def test_sync_verification_detected_and_still_present(client: AsyncClient)
     assert flagged["verification"] == "still_present"
     audit = (await client.get("/api/audit?limit=300")).json()
     assert any(row["action"] == "remediation.still_present" for row in audit["items"])
+    # The technician is told for both outcomes (mail + in-app when the login exists).
+    messages = (await client.get("/api/email/messages?limit=50")).json()
+    assert any(
+        row["template_key"] == "policy_message" and "Still present" in row["subject"]
+        for row in messages["items"]
+    ), messages
+    assert any("Verified" in row["subject"] for row in messages["items"]), messages
+    await _logout(client)
+    await _login_as(client, "carol-login", "carol-pass-1")
+    notes = (await client.get("/api/notifications/inbox?limit=50")).json()
+    assert any(row["kind"] == "remediation_detected" for row in notes["items"]), notes
+    # Task 2 is about Carol, so routing skipped her: the source owner (Alice) got it.
+    await _logout(client)
+    await _login_as(client, "alice-login", "alice-pass-1")
+    notes = (await client.get("/api/notifications/inbox?limit=50")).json()
+    assert any(row["kind"] == "remediation_still_present" for row in notes["items"]), notes
 
 
 async def test_backfill_idempotent_and_cancel_reassign(client: AsyncClient):
@@ -1316,6 +1371,8 @@ SEEDED = {
     "certification_overdue": (1, "days", None, 1),
     "remediation_open": (3, "days", None, 3),
     "reassignment": (1, "days", 1, None),
+    "remediation_detected": (1, "days", 1, None),
+    "remediation_still_present": (1, "days", 1, None),
     "self_approval_override_pending": (2, "days", 10, 3),
     "access_request_approval_pending": (2, "days", 10, 3),
     "access_request_fulfilment_pending": (2, "days", 10, 3),

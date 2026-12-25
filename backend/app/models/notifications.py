@@ -79,6 +79,28 @@ POLICY_DEFAULTS: tuple[tuple[Any, ...], ...] = (
         "{campaign_name} was reassigned to you.",
     ),
     (
+        "remediation_detected",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Verified: {item_name} was removed from {identity_name}",
+        "Hello {recipient_name}, the last sync of {source_name} no longer holds {item_name} for "
+        "{identity_name}. The remediation task was closed automatically.",
+    ),
+    (
+        "remediation_still_present",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Still present: {item_name} for {identity_name}",
+        "Hello {recipient_name}, {item_name} is still held by {identity_name} on {source_name} "
+        "after the task was marked done. Please check the account and remove the access.",
+    ),
+    (
         "self_approval_override_pending",
         True,
         2,
