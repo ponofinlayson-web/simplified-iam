@@ -40,6 +40,7 @@ import contextlib
 import http.cookiejar
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -111,15 +112,25 @@ def mailpit_delete_all() -> None:
         urllib.request.urlopen(req, timeout=30).read()
 
 
-def find_in_mailpit(recipient: str, subject_part: str):
-    """Match by recipient (empty = any) and subject fragment."""
-    listing = mailpit_messages()
-    for item in listing.get("messages", []):
-        to = [entry.get("Address", "") for entry in item.get("To", [])]
-        recipient_ok = not recipient or recipient in to
-        if recipient_ok and subject_part in item.get("Subject", ""):
-            return item
-    return None
+def find_in_mailpit(recipient: str, subject_part: str, timeout: float = 15.0):
+    """Match by recipient (empty = any) and subject fragment, polling for up to ``timeout``.
+
+    The 30 s scheduler tick pumps the outbox itself, so it can claim the message before the
+    smoke's own ``POST /api/email/pump``; the row is then delivered by the scheduler's in-flight
+    SMTP transaction and lands a moment later. Polling keeps the assertion about *delivery*
+    (exactly once) instead of about which worker won the claim.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        listing = mailpit_messages()
+        for item in listing.get("messages", []):
+            to = [entry.get("Address", "") for entry in item.get("To", [])]
+            recipient_ok = not recipient or recipient in to
+            if recipient_ok and subject_part in item.get("Subject", ""):
+                return item
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.5)
 
 
 print(f"Simplified-IAM live email smoke test → {BASE} (Mailpit {MAILPIT})")
@@ -366,9 +377,11 @@ request(
 )
 status, users = request("GET", "/api/users")
 auditor_rows = users.get("items", []) if isinstance(users, dict) else (users or [])
-auditor_exists = status == 200 and any(
-    row.get("username") == "email-auditor" for row in auditor_rows
+auditor = next(
+    (row for row in auditor_rows if row.get("username") == "email-auditor"),
+    None,
 )
+auditor_exists = status == 200 and auditor is not None
 if auditor_exists:
     status, _ = request("POST", "/api/auth/logout", {})
     request(
@@ -382,7 +395,7 @@ if auditor_exists:
     check.ok("auditor can read settings", status == 200)
     request("POST", "/api/auth/logout", {})
     request("POST", "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
-    request("DELETE", "/api/users/email-auditor")
+    request("DELETE", f"/api/users/{auditor['id']}")
 else:
     print("  skip  RBAC leg (auditor user could not be created)")
 
