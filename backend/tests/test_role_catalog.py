@@ -25,10 +25,21 @@ from app.models.catalog import (
 from app.models.entitlement import Entitlement
 from app.models.source import DataSource
 from app.models.sync import SyncRun
-from app.schemas.catalog import CatalogRoleData, CatalogVendorData, effective_privileged
+from app.schemas.catalog import (
+    ROLE_CATEGORIES,
+    CatalogRoleData,
+    CatalogVendorData,
+    effective_privileged,
+)
 from app.services.catalog.effects import link_entitlement, unlink_entitlement
 from app.services.catalog.linker import apply_auto_links, candidates_for, normalise
-from app.services.catalog.loader import ensure_seeded, flag_for, reload_catalog
+from app.services.catalog.loader import (
+    ensure_seeded,
+    flag_for,
+    load_vendor_documents,
+    reload_catalog,
+    vendor_files,
+)
 from app.services.catalog.privilege import _compile, detail_for, sensitive_actions
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "app" / "data" / "role_catalog"
@@ -50,13 +61,94 @@ def _role(code: str, name: str) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 
+NEW_VENDORS = ("atlassian", "gitlab", "datadog", "zendesk", "aws")
+ALL_VENDORS = ("microsoft-entra-id", "google-workspace", "okta", "github", "slack", *NEW_VENDORS)
+
+
 def test_every_file_validates() -> None:
-    """Every shipped vendor file parses against the Pydantic contract."""
+    """Every shipped vendor file parses against the Pydantic contract; exactly ten vendors."""
     files = [path for path in DATA_DIR.glob("*.json") if path.name != "sensitive-actions.json"]
-    assert len(files) == 5
+    assert len(files) == 10
     for path in files:
         data = CatalogVendorData.model_validate(json.loads(path.read_text(encoding="utf-8")))
         assert data.code == path.stem
+    assert {path.stem for path in files} == set(ALL_VENDORS)
+
+
+def test_enabled_by_default_matches_phase() -> None:
+    """The five Phase F vendors ship enabled; the five F2 vendors ship disabled."""
+    for code in ALL_VENDORS:
+        data = _vendor(code)
+        expected = code not in NEW_VENDORS
+        assert data.get("enabled_by_default", True) is expected, code
+
+
+def test_new_vendors_have_at_least_three_roles_and_evidence() -> None:
+    """Each F2 vendor: >= 3 documented roles, summaries of <= 2 sentences, explainable flags."""
+    for code in NEW_VENDORS:
+        data = _vendor(code)
+        assert len(data["roles"]) >= 3, code
+        assert data["description_license"] == "summary", code
+        assert data["docs_url"].startswith("https://"), code
+        assert data["reviewed_at"], code
+        for role in data["roles"]:
+            assert role["description"].strip(), (code, role["key"])
+            sentences = [s for s in role["description"].replace("!", ".").split(".") if s.strip()]
+            assert len(sentences) <= 2, (code, role["name"], sentences)
+            assert role["source_url"].startswith("https://"), (code, role["key"])
+            assert role["category"] in ROLE_CATEGORIES, (code, role["key"], role["category"])
+            assert role["tier"] in ("owner", "admin", "member", "other"), (code, role["key"])
+            if role["privileged"]:
+                assert role["privileged_basis"] == "vendor_marked", (code, role["key"])
+                assert role["privileged_detail"] and role["privileged_detail"].strip(), (
+                    code,
+                    role["key"],
+                )
+            else:
+                assert role["privileged"] is False, (code, role["key"])
+
+
+def test_loader_discovers_a_file_dropped_into_a_directory(tmp_path: Path) -> None:
+    """Adding a vendor is adding a file: the loader discovers it, no hard-coded list."""
+    (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
+    (tmp_path / "sensitive-actions.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "zeta.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "alpha.json").write_text("{}", encoding="utf-8")
+    # Sorted by file name, JSON only, the rule set excluded.
+    assert [path.name for path in vendor_files(tmp_path)] == ["alpha.json", "zeta.json"]
+
+    sample = {
+        "schema_version": 1,
+        "code": "acme",
+        "vendor": "Acme",
+        "product": "Acme Suite",
+        "docs_url": "https://docs.example.test/acme/roles",
+        "description_license": "summary",
+        "reviewed_at": "2026-12-25",
+        "enabled_by_default": False,
+        "roles": [
+            {
+                "key": "admin",
+                "name": "Admin",
+                "description": "Manages everything.",
+                "privileged": True,
+                "privileged_basis": "vendor_marked",
+                "privileged_detail": "The vendor calls the role administrative.",
+                "source_url": "https://docs.example.test/acme/roles#admin",
+            }
+        ],
+    }
+    (tmp_path / "acme.json").write_text(json.dumps(sample), encoding="utf-8")
+    for name in ("alpha.json", "zeta.json"):
+        (tmp_path / name).unlink()
+    documents = load_vendor_documents(tmp_path)
+    assert [document.code for document in documents] == ["acme"]
+    assert documents[0].enabled_by_default is False
+
+    # A file without the field takes the additive default (``true``).
+    del sample["enabled_by_default"]
+    (tmp_path / "acme.json").write_text(json.dumps(sample), encoding="utf-8")
+    assert load_vendor_documents(tmp_path)[0].enabled_by_default is True
 
 
 def test_entra_has_at_least_140_roles_with_complete_text() -> None:
@@ -92,7 +184,7 @@ def test_other_vendors_have_at_least_five_roles() -> None:
 
 
 def test_no_duplicate_keys() -> None:
-    for code in ("microsoft-entra-id", "google-workspace", "okta", "github", "slack"):
+    for code in ALL_VENDORS:
         keys = [role["key"] for role in _vendor(code)["roles"]]
         assert len(keys) == len(set(keys)), code
 
@@ -271,7 +363,7 @@ async def catalog_db(catalog_engine) -> AsyncIterator[AsyncSession]:
 
 async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     first = await ensure_seeded(catalog_db)
-    assert first.created == 215
+    assert first.created == 250
     count1 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
     await catalog_db.commit()
     assert await ensure_seeded(catalog_db) is None  # already seeded: no-op
@@ -279,8 +371,10 @@ async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     assert (second.created, second.updated, second.retired) == (0, 0, 0)
     assert second.unchanged == count1
     count2 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
-    assert count1 == count2 == 215
-    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 5
+    assert count1 == count2 == 250
+    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 10
+    # ``role_count`` counts the enabled vendors' active roles only (the five F2 vendors are off).
+    assert second.role_count == 215
 
 
 async def test_loader_retires_missing_roles_and_keeps_links(catalog_db: AsyncSession) -> None:

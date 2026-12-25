@@ -30,6 +30,7 @@ from app.schemas.system import (
     TopEntitlement,
     UpcomingCampaign,
 )
+from app.services.catalog.queries import effective_entitlement_privileged
 from app.services.policies import next_due, policy_for
 from app.services.remediation import overdue_count, task_counts
 
@@ -52,9 +53,11 @@ async def dashboard(
         or 0
     )
     entitlements = int(await db.scalar(select(func.count()).select_from(Entitlement)) or 0)
+    # A privilege that rests only on a dormant catalog link (retired role, disabled vendor) is
+    # unclassified at read time; the stored flag itself is kept for when the vendor returns.
     privileged = int(
         await db.scalar(
-            select(func.count()).select_from(Entitlement).where(Entitlement.is_privileged.is_(True))
+            select(func.count()).select_from(Entitlement).where(effective_entitlement_privileged())
         )
         or 0
     )
@@ -224,7 +227,12 @@ async def _privileged_by_vendor(db: AsyncSession) -> list[PrivilegedByVendor]:
             .join(CatalogRole, CatalogRole.id == EntitlementCatalogLink.catalog_role_id)
             .join(CatalogVendor, CatalogVendor.code == CatalogRole.vendor_code)
             .join(Entitlement, Entitlement.id == EntitlementCatalogLink.entitlement_id)
-            .where(Entitlement.is_privileged.is_(True), EntitlementCatalogLink.dismissed.is_(False))
+            .where(
+                effective_entitlement_privileged(),
+                EntitlementCatalogLink.dismissed.is_(False),
+                CatalogRole.retired_at.is_(None),
+                func.coalesce(CatalogVendor.enabled, False).is_(True),
+            )
             .group_by(CatalogRole.vendor_code, CatalogVendor.vendor, CatalogVendor.product)
             .order_by(func.count().desc(), CatalogVendor.vendor)
             .limit(8)

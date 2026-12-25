@@ -8,18 +8,34 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
-from app.models.catalog import CatalogRole, EntitlementCatalogLink
+from app.models.catalog import CatalogRole, CatalogVendor, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.models.source import DataSource
 from app.schemas.catalog import effective_privileged
 from app.services.catalog.linker import apply_auto_links, get_settings
 from app.services.catalog.loader import ensure_seeded
+from app.services.catalog.queries import active_role_clause
 from app.services.catalog.suggestions import delete_link
 
 logger = logging.getLogger("simplified-iam.catalog")
+
+
+class CatalogRoleInactiveError(ValueError):
+    """A link was requested for a role that is retired or belongs to a disabled vendor."""
+
+
+async def is_role_active(db: AsyncSession, role: CatalogRole) -> bool:
+    """True when the role may take part in linking (not retired, vendor enabled)."""
+    return (
+        await db.scalar(
+            select(CatalogRole.id).where(CatalogRole.id == role.id, active_role_clause())
+        )
+        is not None
+    )
 
 
 def _description(role: CatalogRole, vendor_name: str, product: str) -> str:
@@ -29,8 +45,6 @@ def _description(role: CatalogRole, vendor_name: str, product: str) -> str:
 
 
 async def _vendor_label(db: AsyncSession, role: CatalogRole) -> tuple[str, str]:
-    from app.models.catalog import CatalogVendor
-
     vendor = await db.get(CatalogVendor, role.vendor_code)
     if vendor is None:  # pragma: no cover - a role always has its vendor
         return role.vendor_code, ""
@@ -53,7 +67,12 @@ async def link_entitlement(
     """Create or update the link and apply its effects (never downgrade the flag).
 
     ``sync_privileged=False`` makes the link without raising the entitlement's privilege flag.
+    A role of a disabled vendor cannot be linked: the vendor is not part of the environment.
     """
+    if not await is_role_active(db, role):
+        raise CatalogRoleInactiveError(
+            f"Role {role.name!r} belongs to vendor {role.vendor_code!r}, which is disabled"
+        )
     vendor_name, product = await _vendor_label(db, role)
     link = await db.get(EntitlementCatalogLink, entitlement.id)
     if link is None:
@@ -180,7 +199,9 @@ async def apply_to_source(
 
 
 __all__ = [
+    "CatalogRoleInactiveError",
     "apply_to_source",
+    "is_role_active",
     "link_entitlement",
     "unlink_entitlement",
 ]

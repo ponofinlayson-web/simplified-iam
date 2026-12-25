@@ -75,11 +75,15 @@ async def list_roles(
     tier: str | None = Query(default=None),
     category: str | None = Query(default=None),
     q: str | None = Query(default=None),
+    origin: str | None = Query(default=None, pattern=r"^(native|custom)$"),
     include_retired: bool = Query(default=False),
     limit: int = Query(default=25, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> CatalogRoleListOut:
-    """Paginated, filtered catalog roles (privileged is the *effective* flag)."""
+    """Paginated, filtered catalog roles (privileged is the *effective* flag).
+
+    Roles of disabled vendors are never listed: a disabled vendor is not part of the environment.
+    """
     rows, total = await queries.roles(
         db,
         vendor=vendor,
@@ -87,6 +91,7 @@ async def list_roles(
         tier=tier,
         category=category,
         q=q,
+        origin=origin,
         include_retired=include_retired,
         limit=limit,
         offset=offset,
@@ -136,6 +141,7 @@ async def get_role(
         rationale=role.rationale,
         is_default=role.is_default,
         linked_count=len([item for item in linked if not item["dismissed"]]),
+        origin=role.origin or "native",
         key=role.key,
         description=role.description,
         summary=role.summary,

@@ -23,6 +23,7 @@ from app.models.entitlement import Entitlement
 from app.models.source import DataSource
 from app.schemas.catalog import effective_privileged
 from app.services.catalog.loader import ensure_seeded
+from app.services.catalog.queries import active_role_clause
 
 CONNECTOR_VENDOR = {
     "entra": "microsoft-entra-id",
@@ -64,8 +65,12 @@ class Candidate:
 async def _role_index(
     db: AsyncSession, vendor_code: str | None = None
 ) -> dict[tuple[str, str], CatalogRole]:
-    """Index roles by ``(vendor_code, normalised name)``; retired roles are skipped."""
-    query = select(CatalogRole).where(CatalogRole.retired_at.is_(None))
+    """Index active roles by ``(vendor_code, normalised name)``.
+
+    Retired roles and roles of disabled vendors are skipped: a disabled vendor is not part of
+    the environment, so neither exact-name matching nor patterns may reach its roles.
+    """
+    query = select(CatalogRole).where(active_role_clause())
     if vendor_code:
         query = query.where(CatalogRole.vendor_code == vendor_code)
     rows = (await db.execute(query)).scalars().all()
@@ -73,7 +78,7 @@ async def _role_index(
 
 
 async def _by_key(db: AsyncSession, key: str) -> CatalogRole | None:
-    """Look a role up by ``vendor/key`` or by a bare key across every vendor."""
+    """Look a role up by ``vendor/key`` or by a bare key across every enabled vendor."""
     text = str(key or "").strip()
     if not text:
         return None
@@ -83,12 +88,12 @@ async def _by_key(db: AsyncSession, key: str) -> CatalogRole | None:
             select(CatalogRole).where(
                 CatalogRole.vendor_code == vendor_code,
                 CatalogRole.key == role_key,
-                CatalogRole.retired_at.is_(None),
+                active_role_clause(),
             )
         )
     return await db.scalar(
         select(CatalogRole)
-        .where(CatalogRole.key == text, CatalogRole.retired_at.is_(None))
+        .where(CatalogRole.key == text, active_role_clause())
         .order_by(CatalogRole.vendor_code)
         .limit(1)
     )
@@ -100,8 +105,13 @@ async def candidates_for(
     source: DataSource | None,
     *,
     include_patterns: bool = True,
+    vendor_code: str | None = None,
 ) -> list[Candidate]:
-    """Ranked candidates for one entitlement (best first)."""
+    """Ranked candidates for one entitlement (best first).
+
+    ``vendor_code`` restricts the search to one vendor's roles (used when a vendor is enabled,
+    so its roles link immediately without touching other vendors' entitlements).
+    """
     await ensure_seeded(db)
     settings = await get_settings(db)
     out: list[Candidate] = []
@@ -110,7 +120,7 @@ async def candidates_for(
     catalog_key = str((entitlement.attributes or {}).get("catalog_key") or "").strip()
     if catalog_key:
         role = await _by_key(db, catalog_key)
-        if role is not None:
+        if role is not None and (vendor_code is None or role.vendor_code == vendor_code):
             out.append(
                 Candidate(
                     role=role,
@@ -121,12 +131,12 @@ async def candidates_for(
             )
             seen.add(role.id)
 
-    vendor_code = _vendor_for(source)
-    if vendor_code:
-        index = await _role_index(db, vendor_code)
-        role = index.get((vendor_code, normalise(entitlement.name)))
+    vendor_for_source = _vendor_for(source)
+    if vendor_for_source and (vendor_code is None or vendor_for_source == vendor_code):
+        index = await _role_index(db, vendor_for_source)
+        role = index.get((vendor_for_source, normalise(entitlement.name)))
         if role is None and entitlement.display_name:
-            role = index.get((vendor_code, normalise(entitlement.display_name)))
+            role = index.get((vendor_for_source, normalise(entitlement.display_name)))
         if role is not None and role.id not in seen:
             out.append(
                 Candidate(
@@ -139,7 +149,9 @@ async def candidates_for(
             seen.add(role.id)
 
     if include_patterns:
-        for candidate in await _pattern_candidates(db, entitlement, source, settings):
+        for candidate in await _pattern_candidates(
+            db, entitlement, source, settings, vendor_code=vendor_code
+        ):
             if candidate.role.id not in seen:
                 out.append(candidate)
                 seen.add(candidate.role.id)
@@ -174,6 +186,8 @@ async def _pattern_candidates(
     entitlement: Entitlement,
     source: DataSource | None,
     settings: CatalogSettings,
+    *,
+    vendor_code: str | None = None,
 ) -> list[Candidate]:
     """Apply the admin naming patterns for the entitlement's connector type."""
     if source is None:
@@ -181,7 +195,7 @@ async def _pattern_candidates(
     patterns = (settings.naming_patterns or {}).get(source.source_type) or []
     if not patterns:
         return []
-    index = await _role_index(db)
+    index = await _role_index(db, vendor_code)
     out: list[Candidate] = []
     for pattern in patterns:
         compiled = compile_pattern(str(pattern))
@@ -214,12 +228,14 @@ async def apply_auto_links(
     actor: str = "system",
     audit: bool = True,
     sync_privileged: bool = True,
+    vendor_code: str | None = None,
 ) -> dict[str, int]:
     """Link every entitlement of a source (or all) whose candidate is an auto-link.
 
     Pattern suggestions are *not* applied here; they are recorded as pending suggestions
     (``dismissed = False`` is reserved for real links, so a suggestion is stored as a link
     with ``link_method='pattern'`` and no privilege effect until it is accepted).
+    ``vendor_code`` narrows the candidates to one vendor's roles (vendor enablement).
     """
     from app.services.catalog.effects import link_entitlement
     from app.services.catalog.suggestions import record_suggestion
@@ -235,7 +251,9 @@ async def apply_auto_links(
     flagged = 0
     suggested = 0
     for entitlement in entitlements:
-        candidates = await candidates_for(db, entitlement, sources.get(entitlement.source_id))
+        candidates = await candidates_for(
+            db, entitlement, sources.get(entitlement.source_id), vendor_code=vendor_code
+        )
         existing = await db.get(EntitlementCatalogLink, entitlement.id)
         if existing is not None:
             # Any stored row is a decision: a real link stays, a dismissed suggestion stays

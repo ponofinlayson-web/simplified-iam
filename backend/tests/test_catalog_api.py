@@ -34,6 +34,7 @@ VENDOR_KEYS = {
     "description_license",
     "reviewed_at",
     "docs_url",
+    "enabled",
 }
 ROLE_LIST_KEYS = {
     "id",
@@ -49,6 +50,7 @@ ROLE_LIST_KEYS = {
     "linked_count",
     "reviewed_at",
     "docs_url",
+    "origin",
 }
 ROLE_DETAIL_KEYS = ROLE_LIST_KEYS | {
     "key",
@@ -554,8 +556,10 @@ async def test_reload_returns_diff(admin, db) -> None:
     }
     assert out["loaded"] is True and out["role_count"] == 215
     assert out["created"] == 0 and out["updated"] == 0 and out["retired"] == 0
-    assert out["unchanged"] == 215
-    assert sum(out["vendors"].values()) == 215
+    assert out["unchanged"] == 250  # every shipped row, enabled or not
+    # ``vendors`` is the per-vendor *shipped* count (all ten files); ``role_count`` is the
+    # active total (enabled vendors only).
+    assert sum(out["vendors"].values()) == 250 and out["vendors"]["atlassian"] == 6
     assert (await _audit_actions(db)).count("catalog.reload") == 1
 
 
@@ -565,12 +569,12 @@ async def test_csv_export(auditor, db) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/csv")
     rows = list(csv.reader(io.StringIO(response.text)))
-    assert rows[0][:3] == ["vendor", "product", "role"]
+    assert rows[0][:5] == ["vendor", "product", "role", "key", "origin"]
     assert "effective_privileged" in rows[0] and "basis" in rows[0]
     assert len(rows) == 1 + 215
     global_admin = next(row for row in rows[1:] if row[2] == "Global Administrator")
-    assert global_admin[0] == "Microsoft" and global_admin[6] == "true"
-    assert global_admin[8] == "sensitive_action"
+    assert global_admin[0] == "Microsoft" and global_admin[7] == "true"
+    assert global_admin[4] == "native" and global_admin[9] == "sensitive_action"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -587,6 +591,7 @@ ENTITLEMENT_KEYS = {
     "is_privileged",
     "attributes",
     "holder_count",
+    "effective_privileged",
     "privileged_source",
     "catalog",
 }

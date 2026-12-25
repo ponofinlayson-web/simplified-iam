@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
@@ -16,7 +16,11 @@ from app.models.catalog import CatalogRole, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.schemas.catalog import CatalogLinkSummary
 from app.schemas.domain import EntitlementList, EntitlementOut, EntitlementUpdate, Holder
-from app.services.catalog.queries import link_summaries
+from app.services.catalog.queries import (
+    dormant_link_exists_clause,
+    effective_entitlement_privileged,
+    link_summaries,
+)
 
 router = APIRouter(prefix="/api/entitlements", tags=["entitlements"])
 
@@ -31,13 +35,35 @@ def _client_ip(request: Request) -> str:
 
 
 def _with_catalog(
-    row: Entitlement, holders: int, catalog: CatalogLinkSummary | None
+    row: Entitlement,
+    holders: int,
+    catalog: CatalogLinkSummary | None,
+    *,
+    dormant: bool = False,
 ) -> EntitlementOut:
     data = EntitlementOut.model_validate(row).model_dump()
     data["holder_count"] = holders
     data["catalog"] = catalog
+    # The stored flag is reported as not privileged while its only evidence is a dormant link.
+    data["effective_privileged"] = bool(row.is_privileged) and not dormant
     data["privileged_source"] = "catalog" if catalog and catalog.privileged else "entitlement"
     return EntitlementOut(**data)
+
+
+async def _dormant_ids(db: AsyncSession, ids: list[int]) -> set[int]:
+    """Ids of the entitlements whose privilege rests on a dormant (disabled/retired) link."""
+    if not ids:
+        return set()
+    rows = (
+        (
+            await db.execute(
+                select(Entitlement.id).where(Entitlement.id.in_(ids), dormant_link_exists_clause())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return set(rows)
 
 
 async def _holders(db: AsyncSession, entitlement_id: int) -> int:
@@ -53,7 +79,10 @@ async def _holders(db: AsyncSession, entitlement_id: int) -> int:
 
 async def _out(db: AsyncSession, row: Entitlement) -> EntitlementOut:
     summaries = await link_summaries(db, [row.id])
-    return _with_catalog(row, await _holders(db, row.id), summaries.get(row.id))
+    dormant = await _dormant_ids(db, [row.id])
+    return _with_catalog(
+        row, await _holders(db, row.id), summaries.get(row.id), dormant=row.id in dormant
+    )
 
 
 @router.get("", response_model=EntitlementList)
@@ -75,7 +104,8 @@ async def list_entitlements(
     if entitlement_type:
         query = query.where(Entitlement.entitlement_type == entitlement_type)
     if privileged is not None:
-        query = query.where(Entitlement.is_privileged.is_(privileged))
+        criterion = effective_entitlement_privileged()
+        query = query.where(criterion if privileged else not_(criterion))
     if vendor_role:
         linked_ids = (
             select(EntitlementCatalogLink.entitlement_id)
@@ -83,6 +113,7 @@ async def list_entitlements(
             .where(
                 CatalogRole.vendor_code == vendor_role,
                 EntitlementCatalogLink.dismissed.is_(False),
+                CatalogRole.retired_at.is_(None),
             )
         )
         query = query.where(Entitlement.id.in_(linked_ids))
@@ -97,7 +128,13 @@ async def list_entitlements(
         .all()
     )
     summaries = await link_summaries(db, [row.id for row in rows])
-    items = [_with_catalog(row, await _holders(db, row.id), summaries.get(row.id)) for row in rows]
+    dormant = await _dormant_ids(db, [row.id for row in rows])
+    items = [
+        _with_catalog(
+            row, await _holders(db, row.id), summaries.get(row.id), dormant=row.id in dormant
+        )
+        for row in rows
+    ]
     return EntitlementList(items=items, total=total)
 
 
@@ -106,11 +143,11 @@ async def entitlement_stats(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: ReadUser,
 ) -> dict[str, Any]:
-    """Aggregate entitlement statistics."""
+    """Aggregate entitlement statistics (privileged = effective, dormant catalog links excluded)."""
     total = int(await db.scalar(select(func.count()).select_from(Entitlement)) or 0)
     privileged = int(
         await db.scalar(
-            select(func.count()).select_from(Entitlement).where(Entitlement.is_privileged)
+            select(func.count()).select_from(Entitlement).where(effective_entitlement_privileged())
         )
         or 0
     )

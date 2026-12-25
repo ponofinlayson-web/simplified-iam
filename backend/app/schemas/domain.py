@@ -197,6 +197,9 @@ class EntitlementOut(BaseModel):
     is_privileged: bool
     attributes: dict[str, Any]
     holder_count: int = 0
+    # Phase F2: the flag as it counts now. False while the privilege rests only on a link to a
+    # role of a disabled vendor (or a retired role); ``is_privileged`` keeps the stored flag.
+    effective_privileged: bool | None = None
     # Phase F: where the flag came from and the linked catalog role (or null).
     privileged_source: Literal["catalog", "entitlement"] = "entitlement"
     catalog: CatalogLinkSummary | None = None

@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.catalog import CatalogRole, CatalogSettings, EntitlementCatalogLink
+from app.models.catalog import (
+    CatalogRole,
+    CatalogSettings,
+    CatalogVendor,
+    EntitlementCatalogLink,
+)
 from app.models.entitlement import Entitlement
+
+
+def _role_vendor_enabled():
+    """The linked role's vendor is enabled (correlated subquery; join-free so it composes)."""
+    return func.coalesce(
+        select(CatalogVendor.enabled)
+        .where(CatalogVendor.code == CatalogRole.vendor_code)
+        .scalar_subquery(),
+        False,
+    ).is_(True)
 
 
 async def record_suggestion(
@@ -46,13 +61,19 @@ async def pending_suggestions(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[EntitlementCatalogLink], int]:
-    """Suggestions that are not dismissed and not yet promoted to a real link."""
+    """Suggestions that are not dismissed and not yet promoted to a real link.
+
+    Suggestions for roles of disabled vendors stay stored (dormant) but are not listed.
+    """
     query = (
         select(EntitlementCatalogLink)
         .join(Entitlement, Entitlement.id == EntitlementCatalogLink.entitlement_id)
+        .join(CatalogRole, CatalogRole.id == EntitlementCatalogLink.catalog_role_id)
         .where(
             EntitlementCatalogLink.link_method == "pattern",
             EntitlementCatalogLink.dismissed.is_(False),
+            CatalogRole.retired_at.is_(None),
+            _role_vendor_enabled(),
         )
     )
     if source_id is not None:

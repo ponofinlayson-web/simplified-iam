@@ -30,18 +30,34 @@ from app.models.mixins import utcnow
 from app.models.source import DataSource
 from app.schemas.catalog import (
     CatalogAutoLinkIn,
+    CatalogCustomRoleIn,
     CatalogLinkIn,
     CatalogOverrideIn,
     CatalogReloadOut,
     CatalogSettingsIn,
     CatalogSettingsOut,
+    CatalogVendorOut,
+    CatalogVendorToggleIn,
+    CatalogVendorToggleOut,
     effective_privileged,
 )
 from app.services.catalog import queries
-from app.services.catalog.effects import link_entitlement, unlink_entitlement
+from app.services.catalog.custom_roles import (
+    CustomRoleError,
+    create_custom_role,
+    delete_custom_role,
+    update_custom_role,
+)
+from app.services.catalog.effects import (
+    CatalogRoleInactiveError,
+    link_entitlement,
+    unlink_entitlement,
+)
 from app.services.catalog.linker import apply_auto_links, get_settings
 from app.services.catalog.loader import ensure_seeded, reload_catalog
+from app.services.catalog.queries import active_role_clause
 from app.services.catalog.suggestions import accept_suggestion
+from app.services.catalog.vendors import UnknownVendorError, set_vendor_enabled
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 
@@ -53,6 +69,11 @@ def _client_ip(request: Request) -> str:
         if forwarded
         else (request.client.host if request.client else "unknown")
     )
+
+
+def _raise_custom_role_error(error: CustomRoleError) -> None:
+    """Map a service refusal to the brief's HTTP codes (400 vendor_disabled, 403, 409, 404)."""
+    raise HTTPException(status_code=error.status, detail=error.detail)
 
 
 async def _entitlement_or_404(db: AsyncSession, entitlement_id: int) -> Entitlement:
@@ -78,17 +99,24 @@ async def create_link(
 ) -> dict[str, Any]:
     """Manually link an entitlement to a catalog role (applies the effects)."""
     entitlement = await _entitlement_or_404(db, payload.entitlement_id)
-    role = await _role_or_404(db, payload.catalog_role_id)
-    link = await link_entitlement(
-        db,
-        entitlement,
-        role,
-        method="manual",
-        confidence=1.0,
-        actor=user.username,
-        audit=True,
-        ip_address=_client_ip(request),
-    )
+    # Not ``_role_or_404``: a dormant role (retired / vendor disabled) must answer 400 with the
+    # reason, not 404 — the admin can see the role in the catalog, it is just not active.
+    role = await db.get(CatalogRole, payload.catalog_role_id)
+    if role is None:
+        raise HTTPException(status_code=404, detail="Catalog role not found")
+    try:
+        link = await link_entitlement(
+            db,
+            entitlement,
+            role,
+            method="manual",
+            confidence=1.0,
+            actor=user.username,
+            audit=True,
+            ip_address=_client_ip(request),
+        )
+    except CatalogRoleInactiveError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     await db.commit()
     return {
         "entitlement_id": link.entitlement_id,
@@ -222,6 +250,87 @@ async def set_override(
     }
 
 
+@router.patch("/vendors/{code}", response_model=CatalogVendorToggleOut)
+async def toggle_vendor(
+    code: str,
+    payload: CatalogVendorToggleIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: AdminUser,
+) -> CatalogVendorToggleOut:
+    """Enable (imports the vendor's native roles and auto-links them) or disable a vendor."""
+    try:
+        result = await set_vendor_enabled(
+            db,
+            code,
+            enabled=payload.enabled,
+            actor=user.username,
+            ip_address=_client_ip(request),
+        )
+    except UnknownVendorError as error:
+        raise HTTPException(status_code=404, detail="Vendor not found") from error
+    await db.commit()
+    return CatalogVendorToggleOut(
+        vendor=CatalogVendorOut.model_validate(result["vendor"]), result=result["result"]
+    )
+
+
+@router.post("/vendors/{code}/roles", status_code=201)
+async def create_custom_role_endpoint(
+    code: str,
+    payload: CatalogCustomRoleIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: AdminUser,
+) -> dict[str, Any]:
+    """Create a custom role inside an enabled vendor (same attributes as a native role)."""
+    try:
+        role = await create_custom_role(
+            db, code, payload, actor=user.username, ip_address=_client_ip(request)
+        )
+    except CustomRoleError as error:
+        _raise_custom_role_error(error)
+    await db.commit()
+    return role
+
+
+@router.put("/roles/{role_id}")
+async def update_role_endpoint(
+    role_id: int,
+    payload: CatalogCustomRoleIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: AdminUser,
+) -> dict[str, Any]:
+    """Replace a custom role (native roles are read-only apart from the privileged override)."""
+    try:
+        role = await update_custom_role(
+            db, role_id, payload, actor=user.username, ip_address=_client_ip(request)
+        )
+    except CustomRoleError as error:
+        _raise_custom_role_error(error)
+    await db.commit()
+    return role
+
+
+@router.delete("/roles/{role_id}")
+async def delete_role_endpoint(
+    role_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: AdminUser,
+) -> dict[str, Any]:
+    """Delete a custom role (its links cascade); a native role answers 403."""
+    try:
+        result = await delete_custom_role(
+            db, role_id, actor=user.username, ip_address=_client_ip(request)
+        )
+    except CustomRoleError as error:
+        _raise_custom_role_error(error)
+    await db.commit()
+    return result
+
+
 @router.get("/settings", response_model=CatalogSettingsOut)
 async def read_settings(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -329,12 +438,13 @@ async def export_csv(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: ReadUser,
 ) -> Response:
-    """CSV of the catalog (admin and auditor)."""
+    """CSV of the catalog (admin and auditor): active roles of enabled vendors only."""
     await ensure_seeded(db)
     rows = (
         await db.execute(
             select(CatalogRole, CatalogVendor)
             .join(CatalogVendor, CatalogVendor.code == CatalogRole.vendor_code)
+            .where(active_role_clause())
             .options(selectinload(CatalogRole.override))
             .order_by(CatalogVendor.vendor, CatalogRole.name)
         )
@@ -347,6 +457,7 @@ async def export_csv(
             "product",
             "role",
             "key",
+            "origin",
             "category",
             "tier",
             "privileged",
@@ -365,6 +476,7 @@ async def export_csv(
                 vendor.product,
                 role.name,
                 role.key,
+                role.origin or "native",
                 role.category,
                 role.tier,
                 "true" if role.privileged else "false",
