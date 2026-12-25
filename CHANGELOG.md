@@ -75,6 +75,22 @@ completed, cancelled).
 ### Fixed
 - The email settings modal could never return to environment-managed configuration once a row
   was saved; the DB row always won. **Reset to environment** closes that one-way door.
+- **`POST /api/campaigns/{id}/start` could 500** (`MissingGreenlet`) and silently discard the
+  status transition when a launch-mail dedupe key already existed. `outbox.notify()` now probes
+  for the key first and inserts inside a savepoint, so a collision returns "duplicate" instead of
+  aborting the caller's transaction; the transition hook logs and continues when the notification
+  fails. Dedupe keys are built from the campaign's `created_at` (its instance), not its numeric
+  id, because SQLite reuses ids after a delete — a new campaign no longer inherits the
+  suppression record of a deleted one.
+- **The test message could be starved**: `POST /api/email/test-message` pumped the single
+  oldest due row, so an older leftover pending row (e.g. the launch mail of a deleted campaign)
+  was delivered instead and the operator's message was reported as failed. The endpoint now
+  delivers its own row (`pump(only_id=...)`).
+- `scripts/live_email_smoke.py` passed on a host where the start had in fact failed with a 500:
+  it never checked the response, and counted outbox rows by `reference_id` alone. It now asserts
+  the transition, counts only rows for its own campaign instance, matches the delivered mail on
+  its own unique campaign name, and seeds a reviewable source when a sibling smoke has left
+  identities with no entitlements (32 checks, was 16).
 
 
 ## [0.6.0] - 2026-12-25

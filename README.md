@@ -132,7 +132,7 @@ docker compose up -d --build
 Then try governance end to end:
 
 ```bash
-./scripts/smoke.sh                                   # 35 checks incl. a full campaign lifecycle
+./scripts/smoke.sh                                   # 39 checks incl. a full campaign lifecycle
 /tmp/pw/bin/python scripts/phase_e_screenshots.py    # UI walkthrough, fails on console errors
 ```
 
@@ -183,6 +183,18 @@ With the demo Web API (optional; a 45-user REST source with limit-offset and cur
 docker compose -f docker-compose.yml -f compose.demo-api.yml up -d --build
 python3 scripts/live_webapi_smoke.py   # bearer + limit-offset, then a cursor-paged variant
 ```
+
+With Mailpit (optional; local SMTP sink for the email features):
+
+```bash
+docker compose -f docker-compose.yml -f compose.mailpit.yml up -d --build
+docker cp scripts/live_email_smoke.py simplified-iam-app:/tmp/live_email_smoke.py
+docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \
+  /app/.venv/bin/python /tmp/live_email_smoke.py   # 32 checks; Mailpit UI on the compose network
+```
+
+Mailpit listens on `mailpit:1025` (SMTP) and `mailpit:8025` (UI/API) inside the compose network
+only; no host port is published. The production image has no `scripts/`, hence the `docker cp`.
 
 ### Local development
 

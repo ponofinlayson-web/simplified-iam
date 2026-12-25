@@ -96,6 +96,26 @@ def request(method: str, path: str, body=None):
             return exc.code, text
 
 
+def _request_raw(method: str, path: str, body: bytes, *, content_type: str):
+    """POST a pre-encoded body (multipart uploads), returning ``(status, decoded)``."""
+    req = urllib.request.Request(
+        BASE + path,
+        data=body,
+        method=method,
+        headers={"Accept": "application/json", "Content-Type": content_type},
+    )
+    try:
+        with opener.open(req, timeout=90) as resp:
+            text = resp.read().decode()
+            return resp.status, (json.loads(text) if text else None)
+    except urllib.error.HTTPError as exc:
+        text = exc.read().decode()
+        try:
+            return exc.code, (json.loads(text) if text else None)
+        except json.JSONDecodeError:
+            return exc.code, text
+
+
 def mailpit_messages():
     req = urllib.request.Request(
         f"{MAILPIT}/api/v1/messages?limit=50", headers={"Accept": "application/json"}
@@ -137,6 +157,79 @@ def find_in_mailpit(recipient: str, subject_part: str, timeout: float = 15.0):
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.5)
+
+
+def seed_reviewer_identity() -> dict | None:
+    """Return an identity that has an email address **and** access to review.
+
+    The smoke must not depend on data another script left behind: ``scripts/smoke.sh`` deletes
+    its source and users on the way out, leaving identities that still exist but hold no
+    entitlements. A campaign over those generates 0 items and ``/start`` answers 409, so the
+    campaign leg would silently test nothing. This uploads a small source when the stack has no
+    reviewable (identity, entitlement) pair and returns its reviewer identity.
+    """
+    status, identities = request("GET", "/api/identities?limit=100")
+    rows = (identities or {}).get("items", []) if status == 200 else []
+    candidates = [
+        row
+        for row in rows
+        if isinstance(row.get("email"), str) and "@" in row["email"] and row.get("is_active", True)
+    ]
+    if candidates:
+        # Nothing to review -> nothing to certify. Ask the estimator instead of guessing from a
+        # count the list endpoint does not expose.
+        status, estimate = request("POST", "/api/campaigns/estimate", {"scope": {}})
+        if status == 200 and (estimate or {}).get("total", 0) > 0:
+            return candidates[0]
+    source_payload = {
+        "name": "Phase G email smoke identities",
+        "source_type": "delimited_file",
+        "is_authoritative": True,
+        "connector_config": {
+            "delimiter": ",",
+            "has_header": True,
+            "multi_value_sep": ";",
+            "columns": ["id", "name", "email", "groups"],
+            "mapping": {
+                "native_id": "id",
+                "account_name": "name",
+                "display_name": "name",
+                "email": "email",
+                "entitlements": ["groups"],
+            },
+        },
+        "correlation_config": [{"account_attr": "email", "identity_attr": "email"}],
+    }
+    status, source = request("POST", "/api/sources", source_payload)
+    if status not in (200, 201):
+        return None
+    csv_body = "id,name,email,groups\n1,Email Reviewer,email.reviewer@example.com,reviewers\n"
+    boundary = "----siaemailsmoke"
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="reviewers.csv"\r\n'
+        "Content-Type: text/csv\r\n\r\n"
+        f"{csv_body}\r\n"
+        f"--{boundary}--\r\n"
+    ).encode()
+    status, _ = _request_raw(
+        "POST",
+        f"/api/sources/{source['id']}/upload",
+        body,
+        content_type=f"multipart/form-data; boundary={boundary}",
+    )
+    if status != 202:
+        return None
+    status, identities = request("GET", "/api/identities?limit=100")
+    rows = (identities or {}).get("items", []) if status == 200 else []
+    return next(
+        (
+            row
+            for row in rows
+            if isinstance(row.get("email"), str) and row["email"] == "email.reviewer@example.com"
+        ),
+        None,
+    )
 
 
 print(f"Simplified-IAM live email smoke test → {BASE} (Mailpit {MAILPIT})")
@@ -252,12 +345,7 @@ if items:
     )
 
 # --- 7. campaign start queues the reviewer launch mail -----------------------------------
-status, identities = request("GET", "/api/identities?limit=100")
-identity_rows = (identities or {}).get("items", []) if status == 200 else []
-reviewer_identity = next(
-    (row for row in identity_rows if isinstance(row.get("email"), str) and "@" in row["email"]),
-    None,
-)
+reviewer_identity = seed_reviewer_identity()
 if reviewer_identity is None:
     print("  skip  campaign leg (no identity with an email address on this stack)")
 else:
