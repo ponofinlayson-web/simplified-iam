@@ -91,6 +91,20 @@ completed, cancelled).
   the transition, counts only rows for its own campaign instance, matches the delivered mail on
   its own unique campaign name, and seeds a reviewable source when a sibling smoke has left
   identities with no entitlements (32 checks, was 16).
+- The connection-security labels ("STARTTLS (upgrade after connect)", "SSL / TLS (implicit
+  TLS)") were clipped by the select at the modal's column width. Labels are now short
+  (**None (plain SMTP)** / **STARTTLS** / **SSL / TLS**) and the explanation moved to a hint
+  under the field; `scripts/responsive_check.py` now measures every option against its select
+  at 1024 and 1440 px.
+- The delivery-log drawer's HTML preview was a fixed 288 px iframe, so the mail's button was
+  cut off. It now sizes to its document (capped at 640 px) and needs `allow-same-origin` to do
+  so — without `allow-scripts` the framed mail cannot run anything, and the preview is only
+  ever our own escaped templates.
+- Screenshots 70–77 did not show what they are named for: the Email card ran under the fold,
+  the advanced section and the per-step test results sat below the modal's scroll area, and the
+  "saved" toast covered the drawer. `scripts/phase_g_screenshots.py` now scrolls each subject
+  into its scroller and asserts the geometry before every shot, waits for toasts to clear, and
+  sends a fresh test message so the log's first page holds this run's mail.
 
 
 ## [0.6.0] - 2026-12-25
