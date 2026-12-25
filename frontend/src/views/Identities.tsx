@@ -45,10 +45,15 @@ export function Identities() {
   const [creating, setCreating] = useState(false);
   const [precedenceOpen, setPrecedenceOpen] = useState(false);
   const [managerTarget, setManagerTarget] = useState<Identity | null>(null);
+  const [orderExpanded, setOrderExpanded] = useState(false);
 
   const identities = useAsync(() => identitiesApi.list({ q: query || undefined, lifecycle_state: state || undefined, source_id: source ? Number(source) : undefined, limit: 200 }), [query, state, source]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
   const precedence = useAsync(() => precedenceApi.get(), []);
+
+  const orderNames = useMemo(() => precedence.data?.order.map((item) => item.name) ?? [], [precedence.data]);
+  const visibleOrderNames = orderExpanded ? orderNames : orderNames.slice(0, 3);
+  const hiddenCount = orderExpanded ? 0 : Math.max(0, orderNames.length - 3);
 
   const managerNames = useMemo(() => {
     const map = new Map<number, Identity>();
@@ -160,12 +165,27 @@ export function Identities() {
       </div>
 
       {precedence.data ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400" data-testid="precedence-summary">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400" data-testid="precedence-summary">
           <ArrowDownWideNarrow className="h-3.5 w-3.5 text-indigo-500" />
           <span>
-            Authoritative order: <span className="font-medium text-slate-700 dark:text-slate-200">{precedence.data.order.map((item) => item.name).join(' › ') || 'none yet'}</span>
+            Authoritative order:{' '}
+            <span className="font-medium text-slate-700 dark:text-slate-200" data-testid="precedence-order-names">
+              {visibleOrderNames.length > 0 ? visibleOrderNames.join(' › ') : 'none yet'}
+            </span>
+            {hiddenCount > 0 ? (
+              <button
+                type="button"
+                className="ml-1 rounded px-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                onClick={() => setOrderExpanded((value) => !value)}
+                aria-expanded={orderExpanded}
+                aria-label={orderExpanded ? 'Show only the top three sources' : `Show all ${precedence.data.order.length} sources`}
+                data-testid="precedence-order-toggle"
+              >
+                +{hiddenCount} more
+              </button>
+            ) : null}
           </span>
-          <span>· strict top-wins</span>
+          <span>· strict top-wins: every attribute comes from the highest source with an account</span>
         </div>
       ) : null}
 
