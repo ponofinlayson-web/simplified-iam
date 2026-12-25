@@ -608,6 +608,13 @@ def main() -> None:
         page.goto(f"{BASE}/approvals")
         page.wait_for_selector('[data-testid="override-approve"]', timeout=20_000)
         expect_text(page, "Alice Manager", "approvals lists Alice's request")
+        stamps = page.locator('[data-testid="override-requested-at"]')
+        wrapped = stamps.evaluate_all(
+            "nodes => nodes.filter(n => { const r = document.createRange();"
+            " r.selectNodeContents(n); return r.getClientRects().length > 1; }).length"
+        )
+        assert stamps.count() > 0 and wrapped == 0, (stamps.count(), wrapped)
+        print(f"  asserted {stamps.count()} Requested timestamps each on one line")
         shot(page, "90-approvals-tab")
 
         # ---- 92/93. remediation admin page + task ----------------------------------------------

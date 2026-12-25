@@ -99,7 +99,9 @@ export function Approvals() {
         <span className="text-xs text-slate-500 dark:text-slate-400">
           {row.requested_by}
           <br />
-          {new Date(row.created_at).toLocaleString()}
+          <time className="whitespace-nowrap" dateTime={row.created_at} data-testid="override-requested-at">
+            {new Date(row.created_at).toLocaleString()}
+          </time>
         </span>
       ),
     },
