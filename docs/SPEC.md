@@ -441,4 +441,4 @@ A phase is done when **all** hold:
 | **G** | Email: SMTP integration (one settings modal for any provider), notification outbox with retries, certification notifications | docs/briefs/phase-g.md |
 | **H** | Access requests & approvals (routing, comments, in-app + email notifications) | docs/briefs/phase-h.md |
 | **I** | Policies: separation of duties, violations, preventive checks; risk signals (dormant accounts, privileged exposure, service accounts) | docs/briefs/phase-i.md |
-| **J** | Governance automation (campaign templates, recurrence, reminders/escalation), scheduled reports, production readiness (Postgres live, multi-worker, backup/upgrade, metrics, hardening) — 1.0.0 | docs/briefs/phase-j.md |
+| **J** | Governance automation (campaign templates, recurrence, reminders/escalation), scheduled reports, production readiness (Postgres live, multi-worker, backup/upgrade, metrics, hardening) — 1.0.0 | docs/briefs/phase-j.md (run 1, 0.10.0), docs/briefs/phase-j2.md (run 2, 1.0.0) |
