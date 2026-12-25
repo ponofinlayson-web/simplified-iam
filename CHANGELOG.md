@@ -5,6 +5,73 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+Phase H run 1 — Governance: authoritative precedence, routing of revokes to technicians, reviewer
+independence, and notification policies with strong seeded defaults.
+
+### Added
+
+- **Authoritative precedence** (`Identities → Precedence`): an ordered list of the authoritative
+  sources, edited by drag-and-drop with a live impact preview (`POST /api/identities/precedence/
+  preview`); **Apply order** saves and recomputes every affected identity in one step. Strict
+  top-wins: the top authoritative source that has the identity supplies *all* attributes. Every
+  identity carries an `attribute_source` (provenance card on the detail page); a manager set by
+  hand is **locked** until unlocked. Non-authoritative sources never take part in the order.
+- **Managers, owners and technicians**: source **Owner** and **Technician** on each source's
+  Settings, a **Default technician** and the ordered **Routing** per action in Settings (revoke
+  `technician → source owner → administrator`, approvals, fulfilment) with `resolve_route` /
+  preview; the manager stays in the Identities modal.
+- **Reviewer independence**: a reviewer's own items are auto-reassigned to their manager at
+  generation, or generated **locked** when there is no manager. Deciding a locked item is refused
+  (403 `self_review_requires_override`) for the reviewer and for an administrator who is the
+  reviewee. **Override requests** (`/api/overrides`) carry a reason and need the approval of a
+  different administrator; an approved override unlocks the item and the decision records
+  `override_id`. `allow_self_review` on a campaign (or globally in Routing) turns the rule off.
+- **Reassignment** (`POST /api/reviews/reassign`): to the manager, the source's technician, the
+  source owner or another identity, with a required reason, never to the person under review;
+  notification + audit, history kept on the item, bulk supported.
+- **Remediation tasks** (`/api/remediation`): every revoke opens a task for the revoke route's
+  first resolvable role (recorded in `route_used`), with the reviewer's comment as evidence and
+  an email with an action link. `done` by the technician (the identity itself is refused),
+  `cancel` by an admin, `reassign` with a reason, `backfill` for older revokes, CSV export, list
+  counts and dashboard KPIs. The next sync **verifies** without write-back: access gone →
+  `detected` / `verification=removed`; still held → `verification=still_present`; the assignee
+  is notified in both cases. **My tasks** lists a user's own tasks.
+- **Notification policies** (`/api/notifications/policies`, templates, states): per event —
+  enabled, repeat every N minutes / hours / days / weeks / months (calendar month arithmetic),
+  max repeats, escalate after N, subject and intro template with placeholders, reset to defaults;
+  seeded strong defaults; a per-campaign `reminder_policy` overrides the global row. The scheduler
+  scans every 30 s, sends the next occurrence only after the interval, closes the schedule when
+  the action is taken, and escalates to the administrators. **In-app bell** with unread count and
+  mark-as-read for every recipient with a login.
+- UI: precedence modal, provenance card, manager column + lock, source owner/technician, routing
+  card, locked-item banner, override requests, **Approvals** tab, reassign modal, **My tasks**,
+  **Remediation** page with task drawer, reminder-policy and template tabs, notification bell.
+- `scripts/live_governance_smoke.py` — 101-check end-to-end smoke (with Mailpit) covering every
+  acceptance item of the phase.
+- Admin guide: authoritative precedence, independence / overrides / reassignment, remediation
+  tasks, notification policies, managers / owners / technicians, and the **compliance mapping**
+  (SOX ITGC, ISO 27001 A.9.2–9.4, SOC 2 CC6–CC7, NIST AC-2/5/6, PCI DSS 7.2).
+
+### Fixed
+
+- Sync verification outcomes are now notified (one-shot `remediation_detected` /
+  `remediation_still_present`); previously the task state changed silently.
+- A remediation task that falls back to **any administrator** now notifies every admin's inbox
+  at once and tracks the reminder state immediately; previously the notice waited for the next
+  scheduler scan (up to 30 s).
+- Identities → manager picker requested 300 rows against the API's 200 cap and came up empty;
+  the reassign modal opened with no items on every campaign visit.
+
+### Verification
+
+- `scripts/live_governance_smoke.py` (103 checks, inside the app container with the
+  `mock-entra` + `mailpit` overlays): precedence flip and recompute, provenance, owner /
+  technician / manager lock, routing round-trip, self-review 403 → override → second admin,
+  reassignment, revoke → task → done / detected / still-present, a repeated reminder in
+  Mailpit, audit chain.
+
 ## [0.7.0] - 2026-12-25
 
 Phase G — Email: one settings modal that can handle any SMTP setup, a durable outbox, and

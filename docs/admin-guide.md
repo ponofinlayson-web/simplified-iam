@@ -473,8 +473,12 @@ each entitlement it holds. Revoked decisions are the evidence for removing acces
 
 1. **Create** — **Campaigns → New campaign**. Give it a name, pick the scope (specific sources,
    entitlement types, or everything), choose the reviewer (search by name; they must have a linked
-   identity) and a due date. The wizard shows a live estimate of how many review items the scope
-   will produce before you save.
+   identity) and a due date. **Revokes go to** starts from the default remediation route (Settings →
+   Routing) and can be changed for this campaign only — add roles, reorder them, and pick the
+   identity behind *Other*. **Allow self-review** starts from the routing default (off); with it
+   off, "Reviewers cannot certify their own access unless an administrator approves an override".
+   The wizard shows a live estimate of how many review items the scope will produce before you
+   save.
 2. **Generate** — open the draft and click **Generate items** (or **Start**, which generates if the
    campaign is empty). One item is created per (identity, entitlement) pair the identity currently
    holds. Generation is idempotent: regenerating only touches *pending* items and never discards a
@@ -495,7 +499,108 @@ each entitlement it holds. Revoked decisions are the evidence for removing acces
 Every lifecycle action and every decision is audited (`campaign.create`, `.generate`, `.start`,
 `.complete`, `.cancel`, `.reopen`, `campaign_decision.approved` / `.revoked`).
 
-## 10. Email and notifications
+### Certifications: independence, overrides and reassignment
+
+**A reviewer never certifies their own access.** The rule applies to everybody, including
+administrators, and is enforced when a decision is saved:
+
+- **At generation**, an item about the reviewer themselves is **auto-reassigned to the reviewer's
+  line manager** (from the Identities data — §5). The item records who it was reassigned from
+  and why (`reassigned_from_identity_id`, `reassignment_reason`); the manager finds it in
+  **My Reviews**.
+- **When the reviewer has no manager**, the item is generated **locked** (`self_review_locked =
+  true`). The campaign page shows a **locked** banner instead of the decision buttons.
+- **Deciding a locked item is refused** — `403 self_review_requires_override` — for the reviewer
+  and for an administrator who is the person under review.
+- **Override**: the reviewer clicks **Request override**, giving a reason. The request goes to the
+  **Approvals** tab (administrators only, also linked from the bell). Another administrator —
+  never the person the access belongs to, not even as admin — approves or rejects it with a note.
+  An approved override unlocks the item; the decision that follows carries `override_id` so the
+  report shows the exception. Every step is audited (`override.request`, `override.decide`).
+- A campaign created with **Allow self-review** (the create modal's switch, or API
+  `allow_self_review: true`; the switch starts from the routing default) turns the rule off for
+  that campaign; the campaign record keeps the flag.
+
+**Reassignment** moves a pending review to someone else: **Manager** (of the person under
+review), **Technician** (of the item's source), **Source owner**, or **Other** (pick an identity —
+no free-text). Open the item → **Reassign**, pick a role, give a **reason** (required), confirm.
+
+- The target must not be the person under review (`400`), and the person must exist for the role
+  (`400` when the source has no technician, for instance).
+- Only the current assignee or an administrator can reassign (`403` otherwise).
+- The new assignee gets an in-app notification and an email (**Review reassigned to you**) with a
+  link to the item; the item keeps `reassigned_from_identity_id` and the reason; the audit row is
+  `review.reassign`. **My Reviews** counts move to the new assignee.
+- Several items can be reassigned in one call (`POST /api/reviews/reassign` with `item_ids`, or
+  `POST /api/campaigns/{id}/items/reassign`, which refuses an item from another campaign with
+  `404`).
+
+### Remediation tasks
+
+A **revoke** is a decision, not a change. Simplified-IAM never writes back to a source; instead
+every revoke opens a **remediation task** for the person who can remove the access.
+
+**Who gets the task.** The campaign's **revoke route** (default `technician → source owner →
+administrator`, configurable in **Settings → Routing**) is walked in order for the item's source,
+skipping the person under review and anybody already at **Max open per identity**. The role that
+resolved is stored on the task (`route_used`) together with the technician/owner identity and
+every skipped role with its reason (`is the person under review`, `already has the maximum open
+tasks`, `no technician`…). `POST /api/remediation/backfill` opens tasks for older revokes that
+have none (idempotent).
+
+**States.**
+
+| State | Meaning |
+|---|---|
+| `open` | waiting for the technician; reminders follow the **Remediation task open** policy |
+| `done` | the technician marked it done with a note |
+| `detected` | the task was open and the next **sync** of the source no longer holds the access — closed automatically as verified |
+| `cancelled` | an administrator closed it with a note |
+
+**Verification without write-back.** At the end of every sync of a source, open and done tasks
+for that source are checked against the accounts just loaded:
+
+- access gone → the task becomes `detected` (if open) or stays `done` with `verification =
+  removed`; the assignee is told (**Verified: … was removed**).
+- access still held → a `done` task is flagged `verification = still_present` and the assignee
+  gets **Still present: …** so the account can be checked again.
+
+The task carries the review evidence: the reviewer's comment (`decided_comment`), who decided and
+when, the accounts holding the entitlement, the assignee, every note and timestamp. The
+technician opens it from the email link or **My tasks**, and marks it **done**; the person whose
+access it is cannot (403). Tasks can be reassigned with a reason (audit `remediation.reassign`;
+a target who is already at the open-task limit is refused with `400 assignee_at_capacity`) and
+cancelled by an administrator. **Remediation** (admin) lists and filters all tasks with
+counts by state; the dashboard shows open / overdue / verified; **Export CSV** writes one row per
+task (`id, status, kind, identity, source, entitlement, entitlement_type, accounts, assignee,
+route, decided_by, decided_at, decided_comment, done_by, done_at, done_note, detected_at,
+verification, campaign, opened_at`).
+
+### Authoritative precedence
+
+When several sources are **authoritative** for identities, their **order** breaks ties. The rule
+is strict: **the top authoritative source that has the identity supplies *all* identity
+attributes** (display name, email, department, manager, …). Lower authoritative sources are not
+merged field by field — that would make an attribute's origin depend on which field was empty
+where, which is not auditable.
+
+1. Open **Identities → Precedence** (admins only; the API is `GET /api/identities/precedence`).
+2. Drag the sources into the wanted order (or use the arrow buttons). The modal shows an
+   **impact preview** live (`POST /api/identities/precedence/preview`): how many identities
+   change their attribute source, how many managers change, and the list of value changes.
+3. **Apply order** (`PUT /api/identities/precedence`) saves the order and recomputes every
+   affected identity in the same step; the response reports `identities`,
+   `attribute_source_changed`, `manager_changed` and `value_changes`. **Recompute** reruns the
+   recompute without changing the order.
+4. Verify: open an affected identity — the **provenance** card shows which source supplied each
+   attribute, and the **Manager** column / detail reflects the top source. The audit row is
+   `identity.precedence_update`.
+
+Non-authoritative sources are listed separately in the modal and never take part. A manager set
+**by hand** in the Identities modal is **locked** (`manager_locked`): the recompute leaves it
+alone until you **unlock** it, which hands the manager back to the authoritative source.
+
+## 11. Email and notifications
 
 Certification notifications are delivered by mail, so email must be configured before the first
 campaign starts. Everything happens in **one modal**: **Settings → Email → Configure**.
@@ -594,7 +699,105 @@ A failed message is retried with exponential backoff (1, 5, 15, 60, 240 minutes)
 status, attempts and last error; open one to read the text and HTML bodies and click **Resend**
 after fixing the configuration.
 
-## 11. Backups
+### Notifications: who, what, when, why
+
+Every governance email is driven by a **notification policy**: *who* receives it (the role — the
+reviewer, the remediation assignee, the administrators), *what* it says (a template), *when* it
+is first sent and how it repeats, and *why* (the event and the reference it points to). Strong
+defaults are seeded on first boot; nothing has to be configured for a campaign to be followed up.
+
+**Settings → Email** opens the configuration modal, which has two governance tabs for
+administrators (plus Connection and Notifications):
+
+- **Reminders &amp; escalation** — the policies: one row per event with **Enabled**, **Repeat
+  every** (number + unit: minutes, hours, days, weeks, months), **Max repeats** (`max_repeats`;
+  empty = until acted upon), **Escalate after** (number of repeats; empty = never — escalation
+  mails the administrators). **Reset all to defaults** restores every row; each row also has its
+  own **Reset**. The subject and intro text are edited on the templates tab.
+- **Message templates** — the subject and intro text per event with a live preview and the list
+  of placeholders. Placeholders are filled from the event; an unknown placeholder is left visible
+  and a subject containing a line break is refused.
+
+| Event (`event_key`) | Default schedule | Stop / escalate | Sent to |
+|---|---|---|---|
+| `certification_review_pending` | every 7 days | — / — | each reviewer with pending items |
+| `certification_overdue` | every 1 day (once the due date passed) | — / after 1 | reviewer, then the administrators |
+| `remediation_open` | every 3 days | — / after 3 | the task assignee (technician / owner / admins) |
+| `reassignment` | one-shot (sent once) | 1 / — | the new assignee |
+| `remediation_detected` | one-shot | 1 / — | the assignee, when a sync verified the removal |
+| `remediation_still_present` | one-shot | 1 / — | the assignee, when a sync still finds the access |
+| `self_approval_override_pending` | every 2 days | 10 / after 3 | the administrators |
+| `access_request_approval_pending` | every 2 days | 10 / after 3 | the approvers (Run 2) |
+| `access_request_fulfilment_pending` | every 2 days | 10 / after 3 | the fulfilment route (Run 2) |
+
+**How the schedule works.** The first occurrence is sent when the event happens (a campaign starts,
+a task opens, an item is reassigned). The scheduler then scans the open references every 30
+seconds and in every scan, for each open reference and each recipient, sends the next occurrence
+only when the repeat interval has elapsed since the previous one and `max_repeats` has not been
+reached (`POST /api/notifications/scan` runs a scan on demand; it is idempotent within the
+interval). Month arithmetic is calendar-based (Jan 31 + 1 month = Feb 28/29), never 30 days.
+Acting on the item — deciding, completing the task, approving the override — closes the schedule
+for that reference and recipient, so no further reminder leaves. `GET /api/notifications/states`
+shows every reminder state with its occurrence count, next due time and close time (an
+administrator can read it; `open=true` lists only the open ones), and the email delivery log holds
+the mails that were sent.
+
+Minutes are an allowed unit for demonstrations and tests; the defaults are in days because a
+certification is not urgent on the minute. A campaign can carry its own `reminder_policy`
+(`repeat_every`, `repeat_unit`, `max_repeats`, `escalate_after_repeats`, `enabled`) which
+overrides the global row for that campaign only.
+
+**In-app notifications.** Every recipient who has a login also gets a row in the **bell** (unread
+count in the top bar; **Mark all read**). Email goes to the linked login's address when there is
+one, otherwise to the identity's email.
+
+### Managers, owners and technicians
+
+The "who" of routing uses three mappings, each maintained in one place:
+
+| Role | Where it is set | Used for |
+|---|---|---|
+| **Manager** | Identities → identity → **Manager** (modal), or supplied by the top authoritative source | auto-reassignment of self-review items, `manager` reassignment target, `manager` in approval routes |
+| **Source owner** | Sources → source → **Settings** → Owner | the person responsible for the source; fallback for remediation and approvals |
+| **Technician** | Sources → source → **Settings** → Technician (and a default technician in **Settings → Routing**) | remediation tasks (remove access), `technician` reassignment target |
+
+A manager set by hand is **locked** until unlocked (§9, *Authoritative precedence*). The source
+owner and technician are identities picked by search; they are *not* logins — the mail still goes
+to the linked login's address when there is one.
+
+**Routing settings** (the **Routing** card on the Settings page) hold the ordered default routes
+per kind of action — **Revoked access → remediation** `technician → source owner →
+administrator`, **Approvals** `manager → source owner`, **Fulfilment** `technician →
+administrator` (the last two are used by access requests in Run 2) — plus the **Default
+technician** used when a source has none, **Max open per identity** (default 5: a person who
+already holds that many open remediation tasks is skipped when a new task is routed — the task
+goes to the next role, usually the administrators, and the skip is recorded in `route_used`;
+a *manual* reassign onto them is refused with a clear sentence) and the independence toggles
+(**Allow self-review** is the default copied into new campaigns; **Allow deciding on behalf**,
+**Require justification** are the Run 2 defaults).
+A route is walked in order; a role is skipped when it resolves to nobody, to the person under
+review, or to somebody at the open-task limit, and the first role that resolves gives the
+assignee. When nothing resolves, the administrators are used and `route_used.is_admin_fallback`
+is `true`. A campaign may carry its own `revoke_route` (set in the create modal, **Revokes go
+to**, which starts from the default) and its own **Allow self-review** switch.
+
+### Compliance mapping
+
+What "SOX-ready" means in Simplified-IAM, and where to look for the evidence. It follows the
+controls matrix in `docs/briefs/phase-h.md`; the framework columns are pointers to the control
+families the behaviour supports — not a certification claim; map them to your own control
+register with your auditor.
+
+| Control | Behaviour | Evidence | SOX ITGC | ISO 27001 | SOC 2 | NIST 800-53 | PCI DSS |
+|---|---|---|---|---|---|---|---|
+| Reviewer independence | reviewer ≠ person under review, enforced at decision time for everyone incl. admins; self-review items auto-reassigned to the manager at generation; an override needs a separate administrator's approval with a reason | audit `override.request` / `override.decide`, decision carries `override_id`, item history | Segregation of duties | A.9.2.3, A.9.4.2 | CC6.1 | AC-5, AC-6 | 7.2.2 |
+| Reassignment integrity | reason required; never to the person under review; who / when / why kept on the item | audit `review.reassign`, `remediation.reassign` | SoD, management review | A.9.4.2 | CC6.1 | AC-5 | 7.2.2 |
+| Revokes are executed and verified | every revoke opens a remediation task (technician → owner → admins); closure by the technician (≠ the identity) or verified by the next sync; "still present" is surfaced | task history, audit `remediation.*`, CSV export | Change management, operations | A.9.2.5, A.9.4.3 | CC6.2, CC7.1 | AC-2(3) | 7.2.3 |
+| Notifications prove follow-up | reminder states with occurrence count and the outbox log | `/api/notifications/states`, email delivery log | Monitoring of controls | A.9.4.2 | CC7.1 | AC-2(3) | 7.2.3 |
+| Data provenance | precedence order, `attribute_source` per identity, manual manager lock | audit `identity.precedence_update`, identity detail | Accuracy, completeness | A.9.2.1 | CC6.1 | AC-2 | 7.2.1 |
+| Audit integrity / periodic review | hash chain on every write, verified on demand; periodic certification campaigns | `/api/audit/verify`, campaign reports | Audit trail, ITGC logging | A.9.4.4 | CC7.2, CC7.3 | AC-2(4), AU-9 | 7.2.4 |
+
+## 12. Backups
 
 SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
 Uploaded source files are stored in the database, so a single backup covers everything.

@@ -376,3 +376,112 @@ One line per notable choice, with rationale. Newest last.
   values), masked in audit details, and excluded from the outbox context, but the column value is
   not encrypted. Phase J (security hardening) owns at-rest encryption; noting the deferral here
   so it is a recorded decision and not an omission.
+
+## Phase H — Who decides, who acts, and who is never asked about themselves
+
+- **Precedence is strict top-wins, and a missing value is *not* back-filled.** An identity's
+  attributes come from the highest-precedence authoritative source in which it has a correlated
+  account; a lower source never writes attributes, and a field the top source leaves empty stays
+  empty (an empty value at the top even **clears** a stale one). Provenance beats completeness:
+  if `department` could come from either source depending on which happened to have a value, the
+  identity detail could not say where a value came from, and a reorder could silently mix two
+  sources on one row. `attribute_source_id` on the identity is therefore always a true statement.
+- **Sync and recompute share one code path (`apply_profile`).** A reorder is a migration that
+  replays exactly what a fresh sync of the winning source would have written, so the two can never
+  drift. The reorder is a two-step `preview` → `confirm` (`GET`/`PUT /api/settings/identities/
+  precedence`) because it rewrites every identity; the preview reports how many rows change
+  attribute source and manager, and the migration is refused above 100 000 identities (self-hosted:
+  run it in a maintenance window instead). Reorders and the authoritative flag flip both
+  **normalise** the order so every authoritative source has exactly one position, and deleting or
+  clearing the authoritative flag on the top source promotes the next one with the same recompute.
+- **The manager lock is a one-field exception.** Only `manager_identity_id` can be locked by hand
+  (an org decision the HR feed does not know). Every other attribute stays source-owned; a locked
+  manager survives recompute and sync until **Unlock** hands it back. Keeping the exception narrow
+  means the precedence rule stays explainable: "everything except a locked manager comes from the
+  top source".
+- **Routing is a pure function with a recorded trail, not an if-chain in each caller.**
+  `resolve_route(db, roles, identity, source, exclude_identity_id, other_identity_id, …)` walks
+  an ordered list of roles and returns the first that resolves to somebody who is **not** the
+  excluded person; every skipped role carries a `reason` (`no technician`, `is the person under
+  review`, `already has the maximum open tasks`). The result (`role`, `identity_id`,
+  `is_admin_fallback`, `roles_tried`, `skipped`) is stored on the task/item as `route_used`, so
+  "why did *they* get this?" is answered from the record and not from a reconstruction.
+  `administrator` resolves to `identity_id = None` (any admin) and is always resolvable.
+- **Routes are data, with strong seeded defaults.** `routing_settings` is a singleton
+  (`GET/PUT /api/settings/routing`, audit `routing.settings_update`) seeded with
+  `technician → source_owner → administrator` for revokes, `manager → source_owner` for approvals
+  and `technician → administrator` for fulfilment (Run 2), `fallback_to_admins = true`,
+  `allow_on_behalf = true`. A campaign may override the revoke route per instance
+  (`revoke_route`, `route_other_identity_id`); the create modal starts from the default. Approval
+  and fulfilment routes are *stored now* so Run 2 reads one settings row instead of inventing a
+  second mechanism.
+- **`allow_self_review` is a campaign flag whose default comes from the settings at creation.**
+  The independence check reads the *campaign* (`campaign.allow_self_review` or an approved
+  override), never the global setting, so tightening the global default later cannot retroactively
+  unlock an in-flight campaign. `CampaignCreate.allow_self_review` is `Optional`: `None` inherits
+  the routing default, `False`/`True` are explicit. The UI always sends the value it shows.
+- **Independence is enforced at decision time, for admins too, item-aware.** `ensure_can_decide_item`
+  requires the actor to be the item's effective assignee or an admin, **and** refuses
+  `item.identity_id == actor` with `403 self_review_requires_override` unless the campaign allows
+  self-review or an approved override exists. An admin account is still a person; exempting it
+  would make the rule decorative. Generation auto-reassigns a self-review item to the manager
+  (reason `self-review: assigned to the manager`) or locks it when there is no manager.
+- **One `self_approval_overrides` table for both reference types.** `reference_type ∈
+  {campaign_item, access_request_approval}` + `reference_id` with a unique constraint on the pair
+  (one live request per item), `status ∈ {pending, approved, rejected}`. A second table for Run 2
+  would duplicate the request → decide → notify → audit lifecycle; the discriminator costs one
+  column. The requester is notified on the decision. **An admin cannot approve their own override**
+  (403) — the one case where "admin can do anything" would defeat the control. A rejection keeps
+  the item locked and the UI offers **Reassign** instead.
+- **Reassignment never targets the person under review, and "other" is an identity, not text.**
+  `target_role ∈ {manager, source_owner, technician, other}` is resolved through `resolve_route`
+  with `exclude_identity_id = item.identity_id`; a resolution that lands on the reviewee is a
+  `400` with a plain sentence, and `other` requires an existing `identity_id` (422/400) so the
+  item can never point at a name nobody can log in as. History lives on the row
+  (`reassigned_from_identity_id`, `reassigned_by/at`, `reassignment_reason`), the new assignee is
+  notified in-app and by mail, and the audit row is `review.reassign` with from/to/reason/actor.
+  The brief's path `POST /api/campaigns/{id}/items/reassign` and `POST /api/reviews/reassign`
+  share the service; the former answers `404` for an item of another campaign.
+- **The assignee lives on the item, not only on the campaign.** `campaign_items.assignee_identity_id`
+  (null = the campaign reviewer) is what a reassignment or the self-review auto-reassignment
+  writes; the reviewer on the campaign stays as created. Queues, counts and the independence
+  check all read `item.assignee_identity_id or campaign.reviewer_identity_id`, so one campaign
+  can hold items for the reviewer, their manager and a technician at once, and a decision is
+  judged against whoever actually holds the item.
+- **A revoke is a decision; the removal is a task — never a write-back.** Every revoke opens
+  exactly one `remediation_task` (`kind = remove`, idempotent on `campaign_item_id`) routed by
+  the revoke route with the reviewee excluded. The task carries the evidence (decided by/at,
+  comment, accounts, assignee, every note and timestamp) and is closed by the technician (never
+  the identity — `403 self_remediation_requires_override`) or **verified by the next sync**: access
+  gone → `detected` / `verification = removed`; still held → `verification = still_present`. Each
+  transition notifies the assignee exactly once because the state machine only fires on the
+  change (`open → detected`, `done → still_present`); a later sync of an unchanged task is
+  silent. "Still present" is a first-class state because a revoke that was *claimed* done but is
+  still live is exactly the finding an auditor needs.
+- **`max_open_per_identity` skips, it never blocks a revoke.** A revoked access must produce a
+  task even when the technician is busy: at open time an at-capacity assignee is skipped like any
+  other unresolvable role (reason recorded, the task goes to the next role — usually the
+  administrators), whereas a *manual* reassign onto a full assignee is refused with
+  `400 assignee_at_capacity`, because a person chose that target and a silent move would hide the
+  choice. Capacity counts `open` + `detected` tasks.
+- **Notification policies are rows, repeat units include `minutes`, and every message has a
+  deep link.** `notification_policies` are seeded per event (`certification_review_pending` 7 d,
+  `certification_overdue`, `remediation_open` 3 d / escalate after 3, one-shot `reassignment`,
+  `self_approval_override_pending`, and the two Run 2 events) and editable in the Email modal's
+  **Notifications** tab. `repeat_unit ∈ {minutes, hours, days, weeks, months}` — self-hosted
+  demos and smoke runs need sub-day repeats, and the same unit list serves real deployments.
+  `action_link()` builds the absolute URL from `app_base_url` (default `http://localhost:8095`)
+  to the page that *acts* on the item (`/campaigns/{id}`, `/reviews`, `/my-tasks`,
+  `/remediation/{id}`, `/approvals`), so a mail is a way in, not just a notice. A policy closed
+  by an action (`close_all_for_reference`) stops the schedule; `max_repeats` stops a reminder
+  that nobody acts on and escalation goes to the administrators.
+- **Three affordances are the whole UI of independence: the **Reassigned** chip, the **locked**
+  banner and the admin **Overrides** tab.** They cover every state: reassigned (history tooltip),
+  locked (request override / reassign) and pending override (approve / reject with a note, pending
+  first). Nothing is hidden behind a role the user does not have — the banner is shown to the
+  person who is blocked, with the two ways out on it.
+- **Migration `0008_governance_routing.py`** adds `routing_settings`, `self_approval_overrides`,
+  the identity profile/precedence columns, `Campaign.revoke_route / route_other_identity_id /
+  allow_self_review / reminder_policy`, the `CampaignItem` reassignment columns, `remediation_tasks`
+  and `notification_policies` / states — one migration because the phase is one feature (who acts)
+  and the FKs between them are created together.

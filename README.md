@@ -92,6 +92,39 @@ small server and actually read the source of. That is Simplified-IAM.
   creator). Templates share a layout with the app name and a link back to the campaign, and
   always include a plain-text alternative.
 
+### Available in Phase H (v0.8.0)
+
+- **Authoritative precedence** — when several sources are authoritative for identities, a
+  drag-and-drop order breaks ties and **the top source supplies all identity attributes** (strict
+  top-wins, never a field-by-field merge). The modal shows a live impact preview (how many
+  identities change their attribute source / manager, and the value changes); **Apply order**
+  saves and recomputes in one step. Every identity keeps a **provenance** card (which source
+  supplied what); a manager set by hand is **locked** until unlocked.
+- **Managers, source owners and technicians** — the "who" of governance is mapped in one place
+  each: the manager in the Identities modal (or from the top authoritative source), the owner and
+  technician on each source's Settings, and a default technician in **Settings → Routing**, which
+  also holds the ordered routes per action (revoke `technician → source owner → administrator`,
+  approvals, fulfilment) and the independence toggles.
+- **Certification independence** — a reviewer never certifies their own access: items about the
+  reviewer are auto-reassigned to their manager at generation; with no manager they are **locked**
+  and deciding is refused (403) for the reviewer *and* for an admin who is the reviewee. An
+  **override** needs a reason and the approval of a **different** administrator; the decision
+  carries `override_id`. Reviews can be **reassigned** to the manager / technician / source
+  owner / another identity with a reason — never to the person under review — with notification,
+  history and audit.
+- **Remediation tasks** — every revoke opens a task for the technician (fallback source owner,
+  then admins; the route used is recorded), with the reviewer's reason as evidence and an email
+  link. The technician marks it done (the identity cannot); the next sync **verifies**: access
+  gone → `detected` / `verification=removed`; still held → `verification=still_present` and the
+  assignee is told. No write-back. Admin list with counts, per-identity **My tasks**, CSV export,
+  dashboard KPIs.
+- **Notification policies** — who / what / when / why per event, **seeded with strong defaults**
+  (pending review every 7 days, overdue daily with admin escalation, remediation every 3 days,
+  override approvals every 2 days, one-shot reassignment / verification mails). Repeat every N
+  minutes / hours / days / weeks / months with calendar month arithmetic, max repeats,
+  escalation after N, close on action, per-campaign override, templates with placeholders, reset
+  to defaults, and an in-app **bell**. `GET /api/notifications/states` proves the follow-up.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -117,7 +150,8 @@ small server and actually read the source of. That is Simplified-IAM.
 
 ### Roadmap
 
-- Access-request workflow with approvals
+- Access-request workflow with approvals (Phase H run 2)
+- SoD policies and risk signals (Phase I)
 
 ## Quick start
 
@@ -214,10 +248,15 @@ Alembic migrations run automatically at startup. API docs: http://localhost:8095
 ### Verify
 
 ```bash
-cd backend && uv run pytest -q            # backend test suite
-cd frontend && npm run build              # tsc -b && vite build
-./scripts/smoke.sh                        # end-to-end smoke against localhost:8095
-python3 scripts/acceptance_evidence.py    # deletion guard, correlation, audit tamper proof
+cd backend && uv run pytest                 # backend test suite
+cd frontend && npm run build                 # tsc -b && vite build
+./scripts/smoke.sh                           # end-to-end smoke against localhost:8095
+python3 scripts/acceptance_evidence.py       # deletion guard, correlation, audit tamper proof
+# with the mailpit overlay up, from inside the app container (hostname `mailpit`):
+docker cp scripts/live_governance_smoke.py simplified-iam-app:/tmp/ && \
+docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \
+  /app/.venv/bin/python /tmp/live_governance_smoke.py   # 101 checks: precedence, routing,
+                                                      # independence, remediation, policies
 ```
 
 The smoke test needs a running instance and defaults to `admin` / `admin`; override with
@@ -266,7 +305,11 @@ Phase C adds the Microsoft sign-in button, the Entra wizard, the Entra source de
 `entra_oidc` identity-profile mode, the OIDC callback view and an SSO dashboard as `alice`:
 `31-…` to `41-…`, captured by `scripts/entra_screenshots.py`. Phase D adds the Web API wizard
 (type card, connection, mapping with auto-map, live test preview) and the Web API source detail
-tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`.
+tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`. Phase H adds the precedence
+modal with its impact preview, the identity provenance card, the manager lock, source
+owner/technician, the routing card, the reminder-policy and template tabs, the locked-item banner,
+the reassign modal, the approvals tab, My tasks, the remediation page and the notification bell:
+`80-…` to `91-…`, captured by `scripts/phase_h_screenshots.py`.
 
 | | |
 |---|---|
@@ -288,10 +331,12 @@ tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`.
 
 ## Status
 
-v0.3.0 — Phase C complete: Entra ID Graph aggregation and OIDC single sign-on, on top of Phase B
-(LDAP sync + pass-through authentication) and Phase A (local auth, delimited-file sources,
-aggregation, correlation, identities, entitlements, access profiles, audit chain, dashboard). See
-[TASKS.md](TASKS.md) for the roadmap.
+v0.8.0 — Phase H run 1 complete: authoritative precedence (strict top-wins, one-step migration),
+manager / source owner / technician mappings, routing settings, reviewer independence with
+admin-approved overrides and reassignment, remediation tasks verified by the next sync, and
+notification policies with seeded defaults — on top of Phase G (email + outbox), Phase E
+(certification campaigns), Phase C (Entra ID + SSO), Phase B (LDAP + PTA) and Phase A
+(foundations). See [TASKS.md](TASKS.md) for the roadmap.
 
 ## License
 
