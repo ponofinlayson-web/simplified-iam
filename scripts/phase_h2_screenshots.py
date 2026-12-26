@@ -879,22 +879,24 @@ def main() -> None:
         decided = page.locator('[data-testid="request-approval-row"][data-status="approved"]').first
         # The reassigned row: who it came from, who holds it now, and the reason in plain text.
         expect_text(page, "Grace Reviewer", "the row now waits for Grace")
-        # The "from" name is resolved from the identity id in a second request: wait for it.
+        # The "from" name and the actor's name are resolved in follow-up requests (users, then
+        # identities): wait for the whole sentence, then assert it in display names.
         manager.locator('[data-testid="approval-reassigned-note"]').get_by_text(
-            "from Alice Manager"
+            "Reassigned by Alice Manager from Alice Manager"
         ).wait_for()
         reassigned_note = manager.locator('[data-testid="approval-reassigned-note"]').inner_text()
-        assert "Reassigned by h2s_alice" in reassigned_note, reassigned_note
-        assert "from Alice Manager" in reassigned_note, reassigned_note
+        actor = "Reassigned by Alice Manager from Alice Manager on"
+        assert actor in reassigned_note, reassigned_note
+        assert "h2s_" not in reassigned_note, reassigned_note
         assert ALICE_REASON in reassigned_note, reassigned_note
         expect_text(page, "Reassigned", "the Reassigned badge")
         # The decided row: decision, who, when, comment — after Frank's reassignment to Grace.
-        decided.get_by_text("from Frank Tech").wait_for()
+        decided.get_by_text("Approved by Grace Reviewer on").wait_for()
         decided_text = decided.inner_text()
-        assert "Reassigned by h2s_frank" in decided_text, decided_text
-        assert "from Frank Tech" in decided_text, decided_text
+        assert "Reassigned by Frank Tech from Frank Tech" in decided_text, decided_text
         assert FRANK_REASON in decided_text, decided_text
-        assert "Approved by h2s_grace on" in decided_text, decided_text
+        assert "Approved by Grace Reviewer on" in decided_text, decided_text
+        assert "h2s_" not in decided_text, decided_text
         assert GRACE_COMMENT in decided_text, decided_text
         print(f"  history asserted: {reassigned_note!r}")
         page.wait_for_timeout(600)
