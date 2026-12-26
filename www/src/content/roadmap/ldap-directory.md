@@ -1,6 +1,6 @@
 ---
-title: "LDAP / Active Directory + pass-through authentication"
-version: "0.2.0"
+title: 'LDAP / Active Directory + pass-through authentication'
+version: '0.2.0'
 status: shipped
 order: 1
 ---

@@ -5,6 +5,35 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Marketing site (www/)
+
+- **Marketing site in `www/`** — Astro 5 + Tailwind CSS v4, `output: 'static'`, TypeScript
+  strict, `site: 'https://simplified-iam.com'`, Cloudflare Pages-ready. Brand-matched to the
+  docs: the same logo SVGs, `#4F46E5` primary, Inter (self-hosted with `@fontsource`, no Google
+  Fonts). No analytics, no cookies, no third-party requests; the only JavaScript is an inline
+  theme toggle, the mobile menu and the gallery filters.
+- **Pages** — Home (hero + dashboard shot, four pillars, eight feature cards, the three-step
+  loop, a 14-shot tour, security strip, roadmap teaser, SoftwareApplication JSON-LD), Features
+  (8 features, Connect / Govern / Prove / Run, each with what / why / how and docs links),
+  How it works (an inline-SVG governance loop, the quickstart commands, six steps with real
+  screens), Screenshots (all 106 docs screenshots with their captions, filterable by area),
+  Security (eight defaults, the audit chain, a deployment checklist, honest limits, private
+  reporting), Roadmap (shipped / next / planned from TASKS.md, no dates, plus not-built),
+  Get started (requirements, compose, production, from source), Changelog (generated from
+  CHANGELOG.md), FAQ (12 questions, FAQPage JSON-LD), Community, Privacy, 404.
+- **Generated content, checked in CI** — `www/scripts/sync-screenshots.mjs` copies
+  `docs/screenshots/` and the captions file; `gen-changelog.mjs` turns `CHANGELOG.md` into
+  `src/content/changelog.json`; `check-generated.mjs` fails on a missing or stale copy
+  (`npm run check`, `npm run test`, and the new `www` CI job). `public/og.png` is rendered from
+  `src/og/home.html` with Playwright. `scripts/check_www.py` crawls the site: every internal
+  link 200, every image decoded, no horizontal overflow at 360 / 1440 in both themes.
+- **Cloudflare** — `public/_headers` (HSTS + preload, nosniff, DENY framing, referrer and
+  permissions policies, a self-only CSP with the inline styles/scripts the site uses, immutable
+  cache on `/_astro/*`), `robots.txt`, sitemap, canonical URLs; `www/README.md` documents the
+  Pages settings and how to add a page or a screenshot. Docs links point at the MDX files in
+  the repository until `docs.iam-simplified.com` is live (`docsHref()` is the one place to
+  change).
+
 ### Documentation site (Mintlify) and continuous integration
 
 - **Public documentation site under `docs/site/`** (Mintlify) — 64 pages: Introduction with

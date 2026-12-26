@@ -1,6 +1,6 @@
 ---
-title: "Authoritative precedence, routing and independence"
-version: "0.8.0 – 0.9.0"
+title: 'Authoritative precedence, routing and independence'
+version: '0.8.0 – 0.9.0'
 status: shipped
 order: 7
 ---

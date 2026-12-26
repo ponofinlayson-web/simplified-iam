@@ -1,6 +1,6 @@
 ---
-title: "UX, languages and scale"
-version: "1.4.0"
+title: 'UX, languages and scale'
+version: '1.4.0'
 status: planned
 order: 2
 ---

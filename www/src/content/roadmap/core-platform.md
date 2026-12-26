@@ -1,6 +1,6 @@
 ---
-title: "Core platform"
-version: "0.1.0"
+title: 'Core platform'
+version: '0.1.0'
 status: shipped
 order: 0
 ---

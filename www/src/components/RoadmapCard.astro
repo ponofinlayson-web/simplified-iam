@@ -15,30 +15,28 @@ const { entry, timeline = false } = Astro.props;
 const { Content } = await render(entry);
 ---
 
-{
-  timeline ? (
-    <li class="relative">
-      <span class="absolute top-2 -left-[31px] h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
-      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
-        <div class="flex flex-wrap items-center gap-2">
-          <h3 class="text-[15px] font-semibold text-fg">{entry.data.title}</h3>
-          {entry.data.version && <Badge tone="success">v{entry.data.version}</Badge>}
-        </div>
-        <div class="prose-site mt-2 text-sm leading-relaxed text-fg-muted">
-          <Content />
-        </div>
+{timeline ? (
+  <li class="relative">
+    <span class="absolute top-2 -left-[31px] h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+    <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-[15px] font-semibold text-fg">{entry.data.title}</h3>
+        {entry.data.version && <Badge tone="success">v{entry.data.version}</Badge>}
       </div>
-    </li>
-  ) : (
-    <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-      <Badge tone={entry.data.status === 'next' ? 'brand' : 'neutral'}>
-        {entry.data.status === 'next' ? 'Next' : 'Planned'}
-        {entry.data.version ? ` · ${entry.data.version}` : ''}
-      </Badge>
-      <h3 class="text-[15px] font-semibold text-fg">{entry.data.title}</h3>
-      <div class="prose-site text-sm leading-relaxed text-fg-muted">
+      <div class="prose-site mt-2 text-sm leading-relaxed text-fg-muted">
         <Content />
       </div>
     </div>
-  )
-}
+  </li>
+) : (
+  <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+    <Badge tone={entry.data.status === 'next' ? 'brand' : 'neutral'}>
+      {entry.data.status === 'next' ? 'Next' : 'Planned'}
+      {entry.data.version ? ` · ${entry.data.version}` : ''}
+    </Badge>
+    <h3 class="text-[15px] font-semibold text-fg">{entry.data.title}</h3>
+    <div class="prose-site text-sm leading-relaxed text-fg-muted">
+      <Content />
+    </div>
+  </div>
+)}

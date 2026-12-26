@@ -1,6 +1,6 @@
 ---
-title: "Generic Web API connector"
-version: "0.4.0"
+title: 'Generic Web API connector'
+version: '0.4.0'
 status: shipped
 order: 3
 ---

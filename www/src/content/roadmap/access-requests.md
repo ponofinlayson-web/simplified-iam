@@ -1,6 +1,6 @@
 ---
-title: "Access requests and approvals"
-version: "0.9.0"
+title: 'Access requests and approvals'
+version: '0.9.0'
 status: shipped
 order: 8
 ---

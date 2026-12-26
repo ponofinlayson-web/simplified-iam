@@ -1,6 +1,6 @@
 ---
-title: "Certification campaigns"
-version: "0.5.0"
+title: 'Certification campaigns'
+version: '0.5.0'
 status: shipped
 order: 4
 ---

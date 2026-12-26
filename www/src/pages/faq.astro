@@ -12,7 +12,13 @@ const entries = (await getCollection('faq')).sort(
 );
 
 const groups = groupBy(entries, (e) => e.data.group);
-const groupOrder = ['Basics', 'Directories and data', 'Operations', 'Security', 'Licensing and cloud'];
+const groupOrder = [
+  'Basics',
+  'Directories and data',
+  'Operations',
+  'Security',
+  'Licensing and cloud',
+];
 const orderedGroups = [...groups.entries()].sort(
   ([a], [b]) => groupOrder.indexOf(a) - groupOrder.indexOf(b),
 );
@@ -31,7 +37,10 @@ const faqLd = {
   mainEntity: entries.map((e) => ({
     '@type': 'Question',
     name: e.data.question,
-    acceptedAnswer: { '@type': 'Answer', text: e.body.replace(/\*\*|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') },
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: (e.body ?? '').replace(/\*\*|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
+    },
   })),
 };
 ---
@@ -49,37 +58,33 @@ const faqLd = {
         The questions an IAM lead asks first
       </h1>
       <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
-        {entries.length} questions in five groups. The honest answer is on this page even when it
-        is "not yet" — the gaps are listed, not hidden.
+        {entries.length} questions in five groups. The honest answer is on this page even when it is
+        "not yet" — the gaps are listed, not hidden.
       </p>
       <nav aria-label="FAQ groups" class="mt-6 flex flex-wrap gap-2">
-        {
-          orderedGroups.map(([name, items]) => (
-            <a
-              href={`#${name.toLowerCase().replace(/\s+/g, '-')}`}
-              class="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
-            >
-              {name} <span class="text-fg-faint">· {items.length}</span>
-            </a>
-          ))
-        }
+        {orderedGroups.map(([name, items]) => (
+          <a
+            href={`#${name.toLowerCase().replace(/\s+/g, '-')}`}
+            class="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+          >
+            {name} <span class="text-fg-faint">· {items.length}</span>
+          </a>
+        ))}
       </nav>
     </div>
   </section>
 
-  {
-    orderedGroups.map(([name, items]) => (
-      <Section
-        id={name.toLowerCase().replace(/\s+/g, '-')}
-        eyebrow="FAQ"
-        title={name}
-        intro={intro[name as keyof typeof intro] ?? ''}
-        class="border-b border-line last:border-b-0"
-      >
-        <FaqGroup entries={items} open={items[0]?.id ?? null} />
-      </Section>
-    ))
-  }
+  {orderedGroups.map(([name, items]) => (
+    <Section
+      id={name.toLowerCase().replace(/\s+/g, '-')}
+      eyebrow="FAQ"
+      title={name}
+      intro={intro[name as keyof typeof intro] ?? ''}
+      class="border-b border-line last:border-b-0"
+    >
+      <FaqGroup entries={items} open={items[0]?.id ?? null} />
+    </Section>
+  ))}
 
   <section class="px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
     <div class="mx-auto max-w-6xl rounded-2xl border border-line bg-surface-subtle p-6 text-center sm:p-10 dark:bg-surface-sunken">
@@ -87,14 +92,20 @@ const faqLd = {
         Still have a question?
       </h2>
       <p class="mx-auto mt-2 max-w-xl text-[15px] leading-relaxed text-fg-muted">
-        Ask in the discussions and you will get a straight answer, including "not yet, and here
-        is why".
+        Ask in the discussions and you will get a straight answer, including "not yet, and here is
+        why".
       </p>
       <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-        <a href={`${REPO_URL}/discussions`} class="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700">
+        <a
+          href={`${REPO_URL}/discussions`}
+          class="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
+        >
           Ask in discussions
         </a>
-        <a href={`${REPO_URL}/issues`} class="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg hover:border-brand-300">
+        <a
+          href={`${REPO_URL}/issues`}
+          class="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg hover:border-brand-300"
+        >
           Report an issue
         </a>
       </div>

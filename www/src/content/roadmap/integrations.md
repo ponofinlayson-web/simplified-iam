@@ -1,6 +1,6 @@
 ---
-title: "Integrations"
-version: "1.9.0"
+title: 'Integrations'
+version: '1.9.0'
 status: planned
 order: 7
 ---

@@ -1,6 +1,6 @@
 ---
-title: "Opt-in AI assistance"
-version: "1.10.0"
+title: 'Opt-in AI assistance'
+version: '1.10.0'
 status: planned
 order: 8
 ---

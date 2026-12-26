@@ -47,13 +47,19 @@ const totalItems = entries.reduce(
         Every release, in its own words
       </h1>
       <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
-        This page is generated from <code class="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[13px] dark:bg-surface-subtle">CHANGELOG.md</code>
-        in the repository and fails CI when it is stale, so what you read here is what the
-        release notes say. The current release is v{VERSION}; {entries.length} versions and
+        This page is generated from{' '}
+        <code class="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[13px] dark:bg-surface-subtle">
+          CHANGELOG.md
+        </code>
+        in the repository and fails CI when it is stale, so what you read here is what the release
+        notes say. The current release is v{VERSION}; {entries.length} versions and
         {totalItems} notes are below.
       </p>
       <p class="mt-4 text-[13px] text-fg-faint">
-        <a href={`${REPO_URL}/blob/main/CHANGELOG.md`} class="underline decoration-line-strong underline-offset-4 hover:text-fg">
+        <a
+          href={`${REPO_URL}/blob/main/CHANGELOG.md`}
+          class="underline decoration-line-strong underline-offset-4 hover:text-fg"
+        >
           Read the raw file on GitHub
         </a>
       </p>
@@ -62,47 +68,50 @@ const totalItems = entries.reduce(
 
   <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
     <ol class="relative space-y-10 border-l border-line pl-6 sm:pl-8">
-      {
-        entries.map((entry, index) => (
-          <li id={entry.version} class="relative scroll-mt-20">
-            <span
-              class={[
-                'absolute top-1.5 -left-[31px] h-3 w-3 rounded-full ring-4 sm:-left-[35px]',
-                index === 0
-                  ? 'bg-brand-600 ring-brand-600/15'
-                  : 'bg-slate-300 ring-slate-300/20 dark:bg-slate-600 dark:ring-slate-600/20',
-              ]
-                .join(' ')
-                .trim()}
-            />
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 class="font-mono text-xl font-semibold text-fg">{entry.version}</h2>
-              <time datetime={entry.date ?? undefined} class="text-sm text-fg-muted">
-                {formatDate(entry.date)}
-              </time>
-              {index === 0 && <Badge tone="brand">Latest</Badge>}
-            </div>
+      {entries.map((entry, index) => (
+        <li id={entry.version} class="relative scroll-mt-20">
+          <span
+            class={[
+              'absolute top-1.5 -left-[31px] h-3 w-3 rounded-full ring-4 sm:-left-[35px]',
+              index === 0
+                ? 'bg-brand-600 ring-brand-600/15'
+                : 'bg-slate-300 ring-slate-300/20 dark:bg-slate-600 dark:ring-slate-600/20',
+            ]
+              .join(' ')
+              .trim()}
+          />
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 class="font-mono text-xl font-semibold text-fg">{entry.version}</h2>
+            <time datetime={entry.date ?? undefined} class="text-sm text-fg-muted">
+              {formatDate(entry.date)}
+            </time>
+            {index === 0 && <Badge tone="brand">Latest</Badge>}
+          </div>
 
-            {entry.sections.map((section) => (
-              <div class="mt-5">
-                <h3 class="text-xs font-semibold tracking-wide text-fg uppercase">{section.title}</h3>
-                <ul class="mt-2 space-y-1.5">
-                  {section.items.map((item) => (
-                    <li class="prose-site flex gap-2.5 text-sm leading-relaxed text-fg-muted">
-                      <span class="mt-2 h-1 w-1 shrink-0 rounded-full bg-fg-faint" aria-hidden="true" />
-                      <span>
-                        {item.title && <strong class="font-semibold text-fg" set:html={inline(item.title)} />}
-                        {item.title && item.text && ' '}
-                        <span set:html={inline(item.text)} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </li>
-        ))
-      }
+          {entry.sections.map((section) => (
+            <div class="mt-5">
+              <h3 class="text-xs font-semibold tracking-wide text-fg uppercase">{section.title}</h3>
+              <ul class="mt-2 space-y-1.5">
+                {section.items.map((item) => (
+                  <li class="prose-site flex gap-2.5 text-sm leading-relaxed text-fg-muted">
+                    <span
+                      class="mt-2 h-1 w-1 shrink-0 rounded-full bg-fg-faint"
+                      aria-hidden="true"
+                    />
+                    <span class="min-w-0">
+                      {item.title && (
+                        <strong class="font-semibold text-fg" set:html={inline(item.title)} />
+                      )}
+                      {item.title && item.text && ' '}
+                      <span set:html={inline(item.text)} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </li>
+      ))}
     </ol>
   </div>
 

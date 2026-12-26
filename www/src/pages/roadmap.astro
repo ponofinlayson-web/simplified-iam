@@ -50,8 +50,8 @@ const notBuilt = [
       </h1>
       <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
         A date is a promise a volunteer project cannot keep, so there are none. What we can be
-        honest about is the order of work and what is already in the release you can pull today.
-        The version numbers below are the sequence we are working through, not a schedule.
+        honest about is the order of work and what is already in the release you can pull today. The
+        version numbers below are the sequence we are working through, not a schedule.
       </p>
       <div class="mt-6 flex flex-wrap items-center gap-2">
         <Badge tone="success">Shipped · {shipped.length}</Badge>
@@ -69,7 +69,9 @@ const notBuilt = [
     intro="Each item is in the current release and documented. Nothing in this list is aspirational."
   >
     <ol class="relative space-y-4 border-l border-line pl-6">
-      {shipped.map((entry) => <RoadmapCard entry={entry} timeline />)}
+      {shipped.map((entry) => (
+        <RoadmapCard entry={entry} timeline />
+      ))}
     </ol>
   </Section>
 
@@ -81,7 +83,9 @@ const notBuilt = [
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
     <div class="grid gap-4 lg:grid-cols-3">
-      {next.map((entry) => <RoadmapCard entry={entry} />)}
+      {next.map((entry) => (
+        <RoadmapCard entry={entry} />
+      ))}
     </div>
   </Section>
 
@@ -92,7 +96,9 @@ const notBuilt = [
     intro="In order. Each one is small enough to ship on its own and useful on its own; none is a prerequisite for the loop that exists today."
   >
     <div class="grid gap-4 sm:grid-cols-2">
-      {planned.map((entry) => <RoadmapCard entry={entry} />)}
+      {planned.map((entry) => (
+        <RoadmapCard entry={entry} />
+      ))}
     </div>
   </Section>
 
@@ -107,19 +113,21 @@ const notBuilt = [
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
-            <th scope="col" class="px-5 py-3 font-semibold">Not built</th>
-            <th scope="col" class="px-5 py-3 font-semibold">Why, and what instead</th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Not built
+            </th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Why, and what instead
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
-          {
-            notBuilt.map(([what, why]) => (
-              <tr>
-                <td class="px-5 py-3 align-top font-medium text-fg">{what}</td>
-                <td class="px-5 py-3 align-top text-fg-muted">{why}</td>
-              </tr>
-            ))
-          }
+          {notBuilt.map(([what, why]) => (
+            <tr>
+              <td class="px-5 py-3 align-top font-medium text-fg">{what}</td>
+              <td class="px-5 py-3 align-top text-fg-muted">{why}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -130,7 +138,8 @@ const notBuilt = [
         class="underline decoration-line-strong underline-offset-4 hover:text-fg"
       >
         discussions
-      </a> are for.
+      </a>{' '}
+      are for.
     </p>
   </Section>
 
@@ -145,7 +154,9 @@ const notBuilt = [
       </p>
       <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
         <Button href={`${REPO_URL}/issues`}>Open an issue</Button>
-        <Button href={`${REPO_URL}/discussions`} variant="secondary">Start a discussion</Button>
+        <Button href={`${REPO_URL}/discussions`} variant="secondary">
+          Start a discussion
+        </Button>
       </div>
     </div>
   </section>

@@ -1,6 +1,6 @@
 ---
-title: "Business roles and birthright"
-version: "1.6.0"
+title: 'Business roles and birthright'
+version: '1.6.0'
 status: planned
 order: 4
 ---

@@ -1,6 +1,6 @@
 ---
-title: "Lifecycle events and automation rules"
-version: "1.2.0"
+title: 'Lifecycle events and automation rules'
+version: '1.2.0'
 status: planned
 order: 0
 ---

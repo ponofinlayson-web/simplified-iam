@@ -1,6 +1,6 @@
 ---
-title: "Email and notifications"
-version: "0.7.0"
+title: 'Email and notifications'
+version: '0.7.0'
 status: shipped
 order: 6
 ---

@@ -1,6 +1,6 @@
 ---
-title: "Non-human identity governance"
-version: "1.8.0"
+title: 'Non-human identity governance'
+version: '1.8.0'
 status: planned
 order: 6
 ---

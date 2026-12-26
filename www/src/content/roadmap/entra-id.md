@@ -1,6 +1,6 @@
 ---
-title: "Microsoft Entra ID + single sign-on"
-version: "0.3.0"
+title: 'Microsoft Entra ID + single sign-on'
+version: '0.3.0'
 status: shipped
 order: 2
 ---

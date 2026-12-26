@@ -33,10 +33,10 @@ if (!existsSync(changelogTarget)) {
   fail(`${changelogTarget} is missing - run "node scripts/gen-changelog.mjs"`);
 } else {
   const committed = JSON.parse(readFileSync(changelogTarget, 'utf8'));
-  const fresh = spawnSync(process.execPath, [
-    join(here, 'gen-changelog.mjs'),
-    '--stdout',
-  ], { encoding: 'utf8', cwd: www });
+  const fresh = spawnSync(process.execPath, [join(here, 'gen-changelog.mjs'), '--stdout'], {
+    encoding: 'utf8',
+    cwd: www,
+  });
   if (fresh.status !== 0) {
     fail(`gen-changelog.mjs exited ${fresh.status}: ${fresh.stderr}`);
   } else {
@@ -58,7 +58,9 @@ if (!existsSync(sourceDir)) {
   fail(`${sourceDir} does not exist`);
 } else {
   const images = (dir) =>
-    readdirSync(dir).filter((name) => /\.(png|jpe?g|webp|gif|avif)$/i.test(name)).sort();
+    readdirSync(dir)
+      .filter((name) => /\.(png|jpe?g|webp|gif|avif)$/i.test(name))
+      .sort();
   const sources = images(sourceDir);
   const targets = existsSync(targetDir) ? images(targetDir) : [];
 
@@ -67,13 +69,17 @@ if (!existsSync(sourceDir)) {
     const from = join(sourceDir, name);
     const to = join(targetDir, name);
     if (!existsSync(to)) {
-      fail(`www/src/assets/screenshots/${name} is missing - run "node scripts/sync-screenshots.mjs"`);
+      fail(
+        `www/src/assets/screenshots/${name} is missing - run "node scripts/sync-screenshots.mjs"`,
+      );
       continue;
     }
     const a = sha(from);
     const b = sha(to);
     if (a !== b) {
-      fail(`www/src/assets/screenshots/${name} differs from docs/screenshots/${name} - re-run sync-screenshots.mjs`);
+      fail(
+        `www/src/assets/screenshots/${name} differs from docs/screenshots/${name} - re-run sync-screenshots.mjs`,
+      );
     } else {
       identical += 1;
     }
@@ -97,9 +103,13 @@ if (!existsSync(captionsSource)) {
 } else if (!existsSync(captionsTarget)) {
   fail('src/content/screenshot-captions.json is missing - run "node scripts/sync-screenshots.mjs"');
 } else if (sha(captionsSource) !== sha(captionsTarget)) {
-  fail('src/content/screenshot-captions.json differs from docs/site/reference/screenshots.captions.json - re-run sync-screenshots.mjs');
+  fail(
+    'src/content/screenshot-captions.json differs from docs/site/reference/screenshots.captions.json - re-run sync-screenshots.mjs',
+  );
 } else {
-  console.log('check-generated: screenshot captions byte-identical to docs/site/reference/screenshots.captions.json');
+  console.log(
+    'check-generated: screenshot captions byte-identical to docs/site/reference/screenshots.captions.json',
+  );
 }
 
 if (failed) {

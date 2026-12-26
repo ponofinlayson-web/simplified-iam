@@ -32,6 +32,8 @@ deployed, the pages are readable as MDX in the repository:
   variables, the RBAC matrix, the screenshot index, the changelog.
 - [Contributing](docs/site/contributing/development.mdx) — development setup, the gates,
   definition of done, reporting issues.
+- **Website**: the marketing site for simplified-iam.com lives in [`www/`](www/README.md) —
+  Astro 5 + Tailwind, static, Cloudflare Pages-ready (`cd www && npm ci && npm run build`).
 
 Engineering documents (not part of the public site):
 

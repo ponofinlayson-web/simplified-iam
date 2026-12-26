@@ -8,6 +8,7 @@ import Section from '../components/Section.astro';
 import Stat from '../components/Stat.astro';
 import Badge from '../components/Badge.astro';
 import CallToAction from '../components/CallToAction.astro';
+import RoadmapCard from '../components/RoadmapCard.astro';
 import { getCollection } from 'astro:content';
 import {
   DOCS_URL,
@@ -19,19 +20,33 @@ import {
   VERSION,
 } from '../data/site';
 import { PILLARS } from '../lib/content';
-import { Image } from 'astro:assets';
 import dashboard from '../assets/screenshots/50-dashboard-governance.png';
 import tour from '../assets/screenshots/15-identities.png';
+import wizard from '../assets/screenshots/08-wizard-step3-mapping.png';
+import identity from '../assets/screenshots/16-identity-detail.png';
+import ldap from '../assets/screenshots/25-sources-ldap-cards.png';
+import entra from '../assets/screenshots/41-entra-sso-alice-dashboard.png';
 import catalog from '../assets/screenshots/60-catalog-vendors.png';
+import profile from '../assets/screenshots/55-access-profile-holders.png';
 import campaign from '../assets/screenshots/51-campaigns-list.png';
+import queue from '../assets/screenshots/53-campaign-detail-queue.png';
+import remediation from '../assets/screenshots/92-remediation-page.png';
 import request from '../assets/screenshots/107-requests-page.png';
+import approvals from '../assets/screenshots/90-approvals-tab.png';
+import email from '../assets/screenshots/76-email-delivery-log.png';
 import audit from '../assets/screenshots/18-audit.png';
 
 const features = (await getCollection('features')).sort(
   (a, b) => a.data.area.localeCompare(b.data.area) || a.data.name.localeCompare(b.data.name),
 );
+const roadmap = (await getCollection('roadmap')).sort((a, b) => a.data.order - b.data.order);
+const nextItems = [
+  ...roadmap.filter((e) => e.data.status === 'next'),
+  ...roadmap.filter((e) => e.data.status === 'planned'),
+].slice(0, 6);
 
-const heroCaption = 'The dashboard after a few syncs: KPIs, campaign health, sync activity and top access.';
+const heroCaption =
+  'The dashboard after a few syncs: KPIs, campaign health, sync activity and top access.';
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -48,31 +63,69 @@ const jsonLd = {
 };
 
 const tourShots = [
+  {
+    src: wizard,
+    alt: 'Source wizard mapping step',
+    caption: 'Map file columns to account fields; entitlement columns become access',
+  },
+  {
+    src: ldap,
+    alt: 'LDAP sources as cards',
+    caption: 'LDAP and LDAPS sources, side by side, with their schedules',
+  },
   { src: tour, alt: 'Identities list', caption: 'One identity per person, accounts by source' },
-  { src: campaign, alt: 'Campaigns list', caption: 'Certification campaigns with completion' },
-  { src: catalog, alt: 'Role catalog vendors', caption: '250 SaaS roles, ten vendors' },
+  {
+    src: identity,
+    alt: 'Identity detail',
+    caption: 'Accounts by source, access, and where each attribute came from',
+  },
+  {
+    src: entra,
+    alt: 'Dashboard after Microsoft single sign-on',
+    caption: 'Sign in with Microsoft — the reviewer dashboard after an Entra SSO',
+  },
+  {
+    src: catalog,
+    alt: 'Role catalog vendors',
+    caption: 'Ten vendors, 250 SaaS roles, one privileged flag each',
+  },
+  { src: profile, alt: 'Access profile holders', caption: 'An access profile and who holds it' },
+  {
+    src: campaign,
+    alt: 'Campaigns list',
+    caption: 'Certification campaigns with completion and health',
+  },
+  {
+    src: queue,
+    alt: 'Campaign review queue',
+    caption: 'Approve or revoke, with a reason for every revoke',
+  },
+  {
+    src: remediation,
+    alt: 'Remediation tasks',
+    caption: 'Tasks with an assignee; the next sync closes them as detected',
+  },
   { src: request, alt: 'Access requests page', caption: 'Requests with approvals and overrides' },
+  { src: approvals, alt: 'Approvals tab', caption: 'What is waiting for me to decide' },
+  {
+    src: email,
+    alt: 'Email delivery log',
+    caption: 'Every reminder, escalation and notification, delivered or failed',
+  },
   { src: audit, alt: 'Audit log', caption: 'A hash-chained audit log you can verify' },
 ];
 ---
 
-<Base
-  title={`${SITE_NAME} — ${TAGLINE}`}
-  description={DESCRIPTION}
-  jsonLd={jsonLd}
->
+<Base title={`${SITE_NAME} — ${TAGLINE}`} description={DESCRIPTION} jsonLd={jsonLd}>
   <!-- Hero -->
   <section class="glow relative overflow-hidden">
     <div class="dot-grid absolute inset-0 -z-10 [mask-image:radial-gradient(70%_60%_at_50%_30%,black,transparent)]"></div>
-    <div
-      class="mx-auto grid w-full max-w-6xl gap-10 px-4 pt-14 pb-10 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:px-8 lg:pb-16"
-    >
+    <div class="mx-auto grid w-full max-w-6xl gap-10 px-4 pt-14 pb-10 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:px-8 lg:pb-16">
       <div class="min-w-0">
         <p class="eyebrow mb-4">Open source · self-hosted · MIT</p>
-        <h1
-          class="text-[34px] leading-[1.08] font-semibold tracking-tight text-fg sm:text-5xl lg:text-[52px]"
-        >
-          Identity governance you can run on <span class="text-brand-600 dark:text-brand-300">one server</span>
+        <h1 class="text-[34px] leading-[1.08] font-semibold tracking-tight text-fg sm:text-5xl lg:text-[52px]">
+          Identity governance you can run on{' '}
+          <span class="text-brand-600 dark:text-brand-300">one server</span>
         </h1>
         <p class="mt-5 max-w-xl text-base leading-relaxed text-fg-muted sm:text-lg">
           Connect your directories, files and APIs. Correlate accounts to identities. Certify
@@ -80,12 +133,12 @@ const tourShots = [
           itself. No cloud tenant, no consultants, no per-identity licence.
         </p>
         <div class="mt-7 flex flex-col gap-3 sm:flex-row">
-          <Button href="/get-started" size="lg">Get started</Button>
+          <Button href="/get-started" size="lg">
+            Get started
+          </Button>
           <Button href={REPO_URL} variant="secondary" size="lg">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="h-4 w-4">
-              <path
-                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
-              ></path>
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
             </svg>
             View on GitHub
           </Button>
@@ -115,9 +168,7 @@ const tourShots = [
     </div>
 
     <div class="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6 lg:px-8">
-      <dl
-        class="grid grid-cols-2 gap-6 rounded-card border border-line bg-surface p-5 shadow-card sm:grid-cols-4 sm:p-6"
-      >
+      <dl class="grid grid-cols-2 gap-6 rounded-card border border-line bg-surface p-5 shadow-card sm:grid-cols-4 sm:p-6">
         <Stat value="1" label="container image" />
         <Stat value="4" label="connector types" />
         <Stat value="250" label="catalog roles" />
@@ -135,19 +186,17 @@ const tourShots = [
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
     <div class="grid gap-4 sm:grid-cols-2">
-      {
-        PILLARS.map((pillar) => (
-          <div class="flex h-full gap-4 rounded-card border border-line bg-surface p-5 shadow-card">
-            <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-              <Icon name={pillar.icon} class="h-5 w-5" />
-            </span>
-            <div class="min-w-0">
-              <h3 class="text-[15px] font-semibold text-fg">{pillar.title}</h3>
-              <p class="mt-1 text-sm leading-relaxed text-fg-muted">{pillar.body}</p>
-            </div>
+      {PILLARS.map((pillar) => (
+        <div class="flex h-full gap-4 rounded-card border border-line bg-surface p-5 shadow-card">
+          <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+            <Icon name={pillar.icon} class="h-5 w-5" />
+          </span>
+          <div class="min-w-0">
+            <h3 class="text-[15px] font-semibold text-fg">{pillar.title}</h3>
+            <p class="mt-1 text-sm leading-relaxed text-fg-muted">{pillar.body}</p>
           </div>
-        ))
-      }
+        </div>
+      ))}
     </div>
   </Section>
 
@@ -159,20 +208,20 @@ const tourShots = [
     intro="Connect, correlate, certify, request, remediate, prove. Each feature links to the page in the documentation that explains it."
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {
-        features.map((feature) => (
-          <FeatureCard
-            icon={feature.data.icon}
-            title={feature.data.name}
-            body={feature.data.summary}
-            href={`/features#${feature.id}`}
-            tag={feature.data.area}
-          />
-        ))
-      }
+      {features.map((feature) => (
+        <FeatureCard
+          icon={feature.data.icon}
+          title={feature.data.name}
+          body={feature.data.summary}
+          href={`/features#${feature.id}`}
+          tag={feature.data.area}
+        />
+      ))}
     </div>
     <div class="mt-6 text-center">
-      <Button href="/features" variant="secondary">All features, in detail</Button>
+      <Button href="/features" variant="secondary">
+        All features, in detail
+      </Button>
     </div>
   </Section>
 
@@ -186,36 +235,53 @@ const tourShots = [
   >
     <div class="grid gap-4 md:grid-cols-3">
       <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">01</span>
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">
+          01
+        </span>
         <h3 class="text-[15px] font-semibold text-fg">Connect your sources</h3>
         <p class="text-sm leading-relaxed text-fg-muted">
           Add a directory, a file or an API in the five-step wizard. Test the connection, map the
           fields, and sync — read-only, with a deletion guard that aborts a bad run before any
           write.
         </p>
-        <a href={`${DOCS_URL}`} class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+        <a
+          href={`${DOCS_URL}`}
+          class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300"
+        >
           Sources <Icon name="arrow" class="h-3.5 w-3.5" />
         </a>
       </div>
       <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">02</span>
-        <h3 class="text-[15px] font-semibold text-fg">Govern with campaigns, requests and remediation</h3>
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">
+          02
+        </span>
+        <h3 class="text-[15px] font-semibold text-fg">
+          Govern with campaigns, requests and remediation
+        </h3>
         <p class="text-sm leading-relaxed text-fg-muted">
           Correlate accounts to identities, generate a certification, route every revoke to the
           right technician, and let people request access through an approval route.
         </p>
-        <a href={`${DOCS_URL}`} class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+        <a
+          href={`${DOCS_URL}`}
+          class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300"
+        >
           Governance <Icon name="arrow" class="h-3.5 w-3.5" />
         </a>
       </div>
       <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">03</span>
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">
+          03
+        </span>
         <h3 class="text-[15px] font-semibold text-fg">Prove it with the audit log</h3>
         <p class="text-sm leading-relaxed text-fg-muted">
-          Every decision, override and task is a hash-chained entry. Verify chain recomputes the
-          log in the app; export the CSV for the auditor.
+          Every decision, override and task is a hash-chained entry. Verify chain recomputes the log
+          in the app; export the CSV for the auditor.
         </p>
-        <a href="/security" class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+        <a
+          href="/security"
+          class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300"
+        >
           Security <Icon name="arrow" class="h-3.5 w-3.5" />
         </a>
       </div>
@@ -230,18 +296,16 @@ const tourShots = [
     intro="Real screens from the running demo stack, at 1440 × 900. The full set — every page in the app — is on the screenshots page."
   >
     <div class="grid gap-5 sm:grid-cols-2">
-      {
-        tourShots.map((shot, index) => (
-          <ScreenshotFrame
-            src={shot.src}
-            alt={shot.alt}
-            widths={[480, 768, 1100]}
-            sizes="(min-width: 640px) 480px, 100vw"
-            caption={shot.caption}
-            class={index % 2 === 1 ? 'sm:translate-y-4' : ''}
-          />
-        ))
-      }
+      {tourShots.map((shot, index) => (
+        <ScreenshotFrame
+          src={shot.src}
+          alt={shot.alt}
+          widths={[480, 768, 1100]}
+          sizes="(min-width: 640px) 480px, 100vw"
+          caption={shot.caption}
+          class={index % 2 === 1 ? 'sm:translate-y-4' : ''}
+        />
+      ))}
     </div>
     <div class="mt-6 text-center">
       <Button href="/screenshots" variant="secondary">
@@ -261,8 +325,8 @@ const tourShots = [
         </h2>
         <p class="mt-2 text-[15px] leading-relaxed text-fg-muted">
           httpOnly sessions, RBAC on every route, write-only secrets, an SSRF guard on every
-          user-supplied URL, a tamper-evident audit chain — and an honest list of what is not
-          built yet.
+          user-supplied URL, a tamper-evident audit chain — and an honest list of what is not built
+          yet.
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -282,33 +346,14 @@ const tourShots = [
     intro="The honest state of the product. Nothing here is a promise of a date; it is an order of work."
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
-        <Badge tone="success">Shipped in {VERSION}</Badge>
-        <h3 class="mt-3 text-[15px] font-semibold text-fg">The whole governance loop</h3>
-        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
-          Four connectors, correlation, campaigns with locks and overrides, remediation and grant
-          tasks, access requests, the role catalog and email.
-        </p>
-      </div>
-      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
-        <Badge tone="brand">Next</Badge>
-        <h3 class="mt-3 text-[15px] font-semibold text-fg">SoD, templates, then 1.0.0</h3>
-        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
-          Segregation-of-duties policies and risk signals, campaign templates and scheduled
-          reports, then Postgres parity and production hardening.
-        </p>
-      </div>
-      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
-        <Badge tone="neutral">Planned</Badge>
-        <h3 class="mt-3 text-[15px] font-semibold text-fg">Lifecycle, connectors, business roles</h3>
-        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
-          Lifecycle events and bounded rules, time-bound access, SCIM and HR connectors, business
-          roles and birthright, non-human identities, integrations, opt-in AI.
-        </p>
-      </div>
+      {nextItems.map((entry) => (
+        <RoadmapCard entry={entry} />
+      ))}
     </div>
     <div class="mt-6 text-center">
-      <Button href="/roadmap" variant="secondary">Full roadmap</Button>
+      <Button href="/roadmap" variant="secondary">
+        Full roadmap
+      </Button>
     </div>
   </Section>
 

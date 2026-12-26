@@ -35,36 +35,70 @@ const defaults = [
     icon: 'globe',
   },
   {
-    title: 'Lockout',
-    body: '`max_login_attempts` (default 5) failures inside `lockout_duration_minutes` (default 15) lock the account; a success clears the counter.',
+    title: 'Lockout and a forced first password',
+    body: '`max_login_attempts` (default 5) failures inside `lockout_duration_minutes` (default 15) lock the account. The first-boot admin signs in with `admin` / `admin` and the UI does not open until the password is changed.',
     icon: 'lock',
   },
   {
-    title: 'TLS verified',
-    body: 'LDAPS and HTTPS connectors verify the peer certificate; an uploaded CA is used for private CAs, and an untrusted certificate fails the test rather than being ignored.',
+    title: 'TLS verified, StartTLS available',
+    body: 'LDAPS and HTTPS connectors verify the peer certificate, with an uploaded CA for private CAs; an untrusted certificate fails Test configuration rather than being ignored. Plain LDAP can upgrade with StartTLS before any password is sent.',
     icon: 'shield',
   },
   {
     title: 'No telemetry',
     body: 'Nothing phones home. The only outbound traffic is what you configure: LDAP/LDAPS to the directory, HTTPS to Graph or a Web API, SMTP to your relay.',
-    icon:'signal-off',
+    icon: 'signal-off',
   },
 ];
 
 const deployment = [
-  ['Serve over HTTPS and set `SIA_ENV=production`', 'The session cookie gets the `Secure` flag and the dev bootstrap admin is disabled.'],
-  ['Set `SIA_SECRET_KEY` to a long random value', 'It signs sessions; losing it invalidates every session.'],
-  ['Keep `SIA_ALLOW_PRIVATE_URLS` unset', 'A user who can configure a source could otherwise reach internal addresses.'],
-  ['Use a read-only service account', 'The connector only needs bind and search; a write-capable account is a blast radius you do not need.'],
-  ['Back up the data volume', 'The database, uploaded source files and the audit chain live in one volume.'],
-  ['Run `./scripts/smoke.sh` after an upgrade', 'A 20-check end-to-end pass against the running instance.'],
+  [
+    'Serve over HTTPS and set `SIA_ENV=production`',
+    'The session cookie gets the `Secure` flag and the dev bootstrap admin is disabled.',
+  ],
+  [
+    'Set `SIA_SECRET_KEY` to a long random value',
+    'It signs sessions; losing it invalidates every session.',
+  ],
+  [
+    'Keep `SIA_ALLOW_PRIVATE_URLS` unset',
+    'A user who can configure a source could otherwise reach internal addresses.',
+  ],
+  [
+    'Use a read-only service account',
+    'The connector only needs bind and search; a write-capable account is a blast radius you do not need.',
+  ],
+  [
+    'Back up the data volume',
+    'The database, uploaded source files and the audit chain live in one volume.',
+  ],
+  [
+    'Run `./scripts/smoke.sh` after an upgrade',
+    'A 20-check end-to-end pass against the running instance.',
+  ],
 ];
 
 const notYet = [
-  ['Secrets encrypted at rest', 'Connector secrets are stored in the database volume. Protect the volume; encryption at rest is in the 1.0.0 hardening pass.'],
-  ['SAML single sign-on', 'Single sign-on is Microsoft Entra ID (OIDC) today; directory users can use pass-through authentication.'],
-  ['Multi-instance / HA', 'The scheduler runs in-process. Run one instance; multi-process operation is a 1.0.0 target.'],
-  ['Postgres under concurrency', 'SQLite is the default and Postgres is available; Postgres parity for the audit chain under parallel writers is being hardened for 1.0.0.'],
+  [
+    'SQLite by default until 1.0.0',
+    'SQLite is the default database today; Postgres is a compose profile away. 1.0.0 makes Postgres the production target with the audit chain hardened for parallel writers.',
+  ],
+  [
+    'No SAML',
+    'Single sign-on is Microsoft Entra ID over OIDC; directory users sign in with pass-through authentication. SAML is demand-driven.',
+  ],
+  [
+    'No provisioning or write-back in 1.x',
+    'Connectors are read-only by design. A revoke becomes a remediation task for a person, and the next sync proves it done.',
+  ],
+  [
+    'Secrets not encrypted at rest',
+    'Connector secrets live in the database volume. Protect the volume and its backups; field-level encryption is in the 1.0.0 hardening pass.',
+  ],
+  [
+    'Single instance',
+    'The scheduler runs in-process. Run one replica; multi-instance operation is a 1.0.0 target.',
+  ],
 ];
 ---
 
@@ -81,14 +115,20 @@ const notYet = [
       </h1>
       <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
         Security defaults in Simplified-IAM are not options you find in a settings page; they are
-        how the app works. This page is what an auditor will ask about, the deployment choices
-        that make it stronger, and the things that are not built yet.
+        how the app works. This page is what an auditor will ask about, the deployment choices that
+        make it stronger, and the things that are not built yet.
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
-        <a href={docsHref('admin', 'security')} class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300">
+        <a
+          href={docsHref('admin', 'security')}
+          class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+        >
           Security hardening in the docs <Icon name="arrow" class="h-3.5 w-3.5" />
         </a>
-        <a href={`${REPO_URL}/blob/main/docs/SPEC.md`} class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300">
+        <a
+          href={`${REPO_URL}/blob/main/docs/SPEC.md`}
+          class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+        >
           The specification <Icon name="arrow" class="h-3.5 w-3.5" />
         </a>
       </div>
@@ -102,17 +142,15 @@ const notYet = [
     intro="Each one is enforced in code and has a test behind it. Where a behaviour depends on a deployment choice, the table below says so."
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {
-        defaults.map((item) => (
-          <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-            <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-              <Icon name={item.icon} class="h-5 w-5" />
-            </span>
-            <h3 class="text-[15px] font-semibold text-fg">{item.title}</h3>
-            <p class="prose-site text-sm leading-relaxed text-fg-muted" set:html={item.body} />
-          </div>
-        ))
-      }
+      {defaults.map((item) => (
+        <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+            <Icon name={item.icon} class="h-5 w-5" />
+          </span>
+          <h3 class="text-[15px] font-semibold text-fg">{item.title}</h3>
+          <p class="prose-site text-sm leading-relaxed text-fg-muted" set:html={item.body} />
+        </div>
+      ))}
     </div>
   </Section>
 
@@ -124,13 +162,23 @@ const notYet = [
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
     <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
-      <div>
+      <div class="min-w-0">
         <pre class="overflow-x-auto rounded-lg border border-line bg-surface-sunken p-4 font-mono text-[12px] leading-relaxed text-fg dark:bg-surface"><code>hash = sha256(prev_hash + canonical_json(entry))</code></pre>
         <ul class="prose-site mt-4 space-y-2 text-sm text-fg-muted">
-          <li>Appended in the <strong>same transaction</strong> as the write it records.</li>
-          <li>The chain head is claimed with a compare-and-swap before insert, so parallel writers cannot fork it.</li>
-          <li><strong>Verify chain</strong> recomputes from the first entry and reports how many it checked.</li>
-          <li>Export to CSV for the auditor; the auditor role can read everything and change nothing.</li>
+          <li>
+            Appended in the <strong>same transaction</strong> as the write it records.
+          </li>
+          <li>
+            The chain head is claimed with a compare-and-swap before insert, so parallel writers
+            cannot fork it.
+          </li>
+          <li>
+            <strong>Verify chain</strong> recomputes from the first entry and reports how many it
+            checked.
+          </li>
+          <li>
+            Export to CSV for the auditor; the auditor role can read everything and change nothing.
+          </li>
         </ul>
       </div>
       <ScreenshotFrame
@@ -153,19 +201,21 @@ const notYet = [
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
-            <th scope="col" class="px-5 py-3 font-semibold">Choice</th>
-            <th scope="col" class="px-5 py-3 font-semibold">Why</th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Choice
+            </th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Why
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
-          {
-            deployment.map(([choice, why]) => (
-              <tr>
-                <td class="prose-site px-5 py-3 align-top font-medium text-fg" set:html={choice} />
-                <td class="prose-site px-5 py-3 align-top text-fg-muted" set:html={why} />
-              </tr>
-            ))
-          }
+          {deployment.map(([choice, why]) => (
+            <tr>
+              <td class="prose-site px-5 py-3 align-top font-medium text-fg" set:html={choice} />
+              <td class="prose-site px-5 py-3 align-top text-fg-muted" set:html={why} />
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -173,34 +223,42 @@ const notYet = [
 
   <Section
     id="not-yet"
-    eyebrow="Not built yet"
-    title="What we will not claim"
-    intro="A security page that only lists the good parts is marketing. These are the gaps we know about, and where each one sits on the roadmap."
+    eyebrow="Honest limits"
+    title="What it does not do yet"
+    intro="A security page that only lists the good parts is marketing. These are the limits we know about, stated the way we would want a vendor to state them to us."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
     <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
-            <th scope="col" class="px-5 py-3 font-semibold">Gap</th>
-            <th scope="col" class="px-5 py-3 font-semibold">Honest state</th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Gap
+            </th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Honest state
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
-          {
-            notYet.map(([gap, state]) => (
-              <tr>
-                <td class="px-5 py-3 align-top font-medium text-fg">{gap}</td>
-                <td class="px-5 py-3 align-top text-fg-muted">{state}</td>
-              </tr>
-            ))
-          }
+          {notYet.map(([gap, state]) => (
+            <tr>
+              <td class="px-5 py-3 align-top font-medium text-fg">{gap}</td>
+              <td class="px-5 py-3 align-top text-fg-muted">{state}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
     <p class="mt-4 text-[13px] text-fg-faint">
       Found something that belongs on this list? Open an issue —
-      <a href={`${REPO_URL}/issues`} class="underline decoration-line-strong underline-offset-4 hover:text-fg">{REPO_URL.replace('https://', '')}/issues</a>.
+      <a
+        href={`${REPO_URL}/issues`}
+        class="underline decoration-line-strong underline-offset-4 hover:text-fg"
+      >
+        {REPO_URL.replace('https://', '')}/issues
+      </a>
+      .
     </p>
   </Section>
 
@@ -212,9 +270,14 @@ const notYet = [
   >
     <div class="prose-site max-w-2xl rounded-card border border-line bg-surface p-6 text-sm leading-relaxed text-fg-muted shadow-card">
       <p>
-        Use GitHub's private vulnerability reporting on the repository
-        (<a href={`${REPO_URL}/security/advisories/new`} class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300">Report a vulnerability</a>).
-        You will get an acknowledgement within a few days and a fix or a documented decision in a
+        Use GitHub's private vulnerability reporting on the repository (
+        <a
+          href={`${REPO_URL}/security/advisories/new`}
+          class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300"
+        >
+          Report a vulnerability
+        </a>
+        ). You will get an acknowledgement within a few days and a fix or a documented decision in a
         release. There is no bug bounty programme; the thanks are sincere and public unless you
         prefer otherwise.
       </p>

@@ -53,11 +53,26 @@ const ways = [
 ];
 
 const rules = [
-  ['Clean-room', 'No code, text or assets from SailPoint, Okta, Saviynt or any other IAM product. Concepts, not implementations.'],
-  ['Read-only connectors', 'A connector that can write to a directory is out of scope for 1.x. Proposals that need write-back will be declined, kindly.'],
-  ['Spec is law', 'docs/SPEC.md is the contract. A change that contradicts it needs to change the spec first, in the same PR.'],
-  ['Verification before claims', 'No "should work". Tests run, output pasted, build green. The gates exist so the claims can be trusted.'],
-  ['Stay in your lane', 'This repository is stand-alone. Nothing imports from a sibling project, and the shared host rule applies to every contributor.'],
+  [
+    'Clean-room',
+    'No code, text or assets from SailPoint, Okta, Saviynt or any other IAM product. Concepts, not implementations.',
+  ],
+  [
+    'Read-only connectors',
+    'A connector that can write to a directory is out of scope for 1.x. Proposals that need write-back will be declined, kindly.',
+  ],
+  [
+    'Spec is law',
+    'docs/SPEC.md is the contract. A change that contradicts it needs to change the spec first, in the same PR.',
+  ],
+  [
+    'Verification before claims',
+    'No "should work". Tests run, output pasted, build green. The gates exist so the claims can be trusted.',
+  ],
+  [
+    'Stay in your lane',
+    'This repository is stand-alone. Nothing imports from a sibling project, and the shared host rule applies to every contributor.',
+  ],
 ];
 ---
 
@@ -73,13 +88,17 @@ const rules = [
         A small project that reads its issues
       </h1>
       <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
-        Simplified-IAM is MIT and built in the open. The fastest way to get something is to
-        describe the problem in a way that someone can reproduce — and the second fastest is to
-        send the pull request. Both are welcome.
+        Simplified-IAM is MIT and built in the open. The fastest way to get something is to describe
+        the problem in a way that someone can reproduce — and the second fastest is to send the pull
+        request. Both are welcome.
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
-        <Button href={`${REPO_URL}/issues`} size="lg">Open an issue</Button>
-        <Button href={`${REPO_URL}/discussions`} variant="secondary" size="lg">Discussions</Button>
+        <Button href={`${REPO_URL}/issues`} size="lg">
+          Open an issue
+        </Button>
+        <Button href={`${REPO_URL}/discussions`} variant="secondary" size="lg">
+          Discussions
+        </Button>
       </div>
     </div>
   </section>
@@ -91,21 +110,22 @@ const rules = [
     intro="Pick the one that matches what you noticed."
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {
-        ways.map((way) => (
-          <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
-            <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-              <Icon name={way.icon} class="h-5 w-5" />
-            </span>
-            <h3 class="text-[15px] font-semibold text-fg">{way.title}</h3>
-            <p class="text-sm leading-relaxed text-fg-muted">{way.body}</p>
-            <a href={way.href} class="mt-auto inline-flex items-center gap-1.5 pt-1 text-[13px] font-medium text-brand-600 dark:text-brand-300">
-              {way.cta}
-              <Icon name="arrow" class="h-3.5 w-3.5" />
-            </a>
-          </div>
-        ))
-      }
+      {ways.map((way) => (
+        <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+            <Icon name={way.icon} class="h-5 w-5" />
+          </span>
+          <h3 class="text-[15px] font-semibold text-fg">{way.title}</h3>
+          <p class="text-sm leading-relaxed text-fg-muted">{way.body}</p>
+          <a
+            href={way.href}
+            class="mt-auto inline-flex items-center gap-1.5 pt-1 text-[13px] font-medium text-brand-600 dark:text-brand-300"
+          >
+            {way.cta}
+            <Icon name="arrow" class="h-3.5 w-3.5" />
+          </a>
+        </div>
+      ))}
     </div>
   </Section>
 
@@ -120,26 +140,34 @@ const rules = [
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
-            <th scope="col" class="px-5 py-3 font-semibold">Rule</th>
-            <th scope="col" class="px-5 py-3 font-semibold">What it means</th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              Rule
+            </th>
+            <th scope="col" class="px-5 py-3 font-semibold">
+              What it means
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line">
-          {
-            rules.map(([rule, meaning]) => (
-              <tr>
-                <td class="px-5 py-3 align-top font-medium text-fg">{rule}</td>
-                <td class="px-5 py-3 align-top text-fg-muted">{meaning}</td>
-              </tr>
-            ))
-          }
+          {rules.map(([rule, meaning]) => (
+            <tr>
+              <td class="px-5 py-3 align-top font-medium text-fg">{rule}</td>
+              <td class="px-5 py-3 align-top text-fg-muted">{meaning}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
     <div class="mt-4 flex flex-wrap gap-2">
-      <Button href={docsHref('contributing', 'reporting-issues')} variant="secondary">Reporting issues <Icon name="arrow" class="h-4 w-4" /></Button>
-      <Button href={docsHref('contributing', 'development')} variant="secondary">Development setup <Icon name="arrow" class="h-4 w-4" /></Button>
-      <Button href={docsHref('contributing', 'gates')} variant="secondary">The gates <Icon name="arrow" class="h-4 w-4" /></Button>
+      <Button href={docsHref('contributing', 'reporting-issues')} variant="secondary">
+        Reporting issues <Icon name="arrow" class="h-4 w-4" />
+      </Button>
+      <Button href={docsHref('contributing', 'development')} variant="secondary">
+        Development setup <Icon name="arrow" class="h-4 w-4" />
+      </Button>
+      <Button href={docsHref('contributing', 'gates')} variant="secondary">
+        The gates <Icon name="arrow" class="h-4 w-4" />
+      </Button>
     </div>
   </Section>
 

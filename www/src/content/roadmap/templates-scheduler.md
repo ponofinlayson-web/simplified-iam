@@ -1,6 +1,6 @@
 ---
-title: "Campaign templates and one scheduler"
-version: "0.11.0"
+title: 'Campaign templates and one scheduler'
+version: '0.11.0'
 status: next
 order: 1
 ---

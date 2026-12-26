@@ -1,6 +1,6 @@
 ---
-title: "Connector pack"
-version: "1.5.0"
+title: 'Connector pack'
+version: '1.5.0'
 status: planned
 order: 3
 ---

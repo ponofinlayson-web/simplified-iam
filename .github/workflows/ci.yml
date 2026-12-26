@@ -65,3 +65,25 @@ jobs:
         run: uv run python ../scripts/gen_docs_reference.py --check
       - name: Regeneration test
         run: uv run pytest tests/test_docs_reference.py
+
+  www:
+    name: Website (astro check + generated content + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: www
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: www/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Check (astro check + check-generated)
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: Lint (prettier)
+        run: npm run lint

@@ -14,18 +14,16 @@ const interactive = href
 const classes = [base, interactive, className].join(' ').trim();
 ---
 
-{
-  href ? (
-    <a href={href} class={classes}>
-      {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
+{href ? (
+  <a href={href} class={classes}>
+    {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
+    <slot />
+  </a>
+) : (
+  <div class={classes}>
+    {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
+    <div class="contents">
       <slot />
-    </a>
-  ) : (
-    <div class={classes}>
-      {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
-      <div class="contents">
-        <slot />
-      </div>
     </div>
-  )
-}
+  </div>
+)}

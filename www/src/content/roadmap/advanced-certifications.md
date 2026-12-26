@@ -1,6 +1,6 @@
 ---
-title: "Advanced certifications"
-version: "1.7.0"
+title: 'Advanced certifications'
+version: '1.7.0'
 status: planned
 order: 5
 ---

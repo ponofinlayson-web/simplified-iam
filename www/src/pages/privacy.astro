@@ -24,7 +24,12 @@ import { SITE_NAME, REPO_URL } from '../data/site';
     </div>
   </section>
 
-  <Section id="website" eyebrow="This website" title="A static site" intro="Built with Astro, hosted as static files. Nothing runs on the server beyond serving them.">
+  <Section
+    id="website"
+    eyebrow="This website"
+    title="A static site"
+    intro="Built with Astro, hosted as static files. Nothing runs on the server beyond serving them."
+  >
     <div class="grid gap-4 sm:grid-cols-2">
       <div class="rounded-card border border-line bg-surface p-5 shadow-card">
         <h3 class="text-[15px] font-semibold text-fg">Cookies</h3>
@@ -35,8 +40,9 @@ import { SITE_NAME, REPO_URL } from '../data/site';
       <div class="rounded-card border border-line bg-surface p-5 shadow-card">
         <h3 class="text-[15px] font-semibold text-fg">Local storage</h3>
         <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
-          One key, <code class="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[12px]">sia-theme</code>,
-          holds your light / dark choice so it survives a reload. It never leaves your browser and
+          One key,{' '}
+          <code class="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[12px]">sia-theme</code>
+          , holds your light / dark choice so it survives a reload. It never leaves your browser and
           is not read by anything else.
         </p>
       </div>
@@ -91,8 +97,8 @@ import { SITE_NAME, REPO_URL } from '../data/site';
       </p>
       <p>
         Personal data in the product (names, emails, department, manager) is your data under your
-        lawful basis; the documentation covers what is collected from each source and how to
-        delete it. Export and retention are yours to operate.
+        lawful basis; the documentation covers what is collected from each source and how to delete
+        it. Export and retention are yours to operate.
       </p>
     </div>
   </Section>
@@ -100,7 +106,12 @@ import { SITE_NAME, REPO_URL } from '../data/site';
   <Section id="contact" eyebrow="Contact" title="Questions about this page">
     <p class="max-w-2xl text-sm leading-relaxed text-fg-muted">
       Open an issue at
-      <a href={`${REPO_URL}/issues`} class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300">{REPO_URL.replace('https://', '')}/issues</a>
+      <a
+        href={`${REPO_URL}/issues`}
+        class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300"
+      >
+        {REPO_URL.replace('https://', '')}/issues
+      </a>
       or use GitHub's private vulnerability reporting for anything sensitive. There is no data
       protection officer, because there is no data to protect beyond the access logs above.
     </p>

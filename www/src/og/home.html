@@ -1,0 +1,154 @@
+<!doctype html>
+<!--
+  Social card source. Rendered to public/og.png (1200 × 630) by scripts/gen-og.mjs with Playwright.
+  Hand-written HTML + CSS; no build step, no image editing.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        src: url('../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+          format('woff2-variations');
+        font-weight: 100 900;
+        font-display: block;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        padding: 56px 64px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background:
+          radial-gradient(900px 520px at 18% 10%, rgb(79 70 229 / 0.42), transparent 60%),
+          radial-gradient(700px 420px at 92% 100%, rgb(109 111 243 / 0.28), transparent 60%),
+          #0f172a;
+      }
+      .grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+        background-size: 40px 40px;
+        mask-image: radial-gradient(80% 70% at 50% 40%, black 30%, transparent 100%);
+      }
+      .brand {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .brand img {
+        width: 44px;
+        height: 44px;
+      }
+      .brand .product {
+        color: #cbd5e1;
+        font-weight: 500;
+      }
+      h1 {
+        position: relative;
+        margin: 0;
+        font-size: 76px;
+        line-height: 1.04;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        color: #ffffff;
+        max-width: 1000px;
+      }
+      h1 .accent {
+        background: linear-gradient(92deg, #a5b4fc 0%, #818cf8 55%, #6d6ff3 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .sub {
+        position: relative;
+        margin: 22px 0 0;
+        font-size: 27px;
+        line-height: 1.4;
+        color: #cbd5e1;
+        max-width: 960px;
+        font-weight: 400;
+      }
+      .bottom {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .pills {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid rgb(165 180 252 / 0.35);
+        background: rgb(79 70 229 / 0.18);
+        color: #e0e7ff;
+        font-size: 18px;
+        font-weight: 500;
+      }
+      .url {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 22px;
+        color: #a5b4fc;
+        letter-spacing: 0.01em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="grid"></div>
+      <div class="brand">
+        <img src="../assets/brand/logo-dark.svg" alt="" />
+        <span>Simplified-IAM</span>
+      </div>
+
+      <div>
+        <h1>Open-source identity governance you can <span class="accent">self-host</span>.</h1>
+        <p class="sub">
+          Connect your directories, files and APIs. Correlate, certify, remediate — and prove every
+          write with a hash-chained audit log.
+        </p>
+      </div>
+
+      <div class="bottom">
+        <div class="pills">
+          <span class="pill">Read-only by default</span>
+          <span class="pill">Audit-first</span>
+          <span class="pill">Docker image</span>
+          <span class="pill">MIT</span>
+        </div>
+        <span class="url">simplified-iam.com</span>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 ---
-title: "SoD policies and risk signals"
-version: "0.10.0"
+title: 'SoD policies and risk signals'
+version: '0.10.0'
 status: next
 order: 0
 ---

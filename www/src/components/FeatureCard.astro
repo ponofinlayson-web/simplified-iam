@@ -20,18 +20,14 @@ const interactive = href
 
 <a href={href ?? '#'} class={[base, interactive, className].join(' ').trim()}>
   <div class="flex items-center justify-between gap-2">
-    <span
-      class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-    >
+    <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
       <Icon name={icon} class="h-[18px] w-[18px]" />
     </span>
     {tag && <span class="eyebrow">{tag}</span>}
   </div>
   <h3 class="text-[15px] font-semibold leading-snug text-fg">{title}</h3>
   <p class="text-sm leading-relaxed text-fg-muted">{body}</p>
-  <span
-    class="mt-auto inline-flex items-center gap-1.5 pt-1 text-[13px] font-medium text-brand-600 dark:text-brand-300"
-  >
+  <span class="mt-auto inline-flex items-center gap-1.5 pt-1 text-[13px] font-medium text-brand-600 dark:text-brand-300">
     <Icon name="arrow" class="h-3.5 w-3.5" />
     See how
   </span>

@@ -1,0 +1,242 @@
+---
+/**
+ * The governance loop drawn as an inline SVG: six nodes on a ring, arrows clockwise, one node
+ * per step of the how-it-works page. No external images; the ring re-flows into a vertical list
+ * under 640 px by swapping the <svg> for an <ol> with CSS.
+ */
+import { SITE_NAME } from '../data/site';
+
+const nodes = [
+  { id: 'inventory', label: 'Inventory', note: 'sources → accounts → entitlements', angle: -90 },
+  { id: 'correlate', label: 'Correlate', note: 'accounts → one identity', angle: -30 },
+  { id: 'certify', label: 'Certify', note: 'campaign items → decisions', angle: 30 },
+  { id: 'remediate', label: 'Remediate', note: 'revokes → tasks → detected', angle: 90 },
+  { id: 'request', label: 'Request', note: 'requests → routes → approvals', angle: 150 },
+  { id: 'prove', label: 'Prove', note: 'every write → audit chain', angle: 210 },
+];
+
+const cx = 300;
+const cy = 300;
+const r = 220;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const pt = (deg: number, radius = r) => ({
+  x: cx + radius * Math.cos(rad(deg)),
+  y: cy + radius * Math.sin(rad(deg)),
+});
+
+// Arrowheads sit a few degrees short of the next node so they do not overlap the circle.
+const arc = (from: number, to: number) => {
+  const start = pt(from + 26);
+  const end = pt(to - 26);
+  const large = to - from > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+};
+
+const arcs = nodes.map((node, index) =>
+  arc(
+    node.angle,
+    nodes[(index + 1) % nodes.length]!.angle + (index === nodes.length - 1 ? 360 : 0),
+  ),
+);
+---
+
+<div class="loop-diagram rounded-card border border-line bg-surface p-4 shadow-card sm:p-6">
+  <svg
+    viewBox="0 0 600 600"
+    role="img"
+    aria-labelledby="loop-title loop-desc"
+    class="mx-auto hidden w-full max-w-[560px] sm:block"
+  >
+    <title id="loop-title">The Simplified-IAM governance loop</title>
+    <desc id="loop-desc">
+      Six steps in a circle: inventory, correlate, certify, remediate, request, prove. Every step
+      writes to the audit chain; remediation is verified by the next sync.
+    </desc>
+    <defs>
+      <marker
+        id="loop-arrow"
+        viewBox="0 0 10 10"
+        refX="8"
+        refY="5"
+        markerWidth="8"
+        markerHeight="8"
+        orient="auto-start-reverse"
+      >
+        <path d="M 0 0 L 10 5 L 0 10 z" class="loop-arrow-head"></path>
+      </marker>
+    </defs>
+
+    <!-- the ring itself -->
+    <circle cx={cx} cy={cy} r={r} class="loop-ring"></circle>
+
+    <!-- clockwise arrows between the nodes -->
+    {arcs.map((d) => (
+      <path d={d} class="loop-arc" marker-end="url(#loop-arrow)"></path>
+    ))}
+
+    <!-- hub: the audit chain everything writes to -->
+    <circle cx={cx} cy={cy} r="86" class="loop-hub"></circle>
+    <text x={cx} y={cy - 10} class="loop-hub-title" text-anchor="middle">
+      Audit chain
+    </text>
+    <text x={cx} y={cy + 12} class="loop-hub-note" text-anchor="middle">
+      every write, hashed in order
+    </text>
+    <text x={cx} y={cy + 30} class="loop-hub-note" text-anchor="middle">
+      verify in app · export CSV
+    </text>
+
+    <!-- spokes from each node to the hub -->
+    {nodes.map((node) => {
+      const outer = pt(node.angle, r - 48);
+      const inner = pt(node.angle, 92);
+      return <line x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y} class="loop-spoke"></line>;
+    })}
+
+    <!-- nodes -->
+    {nodes.map((node) => {
+      const p = pt(node.angle);
+      return (
+        <g class="loop-node" transform={`translate(${p.x} ${p.y})`}>
+          <circle r="48" class="loop-node-circle"></circle>
+          <text y="-4" class="loop-node-label" text-anchor="middle">
+            {node.label}
+          </text>
+          <text y="16" class="loop-node-index" text-anchor="middle">
+            {String(nodes.indexOf(node) + 1).padStart(2, '0')}
+          </text>
+          <text y={node.angle > 0 ? 78 : -70} class="loop-node-note" text-anchor="middle">
+            {node.note}
+          </text>
+        </g>
+      );
+    })}
+
+    <!-- a note on the loop's one verified edge -->
+    <g class="loop-verified">
+      <rect x="404" y="372" rx="8" width="176" height="44"></rect>
+      <text x="492" y="390" text-anchor="middle" class="loop-verified-title">
+        verified by sync
+      </text>
+      <text x="492" y="407" text-anchor="middle" class="loop-verified-note">
+        remediate → inventory
+      </text>
+    </g>
+  </svg>
+
+  <!-- narrow screens: the same six steps as a list -->
+  <ol class="space-y-2 sm:hidden" aria-label="The governance loop, in order">
+    {nodes.map((node, index) => (
+      <li class="flex items-start gap-3 rounded-lg border border-line bg-surface-subtle px-3.5 py-2.5 dark:bg-surface-sunken">
+        <span class="font-mono text-xs font-semibold text-brand-600 dark:text-brand-300">
+          {String(index + 1).padStart(2, '0')}
+        </span>
+        <span>
+          <span class="block text-sm font-medium text-fg">{node.label}</span>
+          <span class="block text-xs text-fg-muted">{node.note}</span>
+        </span>
+      </li>
+    ))}
+    <li class="flex items-start gap-3 rounded-lg border border-brand-200 bg-brand-50 px-3.5 py-2.5 dark:border-brand-700 dark:bg-brand-500/10">
+      <span class="font-mono text-xs font-semibold text-brand-600 dark:text-brand-300">∞</span>
+      <span class="text-xs leading-relaxed text-fg-soft">
+        Every step writes to the audit chain. The next sync proves a remediation is done.
+      </span>
+    </li>
+  </ol>
+</div>
+
+<style>
+  .loop-ring {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.5;
+    stroke-dasharray: 2 6;
+  }
+
+  .loop-arc {
+    fill: none;
+    stroke: var(--color-brand-500);
+    stroke-width: 2;
+    opacity: 0.85;
+  }
+
+  .loop-arrow-head {
+    fill: var(--color-brand-500);
+  }
+
+  .loop-hub {
+    fill: var(--color-brand-600);
+    opacity: 0.08;
+    stroke: var(--color-brand-600);
+    stroke-width: 1.5;
+  }
+
+  .loop-hub-title {
+    fill: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .loop-hub-note {
+    fill: var(--ink-muted);
+    font-size: 11px;
+  }
+
+  .loop-spoke {
+    stroke: var(--line-strong);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+  }
+
+  .loop-node-circle {
+    fill: var(--surface);
+    stroke: var(--color-brand-500);
+    stroke-width: 1.5;
+  }
+
+  .loop-node-label {
+    fill: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .loop-node-index {
+    fill: var(--color-brand-600);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .loop-node-note {
+    fill: var(--ink-muted);
+    font-size: 11.5px;
+  }
+
+  .loop-verified rect {
+    fill: var(--surface);
+    stroke: var(--line);
+  }
+
+  .loop-verified-title {
+    fill: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .loop-verified-note {
+    fill: var(--ink-muted);
+    font-size: 11px;
+    font-family: var(--font-mono);
+  }
+
+  :global(.dark) .loop-hub-title,
+  :global(.dark) .loop-node-label,
+  :global(.dark) .loop-verified-title {
+    fill: var(--ink);
+  }
+
+  :global(.dark) .loop-node-circle,
+  :global(.dark) .loop-verified rect {
+    fill: var(--surface-subtle);
+  }
+</style>

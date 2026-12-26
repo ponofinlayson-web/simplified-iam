@@ -1,6 +1,6 @@
 ---
-title: "SaaS role catalog"
-version: "0.6.0 – 0.9.0"
+title: 'SaaS role catalog'
+version: '0.6.0 – 0.9.0'
 status: shipped
 order: 5
 ---

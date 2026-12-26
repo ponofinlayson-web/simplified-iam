@@ -33,19 +33,13 @@ const {
 const format = src.src.endsWith('.png') ? 'png' : 'webp';
 ---
 
-<figure class={['group relative', className].join(' ').trim()}>
-  <div
-    class="overflow-hidden rounded-xl border border-line-strong/70 bg-surface shadow-frame dark:border-line-strong"
-  >
-    <div
-      class="flex items-center gap-2 border-b border-line bg-surface-sunken px-3 py-2 dark:bg-surface-subtle"
-    >
+<figure class={['group relative min-w-0', className].join(' ').trim()}>
+  <div class="overflow-hidden rounded-xl border border-line-strong/70 bg-surface shadow-frame dark:border-line-strong">
+    <div class="flex items-center gap-2 border-b border-line bg-surface-sunken px-3 py-2 dark:bg-surface-subtle">
       <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
       <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
       <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
-      <span
-        class="ml-2 hidden min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-surface px-2.5 py-1 font-mono text-[11px] text-fg-faint sm:flex dark:bg-surface-sunken"
-      >
+      <span class="ml-2 hidden min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-surface px-2.5 py-1 font-mono text-[11px] text-fg-faint sm:flex dark:bg-surface-sunken">
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -74,9 +68,7 @@ const format = src.src.endsWith('.png') ? 'png' : 'webp';
       />
     </div>
   </div>
-  {
-    caption && (
-      <figcaption class="mt-2.5 text-center text-[13px] text-fg-muted">{caption}</figcaption>
-    )
-  }
+  {caption && (
+    <figcaption class="mt-2.5 text-center text-[13px] text-fg-muted">{caption}</figcaption>
+  )}
 </figure>

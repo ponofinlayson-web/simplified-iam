@@ -1,6 +1,6 @@
 ---
-title: "Postgres and production hardening"
-version: "1.0.0"
+title: 'Postgres and production hardening'
+version: '1.0.0'
 status: next
 order: 2
 ---

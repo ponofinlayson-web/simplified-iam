@@ -7,7 +7,13 @@ const faq = defineCollection({
     id: z.string(),
     question: z.string(),
     /** Section of the FAQ page the question belongs to. */
-    group: z.enum(['Basics', 'Directories and data', 'Operations', 'Security', 'Licensing and cloud']),
+    group: z.enum([
+      'Basics',
+      'Directories and data',
+      'Operations',
+      'Security',
+      'Licensing and cloud',
+    ]),
     /** Question order inside its group. */
     order: z.number().int(),
   }),
