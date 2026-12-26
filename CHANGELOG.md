@@ -5,6 +5,78 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+Phase H run 2: access requests & approvals with grant tasks.
+
+### Added
+
+### Added (Phase H run 2 — access requests, approvals, grant tasks)
+
+- **Access requests** — a user (or an admin, or a manager with `allow_on_behalf`) requests a
+  **requestable** access profile for an identity; the service validates the recipient, the
+  duplicate and cap rules (`409 already_has_access`, `409 duplicate_open_request`, `400
+  too_many_open_requests`), the justification rule, and resolves the approval route from the
+  profile (`approval_route`, null = the default route; `other` identity; privileged profiles
+  never accept the empty route) with the **recipient and the requester excluded** from every
+  role. Statuses: `pending_override | pending | approved | rejected | cancelled | fulfilled`.
+  Migration `0010_access_requests.py`; model files `access_request.py`, `access_request_approval
+  .py`, `access_request_comment.py`; `remediation_tasks.kind` gains `grant`.
+- **Strict self-approval rule** — a role whose resolved person is the recipient or the requester
+  is not skipped silently: the row is created `locked` ("self-approval: needs an override") and a
+  `self_approval_overrides` row (`reference_type = access_request_approval`) is opened for the
+  administrators; the request waits as `pending_override`. An **approved** override unlocks the
+  row (the decision carries `override_id`); a **rejected** one skips it and falls back to an
+  administrator row when `fallback_to_admins` is on, else the request is rejected. Nobody
+  requests or decides an override for themselves (403).
+- **Approvals in parallel** — every role's row is created up-front and decided independently
+  (compare-and-set; a second decision 409; a non-approver 403; a rejection needs a comment, 400).
+  Any rejection rejects the request (the open rows are skipped); when no row is left the request
+  is `approved` and a **grant task** opens for the technician (or an administrator when no
+  technician resolves, or when the technician is the recipient) with the entitlement checklist.
+- **Reassignment** — `POST /api/requests/{id}/approvals/{approval_id}/reassign` to any role
+  (`manager | source_owner | technician | other`) with a required reason; the recipient and the
+  requester are never valid targets (400); the new assignee is notified; a locked row can be
+  reassigned instead of overridden; audit `approval.reassign`.
+- **Grant fulfilment** — the technician/administrator marks the task done with a note → the
+  request is `fulfilled`; the **sync-end hook detects** the grant when the recipient holds every
+  entitlement of the profile (a partial hold leaves the task open); an admin cancelling the task
+  cancels the request. The recipient can never close their own grant task (403).
+- **Cancel, comments, rules** — `POST /api/requests/{id}/cancel` by the recipient or requester
+  while open, by an admin before fulfilled; open approvals are skipped, overrides closed and the
+  task cancelled; `POST /api/requests/{id}/comments`; comment threads on the request.
+- **Notifications** — first notices and repeats through Run 1's policies
+  (`access_request_approval_pending`, `access_request_fulfilment_pending`), one-off outcome
+  events (`request_approved|rejected|cancelled|fulfilled`) to the recipient, all with deep links;
+  reminder states close on decision, fulfilment and cancel; dedupe keys per row.
+- **API** — `GET /api/requests` (admin/auditor all, others own; filters + `q`),
+  `/api/requests/stats`, `/api/requests/mine`, `/api/requests/approvals/pending`
+  (+ `count_only`), `/api/requests/routing` preview, `POST /api/requests`, detail with
+  approvals/overrides/comments/task/timeline, nested `decide` / `reassign` / `cancel` / `comments`,
+  `GET /api/requests/export.csv`; participants and admin/auditor read, others 404; auditor
+  read-only. `app/routers/requests.py` (≤ 400 lines) + `request_approvals.py`;
+  services `app/services/requests/{routing,requests_service,fulfilment,notifications}.py`.
+- **UI** — request-access modal with searchable profile picker and **routing preview**
+  (opened from My Access, Access Profiles and the profile drawer); **My requests** list + detail
+  with step bar, approvals history and fulfilment box; **Approvals** cards with Approve / Reject /
+  Reassign and the locked "Request override" state; admin tabs All pending / **Overrides** /
+  **Locked**; the **Access requests** admin page with KPI chips, filters, table and drawer; the
+  grant task page ("What to grant" with a checklist); the access-profile form's **Approval
+  route** chips with one-click presets and reminder override; the routing settings card's request
+  defaults; dashboard KPIs; bell deep links. Screenshots 100–111
+  (`scripts/phase_h2_screenshots.py`).
+- **Reviewer scope (requester persona)** — the SPEC's reviewer role is "own reviews + own
+  profile" and the primary requester, so `GET /api/identities` returns the reviewer's linked
+  identity and their reports, `GET /api/identities/{id}/entitlements` their own identity only,
+  and `GET /api/access-profiles` the active, requestable profiles (a hidden/inactive profile
+  answers 403 on a single read). Admins and auditors are unchanged.
+- **Overrides link to the request** — `OverrideOut.access_request_id` (resolved through the
+  approval row) lets the admin Overrides table link to `/my-requests/{id}` instead of an opaque
+  "Approval #199".
+- `scripts/live_requests_smoke.py` — 134 live checks against the compose stack with the
+  `mailpit` overlay (8 sections: seed, submit rules, routing rules, grant, reassign,
+  self-approval + overrides, reminders with real one-minute waits, reject/cancel/audit/evidence).
+
 ### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
 
 - **Five more vendors in the shipped role catalog** — Atlassian cloud administration (6 roles),

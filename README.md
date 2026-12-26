@@ -149,6 +149,45 @@ small server and actually read the source of. That is Simplified-IAM.
   escalation after N, close on action, per-campaign override, templates with placeholders, reset
   to defaults, and an in-app **bell**. `GET /api/notifications/states` proves the follow-up.
 
+### Access requests (Phase H run 2, v0.9.0)
+
+- **Request access** — from **My Access**, **Access Profiles** or the profile drawer: a searchable
+  picker of requestable profiles (source, entitlement count, privileged / catalog badges), "for me"
+  or "for someone else" (a manager's own reports when `allow_on_behalf` is on), a justification
+  when required, and a live **routing preview** ("Alice Anderson (manager) and Frank Fisher
+  (source owner) will approve by email"; an amber note when you are an approver yourself). The
+  service refuses an inactive identity or profile, a duplicate open request (`409`), a profile the
+  identity already holds (`409`), more than the cap of open requests (`400`) and a missing
+  justification when one is required.
+- **Approvals in parallel, strictly independent** — the route comes from the profile (Manager ·
+  Manager + source owner · Source owner · Technician · Custom with an "other" identity; null =
+  the default route) and the **recipient and the requester never approve themselves**: such a
+  row is created `locked` and a **self-approval override** is opened for the administrators; the
+  request waits as **waiting for override** until an admin approves (the row unlocks) or rejects
+  (the row is skipped; with `fallback_to_admins` an administrator row takes over, else the
+  request is rejected). Any rejection rejects the request; when the last row is approved the
+  request is **approved** and a **grant task** opens for the technician (or an administrator).
+- **Reassign, comments, cancel** — an approver or an admin hands a pending row to another person
+  (manager / source owner / technician / other identity; never the recipient or requester) with a
+  required reason — a locked row can be reassigned instead of overridden. Comment threads on every
+  request. The recipient/requester cancels while open, an admin before fulfilment; open rows are
+  skipped and overrides closed.
+- **Grant fulfilment, verified** — the technician's task page shows **What to grant** with a
+  checklist and the requester's justification; **Mark access granted** closes the request as
+  `fulfilled`; the next **sync detects** the grant when the recipient holds every entitlement of
+  the profile (a partial hold leaves the task open). The recipient can never close their own
+  grant (403).
+- **Notifications** — approver and technician reminders through the Phase H policies (first
+  notice, repeats at the configured frequency, close on decision / fulfilment / cancel) plus
+  one-off approved / rejected / cancelled / fulfilled mails to the recipient, every one with a
+  deep link.
+- **Pages** — **My requests** (list with status badges, step bar, approvals history, fulfilment
+  box), **Approvals** (cards with Approve / Reject / Reassign, the locked "Request override"
+  state, admin tabs All pending / Overrides / Locked), the admin **Access requests** page (KPI
+  chips, filters, table, drawer with timeline), the grant task page and the routing settings
+  card's request defaults. Screenshots `100-…` to `111-…`, captured by
+  `scripts/phase_h2_screenshots.py`.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -174,7 +213,6 @@ small server and actually read the source of. That is Simplified-IAM.
 
 ### Roadmap
 
-- Access-request workflow with approvals (Phase H run 2)
 - SoD policies and risk signals (Phase I)
 
 ## Quick start
@@ -333,7 +371,11 @@ tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`. Phase H
 modal with its impact preview, the identity provenance card, the manager lock, source
 owner/technician, the routing card, the reminder-policy and template tabs, the locked-item banner,
 the reassign modal, the approvals tab, My tasks, the remediation page and the notification bell:
-`80-…` to `91-…`, captured by `scripts/phase_h_screenshots.py`.
+`80-…` to `91-…`, captured by `scripts/phase_h_screenshots.py`. Phase H run 2 adds the request
+modal with its routing preview, My requests, the approvals card and reassign modal, the locked
+override state, the admin Overrides tab, the Access requests page and drawer, the grant task
+page, the profile route editor and the notification bell: `100-…` to `111-…`, captured by
+`scripts/phase_h2_screenshots.py`.
 
 | | |
 |---|---|
@@ -355,11 +397,12 @@ the reassign modal, the approvals tab, My tasks, the remediation page and the no
 
 ## Status
 
-v0.8.0 — Phase H run 1 complete: authoritative precedence (strict top-wins, one-step migration),
-manager / source owner / technician mappings, routing settings, reviewer independence with
-admin-approved overrides and reassignment, remediation tasks verified by the next sync, and
-notification policies with seeded defaults — on top of Phase G (email + outbox), Phase E
-(certification campaigns), Phase C (Entra ID + SSO), Phase B (LDAP + PTA) and Phase A
+v0.9.0 — Phase H run 2 complete: access requests with parallel approvals, the strict
+self-approval rule (locked rows + admin-approved overrides), reassignment, grant tasks fulfilled
+by hand or detected by the next sync, and the request notifications — on top of Phase H run 1
+(authoritative precedence, manager / source owner / technician mappings, routing settings,
+reviewer independence, remediation tasks, notification policies), Phase G (email + outbox),
+Phase E (certification campaigns), Phase C (Entra ID + SSO), Phase B (LDAP + PTA) and Phase A
 (foundations). See [TASKS.md](TASKS.md) for the roadmap.
 
 ## License

@@ -650,6 +650,61 @@ Non-authoritative sources are listed separately in the modal and never take part
 **by hand** in the Identities modal is **locked** (`manager_locked`): the recompute leaves it
 alone until you **unlock** it, which hands the manager back to the authoritative source.
 
+### Access requests
+
+A user asks for a **requestable** access profile — for themselves, or (with **Allow on behalf**)
+a manager for one of their reports; an admin for anybody. The request is approved by a route of
+independent people, and once approved a **grant task** puts the access in place and verifies it.
+
+**Routes.** Each access profile carries its own **Approval route** (Access profiles → edit →
+*Approval route*): an ordered list of roles — `manager` (of the recipient), `source_owner` (of the
+profile's source), `technician`, `administrator` (any administrator), `other` (one identity picked
+in the form). A profile with no route uses the **default approval route** in Settings → Routing
+(`manager → source owner`). One approval row is created per role **in parallel**, so a three-role
+route needs three decisions and nobody waits on somebody else's step. Privileged profiles never
+accept the empty route — privileged access always needs an approver (400).
+
+**Who is excluded.** The **recipient** and the **requester** are removed from every role before
+the rows are created: a manager who requests access for their own report is not silently skipped
+— their row is created **locked** with the reason *"self-approval: needs an override"* and a
+**self-approval override** is opened for the administrators; the request waits as *waiting for
+override* (`pending_override`). An admin's **Approve** unlocks the row (that person may now
+decide; the decision carries the `override_id`); **Reject** skips the row and, with **Fallback
+to admins** on, an administrator row takes over — otherwise the request is rejected. Nobody
+requests or decides an override for themselves (403), and an admin cannot approve their own
+override either. A locked row can alternatively be **reassigned** to somebody else.
+
+**Decisions.** An approver sees a card under **Approvals** with the profile's entitlements
+(privileged / catalog badges), the requester's justification and the comment thread; **Approve**
+or **Reject** (a rejection needs a comment). Any rejection rejects the request (the other open
+rows are skipped); when no row is left, the request is **approved**.
+
+**Grant tasks.** Approval opens a remediation task of kind **grant** for the technician (fallback:
+an administrator — also when the technician is the recipient, because the recipient never grants
+their own access). Its page shows **What to grant** — a checklist of the profile's entitlements
+with the requester's justification — and **Mark access granted** unlocks once every entitlement is
+ticked. Closing the task marks the request `fulfilled`. The next **sync also detects** the grant:
+when the recipient holds *every* entitlement of the profile, the task closes as `detected`; a
+partial hold leaves it open. An admin may cancel the task, which cancels the request.
+
+**Reminders.** Approvers and the grant assignee get the first notice by mail and in the bell, and
+repeats through the policies `access_request_approval_pending` (every 2 days) and
+`access_request_fulfilment_pending` (every 2 days); a profile may carry its own reminder override.
+The reminder stops on decision, fulfilment or cancel. The recipient gets one-off mails for
+approved / rejected / cancelled / fulfilled, every mail with a deep link.
+
+**Cancel, duplicates, caps.** The recipient or the requester cancels while the request is open; an
+admin until fulfilled. Open approvals are skipped, overrides closed and the grant task cancelled.
+One *open* request per person and profile (`409 duplicate_open_request`), a profile the person
+already holds (`409 already_has_access`), and **Max open per identity** (default 5) caps the open
+requests per person. **Require justification** makes the field mandatory; a privileged profile
+always requires it.
+
+**Where to look.** *My requests* (your own requests with the step bar and the fulfilment box),
+**Approvals** (your cards; admins get the tabs *All pending*, *Overrides* and *Locked*), the admin
+**Access requests** page (KPI chips, filters, a drawer with approvals / overrides / comments /
+timeline, decide / reassign / cancel, CSV export). Identity detail lists the person's requests.
+
 ## 11. Email and notifications
 
 Certification notifications are delivered by mail, so email must be configured before the first
@@ -777,8 +832,8 @@ administrators (plus Connection and Notifications):
 | `remediation_detected` | one-shot | 1 / — | the assignee, when a sync verified the removal |
 | `remediation_still_present` | one-shot | 1 / — | the assignee, when a sync still finds the access |
 | `self_approval_override_pending` | every 2 days | 10 / after 3 | the administrators |
-| `access_request_approval_pending` | every 2 days | 10 / after 3 | the approvers (Run 2) |
-| `access_request_fulfilment_pending` | every 2 days | 10 / after 3 | the fulfilment route (Run 2) |
+| `access_request_approval_pending` | every 2 days | 10 / after 3 | the approvers of an access request |
+| `access_request_fulfilment_pending` | every 2 days | 10 / after 3 | the grant task's assignee |
 
 **How the schedule works.** The first occurrence is sent when the event happens (a campaign starts,
 a task opens, an item is reassigned). The scheduler then scans the open references every 30
@@ -818,14 +873,17 @@ to the linked login's address when there is one.
 **Routing settings** (the **Routing** card on the Settings page) hold the ordered default routes
 per kind of action — **Revoked access → remediation** `technician → source owner →
 administrator`, **Approvals** `manager → source owner`, **Fulfilment** `technician →
-administrator` (the last two are used by access requests in Run 2) — plus the **Default
-technician** used when a source has none, **Max open per identity** (default 5: a person who
-already holds that many open remediation tasks is skipped when a new task is routed — the task
-goes to the next role, usually the administrators, and the skip is recorded in `route_used`;
-a *manual* reassign onto them is refused with a clear sentence) and the independence toggles
-(**Allow self-review** is the default copied into new campaigns; **Allow deciding on behalf**,
-**Require justification** are the Run 2 defaults).
-A route is walked in order; a role is skipped when it resolves to nobody, to the person under
+administrator` (the last two are the access-request defaults; see *Access requests* above) — plus
+the **Default technician** used when a source has none, **Max open per identity** (default 5: a
+person who already holds that many open remediation tasks is skipped when a new task is routed —
+the task goes to the next role, usually the administrators, and the skip is recorded in
+`route_used`; a *manual* reassign onto them is refused with a clear sentence), the independence
+toggles (**Allow self-review** is the default copied into new campaigns) and the access-request
+rules **Allow on behalf** and **Require justification**.
+A *remediation* route is walked in order: a role is skipped when it resolves to nobody, to the
+person under review, or to somebody at the open-task limit, and the first role that resolves
+gives the assignee. An *approval* route is not walked — one row per role is opened in parallel,
+and a role that resolves to the recipient or the requester is **locked**, never skipped.
 review, or to somebody at the open-task limit, and the first role that resolves gives the
 assignee. When nothing resolves, the administrators are used and `route_used.is_admin_fallback`
 is `true`. A campaign may carry its own `revoke_route` (set in the create modal, **Revokes go
@@ -841,6 +899,9 @@ register with your auditor.
 | Control | Behaviour | Evidence | SOX ITGC | ISO 27001 | SOC 2 | NIST 800-53 | PCI DSS |
 |---|---|---|---|---|---|---|---|
 | Reviewer independence | reviewer ≠ person under review, enforced at decision time for everyone incl. admins; self-review items auto-reassigned to the manager at generation; an override needs a separate administrator's approval with a reason | audit `override.request` / `override.decide`, decision carries `override_id`, item history | Segregation of duties | A.9.2.3, A.9.4.2 | CC6.1 | AC-5, AC-6 | 7.2.2 |
+| Requester ≠ approver, recipient ≠ approver | the recipient and the requester are excluded from every approval role; a role that still resolves to them is locked until a *different* administrator approves a self-approval override (reject → skipped, admin fallback) | audit `override.request` / `override.decide`, approval row `locked` + `skip_reason`, decision carries `override_id` | Segregation of duties | A.9.2.3, A.9.4.2 | CC6.1 | AC-5, AC-6 | 7.2.2 |
+| Justification and request rules | justification required for privileged profiles (and optionally for all); duplicate / already-holds / cap enforced; the justification is shown to approvers and on the grant task | audit `request.create` (with the route), request detail | Access request, SoD | A.9.2.1, A.9.2.3 | CC6.1 | AC-2, AC-3 | 7.2.2 |
+| Grants are executed and verified | every approved request opens a grant task (technician → administrator, never the recipient); closure by the assignee or detected by the next sync when every entitlement is held | audit `remediation.open` / `request.*`, task history, CSV export | Change management, operations | A.9.2.5, A.9.4.3 | CC6.2, CC7.1 | AC-2(3) | 7.2.3 |
 | Reassignment integrity | reason required; never to the person under review; who / when / why kept on the item | audit `review.reassign`, `remediation.reassign` | SoD, management review | A.9.4.2 | CC6.1 | AC-5 | 7.2.2 |
 | Revokes are executed and verified | every revoke opens a remediation task (technician → owner → admins); closure by the technician (≠ the identity) or verified by the next sync; "still present" is surfaced | task history, audit `remediation.*`, CSV export | Change management, operations | A.9.2.5, A.9.4.3 | CC6.2, CC7.1 | AC-2(3) | 7.2.3 |
 | Notifications prove follow-up | reminder states with occurrence count and the outbox log | `/api/notifications/states`, email delivery log | Monitoring of controls | A.9.4.2 | CC7.1 | AC-2(3) | 7.2.3 |

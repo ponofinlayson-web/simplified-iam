@@ -467,7 +467,7 @@ One line per notable choice, with rationale. Newest last.
 - **Notification policies are rows, repeat units include `minutes`, and every message has a
   deep link.** `notification_policies` are seeded per event (`certification_review_pending` 7 d,
   `certification_overdue`, `remediation_open` 3 d / escalate after 3, one-shot `reassignment`,
-  `self_approval_override_pending`, and the two Run 2 events) and editable in the Email modal's
+  `self_approval_override_pending`, and the two access-request events) and editable in the Email modal's
   **Notifications** tab. `repeat_unit ∈ {minutes, hours, days, weeks, months}` — self-hosted
   demos and smoke runs need sub-day repeats, and the same unit list serves real deployments.
   `action_link()` builds the absolute URL from `app_base_url` (default `http://localhost:8095`)
@@ -485,6 +485,68 @@ One line per notable choice, with rationale. Newest last.
   allow_self_review / reminder_policy`, the `CampaignItem` reassignment columns, `remediation_tasks`
   and `notification_policies` / states — one migration because the phase is one feature (who acts)
   and the FKs between them are created together.
+
+## Phase H run 2 — Access requests: parallel approvals, locked rows, grants as tasks
+
+- **A request is one row with one approval row per role, created up-front and decided in
+  parallel.** The route is the profile's (`approval_route`, null = the default approval route) and
+  the rows exist from submit time, so the routing preview, the request detail and the queue all
+  describe the same shape, an approver never waits on a step that is not theirs, and the
+  "who approves" sentence in the request modal is a promise the service keeps. A rejection rejects
+  the request (the other open rows are skipped); `approved` is reached only when no row is pending
+  or locked. Statuses: `pending_override | pending | approved | rejected | cancelled | fulfilled`
+  — `pending_override` is a real status, not a flag, because the queue, the KPI chip and the
+  admin's *Locked* tab all need "waiting for an override" as a first-class thing to list.
+- **Self-approval is locked, never silently skipped.** Run 1's certification reassigns a
+  self-review item to the manager, which is fine for one reviewer. For a request, a role that
+  resolves to the **recipient or the requester** becomes a `locked` row (`skip_reason =
+  "self-approval: needs an override"`) and a `self_approval_overrides` row of the reserved
+  `access_request_approval` type is opened for the administrators — the request is
+  `pending_override` until an admin decides. Approve → the row is `pending` again and that person
+  may decide (the decision carries `override_id`); reject → the row is `skipped` and
+  `fallback_to_admins` appends an administrator row, else the request is rejected. Silently
+  dropping the row would let a manager's own request through with fewer approvals than the route
+  promises, and silently reassigning it would change who approves without anybody choosing that.
+  A locked row can still be **reassigned** — the two exits are shown on the banner.
+- **An approval is a grant task, not a write-back.** The approved request opens a
+  `remediation_tasks` row of `kind = grant` routed by `default_fulfilment_route`
+  (`technician → administrator`) with the recipient excluded — the person whose access it is
+  never closes their own grant (403), and when the technician *is* the recipient the task falls to
+  the administrators. The task carries the entitlement checklist and the requester's
+  justification; `done` by the assignee → `fulfilled`; the **sync-end hook detects** the grant when
+  the recipient holds every entitlement of the profile (a partial hold leaves the task open, so
+  "half granted" is never reported as granted); an admin cancel of the task cancels the request.
+  Reusing Run 1's task table, routing, capacity rule and verification hook means a grant and a
+  revoke are the same operational shape for the technician: one queue, one page, one kind filter.
+- **Exclusions are computed against the recipient and the requester, and reassignment shares the
+  rule.** `resolve_route(..., exclude = {recipient, requester identity})` is called for the
+  preview, at submit and on reassign, so the three can never disagree, and a reassign target
+  that is the recipient or the requester is a 400. Dedupe (`manager == source owner → one row`)
+  is applied before the rows are inserted, so the UI's chips and the rows match.
+- **Rules that are enforced before any row exists.** Inactive profile / not requestable → 400;
+  a login without a linked identity → 400 with a sentence saying what to do; recipient inactive →
+  400; already holds every entitlement → 409 `already_has_access`; one open request per
+  (identity, profile) → 409 `duplicate_open_request`; `max_open_per_identity` → 400
+  `too_many_open_requests`; justification when required → 400. Failing early keeps the audit log
+  free of requests that were never real, and the modal shows the reason inline.
+- **Notifications reuse Run 1's policies and Phase G's outbox.** Approvers and the grant assignee
+  get `access_request_approval_pending` / `access_request_fulfilment_pending` (first occurrence
+  on submit / on approval, repeats by the policy — a profile may override the repeat), one-off
+  `request_approved|rejected|cancelled|fulfilled` mails go to the recipient, and every state
+  closes on decision / fulfilment / cancel. Dedupe keys are per approval row / task / event, so a
+  re-run of a scan never double-mails, and the bell carries the same deep link as the mail.
+- **Reviewers are the requester persona.** The SPEC's `reviewer` is "own reviews + own profile"
+  and the person who requests access, so `GET /api/identities` returns their linked identity and
+  their reports, `GET /api/identities/{id}/entitlements` their own identity only, and
+  `GET /api/access-profiles` the active, requestable profiles — the picker's scope. Admins and
+  auditors keep the full lists. Without this the request modal and My Access were a 403 for the
+  role that needs them most.
+- **Migration `0010_access_requests.py`** adds `access_requests`, `access_request_approvals`,
+  `access_request_comments`, the `AccessProfile` route/request columns and `remediation_tasks.kind
+  = grant` + `access_request_id`; `down_revision = "0009_catalog_enablement"`. The audit chain is
+  untouched (`request.create|decide|cancel|comment|fulfilled`, `approval.reassign`,
+  `remediation.open`,
+  `override.request|decide`), and the concurrency test runs after it.
 
 ## Phase F2 — Ten vendors, per-vendor enablement, custom roles
 
