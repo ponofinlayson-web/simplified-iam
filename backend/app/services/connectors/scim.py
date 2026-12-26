@@ -104,9 +104,9 @@ async def _fetch_token(
         raise ScimConnectorError(str(exc)) from exc
 
 
-def scim_error(response: httpx.Response, url: str) -> ScimConnectorError:
+def scim_error(response: httpx.Response, url: str, *secrets: str | None) -> ScimConnectorError:
     """Translate a SCIM error status into a clear message using the RFC 7644 ``detail``."""
-    detail = http_common.http_detail(response)[:300]
+    detail = http_common.redact(http_common.http_detail(response), *secrets)[:300]
     suffix = f": {detail}" if detail else ""
     status = response.status_code
     if status in (401, 403):
@@ -176,7 +176,7 @@ async def _request_json(
     except ValueError as exc:
         raise ScimConnectorError(str(exc)) from exc
     if response.status_code >= 400:
-        raise scim_error(response, url)
+        raise scim_error(response, url, secret, token)
     try:
         return response.json() if response.content else {}
     except ValueError as exc:
@@ -238,9 +238,10 @@ async def _list_all(
 ) -> tuple[list[dict[str, Any]], int, int, str | None]:
     """Page a SCIM list endpoint; returns ``(resources, pages, total_results, token)``.
 
-    Stops on an empty or short page (including a server that narrowed the page below
-    ``count``), when the next ``startIndex`` passes ``totalResults``, or when the server does
-    not advance.
+    ``totalResults`` is authoritative when the server publishes it: paging continues until the
+    next ``startIndex`` passes it, so a server that narrows pages below ``count`` still yields
+    every resource. Without a total (or with ``0``) an empty or short page ends the walk. A
+    page that does not advance ``startIndex`` ends it too (loop guard).
     """
     limit = min(max_pages or MAX_PAGES, MAX_PAGES)
     collected: list[dict[str, Any]] = []
@@ -252,13 +253,17 @@ async def _list_all(
         if extra_params:
             params.update(extra_params)
         payload, token = await _get_json(client, config, secret, url, params=params, token=token)
-        resources, total, per_page, echoed_start = _parse_list(payload)
+        resources, reported_total, per_page, echoed_start = _parse_list(payload)
         pages += 1
         collected.extend(resources)
-        if not resources or len(resources) < config.page_size or per_page < config.page_size:
-            break
+        total = reported_total or total
         next_start = max(echoed_start, start) + len(resources)
-        if next_start <= start or (total and next_start - 1 >= total):
+        if not resources or next_start <= start:
+            break
+        if total:
+            if next_start > total:
+                break
+        elif len(resources) < config.page_size or per_page < config.page_size:
             break
         start = next_start
     return collected, pages, total, token

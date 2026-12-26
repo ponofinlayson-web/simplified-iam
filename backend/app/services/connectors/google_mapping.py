@@ -129,14 +129,13 @@ def build_user_record(
 
 
 def apply_role_privilege(record: MappedRecord, privileged_role: bool) -> bool:
-    """Mark an account privileged when one of its assigned roles is privileged."""
-    if privileged_role:
-        record.attributes["is_privileged"] = True
-        return True
-    if record.attributes.get("isAdmin") or record.attributes.get("isDelegatedAdmin"):
-        record.attributes["is_privileged"] = True
-        return True
-    return False
+    """Set ``is_privileged`` on the account: admin, delegated admin or a privileged role."""
+    attributes = record.attributes
+    privileged = bool(
+        privileged_role or attributes.get("isAdmin") or attributes.get("isDelegatedAdmin")
+    )
+    attributes["is_privileged"] = privileged
+    return privileged
 
 
 def role_is_privileged(role: dict[str, Any]) -> bool:

@@ -602,9 +602,15 @@ def _records_from_page(payload: Any, record_path: str, url: str) -> list[dict[st
 
 
 def _odata_next_link(payload: Any, paths: tuple[str, ...]) -> Any:
-    """The first non-empty OData next link on the page (``d.__next`` or ``@odata.nextLink``)."""
+    """The first non-empty OData next link on the page.
+
+    An OData v4 annotation (``@odata.nextLink``) is a single literal key that contains a
+    dot, so the whole key is tried before the dotted-path walk (``d.__next``).
+    """
     for path in paths:
-        value = _lookup(payload, path)
+        value = payload.get(path) if isinstance(payload, dict) else None
+        if value in (None, ""):
+            value = _lookup(payload, path)
         if value not in (None, ""):
             return value
     return None

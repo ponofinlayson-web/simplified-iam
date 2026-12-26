@@ -306,18 +306,15 @@ async def run_sync(
             )
         if snapshot.membership_mode:
             _append_log(run, f"Group membership resolved via {snapshot.membership_mode}")
-        if snapshot.counters:
-            run.stats.update(snapshot.counters)
-            summary = ", ".join(
-                f"{value} {key.replace('_', ' ')}"
-                for key, value in snapshot.counters.items()
-                if value
-            )
-            if summary:
-                _append_log(run, f"Collected {summary}")
+        summary = ", ".join(
+            f"{value} {key.replace('_', ' ')}" for key, value in snapshot.counters.items() if value
+        )
+        if summary:
+            _append_log(run, f"Collected {summary}")
         run.stats = result.as_stats()
         run.stats["pages_fetched"] = snapshot.pages
         run.stats["records_mapped"] = len(snapshot.records)
+        run.stats.update(snapshot.counters)
         for line in result.logs:
             _append_log(run, line)
         await _finish(db, run, status="success")

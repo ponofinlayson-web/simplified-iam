@@ -183,13 +183,13 @@ class _Directory:
             ) from exc
 
     async def _paged(
-        self, url: str, params: dict[str, Any] | None, item_key: str
+        self, url: str, params: dict[str, Any] | None, item_key: str, max_pages: int = MAX_PAGES
     ) -> tuple[list[dict[str, Any]], int]:
         """Follow ``nextPageToken``; returns ``(items, pages)``. Stops on an empty page."""
         collected: list[dict[str, Any]] = []
         page_token: str | None = None
         pages = 0
-        while pages < MAX_PAGES:
+        while pages < min(max_pages, MAX_PAGES):
             query = {**(params or {}), **({"pageToken": page_token} if page_token else {})}
             payload = await self._get(url, query)
             pages += 1
@@ -203,17 +203,21 @@ class _Directory:
         return collected, pages
 
     async def list(
-        self, path: str, params: dict[str, Any] | None, *, item_key: str
+        self, path: str, params: dict[str, Any] | None, *, item_key: str, max_pages: int = MAX_PAGES
     ) -> list[dict[str, Any]]:
-        """A paged Directory list; a rejected token is refreshed once and the call retried."""
+        """A paged Directory list; a rejected token is refreshed once and the call retried.
+
+        ``max_pages=1`` gives a single-page preview (test connection) without following
+        ``nextPageToken`` into the whole directory.
+        """
         url = _directory_url(self.config, path)
         try:
-            items, pages = await self._paged(url, params, item_key)
+            items, pages = await self._paged(url, params, item_key, max_pages)
         except GoogleWorkspaceConnectorError as exc:
             if "(HTTP 401)" not in str(exc):
                 raise
             self.token = await fetch_token(self.config, self.secret, self.client, force=True)
-            items, pages = await self._paged(url, params, item_key)
+            items, pages = await self._paged(url, params, item_key, max_pages)
         self.pages += pages
         return items
 
@@ -277,10 +281,15 @@ async def validate(
             token = await fetch_token(parsed, secret, client, force=True)
             steps.append(_step("token", "Service-account token acquired", 1))
             api = _Directory(client, parsed, secret, token)
-            users = await api.list("users", _user_query(parsed, preview=True), item_key="users")
+            users = await api.list(
+                "users", _user_query(parsed, preview=True), item_key="users", max_pages=1
+            )
             steps.append(_step("users", f"Users page 1 returned {len(users)} user(s)", len(users)))
             groups = await api.list(
-                "groups", {**api.group_params(), "maxResults": PREVIEW_ROWS}, item_key="groups"
+                "groups",
+                {**api.group_params(), "maxResults": PREVIEW_ROWS},
+                item_key="groups",
+                max_pages=1,
             )
             steps.append(
                 _step("groups", f"Groups page 1 returned {len(groups)} group(s)", len(groups))

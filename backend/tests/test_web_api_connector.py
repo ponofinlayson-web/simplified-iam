@@ -13,7 +13,7 @@ from pydantic import ValidationError
 import app.services.connectors.web_api as web_api
 from app.core import net
 from app.core.net import OutboundURLBlocked
-from app.schemas.source import WebApiConfig
+from app.schemas.source import WebApiConfig, WebApiPagination
 from app.services.connectors import ConnectorError, fetch_snapshot, validate_config
 from app.services.connectors import test_connection as connector_test_connection
 from app.services.connectors.web_api import (
@@ -1089,3 +1089,109 @@ def test_connector_config_dump_never_contains_a_secret() -> None:
         "scope",
         "audience",
     }
+
+
+# --------------------------------------------------------------------------------------
+# OData next-link paging (SAP SuccessFactors OData v2 ``d.__next``; OData v4 ``@odata.nextLink``)
+# --------------------------------------------------------------------------------------
+
+
+def odata_v2(records: list[dict[str, Any]], next_link: str | None) -> dict[str, Any]:
+    body: dict[str, Any] = {"d": {"results": records}}
+    if next_link:
+        body["d"]["__next"] = next_link
+    return body
+
+
+async def test_pagination_odata_next_link_follows_v2_dunder_next() -> None:
+    recorder = Recorder()
+    config = base_config(
+        accounts={
+            **base_config()["accounts"],
+            "record_path": "d.results",
+            "field_map": {
+                "native_id": "userId",
+                "account_name": "username",
+                "email": "email",
+                "display_name": "defaultFullName",
+            },
+        },
+        pagination={"type": "odata_next_link"},
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if "paging" not in str(request.url):
+            return httpx.Response(
+                200,
+                json=odata_v2(
+                    [
+                        {
+                            "userId": "u1",
+                            "username": "ada",
+                            "email": "ada@example.com",
+                            "defaultFullName": "Ada",
+                        }
+                    ],
+                    f"{BASE}/v1/users?paging=2",
+                ),
+            )
+        return httpx.Response(
+            200,
+            json=odata_v2(
+                [
+                    {
+                        "userId": "u2",
+                        "username": "bob",
+                        "email": "bob@example.com",
+                        "defaultFullName": "Bob",
+                    }
+                ],
+                None,
+            ),
+        )
+
+    recorder.handler = handle
+    snapshot = await fetch(config, None, transport=recorder.transport())
+    assert snapshot.pages == 2
+    assert recorder.urls() == [f"{BASE}/v1/users", f"{BASE}/v1/users?paging=2"]
+    assert [record.native_id for record in snapshot.accounts] == ["u1", "u2"]
+
+
+async def test_pagination_odata_next_link_accepts_v4_odata_next_link() -> None:
+    recorder = Recorder()
+    config = base_config(pagination={"type": "odata_next_link"})
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("$skiptoken"):
+            return httpx.Response(200, json={"value": USERS[:1], **page(USERS[:1])})
+        return httpx.Response(
+            200, json={**page(USERS[:2]), "@odata.nextLink": f"{BASE}/v1/users?$skiptoken=2"}
+        )
+
+    recorder.handler = handle
+    snapshot = await fetch(config, None, transport=recorder.transport())
+    assert snapshot.pages == 2 and len(snapshot.accounts) == 3
+    assert "$skiptoken=2" in recorder.urls()[1]
+
+
+async def test_pagination_odata_next_link_inherits_the_host_and_loop_guards(resolves_to) -> None:
+    resolves_to("8.8.8.8")
+    recorder = Recorder()
+    config = base_config(pagination={"type": "odata_next_link"})
+    recorder.handler = lambda request: httpx.Response(
+        200, json={**page(USERS[:2]), "d": {"__next": "https://evil.example.net/v1/users"}}
+    )
+    with pytest.raises(WebApiConnectorError, match="not allowed"):
+        await fetch(config, None, transport=recorder.transport())
+
+    recorder = Recorder()
+    recorder.handler = lambda request: httpx.Response(
+        200, json={**page(USERS[:2]), "@odata.nextLink": f"{BASE}/v1/users"}
+    )
+    with pytest.raises(WebApiConnectorError, match="does not terminate"):
+        await fetch(config, None, transport=recorder.transport())
+
+
+def test_odata_next_link_paths_cover_v2_and_v4() -> None:
+    pagination = WebApiPagination.model_validate({"type": "odata_next_link"})
+    assert pagination.odata_next_link_paths == ("d.__next", "@odata.nextLink", "__next")

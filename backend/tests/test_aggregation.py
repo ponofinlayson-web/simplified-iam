@@ -273,3 +273,78 @@ async def test_apply_snapshot_preserves_existing_manual_links(db: AsyncSession):
     await apply_snapshot(db, source, [record("1", "Alice", "alice@example.com")])
     account = (await db.execute(select(Account))).scalar_one()
     assert account.identity_id == identity.id
+
+
+async def test_apply_snapshot_privileged_flag_rises_with_connector_but_never_falls(
+    db: AsyncSession,
+) -> None:
+    """A connector's ``is_privileged`` can mark an entitlement, but a manual admin override wins."""
+    # Other tests commit accounts for source id 1 (SQLite reuses ids), so disable the guard.
+    source = make_source(delete_guard_percent=100)
+    db.add(source)
+    await db.flush()
+    db.add(
+        Entitlement(
+            source_id=source.id,
+            name="google:role:_SUPER_ADMIN_ROLE_NAME",
+            entitlement_type="role",
+            is_privileged=True,
+        )
+    )
+    db.add(
+        Entitlement(
+            source_id=source.id,
+            name="google:group:eng@example.com",
+            entitlement_type="group",
+            is_privileged=True,
+        )
+    )
+    await db.flush()
+    await apply_snapshot(
+        db,
+        source,
+        [
+            record(
+                "u1",
+                entitlements=["google:role:_SUPER_ADMIN_ROLE_NAME", "google:group:eng@example.com"],
+            ),
+        ],
+        entitlement_catalog=[
+            {
+                "name": "google:role:_SUPER_ADMIN_ROLE_NAME",
+                "entitlement_type": "role",
+                "is_privileged": True,
+                "attributes": {},
+            },
+            # The connector says the group is not privileged; the admin had marked it so.
+            {
+                "name": "google:group:eng@example.com",
+                "entitlement_type": "group",
+                "is_privileged": False,
+                "attributes": {},
+            },
+        ],
+    )
+    entitlements = {e.name: e for e in (await db.execute(select(Entitlement))).scalars()}
+    assert entitlements["google:role:_SUPER_ADMIN_ROLE_NAME"].is_privileged is True
+    assert entitlements["google:group:eng@example.com"].is_privileged is True
+    # A fresh catalog entry the connector flags privileged is created privileged.
+    await apply_snapshot(
+        db,
+        source,
+        [record("u2", entitlements=["google:role:Compliance"])],
+        entitlement_catalog=[
+            {
+                "name": "google:role:Compliance",
+                "entitlement_type": "role",
+                "is_privileged": True,
+                "attributes": {},
+            },
+        ],
+    )
+    compliance = next(
+        e
+        for e in (await db.execute(select(Entitlement))).scalars()
+        if e.name == "google:role:Compliance"
+    )
+    assert compliance.is_privileged is True

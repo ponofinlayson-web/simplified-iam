@@ -669,12 +669,17 @@ class ScimConfig(BaseModel):
         hosts.update(self.allowed_hosts)
         return {host for host in hosts if host}
 
+    @property
+    def _root(self) -> str:
+        """The service root without a trailing slash (SCIM resources hang off it directly)."""
+        return self.base_url.rstrip("/")
+
     def users_url(self) -> str:
         """``{base}/Users`` — SCIM resources live directly under the service root."""
-        return f"{self.base_url}/Users"
+        return f"{self._root}/Users"
 
     def groups_url(self) -> str:
-        return f"{self.base_url}/Groups"
+        return f"{self._root}/Groups"
 
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
