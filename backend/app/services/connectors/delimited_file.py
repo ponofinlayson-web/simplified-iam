@@ -10,6 +10,7 @@ from typing import Any
 import openpyxl
 
 from app.schemas.source import DelimitedFileConfig
+from app.services.connectors.http_common import truthy
 
 SUPPORTED_SUFFIXES = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm"}
 
@@ -152,6 +153,17 @@ def _lookup(data: dict[str, str], column: str | None) -> str | None:
     return _clean(data.get(column.lower()))
 
 
+def _mapped_active(raw: str | None, active_values: list[str]) -> bool:
+    """``is_active`` for a mapped column: membership in ``active_values``, else truthy."""
+    if raw is None:
+        return True
+    if active_values:
+        return raw.strip().lower().replace("-", "_").replace(" ", "_") in {
+            item.strip().lower().replace("-", "_").replace(" ", "_") for item in active_values
+        }
+    return truthy(raw) is not False
+
+
 def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecord | None:
     """Map one parsed row to an account record; returns None when no native id."""
     mapping = config.mapping
@@ -179,6 +191,7 @@ def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecor
     for column in mapping.entitlements:
         record.entitlements.extend(_split_multi(value(column), config.multi_value_sep))
     record.attributes = {key: value(key) for key in data if value(key) is not None}
+    record.attributes["is_active"] = _mapped_active(value(mapping.is_active), mapping.active_values)
     # Canonical keys mirror the mapped/cleaned fields so identity profile
     # mappings can reference them regardless of the source column casing.
     for key, mapped in (

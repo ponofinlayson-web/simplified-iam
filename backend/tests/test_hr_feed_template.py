@@ -12,9 +12,12 @@ from app.models.account import Account
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.source import DataSource, SourceFile
+from app.schemas.source import DelimitedFileConfig
 from app.services.connector_presets import preset_by_code
+from app.services.connectors.delimited_file import map_record
 from app.services.connectors.hr_feed import (
     HR_COLUMNS,
+    HR_FILE_MAPPING,
     HR_SAMPLE_ROWS,
     hr_correlation_config,
     hr_identity_profile_payload,
@@ -22,7 +25,11 @@ from app.services.connectors.hr_feed import (
     hr_source_config,
     parse_hr_feed,
 )
-from app.services.precedence import lifecycle_from_status, recompute_identities
+from app.services.precedence import (
+    ACTIVE_EMPLOYMENT_STATUSES,
+    lifecycle_from_status,
+    recompute_identities,
+)
 from app.services.sync_service import run_sync
 
 SAMPLE_PATH = Path(__file__).resolve().parents[2] / "docs" / "samples" / "hr-feed.csv"
@@ -221,10 +228,40 @@ async def test_leaver_keeps_its_account_rows_for_history(db: AsyncSession) -> No
     account = next(
         a for a in (await db.execute(select(Account))).scalars() if a.native_id == "E1012"
     )
-    # An HR row is not a login; the identity carries the leaver state, the account row
-    # stays as history.
-    assert account.is_active is True
+    # The leaver's account row stays for history, disabled like every other connector's
+    # inactive account (SCIM active=false, Google suspended) — never deleted. The identity
+    # carries the lifecycle state.
+    assert account.is_active is False
     assert account.attributes["employment_status"] == "terminated"
+
+
+def test_account_active_vocabulary_matches_lifecycle_from_status() -> None:
+    """``mapping.active_values`` must agree with the identity-side vocabulary."""
+    active_values = set(HR_FILE_MAPPING["active_values"])
+    assert active_values == ACTIVE_EMPLOYMENT_STATUSES | {"leave", "on_leave", "parental_leave"}
+    for status in sorted(active_values):
+        assert lifecycle_from_status(status)[1] is True, status
+    for status in ("terminated", "inactive", "retired", "fired"):
+        assert status not in active_values
+        assert lifecycle_from_status(status)[1] is False, status
+
+
+def test_mapping_marks_rows_active_by_listed_status() -> None:
+    by_id = {record.native_id: record for record in parse_hr_feed(hr_sample_csv().encode())}
+    assert by_id["E1002"].attributes["is_active"] is True
+    assert by_id["E1008"].attributes["is_active"] is True  # leave
+    assert by_id["E1011"].attributes["is_active"] is False  # terminated
+    assert by_id["E1012"].attributes["is_active"] is False
+
+
+def test_mapping_without_active_values_keeps_the_truthy_vocabulary() -> None:
+    config = DelimitedFileConfig.model_validate(
+        {"mapping": {"native_id": "id", "is_active": "flag"}, "has_header": True}
+    )
+    rows = [{"id": "1", "flag": "yes"}, {"id": "2", "flag": "disabled"}, {"id": "3", "flag": ""}]
+    flags = [map_record(row, config).attributes["is_active"] for row in rows]
+    # An empty cell carries no information: the row stays active.
+    assert flags == [True, False, True]
 
 
 @pytest.mark.parametrize(

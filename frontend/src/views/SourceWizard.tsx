@@ -480,15 +480,25 @@ export function SourceWizard() {
         sync_interval_minutes: syncInterval ? Number(syncInterval) : null,
         delete_guard_percent: deleteGuard,
       });
-      // The HR template's authoritative identity profile: created with the source so the very
-      // first sync already populates department / title / location / manager / lifecycle state.
+      // The HR template's authoritative identity profile. Creating an authoritative source
+      // already yields a default profile derived from the mapping, so apply the template's
+      // richer mappings (display name composed, lifecycle_state) to it — or create it when
+      // the source has none. The very first sync then fills department / title / location /
+      // manager / lifecycle state.
       let profileCreated = false;
-      if (hrPreset?.identity_profile && source.identity_profile_id == null) {
+      if (hrPreset?.identity_profile) {
+        const { source_id: _omit, ...profile } = hrPreset.identity_profile as Record<string, unknown> & {
+          source_id?: number;
+        };
         try {
-          await profilesApi.create({ ...hrPreset.identity_profile, source_id: source.id });
+          if (source.identity_profile_id != null) {
+            await profilesApi.update(source.identity_profile_id, profile);
+          } else {
+            await profilesApi.create({ ...profile, source_id: source.id });
+          }
           profileCreated = true;
         } catch (err) {
-          toast('error', 'Identity profile not created', errorMessage(err));
+          toast('error', 'Identity profile not applied', errorMessage(err));
         }
       }
       if (isFixedSchema || isWebApi) {

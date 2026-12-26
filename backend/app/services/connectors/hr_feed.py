@@ -48,6 +48,19 @@ HR_FILE_MAPPING: dict[str, Any] = {
     "first_name": "first_name",
     "last_name": "last_name",
     "entitlements": [],
+    # A leaver's account is disabled on the next sync (never deleted) — the same vocabulary
+    # the identity profile's lifecycle_state mapping uses.
+    "is_active": "employment_status",
+    # Must stay in step with precedence.lifecycle_from_status (pinned by test_hr_feed_template).
+    "active_values": [
+        "active",
+        "sabbatical",
+        "secondment",
+        "probation",
+        "leave",
+        "on_leave",
+        "parental_leave",
+    ],
 }
 
 # Identity attribute ← source column. ``display_name`` is composed from the name parts by

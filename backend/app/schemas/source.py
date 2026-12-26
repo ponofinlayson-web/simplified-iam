@@ -73,6 +73,11 @@ class FileMapping(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     entitlements: list[str] = Field(default_factory=list)
+    # Column whose value decides ``is_active``. With ``active_values`` a row is active iff
+    # its (normalised) value is listed — an HR ``employment_status`` column; without it the
+    # value is read with the usual truthy vocabulary (true/1/yes/active …).
+    is_active: str | None = None
+    active_values: list[str] = Field(default_factory=list)
 
 
 class DelimitedFileConfig(BaseModel):
