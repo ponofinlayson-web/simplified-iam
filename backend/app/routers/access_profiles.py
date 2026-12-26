@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.audit import append_audit
-from app.core.auth import AdminUser, ReadUser
+from app.core.auth import AdminUser, CurrentUser, ReadUser
 from app.db import get_db
 from app.models.access_profile import AccessProfile
 from app.models.entitlement import Entitlement
@@ -134,14 +134,20 @@ async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[
 @router.get("", response_model=list[AccessProfileOut])
 async def list_access_profiles(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: ReadUser,
+    user: CurrentUser,
     source_id: int | None = None,
     limit: int = 100,
 ) -> list[AccessProfileOut]:
-    """List access profiles."""
+    """List access profiles.
+
+    Reviewers (the requesters) see only active, requestable profiles — the picker's scope;
+    admins and auditors see every profile.
+    """
     query = select(AccessProfile).options(selectinload(AccessProfile.identities))
     if source_id is not None:
         query = query.where(AccessProfile.source_id == source_id)
+    if user.role == "reviewer":
+        query = query.where(AccessProfile.is_active.is_(True), AccessProfile.requestable.is_(True))
     rows = (await db.execute(query.order_by(AccessProfile.name).limit(limit))).scalars().all()
     names = await _source_names(db)
     return [await _out(db, row, names) for row in rows]
@@ -201,12 +207,14 @@ async def create_access_profile(
 async def get_access_profile(
     profile_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: ReadUser,
+    user: CurrentUser,
 ) -> AccessProfileOut:
-    """Return one access profile."""
+    """Return one access profile (reviewers: active and requestable ones only)."""
     profile = await db.get(AccessProfile, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Access profile not found")
+    if user.role == "reviewer" and not (profile.is_active and profile.requestable):
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
     return await _out(db, profile)
 
 

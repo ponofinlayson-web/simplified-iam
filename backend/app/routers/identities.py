@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
-from app.core.auth import AdminUser, ReadUser
+from app.core.auth import AdminUser, CurrentUser, ReadUser
 from app.db import get_db
 from app.models.access_profile import AccessProfile
 from app.models.account import Account
@@ -23,6 +23,7 @@ from app.schemas.domain import (
     IdentityOut,
     IdentityUpdate,
 )
+from app.services.requests.common import actor_identity_id
 
 router = APIRouter(prefix="/api/identities", tags=["identities"])
 
@@ -51,15 +52,23 @@ async def _identity_out(db: AsyncSession, identity: Identity) -> IdentityOut:
 @router.get("", response_model=IdentityList)
 async def list_identities(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: ReadUser,
+    user: CurrentUser,
     q: str | None = Query(default=None),
     lifecycle_state: str | None = Query(default=None),
     source_id: int | None = Query(default=None),
     limit: int = Query(default=25, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> IdentityList:
-    """Search identities with optional state/source filters."""
+    """Search identities with optional state/source filters.
+
+    Reviewers see themselves and their own reports (the on-behalf request scope); admins and
+    auditors see every identity.
+    """
     query = select(Identity)
+    if user.role == "reviewer":
+        own = await actor_identity_id(db, user)
+        visible = [own] if own is not None else []
+        query = query.where(Identity.id.in_(visible) | (Identity.manager_identity_id.in_(visible)))
     if q:
         pattern = f"%{q}%"
         query = query.where(
@@ -219,9 +228,15 @@ async def identity_accounts(
 async def identity_entitlements(
     identity_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: ReadUser,
+    user: CurrentUser,
 ) -> list[dict[str, Any]]:
-    """List the entitlements held by an identity (via its accounts)."""
+    """List the entitlements held by an identity (via its accounts).
+
+    A reviewer may read only their own identity ("own profile" in the SPEC); admins and
+    auditors may read anybody.
+    """
+    if user.role == "reviewer" and await actor_identity_id(db, user) != identity_id:
+        raise HTTPException(status_code=403, detail="You can only read your own entitlements")
     rows = (
         await db.execute(
             select(Entitlement, Account)

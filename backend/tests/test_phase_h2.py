@@ -427,6 +427,9 @@ async def test_self_approval_lock_and_override_flow(client: AsyncClient):
     assert len(pending) == 1, pending
     override = pending[0]
     assert override["reference_type"] == "access_request_approval"
+    # The admin's Overrides table links back to the request, not to an opaque approval id.
+    assert override["access_request_id"] == detail["id"]
+    assert override["reference_id"] == locked[0]["id"]
     decided = await client.post(
         f"/api/overrides/{override['id']}/decide", json={"approve": True, "note": "ok"}
     )
@@ -734,6 +737,54 @@ async def test_lists_stats_visibility_and_csv(client: AsyncClient):
     await _login(client, "dave", PASSWORD)
     refused = await client.get(f"/api/requests/{mine['id']}")
     assert refused.status_code == 403, refused.text
+
+
+async def test_reviewer_reads_scoped_profiles_and_identities(client: AsyncClient):
+    """The request picker's reads work for a reviewer, scoped to what they may request."""
+    seed = await _seed(client)
+    hidden = await _profile(
+        client,
+        seed["source"]["id"],
+        "Dormant",
+        entitlement_ids=[seed["entitlements"][0]["id"]],
+        requestable=False,
+    )
+    await _logout(client)
+    await _login(client, "alice", PASSWORD)
+    profiles = await client.get("/api/access-profiles")
+    assert profiles.status_code == 200, profiles.text
+    names = {row["name"] for row in profiles.json()}
+    assert {"Developers", "Sales team"} <= names
+    assert "Dormant" not in names
+    # A single profile read stays available (the routing preview needs its route).
+    one = await client.get(f"/api/access-profiles/{seed['sales']['id']}")
+    assert one.status_code == 200, one.text
+    dormant = await client.get(f"/api/access-profiles/{hidden['id']}")
+    assert dormant.status_code == 403, dormant.text
+    # Alice sees herself and her reports (Bob, Cara), never the unrelated Dave.
+    listing = await client.get("/api/identities?limit=200")
+    assert listing.status_code == 200, listing.text
+    seen = {row["display_name"] for row in listing.json()["items"]}
+    assert {"Alice", "Bob", "Cara"} <= seen and "Dave" not in seen, seen
+    dave = seed["ids"]["dave"]
+    stranger = await client.get(f"/api/identities/{dave['id']}")
+    assert stranger.status_code == 403, stranger.text
+    # "Own profile": Alice reads her own entitlements (the admins group) but never Dave's.
+    own = await client.get(f"/api/identities/{seed['ids']['alice']['id']}/entitlements")
+    assert own.status_code == 200 and {row["name"] for row in own.json()} == {"admins"}, own.text
+    foreign = await client.get(f"/api/identities/{dave['id']}/entitlements")
+    assert foreign.status_code == 403, foreign.text
+    # Admin still sees everything, including the non-requestable profile.
+    await _logout(client)
+    await _login(client)
+    assert {row["name"] for row in (await client.get("/api/access-profiles")).json()} >= {
+        "Developers",
+        "Sales team",
+        "Dormant",
+    }
+    assert (await client.get("/api/identities?limit=200")).json()["total"] == 4
+    assert (await client.get(f"/api/identities/{dave['id']}")).status_code == 200
+    assert hidden["requestable"] is False
 
 
 async def test_routing_preview_shows_every_role(client: AsyncClient):
