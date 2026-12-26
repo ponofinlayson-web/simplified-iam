@@ -1,0 +1,4 @@
+# Every checkout writes LF and every commit normalises CRLF: the repo is built in Linux containers
+# while git on the Windows host defaults to autocrlf=true, so a host-side checkout otherwise shows
+# every file it touched as modified from the container.
+* text=auto eol=lf
