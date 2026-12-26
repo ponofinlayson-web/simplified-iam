@@ -122,6 +122,22 @@ def add_months(moment: datetime, months: int) -> datetime:
     return moment.replace(year=year, month=month, day=day)
 
 
+def _repeat_for(policy: NotificationPolicy, override: tuple[int, str] | None) -> tuple[int, str]:
+    return override or (policy.repeat_every, policy.repeat_unit)
+
+
+def profile_repeat(reminder_policy: dict[str, Any] | None) -> tuple[int, str] | None:
+    """The (every, unit) a profile's reminder override names, when it names a valid one."""
+    if not isinstance(reminder_policy, dict):
+        return None
+    every, unit = reminder_policy.get("repeat_every"), reminder_policy.get("repeat_unit")
+    if isinstance(every, bool) or not isinstance(every, int) or every < 1:
+        return None
+    if unit not in ("minutes", "hours", "days", "weeks", "months"):
+        return None
+    return every, unit
+
+
 def next_due(moment: datetime, every: int, unit: str) -> datetime:
     """The next reminder time after ``moment`` for a policy's repeat interval."""
     count = max(1, int(every))
@@ -378,6 +394,7 @@ async def _deliver(
     subject_template: str,
     intro_template: str,
     link: str,
+    repeat_override: tuple[int, str] | None = None,
 ) -> list[NotifyResult]:
     """One occurrence: in-app row (when the recipient has a login) + mail through the outbox.
 
@@ -394,7 +411,8 @@ async def _deliver(
     intro = rendered.intro
     is_reminder = occurrence > 1
     if is_reminder:
-        interval = humanize_interval(policy.repeat_every, policy.repeat_unit)
+        every, unit = repeat_override or (policy.repeat_every, policy.repeat_unit)
+        interval = humanize_interval(every, unit)
         subject = f"Reminder {occurrence - 1}: {subject}"
         intro = f"This is reminder {occurrence - 1} ({interval}). {intro}"
     body_context = {
@@ -575,13 +593,15 @@ async def _apply_policy(
     now: datetime,
     escalation_recipients: list[User] | None = None,
     counter: dict[str, int],
+    repeat_override: tuple[int, str] | None = None,
 ) -> None:
     """Create or advance the reminder state of every recipient for one reference.
 
     Each primary recipient has their own schedule: the first occurrence is sent at once, later
     ones only once ``next_due_at`` has passed and ``max_repeats`` has not been reached. When the
     occurrence of this round reaches ``escalate_after_repeats``, every administrator (who is not
-    already a recipient) receives that occurrence too, once per occurrence.
+    already a recipient) receives that occurrence too, once per occurrence. ``repeat_override``
+    (every, unit) replaces the policy's interval for this reference (a profile's reminder setting).
     """
     if not policy.enabled:
         return
@@ -619,6 +639,7 @@ async def _apply_policy(
             subject_template=subject_template,
             intro_template=intro_template,
             link=link,
+            repeat_override=repeat_override,
         )
         counter["sent"] += 1
         if escalation:
@@ -648,7 +669,8 @@ async def _apply_policy(
             state.escalated_at = None
         state.occurrence = occurrence
         state.last_sent_at = now
-        state.next_due_at = next_due(now, policy.repeat_every, policy.repeat_unit)
+        every, unit = repeat_override or (policy.repeat_every, policy.repeat_unit)
+        state.next_due_at = next_due(now, every, unit)
         if policy.escalate_after_repeats is not None and occurrence >= int(
             policy.escalate_after_repeats
         ):
@@ -925,10 +947,24 @@ async def _scan_requests(db: AsyncSession, now: datetime, counter: dict[str, int
         return
     approval_policy = await policy_for(db, "access_request_approval_pending")
     fulfilment_policy = await policy_for(db, "access_request_fulfilment_pending")
+    from app.models.access_profile import AccessProfile
+
+    profiles = {
+        profile.id: profile
+        for profile in (
+            await db.execute(
+                select(AccessProfile).where(
+                    AccessProfile.id.in_({r.access_profile_id for r in requests})
+                )
+            )
+        ).scalars()
+    }
     for request in requests:
         counter["requests"] += 1
         identity = await db.get(Identity, request.identity_id)
         context = await _request_context(db, request, identity)
+        profile = profiles.get(request.access_profile_id)
+        repeat = profile_repeat(profile.reminder_policy if profile else None)
         if request.status in ("pending", "pending_override") and approval_policy.enabled:
             rows = (
                 (
@@ -960,6 +996,7 @@ async def _scan_requests(db: AsyncSession, now: datetime, counter: dict[str, int
                     policy=approval_policy,
                     now=now,
                     counter=counter,
+                    repeat_override=repeat,
                 )
         if (
             request.status == "approved"
@@ -992,6 +1029,7 @@ async def _scan_requests(db: AsyncSession, now: datetime, counter: dict[str, int
                 now=now,
                 escalation_recipients=escalation,
                 counter=counter,
+                repeat_override=repeat,
             )
 
 
@@ -1082,6 +1120,7 @@ async def notify_event(
     dedupe_extra: str | None = None,
     track: bool = True,
     recipient_user: User | None = None,
+    repeat_override: tuple[int, str] | None = None,
 ) -> list[NotifyResult]:
     """Send the **first** occurrence of an event now (reassignment, task opened, …).
 
@@ -1159,7 +1198,7 @@ async def notify_event(
                     first_sent_at=now,
                     last_sent_at=now,
                     occurrence=1,
-                    next_due_at=next_due(now, policy.repeat_every, policy.repeat_unit),
+                    next_due_at=next_due(now, *_repeat_for(policy, repeat_override)),
                 )
             )
         elif existing.closed_at is not None:
@@ -1168,7 +1207,7 @@ async def notify_event(
             existing.first_sent_at = now
             existing.last_sent_at = now
             existing.escalated_at = None
-            existing.next_due_at = next_due(now, policy.repeat_every, policy.repeat_unit)
+            existing.next_due_at = next_due(now, *_repeat_for(policy, repeat_override))
     await db.flush()
     return results
 

@@ -68,6 +68,7 @@ async def _profile(
     approval_route: list[str] | None = None,
     requestable: bool = True,
     route_other_identity_id: int | None = None,
+    reminder_policy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "name": name,
@@ -80,6 +81,8 @@ async def _profile(
         payload["approval_route"] = approval_route
     if route_other_identity_id is not None:
         payload["route_other_identity_id"] = route_other_identity_id
+    if reminder_policy is not None:
+        payload["reminder_policy"] = reminder_policy
     response = await ac.post("/api/access-profiles", json=payload)
     assert response.status_code == 201, response.text
     return response.json()

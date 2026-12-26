@@ -41,10 +41,13 @@ async def _set_policy(ac: AsyncClient, event_key: str, **fields: Any) -> None:
     assert response.status_code == 200, response.text
 
 
-async def _backdate_states(minutes: float = 2) -> None:
+async def _backdate_states(minutes: float = 2, *, reference_id: int | None = None) -> None:
     moment = datetime.now(UTC) - timedelta(minutes=minutes)
     async with app_db.SessionLocal() as db:
-        for row in (await db.execute(select(ReminderState))).scalars():
+        query = select(ReminderState)
+        if reference_id is not None:
+            query = query.where(ReminderState.reference_id == reference_id)
+        for row in (await db.execute(query)).scalars():
             row.next_due_at = moment
         await db.commit()
 
@@ -66,9 +69,14 @@ async def _request_states(
 
 
 async def _messages(ac: AsyncClient, **params: Any) -> list[dict[str, Any]]:
+    """Delivery-log rows. The route has no reference filter, so ``reference_id`` is applied here."""
+    reference_id = params.pop("reference_id", None)
     response = await ac.get("/api/email/messages", params={"limit": 200, **params})
     assert response.status_code == 200, response.text
-    return response.json()["items"]
+    items = response.json()["items"]
+    if reference_id is None:
+        return items
+    return [row for row in items if row["reference_id"] == str(reference_id)]
 
 
 async def _owner_source(ac: AsyncClient, source_id: int, owner: str) -> dict[str, Any]:
@@ -426,3 +434,59 @@ async def test_concurrent_decisions_only_one_wins(client: AsyncClient):
         )
     codes = sorted(r.status_code for r in results)
     assert codes == [200, 409], [(r.status_code, r.text) for r in results]
+
+
+async def test_profile_reminder_override_sets_the_schedule(client: AsyncClient):
+    seed = await _seed(client)
+    slow = await _profile(
+        client,
+        seed["source"]["id"],
+        "Slow reminders",
+        entitlement_ids=[{row["name"]: row["id"] for row in seed["entitlements"]}["sales"]],
+        reminder_policy={"repeat_every": 3, "repeat_unit": "days"},
+    )
+    await _owner_source(client, seed["source"]["id"], "Cara")
+    await _logout(client)
+    await _login(client, "bob", PASSWORD)
+    request = (await _submit(client, slow["id"])).json()
+    await _as_admin(client)
+    states = await _request_states(client, request["id"], "access_request_approval_pending")
+    assert len(states) == 2, states
+    # The policy says every 2 days; the profile says every 3 — the state follows the profile.
+    now = datetime.now(UTC)
+    for row in states:
+        due = datetime.fromisoformat(row["next_due_at"]).replace(tzinfo=UTC)
+        assert timedelta(days=2, hours=12) < due - now <= timedelta(days=3), (row, due - now)
+    # A reminder rendered after the interval names the profile's interval: a second profile
+    # with a 1-minute override is backdated and scanned, and its reminder says so.
+    quick = await _profile(
+        client,
+        seed["source"]["id"],
+        "Quick reminders",
+        entitlement_ids=[{row["name"]: row["id"] for row in seed["entitlements"]}["admins"]],
+        reminder_policy={"repeat_every": 1, "repeat_unit": "minutes"},
+    )
+    await _logout(client)
+    await _login(client, "bob", PASSWORD)
+    submitted = await _submit(client, quick["id"])
+    assert submitted.status_code == 201, submitted.text
+    second = submitted.json()
+    await _as_admin(client)
+    await _backdate_states(reference_id=second["id"])
+    scan = await client.post("/api/notifications/scan")
+    assert scan.json()["sent"] == 2, scan.text
+
+    reminders = {
+        m["id"]: m
+        for m in await _messages(client, reference_id=second["id"])
+        if "Reminder" in m["subject"]
+    }
+    assert len(reminders) == 2, [m["subject"] for m in await _messages(client)]
+    body = (await client.get(f"/api/email/messages/{next(iter(reminders.values()))['id']}")).json()[
+        "body_text"
+    ]
+    assert "every 1 minutes" in body or "every 1 minute" in body, body
+    # The slow profile's requests were not reminded: their override interval has not passed.
+    assert not [
+        m for m in await _messages(client, reference_id=request["id"]) if "Reminder" in m["subject"]
+    ], [m["subject"] for m in await _messages(client)]

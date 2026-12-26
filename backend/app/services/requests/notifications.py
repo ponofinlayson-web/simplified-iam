@@ -57,10 +57,13 @@ async def notify_approvers(
 ) -> None:
     """First notice + reminder schedule for every approver (``skip_locked``: no mail to a
     locked person — the override request already went to the administrators)."""
-    from app.services.policies import admins, notify_event, user_for_identity
+    from app.models.access_profile import AccessProfile
+    from app.services.policies import admins, notify_event, profile_repeat, user_for_identity
 
     context = await _context(db, request)
     link = action_link("access_request_approval", request.id)
+    profile = await db.get(AccessProfile, request.access_profile_id)
+    repeat = profile_repeat(profile.reminder_policy if profile else None)
     for step in steps:
         if step.locked and skip_locked:
             continue
@@ -76,6 +79,7 @@ async def notify_approvers(
                     context=context,
                     link=link,
                     dedupe_extra=f"approval-{admin.id}",
+                    repeat_override=repeat,
                 )
             continue
         await notify_event(
@@ -88,6 +92,7 @@ async def notify_approvers(
             context=context,
             link=link,
             dedupe_extra=f"approval-{step.assignee_identity_id}",
+            repeat_override=repeat,
         )
     await db.flush()
 
@@ -118,10 +123,13 @@ async def notify_fulfilment(
     db: AsyncSession, task: RemediationTask, request: AccessRequest
 ) -> None:
     """Tell the task assignee (or every administrator) that an approved request waits."""
-    from app.services.policies import admins, notify_event, user_for_identity
+    from app.models.access_profile import AccessProfile
+    from app.services.policies import admins, notify_event, profile_repeat, user_for_identity
 
     context = await _context(db, request)
     link = action_link("remediation_task", task.id)
+    profile = await db.get(AccessProfile, request.access_profile_id)
+    repeat = profile_repeat(profile.reminder_policy if profile else None)
     if task.assignee_identity_id is None:
         for admin in await admins(db):
             await notify_event(
@@ -134,6 +142,7 @@ async def notify_fulfilment(
                 context=context,
                 link=link,
                 dedupe_extra=f"grant-{admin.id}",
+                repeat_override=repeat,
             )
         return
     await notify_event(
@@ -146,6 +155,7 @@ async def notify_fulfilment(
         context=context,
         link=link,
         dedupe_extra=f"grant-{task.assignee_identity_id}",
+        repeat_override=repeat,
     )
 
 
