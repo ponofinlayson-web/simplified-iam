@@ -1457,6 +1457,20 @@ def reminders_mentioning(profile_name: str, subject: str = "") -> list[dict]:
     return found
 
 
+def wait_for_reminder(profile_name: str, subject: str, timeout: float = 60.0) -> int:
+    """Poll for a reminder mail of one event naming ``profile_name``.
+
+    A scan only queues the outbox rows; the scheduler tick delivers them up to 30 s later. Reading
+    Mailpit right after the scan races that tick whenever the sibling task's mail was already
+    delivered by an earlier tick (host, 2026-12-26: queued 11:40:51.9, delivered 11:41:19)."""
+    deadline = time.time() + timeout
+    while True:
+        found = len(reminders_mentioning(profile_name, subject))
+        if found >= 1 or time.time() >= deadline:
+            return found
+        time.sleep(2)
+
+
 policy_rem = reminders_mentioning(P_REM["name"])
 check.ok(
     "the reminder body names the policy-schedule profile",
@@ -1488,10 +1502,11 @@ check.ok(
     len(reminders_mentioning(P_REM["name"], "Approval needed")) == alice_before,
     str(len(reminders_mentioning(P_REM["name"], "Approval needed"))),
 )
+frank_rem_again = wait_for_reminder(P_REM["name"], "Fulfilment pending")
 check.ok(
     "the technician was reminded again about the still-open grant task",
-    len(reminders_mentioning(P_REM["name"], "Fulfilment pending")) >= 1,
-    str(len(reminders_mentioning(P_REM["name"], "Fulfilment pending"))),
+    frank_rem_again >= 1,
+    f"{frank_rem_again}",
 )
 status, body = sessions["frank"].request(
     "POST", f"/api/remediation/{rem_task_id}/done", {"note": "smoke: done"}
