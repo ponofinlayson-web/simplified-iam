@@ -325,10 +325,16 @@ async def test_self_approval_lock_and_override_flow(client: AsyncClient):
     assert len(locked) == 1, detail["approvals"]
     assert locked[0]["role"] == "source_owner"
     assert locked[0]["skip_reason"] == "self-approval: needs an override"
-    # She cannot decide the locked row (403).
+    # She cannot decide the locked row (403), but it stays visible in her queue so she
+    # knows an administrator has to approve an override.
     refused = await _decide(client, detail["id"], locked[0]["id"], "approved")
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"].startswith("This approval is locked")
+    queue = (await client.get("/api/requests/approvals/pending")).json()
+    assert queue["total"] == 1, queue
+    assert queue["items"][0]["status"] == "locked"
+    assert queue["items"][0]["locked"] is True
+    assert queue["items"][0]["lock_reason"] == "self-approval: needs an override"
     # An administrator approves the override.
     await _logout(client)
     await _login(client)

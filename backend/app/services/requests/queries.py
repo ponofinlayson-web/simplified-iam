@@ -155,7 +155,10 @@ async def pending_approvals(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[tuple[AccessRequestApproval, AccessRequest]], int]:
-    """Rows the actor may decide now: their assignee rows, or (admin) every open row."""
+    """Rows the actor may decide now: their assignee rows, or (admin) every open row.
+
+    An assignee also sees their ``locked`` rows: they cannot decide those (an administrator
+    approves a self-approval override first), but the card explains why."""
     query = (
         select(AccessRequestApproval, AccessRequest)
         .join(AccessRequest, AccessRequest.id == AccessRequestApproval.request_id)
@@ -166,7 +169,7 @@ async def pending_approvals(
             return [], 0
         query = query.where(
             AccessRequestApproval.assignee_identity_id == actor_identity_id,
-            AccessRequestApproval.status == "pending",
+            AccessRequestApproval.status.in_(("pending", "locked")),
         )
     elif not include_locked:
         query = query.where(AccessRequestApproval.status != "locked")

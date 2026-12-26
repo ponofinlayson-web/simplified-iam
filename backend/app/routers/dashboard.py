@@ -33,6 +33,7 @@ from app.schemas.system import (
 from app.services.catalog.queries import effective_entitlement_privileged
 from app.services.policies import next_due, policy_for
 from app.services.remediation import overdue_count, task_counts
+from app.services.requests.queries import stats
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -156,6 +157,7 @@ async def dashboard(
     ]
 
     campaign_health = await _campaign_health(db)
+    request_stats = await stats(db)
     remediation_counts = await task_counts(db)
     open_remediation = int(remediation_counts.get("open", 0))
     overdue_tasks = await overdue_count(db, older_than=await _remediation_overdue_window(db))
@@ -199,6 +201,16 @@ async def dashboard(
             "label": "Overdue tasks",
             "value": overdue_tasks,
             "hint": "past the first escalation",
+        },
+        "open_requests": {
+            "label": "Open requests",
+            "value": request_stats["open"],
+            "hint": f"{request_stats['pending_override']} waiting for an override",
+        },
+        "awaiting_fulfilment": {
+            "label": "Awaiting grant",
+            "value": request_stats["awaiting_fulfilment"],
+            "hint": "approved, grant task open",
         },
     }
     return DashboardOut(

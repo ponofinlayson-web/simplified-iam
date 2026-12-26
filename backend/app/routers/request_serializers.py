@@ -107,6 +107,7 @@ async def pending_card_out(
         role=approval.role,
         status=approval.status,
         locked=approval.status == "locked",
+        lock_reason=approval.skip_reason,
         request_id=request.id,
         request_status=request.status,
         identity_id=request.identity_id,

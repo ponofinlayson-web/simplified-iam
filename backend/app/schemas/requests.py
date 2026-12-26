@@ -213,6 +213,8 @@ class PendingApprovalOut(BaseModel):
     role: str
     status: ApprovalStatus
     locked: bool = False
+    # Why the row is locked (self-approval) — shown on the card instead of the buttons.
+    lock_reason: str | None = None
     request_id: int
     request_status: RequestStatus
     identity_id: int
