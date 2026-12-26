@@ -65,20 +65,21 @@ def discover(page: Page, base: str) -> set[str]:
 
 
 def settle_images(page: Page, timeout_ms: int = 30_000) -> None:
-    """Scroll through the page so lazy images are requested, waiting at each step until every
-    image requested so far has decoded. Without this, `loading="lazy"` images far below the fold
-    are counted as broken."""
-    height = page.evaluate("document.body.scrollHeight")
-    step = 600
-    y = 0
-    while y < height:
+    """Scroll through the page so every `loading="lazy"` image is requested, then wait once for
+    all of them to decode.
+
+    Two failure modes to avoid. (1) Waiting for "every image complete" at each scroll step: a
+    lazy image far below the viewport is legitimately `complete === false` until the viewport
+    reaches it, so that burns the full timeout once per step (minutes per page). (2) Scrolling
+    the whole page from one `evaluate` with a 40 ms `setInterval`: Chromium's lazy loader only
+    schedules an image when it intersects the viewport during a *paint*, and a 40 ms tick can
+    outrun the frame rate on a tall page, so images that were skipped past never load at all.
+    One `scrollTo` per 120 ms from Python, no completeness check in the loop, one check after."""
+    height = page.evaluate("document.documentElement.scrollHeight")
+    step = max(400, page.evaluate("Math.floor(innerHeight * 0.75)"))
+    for y in range(0, height + step, step):
         page.evaluate(f"window.scrollTo(0, {y})")
-        with contextlib.suppress(PlaywrightTimeoutError):
-            page.wait_for_function(
-                "() => Array.from(document.images).every(i => i.complete)", timeout=timeout_ms
-            )
-        height = page.evaluate("document.body.scrollHeight")
-        y += step
+        page.wait_for_timeout(120)
     page.evaluate("window.scrollTo(0, 0)")
     with contextlib.suppress(PlaywrightTimeoutError):
         page.wait_for_function(
@@ -134,6 +135,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser: Browser = p.chromium.launch()
         context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context.set_default_timeout(60_000)
         page = context.new_page()
         pages = discover(page, base)
         pages = {u for u in pages if urlparse(u).path not in ALLOW_404}
@@ -162,12 +164,15 @@ def main() -> int:
         viewports = ({"width": 1440, "height": 900}, {"width": 360, "height": 800})
         broken_total = 0
         overflow_total = 0
+        shots = 0
         for url in sorted(pages):
             slug = urlparse(url).path.strip("/").replace("/", "-") or "home"
             for viewport in viewports:
                 for dark in (False, True):
                     shot = out / f"{slug}-{'dark' if dark else 'light'}-{viewport['width']}.png"
                     problems, overflow = check_page(page, url, viewport, dark, shot=shot)
+                    shots += 1
+                    print(f"  shot {shots}/{len(pages) * 4} {shot.name}", flush=True)
                     broken_total += sum(1 for q in problems if "broken image" in q)
                     overflow_total += int(overflow)
                     for problem in problems:
@@ -178,7 +183,7 @@ def main() -> int:
         print(
             f"check_www: {len(pages)} pages, broken images {broken_total}, "
             f"overflowing (page, viewport, theme) combos {overflow_total}, "
-            f"screenshots in {out}"
+            f"{shots} screenshots in {out}"
         )
         browser.close()
 
