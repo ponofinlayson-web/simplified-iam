@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { identitiesApi } from '../../api';
+import { useAuth } from '../../auth/AuthContext';
 import { CatalogRoleChip } from '../CatalogBadges';
 import { Badge } from '../ui';
 import type { BadgeTone } from '../ui';
@@ -49,6 +51,36 @@ export function lockedNote(row: RequestApproval): string {
   return row.skip_reason === 'self-approval: needs an override'
     ? `${who} the person this access is for, or asked for it — an administrator must approve an override before they can decide.`
     : (row.skip_reason ?? 'An administrator must approve an override before this can be decided.');
+}
+
+/** Display names resolved for identity ids on approval rows, so each id is fetched once. */
+function useIdentityName(id: number | null | undefined): string | null {
+  const { user } = useAuth();
+  const reviewer = user?.role === 'reviewer';
+  const [resolved, setResolved] = useState<{ id: number; name: string | null } | null>(null);
+  useEffect(() => {
+    if (id === null || id === undefined) return;
+    let alive = true;
+    identitiesApi
+      .displayName(id, { reviewer })
+      .then((name) => {
+        if (alive) setResolved({ id, name });
+      })
+      .catch(() => {
+        if (alive) setResolved({ id, name: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, reviewer]);
+  // Never show the previous row's name while the next id is still loading.
+  return resolved && resolved.id === id ? resolved.name : null;
+}
+
+/** "Alice Manager" for an identity id, falling back to "identity #12" while it loads or when unreadable. */
+function IdentityName({ id }: { id: number | null | undefined }) {
+  const name = useIdentityName(id);
+  return <>{name ?? `identity #${id}`}</>;
 }
 
 /** Submitted → Approvals → Approved → Granted, with the current step highlighted. */
@@ -205,8 +237,10 @@ export function ApprovalRows({
             </p>
           ) : null}
           {row.reassigned && row.reassigned_at ? (
-            <p className="mt-1 text-xs text-slate-400">
-              Reassigned by {row.reassigned_by} on {new Date(row.reassigned_at).toLocaleString()}
+            <p className="mt-1 text-xs text-slate-400" data-testid="approval-reassigned-note">
+              Reassigned by {row.reassigned_by} from <IdentityName id={row.reassigned_from_identity_id} /> on{' '}
+              {new Date(row.reassigned_at).toLocaleString()}
+              {row.reassignment_reason ? <> — “{row.reassignment_reason}”</> : null}
             </p>
           ) : null}
           {footer ? <div className="mt-2">{footer(row)}</div> : null}

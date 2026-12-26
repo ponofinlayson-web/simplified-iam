@@ -91,6 +91,7 @@ export function RequestDetailDrawer({
   // The API names the requester by login; the drawer leads with the identity's display
   // name (like the "For" box) and keeps the login as secondary text.
   const requesterIdentityId = request?.requested_by_identity_id ?? null;
+  const reviewer = user?.role === 'reviewer';
   useEffect(() => {
     if (requesterIdentityId === null) {
       setRequesterName(null);
@@ -98,9 +99,9 @@ export function RequestDetailDrawer({
     }
     let alive = true;
     identitiesApi
-      .get(requesterIdentityId)
-      .then((identity) => {
-        if (alive) setRequesterName(identity.display_name || identity.username);
+      .displayName(requesterIdentityId, { reviewer })
+      .then((name) => {
+        if (alive) setRequesterName(name);
       })
       .catch(() => {
         if (alive) setRequesterName(null);
@@ -108,7 +109,7 @@ export function RequestDetailDrawer({
     return () => {
       alive = false;
     };
-  }, [requesterIdentityId]);
+  }, [requesterIdentityId, reviewer]);
 
   async function addComment() {
     if (!request || !comment.trim()) return;

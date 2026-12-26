@@ -188,10 +188,37 @@ export const accountsApi = {
   unlink: (id: number) => api.post<Account>(`/api/accounts/${id}/unlink`),
 };
 
+const identityNames = new Map<number, string | null>();
+
 export const identitiesApi = {
   list: (params?: ListParams & { lifecycle_state?: string; source_id?: number }) =>
     api.get<IdentityList>('/api/identities', params),
   get: (id: number) => api.get<Identity>(`/api/identities/${id}`),
+  /**
+   * Display name (username as fallback) of one identity, or null when the caller cannot read
+   * it. Reviewers may only list themselves and their reports — `GET /api/identities/{id}` is
+   * auditor-and-up — so they resolve through the scoped list; nobody else gets a 403. Each id
+   * is read once per session.
+   */
+  displayName: async (id: number, { reviewer = false }: { reviewer?: boolean } = {}) => {
+    const cached = identityNames.get(id);
+    if (cached !== undefined) return cached;
+    let name: string | null = null;
+    try {
+      if (reviewer) {
+        const page = await identitiesApi.list({ limit: 200 });
+        const row = page.items.find((identity) => identity.id === id);
+        name = row ? row.display_name || row.username || null : null;
+      } else {
+        const identity = await identitiesApi.get(id);
+        name = identity.display_name || identity.username || null;
+      }
+    } catch {
+      name = null;
+    }
+    identityNames.set(id, name);
+    return name;
+  },
   create: (body: Record<string, unknown>) => api.post<Identity>('/api/identities', body),
   update: (id: number, body: Record<string, unknown>) =>
     api.put<Identity>(`/api/identities/${id}`, body),

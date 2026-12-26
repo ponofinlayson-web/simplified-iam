@@ -46,9 +46,6 @@ function titleFromPath(pathname: string): { title: string; section?: string } {
   };
 }
 
-/** Identity display names resolved by the top bar, keyed by identity id (one lookup each). */
-const identityNameCache = new Map<number, string | null>();
-
 /** Two letters from a person's name: "Frank Tech" → FT, "frank" → FR. */
 function nameInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -109,23 +106,17 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   // The avatar and the menu lead with the identity's display name (the login stays as
   // secondary text); one lookup per session, cached across re-renders and page changes.
   const identityId = user?.identity_id ?? null;
+  const reviewer = user?.role === 'reviewer';
   const [displayName, setDisplayName] = useState<string | null>(null);
   useEffect(() => {
     if (identityId === null) {
       setDisplayName(null);
       return;
     }
-    const cached = identityNameCache.get(identityId);
-    if (cached !== undefined) {
-      setDisplayName(cached);
-      return;
-    }
     let alive = true;
     identitiesApi
-      .get(identityId)
-      .then((identity) => {
-        const name = identity.display_name || identity.username || null;
-        identityNameCache.set(identityId, name);
+      .displayName(identityId, { reviewer })
+      .then((name) => {
         if (alive) setDisplayName(name);
       })
       .catch(() => {
@@ -134,7 +125,7 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
     return () => {
       alive = false;
     };
-  }, [identityId]);
+  }, [identityId, reviewer]);
   const shownName = displayName ?? user?.username ?? '?';
 
   useEffect(() => {
