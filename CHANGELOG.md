@@ -121,6 +121,19 @@ All notable changes to Simplified-IAM are documented here. Format follows
   (`pages_fetched`), so it showed "—" after a successful sync.
 - Presets are listed only for administrators (`GET /api/sources/presets` → 403 otherwise);
   the router is registered before `/api/sources/{source_id}` so the path is not shadowed.
+- **The connector pack ships its presets.** `backend/app/data/connector_presets/` is versioned
+  data, but only the role catalog was excepted from the `backend/app/data/*` ignore rule, so the
+  Workday RaaS and SAP SuccessFactors presets existed on the author's machine alone: every gate
+  passed there, and a clean-checkout image answered `GET /api/sources/presets` with the HR
+  template alone (the host verification's first run stopped `live_scim_smoke.py` at its first
+  check). `.gitignore` excepts the directory, both files are tracked, and
+  `test_shipped_presets_are_tracked_by_git` fails whenever a preset file is on disk but
+  untracked (it was proven failing before the fix).
+- **Source detail → Entitlements shows holders.** The tab's **Holders** column rendered a field
+  that does not exist (`row.holders`) and was blank for every source while
+  `GET /api/entitlements/{id}/holders` answered correctly; it renders `holder_count` as the
+  Entitlements and Access profiles pages do. Found by the Phase O screenshot review (shot 176),
+  proven on the host stack (eight holders on every SCIM group), shot recaptured.
 
 #### Verification
 
@@ -134,6 +147,11 @@ All notable changes to Simplified-IAM are documented here. Format follows
   overflow at 1024 / 1440; `GET /api/audit/verify` `{"ok": true, "first_bad_id": null}`;
   `admin/admin` logs in with `must_change_password=false`; `docker port` on both mock
   containers prints nothing.
+- Host verification (goose, fresh volumes, every overlay incl. `mock-scim` / `mock-google` and
+  the loopback-only Mailpit inspection overlay) at `83c4ccb`: 19 / 19 steps green — `smoke.py`
+  44, Entra 30, governance 103, email 32, requests 153, SCIM 74, Google 69, HR feed 53, LDAP 18,
+  Web API 25, catalog 48, audit verify `ok`, 0 × 5xx, `iag-*` untouched. Fast-forward merged to
+  `main` and pushed.
 
 ### Fixed
 
