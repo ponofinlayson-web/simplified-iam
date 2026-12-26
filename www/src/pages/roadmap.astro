@@ -1,0 +1,152 @@
+---
+import Base from '../layouts/Base.astro';
+import Section from '../components/Section.astro';
+import Badge from '../components/Badge.astro';
+import Button from '../components/Button.astro';
+import RoadmapCard from '../components/RoadmapCard.astro';
+import { getCollection } from 'astro:content';
+import { SITE_NAME, VERSION, REPO_URL } from '../data/site';
+
+const entries = (await getCollection('roadmap')).sort((a, b) => {
+  const order = { shipped: 0, next: 1, planned: 2 } as Record<string, number>;
+  return order[a.data.status]! - order[b.data.status]! || a.data.order - b.data.order;
+});
+
+const shipped = entries.filter((e) => e.data.status === 'shipped');
+const next = entries.filter((e) => e.data.status === 'next');
+const planned = entries.filter((e) => e.data.status === 'planned');
+
+const notBuilt = [
+  [
+    'Provisioning / write-back',
+    'Connectors are read-only. A revoke becomes a remediation task, not a write to the directory. Provisioning may come in 2.0 behind per-source enablement, dry-run, approval and rollback.',
+  ],
+  [
+    'Birthright engine',
+    'Birthright requests arrive with business roles in 1.6.0; the rule language deliberately stays bounded.',
+  ],
+  [
+    'Risk scoring model',
+    'SoD policies and privileged-exposure risk signals arrive in 0.10.0; a weighted probabilistic risk score is not planned.',
+  ],
+  [
+    'SAML single sign-on',
+    'OIDC with Microsoft Entra ID and LDAP pass-through are what ship. SAML is demand-driven.',
+  ],
+  ['A cloud / hosted offering', 'Not planned. Self-hosted is the product.'],
+];
+---
+
+<Base
+  title={`Roadmap — ${SITE_NAME}`}
+  description="What has shipped, what is next and what is planned for Simplified-IAM — in order of work, with no dates — plus the things the project has decided not to build."
+  path="/roadmap"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Roadmap</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        Shipped, next, planned — in order, without dates
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        A date is a promise a volunteer project cannot keep, so there are none. What we can be
+        honest about is the order of work and what is already in the release you can pull today.
+        The version numbers below are the sequence we are working through, not a schedule.
+      </p>
+      <div class="mt-6 flex flex-wrap items-center gap-2">
+        <Badge tone="success">Shipped · {shipped.length}</Badge>
+        <Badge tone="brand">Next · {next.length}</Badge>
+        <Badge tone="neutral">Planned · {planned.length}</Badge>
+        <span class="ml-2 font-mono text-xs text-fg-faint">current release v{VERSION}</span>
+      </div>
+    </div>
+  </section>
+
+  <Section
+    id="shipped"
+    eyebrow="Shipped"
+    title={`In the release you can pull today (v${VERSION})`}
+    intro="Each item is in the current release and documented. Nothing in this list is aspirational."
+  >
+    <ol class="relative space-y-4 border-l border-line pl-6">
+      {shipped.map((entry) => <RoadmapCard entry={entry} timeline />)}
+    </ol>
+  </Section>
+
+  <Section
+    id="next"
+    eyebrow="Next"
+    title="What we are working on"
+    intro="The next three releases close the gap between a solid 0.x and something an enterprise rollout can be pinned on."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="grid gap-4 lg:grid-cols-3">
+      {next.map((entry) => <RoadmapCard entry={entry} />)}
+    </div>
+  </Section>
+
+  <Section
+    id="planned"
+    eyebrow="Planned"
+    title="Connectors, business roles, lifecycle, NHI and more"
+    intro="In order. Each one is small enough to ship on its own and useful on its own; none is a prerequisite for the loop that exists today."
+  >
+    <div class="grid gap-4 sm:grid-cols-2">
+      {planned.map((entry) => <RoadmapCard entry={entry} />)}
+    </div>
+  </Section>
+
+  <Section
+    id="not-built"
+    eyebrow="Not built"
+    title="What we have decided not to build (yet)"
+    intro="A roadmap should also say what is out of scope, so you can decide early whether this is the right tool."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
+          <tr>
+            <th scope="col" class="px-5 py-3 font-semibold">Not built</th>
+            <th scope="col" class="px-5 py-3 font-semibold">Why, and what instead</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {
+            notBuilt.map(([what, why]) => (
+              <tr>
+                <td class="px-5 py-3 align-top font-medium text-fg">{what}</td>
+                <td class="px-5 py-3 align-top text-fg-muted">{why}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 text-[13px] text-fg-faint">
+      Disagree with one of these? That is what the
+      <a
+        href={`${REPO_URL}/discussions`}
+        class="underline decoration-line-strong underline-offset-4 hover:text-fg"
+      >
+        discussions
+      </a> are for.
+    </p>
+  </Section>
+
+  <section class="px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+    <div class="mx-auto max-w-6xl rounded-2xl border border-line bg-surface-subtle p-6 text-center sm:p-10 dark:bg-surface-sunken">
+      <h2 class="text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+        Want to move something up the list?
+      </h2>
+      <p class="mx-auto mt-2 max-w-xl text-[15px] leading-relaxed text-fg-muted">
+        Open an issue with the use case. The best way to make a feature happen sooner is to say
+        which directory or tenant it is for and what the auditor asks you today.
+      </p>
+      <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <Button href={`${REPO_URL}/issues`}>Open an issue</Button>
+        <Button href={`${REPO_URL}/discussions`} variant="secondary">Start a discussion</Button>
+      </div>
+    </div>
+  </section>
+</Base>

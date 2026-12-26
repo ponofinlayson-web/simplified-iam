@@ -1,0 +1,113 @@
+---
+import Base from '../layouts/Base.astro';
+import Button from '../components/Button.astro';
+import Icon from '../components/Icon.astro';
+import Section from '../components/Section.astro';
+import ScreenshotFrame from '../components/ScreenshotFrame.astro';
+import { getCollection, render } from 'astro:content';
+import { Image } from 'astro:assets';
+import { DOCS_URL, SITE_NAME, TAGLINE, REPO_URL } from '../data/site';
+import CallToAction from '../components/CallToAction.astro';
+
+const features = (await getCollection('features')).sort((a, b) => {
+  const order = ['Connect', 'Govern', 'Prove', 'Run'];
+  return order.indexOf(a.data.area) - order.indexOf(b.data.area) || a.data.name.localeCompare(b.data.name);
+});
+
+const images = import.meta.glob<{ default: ImageMetadata }>(
+  '../assets/screenshots/*.{png,jpg,jpeg,webp}',
+  { eager: true },
+);
+
+const areas = ['Connect', 'Govern', 'Prove', 'Run'] as const;
+
+// Render the markdown bodies up front: await is not allowed inside a nested .map() in the template.
+const bodies = new Map<string, unknown>();
+for (const feature of features) {
+  bodies.set(feature.id, (await render(feature)).Content);
+}
+---
+
+<Base
+  title={`Features — ${SITE_NAME}`}
+  description="Every feature of Simplified-IAM, what it is, why it matters and how it works: connectors, correlation, campaigns, remediation, requests, the role catalog, email and the audit chain."
+  path="/features"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Features</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        What you get in the box
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        Eight areas, one image. Each one says what it is, why it matters and how it works — and
+        links to the documentation page that walks through it with real UI labels.
+      </p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        {
+          areas.map((area) => (
+            <a
+              href={`#${area.toLowerCase()}`}
+              class="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+            >
+              {area}
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  {
+    areas.map((area) => {
+      const group = features.filter((feature) => feature.data.area === area);
+      return (
+        <Section id={area.toLowerCase()} eyebrow={area} title={area === 'Connect' ? 'Bring your systems in' : area === 'Govern' ? 'Decide and act on access' : area === 'Prove' ? 'Evidence an auditor accepts' : 'Keep it running'} class="border-b border-line last:border-b-0">
+          <div class="grid gap-6 lg:grid-cols-2">
+            {group.map((feature) => {
+              const mod = images[`../assets/screenshots/${feature.data.screenshot}`]?.default;
+              const Content = bodies.get(feature.id)!;
+              return (
+                <article id={feature.id} class="scroll-mt-24 flex flex-col gap-4 rounded-card border border-line bg-surface p-5 shadow-card sm:p-6">
+                  <div class="flex items-start gap-3">
+                    <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                      <Icon name={feature.data.icon} class="h-5 w-5" />
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="text-lg font-semibold tracking-tight text-fg">{feature.data.name}</h3>
+                      <p class="mt-1 text-[15px] leading-relaxed text-fg-muted">{feature.data.summary}</p>
+                    </div>
+                  </div>
+                  {mod && (
+                    <ScreenshotFrame src={mod} alt={feature.data.screenshotAlt} widths={[480, 768, 1100]} sizes="(min-width: 1024px) 480px, 100vw" caption={feature.data.caption} />
+                  )}
+                  <div class="prose-site">
+                    <h3>What it is</h3>
+                    <p set:html={feature.data.what} />
+                    <h3>Why it matters</h3>
+                    <p set:html={feature.data.why} />
+                    <h3>How it works</h3>
+                    <Content />
+                  </div>
+                  <div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
+                    {feature.data.docs.map((doc) => (
+                      <a href={doc.href} class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300">
+                        {doc.label}
+                        <Icon name="arrow" class="h-3.5 w-3.5" />
+                      </a>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </Section>
+      );
+    })
+  }
+
+  <CallToAction
+    title="See it running in ten minutes"
+    body="The quickstart connects the sample CSV, runs a sync, correlates 45 accounts and starts a certification — the same loop the feature pages describe."
+  />
+</Base>

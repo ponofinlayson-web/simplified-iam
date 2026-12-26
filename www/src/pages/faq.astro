@@ -1,0 +1,103 @@
+---
+import Base from '../layouts/Base.astro';
+import Section from '../components/Section.astro';
+import CallToAction from '../components/CallToAction.astro';
+import FaqGroup from '../components/FaqGroup.astro';
+import { getCollection, render } from 'astro:content';
+import { SITE_NAME, REPO_URL } from '../data/site';
+import { groupBy } from '../lib/content';
+
+const entries = (await getCollection('faq')).sort(
+  (a, b) => a.data.group.localeCompare(b.data.group) || a.data.order - b.data.order,
+);
+
+const groups = groupBy(entries, (e) => e.data.group);
+const groupOrder = ['Basics', 'Directories and data', 'Operations', 'Security', 'Licensing and cloud'];
+const orderedGroups = [...groups.entries()].sort(
+  ([a], [b]) => groupOrder.indexOf(a) - groupOrder.indexOf(b),
+);
+
+const intro = {
+  Basics: 'What it is, who it is for and how it compares.',
+  'Directories and data': 'What it can connect to and what it needs underneath.',
+  Operations: 'Upgrades, readiness and what "read-only" means for the work your team does.',
+  Security: 'The audit chain, single sign-on, and where your data goes.',
+  'Licensing and cloud': 'Licence, hosting and the absence of a cloud tenant.',
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: entries.map((e) => ({
+    '@type': 'Question',
+    name: e.data.question,
+    acceptedAnswer: { '@type': 'Answer', text: e.body.replace(/\*\*|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') },
+  })),
+};
+---
+
+<Base
+  title={`FAQ — ${SITE_NAME}`}
+  description="Questions an IAM lead asks before trying Simplified-IAM: what IGA is, whether it replaces SailPoint, which directories it connects to, whether it needs Postgres, how the audit chain works, and how it is licensed."
+  path="/faq"
+  jsonLd={faqLd}
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">FAQ</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        The questions an IAM lead asks first
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        {entries.length} questions in five groups. The honest answer is on this page even when it
+        is "not yet" — the gaps are listed, not hidden.
+      </p>
+      <nav aria-label="FAQ groups" class="mt-6 flex flex-wrap gap-2">
+        {
+          orderedGroups.map(([name, items]) => (
+            <a
+              href={`#${name.toLowerCase().replace(/\s+/g, '-')}`}
+              class="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+            >
+              {name} <span class="text-fg-faint">· {items.length}</span>
+            </a>
+          ))
+        }
+      </nav>
+    </div>
+  </section>
+
+  {
+    orderedGroups.map(([name, items]) => (
+      <Section
+        id={name.toLowerCase().replace(/\s+/g, '-')}
+        eyebrow="FAQ"
+        title={name}
+        intro={intro[name as keyof typeof intro] ?? ''}
+        class="border-b border-line last:border-b-0"
+      >
+        <FaqGroup entries={items} open={items[0]?.id ?? null} />
+      </Section>
+    ))
+  }
+
+  <section class="px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+    <div class="mx-auto max-w-6xl rounded-2xl border border-line bg-surface-subtle p-6 text-center sm:p-10 dark:bg-surface-sunken">
+      <h2 class="text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+        Still have a question?
+      </h2>
+      <p class="mx-auto mt-2 max-w-xl text-[15px] leading-relaxed text-fg-muted">
+        Ask in the discussions and you will get a straight answer, including "not yet, and here
+        is why".
+      </p>
+      <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href={`${REPO_URL}/discussions`} class="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700">
+          Ask in discussions
+        </a>
+        <a href={`${REPO_URL}/issues`} class="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg hover:border-brand-300">
+          Report an issue
+        </a>
+      </div>
+    </div>
+  </section>
+</Base>

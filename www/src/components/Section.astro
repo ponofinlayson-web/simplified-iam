@@ -1,0 +1,29 @@
+---
+interface Props {
+  id?: string;
+  eyebrow?: string;
+  title: string;
+  intro?: string;
+  class?: string;
+  inner?: string;
+}
+
+const { id, eyebrow, title, intro, class: className = '', inner = '' } = Astro.props;
+---
+
+<section id={id} class={['py-14 sm:py-20', className].join(' ').trim()}>
+  <div class={['mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8', inner].join(' ').trim()}>
+    {
+      (eyebrow || title || intro) && (
+        <div class="max-w-3xl">
+          {eyebrow && <p class="eyebrow mb-3">{eyebrow}</p>}
+          <h2 class="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{title}</h2>
+          {intro && <p class="mt-3 text-[15px] leading-relaxed text-fg-muted sm:text-base">{intro}</p>}
+        </div>
+      )}
+    }
+    <div class={eyebrow || title || intro ? 'mt-8 sm:mt-10' : ''}>
+      <slot />
+    </div>
+  </div>
+</section>

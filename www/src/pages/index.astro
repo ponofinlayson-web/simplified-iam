@@ -1,0 +1,316 @@
+---
+import Base from '../layouts/Base.astro';
+import Button from '../components/Button.astro';
+import Icon from '../components/Icon.astro';
+import FeatureCard from '../components/FeatureCard.astro';
+import ScreenshotFrame from '../components/ScreenshotFrame.astro';
+import Section from '../components/Section.astro';
+import Stat from '../components/Stat.astro';
+import Badge from '../components/Badge.astro';
+import CallToAction from '../components/CallToAction.astro';
+import { getCollection } from 'astro:content';
+import {
+  DOCS_URL,
+  REPO_URL,
+  SITE_URL,
+  SITE_NAME,
+  TAGLINE,
+  DESCRIPTION,
+  VERSION,
+} from '../data/site';
+import { PILLARS } from '../lib/content';
+import { Image } from 'astro:assets';
+import dashboard from '../assets/screenshots/50-dashboard-governance.png';
+import tour from '../assets/screenshots/15-identities.png';
+import catalog from '../assets/screenshots/60-catalog-vendors.png';
+import campaign from '../assets/screenshots/51-campaigns-list.png';
+import request from '../assets/screenshots/107-requests-page.png';
+import audit from '../assets/screenshots/18-audit.png';
+
+const features = (await getCollection('features')).sort(
+  (a, b) => a.data.area.localeCompare(b.data.area) || a.data.name.localeCompare(b.data.name),
+);
+
+const heroCaption = 'The dashboard after a few syncs: KPIs, campaign health, sync activity and top access.';
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: DESCRIPTION,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Linux (Docker)',
+  softwareVersion: VERSION,
+  license: 'https://opensource.org/licenses/MIT',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  isAccessibleForFree: true,
+};
+
+const tourShots = [
+  { src: tour, alt: 'Identities list', caption: 'One identity per person, accounts by source' },
+  { src: campaign, alt: 'Campaigns list', caption: 'Certification campaigns with completion' },
+  { src: catalog, alt: 'Role catalog vendors', caption: '250 SaaS roles, ten vendors' },
+  { src: request, alt: 'Access requests page', caption: 'Requests with approvals and overrides' },
+  { src: audit, alt: 'Audit log', caption: 'A hash-chained audit log you can verify' },
+];
+---
+
+<Base
+  title={`${SITE_NAME} — ${TAGLINE}`}
+  description={DESCRIPTION}
+  jsonLd={jsonLd}
+>
+  <!-- Hero -->
+  <section class="glow relative overflow-hidden">
+    <div class="dot-grid absolute inset-0 -z-10 [mask-image:radial-gradient(70%_60%_at_50%_30%,black,transparent)]"></div>
+    <div
+      class="mx-auto grid w-full max-w-6xl gap-10 px-4 pt-14 pb-10 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:px-8 lg:pb-16"
+    >
+      <div class="min-w-0">
+        <p class="eyebrow mb-4">Open source · self-hosted · MIT</p>
+        <h1
+          class="text-[34px] leading-[1.08] font-semibold tracking-tight text-fg sm:text-5xl lg:text-[52px]"
+        >
+          Identity governance you can run on <span class="text-brand-600 dark:text-brand-300">one server</span>
+        </h1>
+        <p class="mt-5 max-w-xl text-base leading-relaxed text-fg-muted sm:text-lg">
+          Connect your directories, files and APIs. Correlate accounts to identities. Certify
+          access, request more, remediate what should go — with an audit chain the app verifies
+          itself. No cloud tenant, no consultants, no per-identity licence.
+        </p>
+        <div class="mt-7 flex flex-col gap-3 sm:flex-row">
+          <Button href="/get-started" size="lg">Get started</Button>
+          <Button href={REPO_URL} variant="secondary" size="lg">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="h-4 w-4">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              ></path>
+            </svg>
+            View on GitHub
+          </Button>
+        </div>
+        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-fg-muted">
+          <span class="inline-flex items-center gap-1.5">
+            <Icon name="check" class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            docker compose up -d --build
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <Icon name="check" class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            Read-only against your systems
+          </span>
+          <span>v{VERSION}</span>
+        </div>
+      </div>
+
+      <ScreenshotFrame
+        src={dashboard}
+        alt="The Simplified-IAM dashboard: identity, source, account and entitlement KPIs, campaign health, sync activity and top access profiles."
+        width={1440}
+        widths={[480, 768, 1100, 1440]}
+        priority={true}
+        caption={heroCaption}
+        class="lg:translate-y-2"
+      />
+    </div>
+
+    <div class="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6 lg:px-8">
+      <dl
+        class="grid grid-cols-2 gap-6 rounded-card border border-line bg-surface p-5 shadow-card sm:grid-cols-4 sm:p-6"
+      >
+        <Stat value="1" label="container image" />
+        <Stat value="4" label="connector types" />
+        <Stat value="250" label="catalog roles" />
+        <Stat value="0" label="cloud tenants" />
+      </dl>
+    </div>
+  </section>
+
+  <!-- Pillars -->
+  <Section
+    id="why"
+    eyebrow="Why Simplified-IAM"
+    title="The governance loop without the enterprise package"
+    intro="Four decisions shape everything else about the product. They are promises, not settings."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="grid gap-4 sm:grid-cols-2">
+      {
+        PILLARS.map((pillar) => (
+          <div class="flex h-full gap-4 rounded-card border border-line bg-surface p-5 shadow-card">
+            <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              <Icon name={pillar.icon} class="h-5 w-5" />
+            </span>
+            <div class="min-w-0">
+              <h3 class="text-[15px] font-semibold text-fg">{pillar.title}</h3>
+              <p class="mt-1 text-sm leading-relaxed text-fg-muted">{pillar.body}</p>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </Section>
+
+  <!-- Feature grid -->
+  <Section
+    id="features"
+    eyebrow="Features"
+    title="Everything the loop needs, in one image"
+    intro="Connect, correlate, certify, request, remediate, prove. Each feature links to the page in the documentation that explains it."
+  >
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        features.map((feature) => (
+          <FeatureCard
+            icon={feature.data.icon}
+            title={feature.data.name}
+            body={feature.data.summary}
+            href={`/features#${feature.id}`}
+            tag={feature.data.area}
+          />
+        ))
+      }
+    </div>
+    <div class="mt-6 text-center">
+      <Button href="/features" variant="secondary">All features, in detail</Button>
+    </div>
+  </Section>
+
+  <!-- How it works -->
+  <Section
+    id="how-it-works"
+    eyebrow="How it works"
+    title="Three steps, one loop"
+    intro="The quickstart runs the whole thing on the sample CSV that ships with the repository."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="grid gap-4 md:grid-cols-3">
+      <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">01</span>
+        <h3 class="text-[15px] font-semibold text-fg">Connect your sources</h3>
+        <p class="text-sm leading-relaxed text-fg-muted">
+          Add a directory, a file or an API in the five-step wizard. Test the connection, map the
+          fields, and sync — read-only, with a deletion guard that aborts a bad run before any
+          write.
+        </p>
+        <a href={`${DOCS_URL}`} class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+          Sources <Icon name="arrow" class="h-3.5 w-3.5" />
+        </a>
+      </div>
+      <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">02</span>
+        <h3 class="text-[15px] font-semibold text-fg">Govern with campaigns, requests and remediation</h3>
+        <p class="text-sm leading-relaxed text-fg-muted">
+          Correlate accounts to identities, generate a certification, route every revoke to the
+          right technician, and let people request access through an approval route.
+        </p>
+        <a href={`${DOCS_URL}`} class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+          Governance <Icon name="arrow" class="h-3.5 w-3.5" />
+        </a>
+      </div>
+      <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+        <span class="font-mono text-[13px] font-semibold text-brand-600 dark:text-brand-300">03</span>
+        <h3 class="text-[15px] font-semibold text-fg">Prove it with the audit log</h3>
+        <p class="text-sm leading-relaxed text-fg-muted">
+          Every decision, override and task is a hash-chained entry. Verify chain recomputes the
+          log in the app; export the CSV for the auditor.
+        </p>
+        <a href="/security" class="mt-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+          Security <Icon name="arrow" class="h-3.5 w-3.5" />
+        </a>
+      </div>
+    </div>
+  </Section>
+
+  <!-- Screenshot tour -->
+  <Section
+    id="tour"
+    eyebrow="Screenshot tour"
+    title="What it looks like"
+    intro="Real screens from the running demo stack, at 1440 × 900. The full set — every page in the app — is on the screenshots page."
+  >
+    <div class="grid gap-5 sm:grid-cols-2">
+      {
+        tourShots.map((shot, index) => (
+          <ScreenshotFrame
+            src={shot.src}
+            alt={shot.alt}
+            widths={[480, 768, 1100]}
+            sizes="(min-width: 640px) 480px, 100vw"
+            caption={shot.caption}
+            class={index % 2 === 1 ? 'sm:translate-y-4' : ''}
+          />
+        ))
+      }
+    </div>
+    <div class="mt-6 text-center">
+      <Button href="/screenshots" variant="secondary">
+        See all 106 screenshots
+        <Icon name="arrow" class="h-4 w-4" />
+      </Button>
+    </div>
+  </Section>
+
+  <!-- Security strip -->
+  <section class="border-t border-line bg-surface-subtle dark:bg-surface-sunken">
+    <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+      <div class="max-w-2xl">
+        <p class="eyebrow mb-2">Security posture</p>
+        <h2 class="text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+          Read-only by default. Audited by design.
+        </h2>
+        <p class="mt-2 text-[15px] leading-relaxed text-fg-muted">
+          httpOnly sessions, RBAC on every route, write-only secrets, an SSRF guard on every
+          user-supplied URL, a tamper-evident audit chain — and an honest list of what is not
+          built yet.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Badge tone="success">Read-only connectors</Badge>
+        <Badge tone="success">Hash-chained audit</Badge>
+        <Badge tone="amber">SQLite until 1.0.0</Badge>
+        <Badge tone="amber">No SAML</Badge>
+      </div>
+    </div>
+  </section>
+
+  <!-- Roadmap teaser -->
+  <Section
+    id="roadmap"
+    eyebrow="Roadmap"
+    title="Shipped, next, planned — with no dates"
+    intro="The honest state of the product. Nothing here is a promise of a date; it is an order of work."
+  >
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <Badge tone="success">Shipped in {VERSION}</Badge>
+        <h3 class="mt-3 text-[15px] font-semibold text-fg">The whole governance loop</h3>
+        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
+          Four connectors, correlation, campaigns with locks and overrides, remediation and grant
+          tasks, access requests, the role catalog and email.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <Badge tone="brand">Next</Badge>
+        <h3 class="mt-3 text-[15px] font-semibold text-fg">SoD, templates, then 1.0.0</h3>
+        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
+          Segregation-of-duties policies and risk signals, campaign templates and scheduled
+          reports, then Postgres parity and production hardening.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <Badge tone="neutral">Planned</Badge>
+        <h3 class="mt-3 text-[15px] font-semibold text-fg">Lifecycle, connectors, business roles</h3>
+        <p class="mt-1 text-sm leading-relaxed text-fg-muted">
+          Lifecycle events and bounded rules, time-bound access, SCIM and HR connectors, business
+          roles and birthright, non-human identities, integrations, opt-in AI.
+        </p>
+      </div>
+    </div>
+    <div class="mt-6 text-center">
+      <Button href="/roadmap" variant="secondary">Full roadmap</Button>
+    </div>
+  </Section>
+
+  <CallToAction />
+</Base>

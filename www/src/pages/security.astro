@@ -1,0 +1,228 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Section from '../components/Section.astro';
+import CallToAction from '../components/CallToAction.astro';
+import { SITE_NAME, REPO_URL } from '../data/site';
+import { docsHref } from '../lib/content';
+import verifyShot from '../assets/screenshots/56-audit-verify-banner.png';
+import ScreenshotFrame from '../components/ScreenshotFrame.astro';
+
+const defaults = [
+  {
+    title: 'Secrets are write-only',
+    body: 'A bind password, an API key, a client secret or an SMTP password is never returned by the API. The UI shows a "set" state and a Replace action, never the value, and the audit entry for a change records `***`.',
+    icon: 'eye-off',
+  },
+  {
+    title: 'Session cookies are httpOnly',
+    body: 'Login sets an httpOnly session cookie; there is no bearer token in local storage to steal through XSS. `SameSite=Lax` always, and the `Secure` flag when `SIA_ENV=production`.',
+    icon: 'cookie',
+  },
+  {
+    title: 'RBAC on every route',
+    body: 'Every router declares its dependency — `CurrentUser`, `ReadUser`, `WriteUser` or `AdminUser` — so the role matrix is generated from the code rather than maintained beside it.',
+    icon: 'users',
+  },
+  {
+    title: 'Audit on every write',
+    body: 'Every mutation appends a hash-chained row in the same transaction. `GET /api/audit/verify` recomputes the chain from the first entry.',
+    icon: 'link',
+  },
+  {
+    title: 'SSRF guard on user-supplied URLs',
+    body: 'A connector URL is resolved and every address is checked against private, loopback, link-local, CGNAT and cloud-metadata ranges before a request is made; redirects are checked the same way. Only `SIA_ALLOW_PRIVATE_URLS=true` lifts it.',
+    icon: 'globe',
+  },
+  {
+    title: 'Lockout',
+    body: '`max_login_attempts` (default 5) failures inside `lockout_duration_minutes` (default 15) lock the account; a success clears the counter.',
+    icon: 'lock',
+  },
+  {
+    title: 'TLS verified',
+    body: 'LDAPS and HTTPS connectors verify the peer certificate; an uploaded CA is used for private CAs, and an untrusted certificate fails the test rather than being ignored.',
+    icon: 'shield',
+  },
+  {
+    title: 'No telemetry',
+    body: 'Nothing phones home. The only outbound traffic is what you configure: LDAP/LDAPS to the directory, HTTPS to Graph or a Web API, SMTP to your relay.',
+    icon:'signal-off',
+  },
+];
+
+const deployment = [
+  ['Serve over HTTPS and set `SIA_ENV=production`', 'The session cookie gets the `Secure` flag and the dev bootstrap admin is disabled.'],
+  ['Set `SIA_SECRET_KEY` to a long random value', 'It signs sessions; losing it invalidates every session.'],
+  ['Keep `SIA_ALLOW_PRIVATE_URLS` unset', 'A user who can configure a source could otherwise reach internal addresses.'],
+  ['Use a read-only service account', 'The connector only needs bind and search; a write-capable account is a blast radius you do not need.'],
+  ['Back up the data volume', 'The database, uploaded source files and the audit chain live in one volume.'],
+  ['Run `./scripts/smoke.sh` after an upgrade', 'A 20-check end-to-end pass against the running instance.'],
+];
+
+const notYet = [
+  ['Secrets encrypted at rest', 'Connector secrets are stored in the database volume. Protect the volume; encryption at rest is in the 1.0.0 hardening pass.'],
+  ['SAML single sign-on', 'Single sign-on is Microsoft Entra ID (OIDC) today; directory users can use pass-through authentication.'],
+  ['Multi-instance / HA', 'The scheduler runs in-process. Run one instance; multi-process operation is a 1.0.0 target.'],
+  ['Postgres under concurrency', 'SQLite is the default and Postgres is available; Postgres parity for the audit chain under parallel writers is being hardened for 1.0.0.'],
+];
+---
+
+<Base
+  title={`Security — ${SITE_NAME}`}
+  description="What Simplified-IAM does by default — write-only secrets, httpOnly session cookies, RBAC on every route, a hash-chained audit log, an SSRF guard, lockout — and an honest list of what is not built yet."
+  path="/security"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Security</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        The defaults are the product
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        Security defaults in Simplified-IAM are not options you find in a settings page; they are
+        how the app works. This page is what an auditor will ask about, the deployment choices
+        that make it stronger, and the things that are not built yet.
+      </p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <a href={docsHref('admin', 'security')} class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300">
+          Security hardening in the docs <Icon name="arrow" class="h-3.5 w-3.5" />
+        </a>
+        <a href={`${REPO_URL}/blob/main/docs/SPEC.md`} class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300">
+          The specification <Icon name="arrow" class="h-3.5 w-3.5" />
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <Section
+    id="by-default"
+    eyebrow="By default"
+    title="Eight things that are not settings"
+    intro="Each one is enforced in code and has a test behind it. Where a behaviour depends on a deployment choice, the table below says so."
+  >
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        defaults.map((item) => (
+          <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+            <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              <Icon name={item.icon} class="h-5 w-5" />
+            </span>
+            <h3 class="text-[15px] font-semibold text-fg">{item.title}</h3>
+            <p class="prose-site text-sm leading-relaxed text-fg-muted" set:html={item.body} />
+          </div>
+        ))
+      }
+    </div>
+  </Section>
+
+  <Section
+    id="audit-chain"
+    eyebrow="The audit chain"
+    title="A log that detects its own tampering"
+    intro="Every write appends an entry whose hash covers the previous entry's hash and its own canonical payload. Change any row and every hash after it stops matching."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
+      <div>
+        <pre class="overflow-x-auto rounded-lg border border-line bg-surface-sunken p-4 font-mono text-[12px] leading-relaxed text-fg dark:bg-surface"><code>hash = sha256(prev_hash + canonical_json(entry))</code></pre>
+        <ul class="prose-site mt-4 space-y-2 text-sm text-fg-muted">
+          <li>Appended in the <strong>same transaction</strong> as the write it records.</li>
+          <li>The chain head is claimed with a compare-and-swap before insert, so parallel writers cannot fork it.</li>
+          <li><strong>Verify chain</strong> recomputes from the first entry and reports how many it checked.</li>
+          <li>Export to CSV for the auditor; the auditor role can read everything and change nothing.</li>
+        </ul>
+      </div>
+      <ScreenshotFrame
+        src={verifyShot}
+        alt="The Audit Log after Verify chain, with the banner reporting the number of entries checked"
+        widths={[480, 768, 1100]}
+        sizes="(min-width: 1024px) 520px, 100vw"
+        caption="Verify chain in the Audit Log"
+      />
+    </div>
+  </Section>
+
+  <Section
+    id="deployment"
+    eyebrow="Deployment checklist"
+    title="Six choices that make it stronger"
+    intro="None of these are required to run. All of them are what we would do before pointing it at production directories."
+  >
+    <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
+          <tr>
+            <th scope="col" class="px-5 py-3 font-semibold">Choice</th>
+            <th scope="col" class="px-5 py-3 font-semibold">Why</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {
+            deployment.map(([choice, why]) => (
+              <tr>
+                <td class="prose-site px-5 py-3 align-top font-medium text-fg" set:html={choice} />
+                <td class="prose-site px-5 py-3 align-top text-fg-muted" set:html={why} />
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </Section>
+
+  <Section
+    id="not-yet"
+    eyebrow="Not built yet"
+    title="What we will not claim"
+    intro="A security page that only lists the good parts is marketing. These are the gaps we know about, and where each one sits on the roadmap."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
+          <tr>
+            <th scope="col" class="px-5 py-3 font-semibold">Gap</th>
+            <th scope="col" class="px-5 py-3 font-semibold">Honest state</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {
+            notYet.map(([gap, state]) => (
+              <tr>
+                <td class="px-5 py-3 align-top font-medium text-fg">{gap}</td>
+                <td class="px-5 py-3 align-top text-fg-muted">{state}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 text-[13px] text-fg-faint">
+      Found something that belongs on this list? Open an issue —
+      <a href={`${REPO_URL}/issues`} class="underline decoration-line-strong underline-offset-4 hover:text-fg">{REPO_URL.replace('https://', '')}/issues</a>.
+    </p>
+  </Section>
+
+  <Section
+    id="reporting"
+    eyebrow="Reporting"
+    title="Report a vulnerability"
+    intro="Please do not open a public issue for a security problem."
+  >
+    <div class="prose-site max-w-2xl rounded-card border border-line bg-surface p-6 text-sm leading-relaxed text-fg-muted shadow-card">
+      <p>
+        Use GitHub's private vulnerability reporting on the repository
+        (<a href={`${REPO_URL}/security/advisories/new`} class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300">Report a vulnerability</a>).
+        You will get an acknowledgement within a few days and a fix or a documented decision in a
+        release. There is no bug bounty programme; the thanks are sincere and public unless you
+        prefer otherwise.
+      </p>
+    </div>
+  </Section>
+
+  <CallToAction
+    title="Read the code before you trust it"
+    body="Every claim on this page maps to a file in the repository. The security hardening page in the docs links to each one."
+  />
+</Base>

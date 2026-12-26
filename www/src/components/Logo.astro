@@ -1,0 +1,35 @@
+---
+/** The docs site's own logo files, so the brand is pixel-identical. */
+interface Props {
+  class?: string;
+  href?: string | null;
+}
+
+const { class: className = 'h-9', href = '/' } = Astro.props;
+const Tag = href ? 'a' : 'span';
+---
+
+<Tag
+  href={href ?? undefined}
+  aria-label={href ? 'Simplified-IAM home' : undefined}
+  class="inline-flex shrink-0 items-center"
+>
+  <img
+    src="/logo-light.svg"
+    alt="Simplified-IAM"
+    width="200"
+    height="40"
+    class="dark:hidden {className}"
+    loading="eager"
+    decoding="async"
+  />
+  <img
+    src="/logo-dark.svg"
+    alt="Simplified-IAM"
+    width="200"
+    height="40"
+    class="hidden dark:block {className}"
+    loading="eager"
+    decoding="async"
+  />
+</Tag>

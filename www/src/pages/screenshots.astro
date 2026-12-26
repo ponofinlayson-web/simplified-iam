@@ -1,0 +1,152 @@
+---
+import Base from '../layouts/Base.astro';
+import Section from '../components/Section.astro';
+import CallToAction from '../components/CallToAction.astro';
+import { Image } from 'astro:assets';
+import { SITE_NAME } from '../data/site';
+import captions from '../content/screenshot-captions.json';
+
+const images = import.meta.glob<{ default: ImageMetadata }>(
+  '../assets/screenshots/*.{png,jpg,jpeg,webp}',
+  { eager: true },
+);
+
+interface Group {
+  id: string;
+  title: string;
+  intro: string;
+  /** Inclusive numeric ranges (the leading number of the file name). */
+  ranges: [number, number][];
+}
+
+const groups: Group[] = [
+  {
+    id: 'core',
+    title: 'Sign-in, dashboard and sources',
+    intro: 'The first ten minutes: first boot, the dashboard, the five-step source wizard and the identity list.',
+    ranges: [[1, 18], [58, 59]],
+  },
+  {
+    id: 'ldap',
+    title: 'LDAP / Active Directory',
+    intro: 'Plain LDAP, StartTLS and LDAPS sources, identity profiles and pass-through authentication.',
+    ranges: [[20, 30]],
+  },
+  {
+    id: 'entra',
+    title: 'Microsoft Entra ID and single sign-on',
+    intro: 'The Graph connector and the OIDC sign-in flow, end to end.',
+    ranges: [[31, 41]],
+  },
+  {
+    id: 'webapi',
+    title: 'Web API connector',
+    intro: 'Any JSON API: authentication, pagination, record path and the preview before saving.',
+    ranges: [[42, 48]],
+  },
+  {
+    id: 'campaigns',
+    title: 'Certification campaigns',
+    intro: 'Estimate, generate, review, decide with a reason, complete — and the audit entry that proves it.',
+    ranges: [[50, 57]],
+  },
+  {
+    id: 'catalog',
+    title: 'Role catalog',
+    intro: 'Ten vendors, 250 roles, the privileged flag and where it comes from.',
+    ranges: [[60, 66], [160, 165]],
+  },
+  {
+    id: 'email',
+    title: 'Email and notifications',
+    intro: 'SMTP presets, templates, a test connection, the delivery log and the bell.',
+    ranges: [[70, 77]],
+  },
+  {
+    id: 'routing',
+    title: 'Precedence, routing, requests and remediation',
+    intro: 'Authoritative order, who receives what, approvals and overrides, and the tasks that close the loop.',
+    ranges: [[80, 94], [100, 111]],
+  },
+];
+
+const entries = Object.entries(captions)
+  .map(([file, caption]) => {
+    const n = Number.parseInt(file, 10);
+    const group = groups.find((g) => g.ranges.some(([lo, hi]) => n >= lo && n <= hi));
+    return { file, caption, n, group: group?.id ?? null, image: images[`../assets/screenshots/${file}`]?.default };
+  })
+  .filter((entry) => entry.group && entry.image)
+  .sort((a, b) => a.file.localeCompare(b.file, 'en', { numeric: true }));
+
+const uncategorised = Object.keys(captions).length - entries.length;
+const total = entries.length;
+---
+
+<Base
+  title={`Screenshots — ${SITE_NAME}`}
+  description="Every screen in Simplified-IAM, captured from the running demo stack at 1440 × 900: sources, identities, campaigns, the role catalog, email, routing, requests, remediation and the audit log."
+  path="/screenshots"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Screenshots</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        Every page, from the running product
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        {total} screens captured with Playwright at 1440 × 900 from the demo stack, with the caption
+        the documentation uses for each one. Nothing is a mock-up: if a page is shown, it exists in
+        the release.
+      </p>
+      <nav aria-label="Screenshot groups" class="mt-6 flex flex-wrap gap-2">
+        {
+          groups.map((group) => (
+            <a
+              href={`#${group.id}`}
+              class="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+            >
+              {group.title}
+            </a>
+          ))
+        }
+      </nav>
+    </div>
+  </section>
+
+  {
+    groups.map((group) => {
+      const items = entries.filter((entry) => entry.group === group.id);
+      return (
+        <Section id={group.id} eyebrow={group.title} title={group.title} intro={group.intro} class="border-b border-line last:border-b-0">
+          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((entry) => (
+              <figure class="flex flex-col gap-2">
+                <a href={entry.image!.src} class="block overflow-hidden rounded-lg border border-line bg-surface shadow-card transition-shadow hover:shadow-frame" data-lightbox>
+                  <Image
+                    src={entry.image!}
+                    alt={entry.caption}
+                    width={640}
+                    widths={[320, 480, 640]}
+                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    format="png"
+                    loading="lazy"
+                    decoding="async"
+                    class="block h-auto w-full"
+                  />
+                </a>
+                <figcaption class="text-[13px] leading-relaxed text-fg-muted">
+                  <span class="font-mono text-[11px] text-fg-faint">{entry.file}</span>
+                  <span class="sr-only">: </span>
+                  {entry.caption}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </Section>
+      );
+    })
+  }
+
+  <CallToAction />
+</Base>

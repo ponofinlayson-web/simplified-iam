@@ -1,0 +1,34 @@
+{
+  "name": "simplified-iam-www",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Marketing site for Simplified-IAM: Astro + Tailwind CSS v4, static, Cloudflare Pages-ready.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check && node scripts/check-generated.mjs",
+    "lint": "prettier --check .",
+    "lint:fix": "prettier --write .",
+    "test": "node scripts/check-generated.mjs"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "4.3.14",
+    "@astrojs/sitemap": "3.6.1",
+    "@fontsource-variable/inter": "6.0.0",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "5.18.2",
+    "tailwindcss": "4.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "prettier": "3.10.3",
+    "prettier-plugin-astro": "1.1.2",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

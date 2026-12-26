@@ -1,0 +1,165 @@
+---
+import Base from '../layouts/Base.astro';
+import Section from '../components/Section.astro';
+import Button from '../components/Button.astro';
+import Icon from '../components/Icon.astro';
+import CallToAction from '../components/CallToAction.astro';
+import { SITE_NAME, REPO_URL } from '../data/site';
+import { docsHref } from '../lib/content';
+
+const ways = [
+  {
+    icon: 'check',
+    title: 'Report a bug',
+    body: 'What you did, what happened, what you expected, the version (Settings page or /api/health), the deployment (SQLite or Postgres, which overlays) and the log lines around the moment. A minimal reproduction is worth more than a long description.',
+    href: `${REPO_URL}/issues`,
+    cta: 'Open an issue',
+  },
+  {
+    icon: 'route',
+    title: 'Request a feature',
+    body: 'Say who needs it and what they are trying to accomplish. Simplified-IAM is deliberately small; a request that fits the existing model — a source, an identity, a campaign, a request — is far more likely to be accepted than one that needs a new concept.',
+    href: `${REPO_URL}/issues`,
+    cta: 'Propose it',
+  },
+  {
+    icon: 'code',
+    title: 'Send a pull request',
+    body: 'Fork, branch, make the change, run the gates (pytest, ruff, the frontend build, the smoke). Read the definition of done first: every phase and PR is held to the same bar, and tests are not optional.',
+    href: docsHref('contributing', 'definition-of-done'),
+    cta: 'Definition of done',
+  },
+  {
+    icon: 'book',
+    title: 'Improve the docs',
+    body: 'The documentation is Markdown in docs/site and builds with Mintlify. If a page confused you, that is a bug in the page — say so, or fix it. Docs changes are reviewed like code.',
+    href: docsHref('contributing', 'docs-site'),
+    cta: 'Docs site guide',
+  },
+  {
+    icon: 'globe',
+    title: 'Add a connector or a vendor',
+    body: 'The Web API connector covers most JSON APIs without code. A new native connector or a new vendor in the role catalog starts with an issue: which system, which read-only permission, which entitlement types.',
+    href: `${REPO_URL}/issues`,
+    cta: 'Start the conversation',
+  },
+  {
+    icon: 'shield',
+    title: 'Report a vulnerability',
+    body: 'Please not in a public issue. Use GitHub private vulnerability reporting on the repository; you will get an acknowledgement and a fix or a documented decision in a release.',
+    href: `${REPO_URL}/security/advisories/new`,
+    cta: 'Report privately',
+  },
+];
+
+const rules = [
+  ['Clean-room', 'No code, text or assets from SailPoint, Okta, Saviynt or any other IAM product. Concepts, not implementations.'],
+  ['Read-only connectors', 'A connector that can write to a directory is out of scope for 1.x. Proposals that need write-back will be declined, kindly.'],
+  ['Spec is law', 'docs/SPEC.md is the contract. A change that contradicts it needs to change the spec first, in the same PR.'],
+  ['Verification before claims', 'No "should work". Tests run, output pasted, build green. The gates exist so the claims can be trusted.'],
+  ['Stay in your lane', 'This repository is stand-alone. Nothing imports from a sibling project, and the shared host rule applies to every contributor.'],
+];
+---
+
+<Base
+  title={`Contribute — ${SITE_NAME}`}
+  description="How to contribute to Simplified-IAM: report a bug, request a feature, send a pull request, improve the docs, add a connector or a vendor, or report a vulnerability privately."
+  path="/community"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Contribute</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        A small project that reads its issues
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        Simplified-IAM is MIT and built in the open. The fastest way to get something is to
+        describe the problem in a way that someone can reproduce — and the second fastest is to
+        send the pull request. Both are welcome.
+      </p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <Button href={`${REPO_URL}/issues`} size="lg">Open an issue</Button>
+        <Button href={`${REPO_URL}/discussions`} variant="secondary" size="lg">Discussions</Button>
+      </div>
+    </div>
+  </section>
+
+  <Section
+    id="ways"
+    eyebrow="Ways to help"
+    title="Six doors, all open"
+    intro="Pick the one that matches what you noticed."
+  >
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        ways.map((way) => (
+          <div class="flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card">
+            <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              <Icon name={way.icon} class="h-5 w-5" />
+            </span>
+            <h3 class="text-[15px] font-semibold text-fg">{way.title}</h3>
+            <p class="text-sm leading-relaxed text-fg-muted">{way.body}</p>
+            <a href={way.href} class="mt-auto inline-flex items-center gap-1.5 pt-1 text-[13px] font-medium text-brand-600 dark:text-brand-300">
+              {way.cta}
+              <Icon name="arrow" class="h-3.5 w-3.5" />
+            </a>
+          </div>
+        ))
+      }
+    </div>
+  </Section>
+
+  <Section
+    id="rules"
+    eyebrow="House rules"
+    title="What every change is measured against"
+    intro="These are the project's non-negotiables. They are in the repository's working rules and they apply to the marketing site too."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
+          <tr>
+            <th scope="col" class="px-5 py-3 font-semibold">Rule</th>
+            <th scope="col" class="px-5 py-3 font-semibold">What it means</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {
+            rules.map(([rule, meaning]) => (
+              <tr>
+                <td class="px-5 py-3 align-top font-medium text-fg">{rule}</td>
+                <td class="px-5 py-3 align-top text-fg-muted">{meaning}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <Button href={docsHref('contributing', 'reporting-issues')} variant="secondary">Reporting issues <Icon name="arrow" class="h-4 w-4" /></Button>
+      <Button href={docsHref('contributing', 'development')} variant="secondary">Development setup <Icon name="arrow" class="h-4 w-4" /></Button>
+      <Button href={docsHref('contributing', 'gates')} variant="secondary">The gates <Icon name="arrow" class="h-4 w-4" /></Button>
+    </div>
+  </Section>
+
+  <Section
+    id="gates"
+    eyebrow="Before you push"
+    title="The gates, in one place"
+    intro="Run these from the repository root. The definition of done lists them per phase; this is the short version."
+  >
+    <pre class="overflow-x-auto rounded-lg border border-line bg-surface-sunken p-4 font-mono text-[12px] leading-relaxed text-fg shadow-card dark:bg-surface"><code>{`cd backend && uv sync && uv run pytest
+cd backend && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts
+cd frontend && npm install && npm run build
+cd www && npm install && npm run check && npm run build
+
+docker compose up -d --build
+./scripts/smoke.sh`}</code></pre>
+  </Section>
+
+  <CallToAction
+    title="Start with the quickstart"
+    body="The best bug reports come from someone who has run the loop. Ten minutes on sample data, then you will know exactly which page to point at."
+  />
+</Base>

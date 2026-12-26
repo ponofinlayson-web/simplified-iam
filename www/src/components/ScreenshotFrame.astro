@@ -1,0 +1,82 @@
+---
+import { Image } from 'astro:assets';
+
+/**
+ * Browser chrome around a product screenshot. The image goes through astro:assets, so the caller
+ * chooses the width and the build emits an optimised image (webp, or png when small text must stay
+ * pixel-crisp).
+ */
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  class?: string;
+  width?: number;
+  widths?: number[];
+  sizes?: string;
+  priority?: boolean;
+  caption?: string;
+  url?: string | null;
+}
+
+const {
+  src,
+  alt,
+  class: className = '',
+  width = 1440,
+  widths,
+  sizes = '(min-width: 1024px) 976px, 100vw',
+  priority = false,
+  caption,
+  url = 'localhost:8095',
+} = Astro.props;
+
+const format = src.src.endsWith('.png') ? 'png' : 'webp';
+---
+
+<figure class={['group relative', className].join(' ').trim()}>
+  <div
+    class="overflow-hidden rounded-xl border border-line-strong/70 bg-surface shadow-frame dark:border-line-strong"
+  >
+    <div
+      class="flex items-center gap-2 border-b border-line bg-surface-sunken px-3 py-2 dark:bg-surface-subtle"
+    >
+      <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-slate-400/70 dark:bg-slate-500"></span>
+      <span
+        class="ml-2 hidden min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-surface px-2.5 py-1 font-mono text-[11px] text-fg-faint sm:flex dark:bg-surface-sunken"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+          class="h-3 w-3 shrink-0"
+        >
+          <path d="M5 12h14M13 6l6 6-6 6"></path>
+        </svg>
+        <span class="truncate">{url}</span>
+      </span>
+    </div>
+    <div class="relative">
+      <Image
+        src={src}
+        alt={alt}
+        width={width}
+        widths={widths}
+        sizes={sizes}
+        format={format}
+        quality={format === 'webp' ? 90 : undefined}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        class="block h-auto w-full"
+      />
+    </div>
+  </div>
+  {
+    caption && (
+      <figcaption class="mt-2.5 text-center text-[13px] text-fg-muted">{caption}</figcaption>
+    )
+  }
+</figure>

@@ -1,0 +1,113 @@
+---
+import Base from '../layouts/Base.astro';
+import Badge from '../components/Badge.astro';
+import CallToAction from '../components/CallToAction.astro';
+import changelog from '../content/changelog.json';
+import { SITE_NAME, REPO_URL, VERSION } from '../data/site';
+
+const entries = changelog.entries;
+
+function formatDate(iso: string | null): string {
+  if (!iso) return 'Unreleased';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** Inline markdown that the changelog uses: **bold**, `code`, [text](href). */
+function inline(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+
+const totalItems = entries.reduce(
+  (n, e) => n + e.sections.reduce((m, s) => m + s.items.length, 0),
+  0,
+);
+---
+
+<Base
+  title={`Changelog — ${SITE_NAME}`}
+  description="Every Simplified-IAM release with its notes, generated from the repository's CHANGELOG.md: what was added, fixed and verified in each version."
+  path="/changelog"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Changelog</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        Every release, in its own words
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        This page is generated from <code class="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[13px] dark:bg-surface-subtle">CHANGELOG.md</code>
+        in the repository and fails CI when it is stale, so what you read here is what the
+        release notes say. The current release is v{VERSION}; {entries.length} versions and
+        {totalItems} notes are below.
+      </p>
+      <p class="mt-4 text-[13px] text-fg-faint">
+        <a href={`${REPO_URL}/blob/main/CHANGELOG.md`} class="underline decoration-line-strong underline-offset-4 hover:text-fg">
+          Read the raw file on GitHub
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+    <ol class="relative space-y-10 border-l border-line pl-6 sm:pl-8">
+      {
+        entries.map((entry, index) => (
+          <li id={entry.version} class="relative scroll-mt-20">
+            <span
+              class={[
+                'absolute top-1.5 -left-[31px] h-3 w-3 rounded-full ring-4 sm:-left-[35px]',
+                index === 0
+                  ? 'bg-brand-600 ring-brand-600/15'
+                  : 'bg-slate-300 ring-slate-300/20 dark:bg-slate-600 dark:ring-slate-600/20',
+              ]
+                .join(' ')
+                .trim()}
+            />
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 class="font-mono text-xl font-semibold text-fg">{entry.version}</h2>
+              <time datetime={entry.date ?? undefined} class="text-sm text-fg-muted">
+                {formatDate(entry.date)}
+              </time>
+              {index === 0 && <Badge tone="brand">Latest</Badge>}
+            </div>
+
+            {entry.sections.map((section) => (
+              <div class="mt-5">
+                <h3 class="text-xs font-semibold tracking-wide text-fg uppercase">{section.title}</h3>
+                <ul class="mt-2 space-y-1.5">
+                  {section.items.map((item) => (
+                    <li class="prose-site flex gap-2.5 text-sm leading-relaxed text-fg-muted">
+                      <span class="mt-2 h-1 w-1 shrink-0 rounded-full bg-fg-faint" aria-hidden="true" />
+                      <span>
+                        {item.title && <strong class="font-semibold text-fg" set:html={inline(item.title)} />}
+                        {item.title && item.text && ' '}
+                        <span set:html={inline(item.text)} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+
+  <CallToAction
+    title="Upgrade is one command"
+    body="Migrations run at boot. Back up the volume, pull, and run docker compose up -d --build again with the same -f files you started with."
+  />
+</Base>

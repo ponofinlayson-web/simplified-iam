@@ -1,0 +1,31 @@
+---
+interface Props {
+  class?: string;
+  href?: string | null;
+  title?: string;
+}
+
+const { class: className = '', href, title } = Astro.props;
+const base =
+  'group flex flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-card transition-colors';
+const interactive = href
+  ? 'hover:border-brand-300 hover:shadow-frame dark:hover:border-brand-700'
+  : '';
+const classes = [base, interactive, className].join(' ').trim();
+---
+
+{
+  href ? (
+    <a href={href} class={classes}>
+      {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
+      <slot />
+    </a>
+  ) : (
+    <div class={classes}>
+      {title && <h3 class="text-[15px] font-semibold text-fg">{title}</h3>}
+      <div class="contents">
+        <slot />
+      </div>
+    </div>
+  )
+}

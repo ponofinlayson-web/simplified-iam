@@ -1,0 +1,28 @@
+---
+interface Props {
+  tone?: 'neutral' | 'brand' | 'success' | 'amber';
+  class?: string;
+}
+
+const { tone = 'neutral', class: className = '' } = Astro.props;
+
+const tones: Record<string, string> = {
+  neutral: 'border-line bg-surface-sunken text-fg-soft',
+  brand: 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300',
+  success:
+    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300',
+  amber: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300',
+};
+---
+
+<span
+  class={[
+    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tracking-wide whitespace-nowrap',
+    tones[tone] ?? tones.neutral!,
+    className,
+  ]
+    .join(' ')
+    .trim()}
+>
+  <slot />
+</span>

@@ -1,0 +1,5 @@
+dist
+.astro
+node_modules
+src/content/changelog.json
+package-lock.json

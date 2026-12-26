@@ -1,0 +1,110 @@
+---
+import Base from '../layouts/Base.astro';
+import Section from '../components/Section.astro';
+import CallToAction from '../components/CallToAction.astro';
+import { SITE_NAME, REPO_URL } from '../data/site';
+---
+
+<Base
+  title={`Privacy — ${SITE_NAME}`}
+  description="The Simplified-IAM website sets no cookies, loads no analytics and makes no third-party requests. The product itself has no telemetry. What little this site stores (your theme choice) and why."
+  path="/privacy"
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Privacy</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        No cookies, no analytics, no third parties
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        This page is short because there is little to say. It covers this website and, separately,
+        the product — because the two are different things and both respect you.
+      </p>
+      <p class="mt-3 font-mono text-xs text-fg-faint">Last updated: 26 December 2026</p>
+    </div>
+  </section>
+
+  <Section id="website" eyebrow="This website" title="A static site" intro="Built with Astro, hosted as static files. Nothing runs on the server beyond serving them.">
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Cookies</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          None. No cookie banner, because there are no cookies to consent to.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Local storage</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          One key, <code class="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[12px]">sia-theme</code>,
+          holds your light / dark choice so it survives a reload. It never leaves your browser and
+          is not read by anything else.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Analytics and tracking</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          None. No page-view beacons, no session replay, no A/B tags, no fingerprinting.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Third-party requests</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          None. The font, the icons and every screenshot are served from this site; nothing is
+          loaded from a CDN.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Server logs</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          The host's web server keeps standard access logs (IP address, request path, user agent,
+          time) for as long as the host retains them, to answer abuse and operational questions.
+          They are not used for analytics and are not shared.
+        </p>
+      </div>
+      <div class="rounded-card border border-line bg-surface p-5 shadow-card">
+        <h3 class="text-[15px] font-semibold text-fg">Links out</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
+          Links to GitHub leave this site and are subject to GitHub's own policy. We do not add
+          tracking parameters.
+        </p>
+      </div>
+    </div>
+  </Section>
+
+  <Section
+    id="product"
+    eyebrow="The product"
+    title="No telemetry, by design"
+    intro="Simplified-IAM is self-hosted. There is no vendor to send data to."
+    class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
+  >
+    <div class="prose-site max-w-2xl space-y-3 text-sm leading-relaxed text-fg-muted">
+      <p>
+        The application runs on your server and stores everything — identities, accounts,
+        entitlements, the audit chain — in its own database volume. It makes no telemetry,
+        usage-reporting or licence-check calls.
+      </p>
+      <p>
+        The only outbound traffic is what you configure: LDAP or LDAPS to your directory, HTTPS to
+        Microsoft Graph or a Web API you named, and SMTP to your relay. Each of those destinations
+        is one you typed in.
+      </p>
+      <p>
+        Personal data in the product (names, emails, department, manager) is your data under your
+        lawful basis; the documentation covers what is collected from each source and how to
+        delete it. Export and retention are yours to operate.
+      </p>
+    </div>
+  </Section>
+
+  <Section id="contact" eyebrow="Contact" title="Questions about this page">
+    <p class="max-w-2xl text-sm leading-relaxed text-fg-muted">
+      Open an issue at
+      <a href={`${REPO_URL}/issues`} class="text-brand-600 underline decoration-line-strong underline-offset-4 dark:text-brand-300">{REPO_URL.replace('https://', '')}/issues</a>
+      or use GitHub's private vulnerability reporting for anything sensitive. There is no data
+      protection officer, because there is no data to protect beyond the access logs above.
+    </p>
+  </Section>
+
+  <CallToAction />
+</Base>

@@ -1,0 +1,1485 @@
+{
+  "generatedFrom": "CHANGELOG.md",
+  "entries": [
+    {
+      "version": "Unreleased",
+      "date": null,
+      "sections": [
+        {
+          "title": "Documentation site (Mintlify) and continuous integration",
+          "items": [
+            {
+              "title": "Public documentation site under `docs/site/`",
+              "text": "(Mintlify) — 64 pages: Introduction with"
+            },
+            {
+              "title": null,
+              "text": "role-based entry points (administrator, reviewer/approver, requester, auditor) and \"I want to…\" task cards, Concepts, Feature tour, Roadmap, Licence; Getting started (requirements, install, first boot, 10-minute quickstart, configuration, upgrade, backup); Sources and connectors (wizard, delimited file, LDAP / Active Directory, Microsoft Entra ID, Web API, test & sync, troubleshooting); Identities (correlation, authoritative profiles, accounts & entitlements); Governance (access model, campaigns, reviewing, completion & overrides, remediation, access requests); Role catalog (vendors & enablement, native roles, linking, refresh, access profiles); Email and notifications (SMTP settings, templates, policies, delivery log); Administration (users & roles, settings, audit log, scheduler, security, troubleshooting); Reference; and a Contributing guide. One page per role. Every UI page follows one template (purpose → prerequisites → Steps with the real UI labels → screenshot in a `Frame` → pitfalls → related) and all 106 feature screenshots are captioned and reachable from the screenshot index."
+            },
+            {
+              "title": "Generated reference — no hand-typed tables that drift.",
+              "text": "`scripts/gen_docs_reference.py`"
+            },
+            {
+              "title": null,
+              "text": "emits `reference/env-vars.mdx` (every `Settings` field cross-checked with `.env.example`), `reference/screenshots.mdx` (every file in `docs/screenshots/` with its caption), `reference/rbac.mdx` (every API operation with the roles its dependencies require) and `openapi.json` (the REST API tab). It fails when a setting has no description or a screenshot has no caption. `backend/tests/test_docs_reference.py` regenerates into a temp dir and asserts the committed files are identical, so a later phase that adds a setting fails CI until the docs are regenerated."
+            },
+            {
+              "title": "`scripts/check_docs_site.py`",
+              "text": "crawls the running site: every navigation page 200 and not the"
+            },
+            {
+              "title": null,
+              "text": "not-found shell, every image loaded (`naturalWidth > 0`), the internal engineering documents 404, and a full-page screenshot of every page (dark mode for the landing pages) written outside the repository. Exit non-zero on anything broken."
+            },
+            {
+              "title": "`.github/workflows/ci.yml`",
+              "text": "`backend` (uv sync, pytest, ruff check, ruff format --check),"
+            },
+            {
+              "title": null,
+              "text": "`frontend` (npm ci, `npm run build`) and `docs` (regeneration check + test) on push to `main` and on pull requests. README gains a Documentation section and the CI badge."
+            },
+            {
+              "title": "Internal documents never publish",
+              "text": "`docs/briefs/`, `docs/research/`, `docs/adr/`,"
+            },
+            {
+              "title": null,
+              "text": "`docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content root and are listed in `docs/site/.mintignore`."
+            }
+          ]
+        },
+        {
+          "title": "Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)",
+          "items": [
+            {
+              "title": "Five more vendors in the shipped role catalog",
+              "text": "Atlassian cloud administration (6 roles),"
+            },
+            {
+              "title": null,
+              "text": "GitLab (8), Datadog (4), Zendesk Support (6) and AWS IAM job functions (11) join the Phase F five, 250 roles in all, each from the vendor's official documentation with fetch dates and licence notes in the data README. Zoom was replaced by AWS: its help center serves only a JavaScript shell, so its role list cannot be quoted without inventing it. The loader now discovers every `*.json` file, so adding a vendor is adding a file (`schema_version` stays 1)."
+            },
+            {
+              "title": "Per-vendor enablement",
+              "text": "`CatalogVendor.enabled`, seeded from the file's"
+            },
+            {
+              "title": null,
+              "text": "`enabled_by_default` on first sight only (the five new vendors ship disabled) and never changed by a reload. Admins enable a vendor from **Available vendors** (confirmation with the role and privileged counts; the roles are imported and naming-pattern suggestions run for that vendor) and can disable any vendor again. A disabled vendor is excluded from every active surface — role lists and detail, suggestions, auto-link, link creation, link summaries, access-profile pickers, reviewer badges, the dashboard KPI and the CSV export — through one query predicate, so no re-sync is needed and nothing is deleted: links, overrides and custom roles return unchanged on re-enable. Privileged inheritance is computed at read time (`effective_privileged`): an entitlement whose privilege rested only on a dormant link keeps its stored flag and shows an amber **dormant** badge. `PATCH /api/catalog/vendors/{code}` (admin; 403 otherwise; idempotent) audits `catalog.vendor_enabled {vendor, roles, privileged, links_created}` and `catalog.vendor_disabled {vendor, roles, dormant_links}`. Non-admins see the state and a hint. Migration `0009_catalog_enablement.py`."
+            },
+            {
+              "title": "Custom roles",
+              "text": "admins define roles inside an enabled vendor with the native-role attributes"
+            },
+            {
+              "title": null,
+              "text": "(name; key generated from the name and editable, unique per vendor; description, summary, category, tier, default, source URL, key/value attributes) and the same explainable privileged flag: a privileged custom role requires a reason (422), `privileged_basis = \"custom\"`. `POST /api/catalog/vendors/{code}/roles`, `PUT` / `DELETE /api/catalog/roles/{id}` (custom only; shipped roles answer 403 `native_role_read_only`), 409 on a duplicate key or name. Custom roles carry `origin = \"custom\"`, a violet **Custom** badge, **Edit** and **Delete** (an in-app confirmation that shows the linked-entitlement count; links are removed, privileged flags kept). The loader never overwrites or retires a custom role. Audited as `catalog.custom_role_created / _updated / _deleted`. Every role payload and the CSV export carry `origin`."
+            },
+            {
+              "title": null,
+              "text": "The role list and drawer label tiers **Tier 0 · owner / Tier 1 · admin / Tier 2 · member** over"
+            },
+            {
+              "title": null,
+              "text": "the unchanged stored vocabulary; vendor toggles and the custom-role delete use in-app modals."
+            },
+            {
+              "title": null,
+              "text": "Host-review fixes: the enabled-vendor tile is three stacked rows again (name + docs icon, one-line"
+            },
+            {
+              "title": null,
+              "text": "stats, badge + actions) in a content-width grid, so \"Datadog · Observability platform\" never truncates at 1440 or 1280 px; tier badges, the \"Linked by\" header and list-row privileged pills no longer wrap. The list-row pill caps at 22rem (14rem below 1400 px, because a table cell's min-content is its pill's cap) and role names stay on one line, so every column — Linked included — is in view at both widths. `phase_f2_screenshots.py` asserts tile and table geometry."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_catalog2_smoke.py` (64 live checks against a running instance) and"
+            },
+            {
+              "title": null,
+              "text": "`scripts/phase_f2_screenshots.py` (walkthrough, screenshots 160–165)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Host-verification fixes for 0.8.0."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": "Identity attributes from multi-valued directory attributes",
+              "text": "are one clean scalar. A profile"
+            },
+            {
+              "title": null,
+              "text": "column mapped from an LDAP attribute the connector stored as a list (`mail`, `department`, `title`, `manager`, …) used to land as the Python list repr (`\"['jdoe@corp.example.com']\"`) on the identity and in correlation keys. Values are normalised to the first non-empty string before any transform, `manager` is read from the stored attributes when the typed field is empty, and the LDAP connector passes `manager` through. On boot, identities that already hold a list repr are recomputed from their accounts once (values a recompute cannot reach are unwrapped to the first element; a value that merely contains `['` is left alone)."
+            },
+            {
+              "title": "`{recipient_name}`",
+              "text": "in notification templates is rendered per recipient (identity display"
+            },
+            {
+              "title": null,
+              "text": "name → username → email; user display name → username → email; `there` as a neutral fallback). Administrators on the fallback/escalation path were greeted with the assignee's name and the self-approval-override mail said \"Hello ,\". The **first occurrence** of an event (task opened, reassignment, sync-verified outcome) is rendered the same way — found on the host after the first 0.8.1 build, where only the reminders carried the name."
+            },
+            {
+              "title": "Notification policies are listed by their readable names.",
+              "text": "Two seeded policies (removal"
+            },
+            {
+              "title": null,
+              "text": "detected by sync, access still present) had no label, so the policies tab showed their raw event keys (`remediation_detected`, `remediation_still_present`). Every event the app emits now has a label and a test keeps it that way."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-25",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase H run 1 — Governance: authoritative precedence, routing of revokes to technicians, reviewer independence, and notification policies with strong seeded defaults."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": "Authoritative precedence",
+              "text": "(`Identities → Precedence`): an ordered list of the authoritative"
+            },
+            {
+              "title": null,
+              "text": "sources, edited by drag-and-drop with a live impact preview (`POST /api/identities/precedence/ preview`); **Apply order** saves and recomputes every affected identity in one step. Strict top-wins: the top authoritative source that has the identity supplies *all* attributes. Every identity carries an `attribute_source` (provenance card on the detail page); a manager set by hand is **locked** until unlocked. Non-authoritative sources never take part in the order."
+            },
+            {
+              "title": "Managers, owners and technicians",
+              "text": "source **Owner** and **Technician** on each source's"
+            },
+            {
+              "title": null,
+              "text": "Settings, a **Default technician** and the ordered **Routing** per action in Settings (revoke `technician → source owner → administrator`, approvals, fulfilment) with `resolve_route` / preview; the manager stays in the Identities modal."
+            },
+            {
+              "title": "Reviewer independence",
+              "text": "a reviewer's own items are auto-reassigned to their manager at"
+            },
+            {
+              "title": null,
+              "text": "generation, or generated **locked** when there is no manager. Deciding a locked item is refused (403 `self_review_requires_override`) for the reviewer and for an administrator who is the reviewee. **Override requests** (`/api/overrides`) carry a reason and need the approval of a different administrator; an approved override unlocks the item and the decision records `override_id`. `allow_self_review` on a campaign (or globally in Routing) turns the rule off."
+            },
+            {
+              "title": "Reassignment",
+              "text": "(`POST /api/reviews/reassign`): to the manager, the source's technician, the"
+            },
+            {
+              "title": null,
+              "text": "source owner or another identity, with a required reason, never to the person under review; notification + audit, history kept on the item, bulk supported."
+            },
+            {
+              "title": "Remediation tasks",
+              "text": "(`/api/remediation`): every revoke opens a task for the revoke route's"
+            },
+            {
+              "title": null,
+              "text": "first resolvable role (recorded in `route_used`), with the reviewer's comment as evidence and an email with an action link. `done` by the technician (the identity itself is refused), `cancel` by an admin, `reassign` with a reason, `backfill` for older revokes, CSV export, list counts and dashboard KPIs. The next sync **verifies** without write-back: access gone → `detected` / `verification=removed`; still held → `verification=still_present`; the assignee is notified in both cases. **My tasks** lists a user's own tasks."
+            },
+            {
+              "title": "Notification policies",
+              "text": "(`/api/notifications/policies`, templates, states): per event —"
+            },
+            {
+              "title": null,
+              "text": "enabled, repeat every N minutes / hours / days / weeks / months (calendar month arithmetic), max repeats, escalate after N, subject and intro template with placeholders, reset to defaults; seeded strong defaults; a per-campaign `reminder_policy` overrides the global row. The scheduler scans every 30 s, sends the next occurrence only after the interval, closes the schedule when the action is taken, and escalates to the administrators. **In-app bell** with unread count and mark-as-read for every recipient with a login."
+            },
+            {
+              "title": null,
+              "text": "UI: precedence modal, provenance card, manager column + lock, source owner/technician, routing"
+            },
+            {
+              "title": null,
+              "text": "card, locked-item banner, override requests, **Approvals** tab, reassign modal, **My tasks**, **Remediation** page with task drawer, reminder-policy and template tabs, notification bell."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_governance_smoke.py` — 101-check end-to-end smoke (with Mailpit) covering every"
+            },
+            {
+              "title": null,
+              "text": "acceptance item of the phase."
+            },
+            {
+              "title": null,
+              "text": "Admin guide: authoritative precedence, independence / overrides / reassignment, remediation"
+            },
+            {
+              "title": null,
+              "text": "tasks, notification policies, managers / owners / technicians, and the **compliance mapping** (SOX ITGC, ISO 27001 A.9.2–9.4, SOC 2 CC6–CC7, NIST AC-2/5/6, PCI DSS 7.2)."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": null,
+              "text": "Sync verification outcomes are now notified (one-shot `remediation_detected` /"
+            },
+            {
+              "title": null,
+              "text": "`remediation_still_present`); previously the task state changed silently."
+            },
+            {
+              "title": null,
+              "text": "A remediation task that falls back to **any administrator** now notifies every admin's inbox"
+            },
+            {
+              "title": null,
+              "text": "at once and tracks the reminder state immediately; previously the notice waited for the next scheduler scan (up to 30 s)."
+            },
+            {
+              "title": null,
+              "text": "Identities → manager picker requested 300 rows against the API's 200 cap and came up empty."
+            },
+            {
+              "title": null,
+              "text": "The manager, reassign and remediation pickers rendered blank options because they read a `name` field that identities do not have (`display_name` is used, then username/email/#id)."
+            },
+            {
+              "title": null,
+              "text": "The reassign modal only opens once an item is targeted (`items` non-empty), instead of on"
+            },
+            {
+              "title": null,
+              "text": "every campaign visit."
+            },
+            {
+              "title": null,
+              "text": "`GET /api/reviews/queue?campaign_id=` filtered the rows but not `total`, which reported every"
+            },
+            {
+              "title": null,
+              "text": "pending item of the reviewer while the page held a single campaign's."
+            }
+          ]
+        },
+        {
+          "title": "Verification",
+          "items": [
+            {
+              "title": null,
+              "text": "`scripts/live_governance_smoke.py` (103 checks, inside the app container with the"
+            },
+            {
+              "title": null,
+              "text": "`mock-entra` + `mailpit` overlays): precedence flip and recompute, provenance, owner / technician / manager lock, routing round-trip, self-review 403 → override → second admin, reassignment, revoke → task → done / detected / still-present, a repeated reminder in Mailpit, audit chain."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-25",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase G — Email: one settings modal that can handle any SMTP setup, a durable outbox, and certification notifications delivered by mail (launched, reminders, overdue escalation, completed, cancelled)."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": "Email settings",
+              "text": "(migration `0007`): `email_settings` singleton and `notification_settings`"
+            },
+            {
+              "title": null,
+              "text": "singleton. Connection security `none | starttls | ssl`, authentication `none | password | oauth2_client`, write-only secret and OAuth2 client secret (`has_secret` / `has_oauth2_client_secret` over the API, never values), `from`/`reply-to`/`envelope_from`, optional `tls_ca_pem`, `verify_tls` (default **true**), HELO hostname, timeout, extra headers and a development sink (`outbox_only` → the row is `skipped`, never fake-sent)."
+            },
+            {
+              "title": "Environment mode",
+              "text": "with no DB row and `SIA_SMTP_HOST` set, the effective config comes from"
+            },
+            {
+              "title": null,
+              "text": "`SIA_SMTP_*` (`source = env`, read-only in the modal, *Test connection* and *Send test email* still work). Saving in the UI creates the DB row; the new admin-only `DELETE /api/email/settings` (\"Reset to environment\") removes it again."
+            },
+            {
+              "title": "12 provider presets + Custom",
+              "text": "in `app/services/email/presets.py` (Microsoft 365, Gmail,"
+            },
+            {
+              "title": null,
+              "text": "Google Workspace relay, Amazon SES, SendGrid, Mailgun, Postmark, Brevo, Zoho, Yahoo/AOL, self-hosted relay, local Mailpit, plus a blank Custom entry) that **pre-fill only** — every field stays editable. Each carries the vendor note and a link to the vendor's current documentation."
+            },
+            {
+              "title": "Sender",
+              "text": "(`app/services/email/sender.py`, stdlib `smtplib` + `email.message.EmailMessage`):"
+            },
+            {
+              "title": null,
+              "text": "blocking I/O off the event loop, per-operation timeout, an `SSLContext` built from `verify_tls` + `tls_ca_pem`, **fail-closed STARTTLS**, implicit TLS for `ssl`, `login()` for password auth and `AUTH XOAUTH2` with a client-credentials token (cached in-process until 60 s before expiry). Errors normalised to `dns | connect | tls | auth | refused | timeout | protocol | rejected`, each with one plain-language sentence and never a secret."
+            },
+            {
+              "title": "Outbox",
+              "text": "`email_messages` with a compare-and-set claim (`UPDATE … WHERE status='pending'`) so"
+            },
+            {
+              "title": null,
+              "text": "two workers can never send the same row, exponential backoff `1, 5, 15, 60, 240` minutes then `failed` after 6 attempts, per-recipient results, a `dedupe_key` unique per (campaign, recipient, template, reminder day), skip reasons (`no_recipient_email`, `dev_sink`, …), a delivery log and resend."
+            },
+            {
+              "title": "API",
+              "text": "(`/api/email`): `GET/PUT/DELETE settings`, `GET presets`, `POST test-connection`"
+            },
+            {
+              "title": null,
+              "text": "(per-step results), `POST test-message`, `GET messages?status=&template=&limit=`, `GET messages/{id}`, `POST messages/{id}/resend`, `POST pump`, `GET/PUT notification-settings`. Readers (auditor) may read settings (masked) and the log; every write is admin-only and audited (`email.settings_update`, `.settings_reset`, `.test`, `.test_connection`, `.resend`, `.pump`, `.notification_settings`)."
+            },
+            {
+              "title": "Certification notifications by mail",
+              "text": "`campaign_launched` (one per reviewer with an email),"
+            },
+            {
+              "title": null,
+              "text": "`campaign_reminder` (N days before due, deduped), `campaign_overdue` (reviewer + optional admin escalation, once per campaign), `campaign_completed` / `campaign_cancelled` (to the creator). Templates render a shared layout with the app name and `app_base_url`, always with a plain-text alternative. Manual \"Complete\" with pending items notifies too."
+            },
+            {
+              "title": "Frontend",
+              "text": "the **Email** card on Settings (status pill, from address, preset, **Configure**,"
+            },
+            {
+              "title": null,
+              "text": "**Delivery log**), the **`EmailSettingsModal`** (preset picker with vendor notes and doc links, connection/auth fields, write-only secrets, OAuth2 fields, Advanced with TLS warning + CA + HELO + timeout + header rows + dev sink + *Reset to environment*, a **Notifications** tab, step-by-step connection test, test message with Message-ID and a link to the log), and the **Delivery log** view (`/email/log`: status/template filters, table, detail drawer with a sandboxed HTML preview, text and redacted context, **Resend**)."
+            },
+            {
+              "title": "Compose",
+              "text": "overlay `compose.mailpit.yml` (Mailpit, internal `1025`/`8025`, **no host port**) and"
+            },
+            {
+              "title": null,
+              "text": "`SIA_SMTP_*` passthrough in `docker-compose.yml` (empty by default)."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_email_smoke.py` — 31 live checks against a running stack + Mailpit."
+            },
+            {
+              "title": null,
+              "text": "`scripts/phase_g_screenshots.py` — UI walkthrough, screenshots 70–77."
+            },
+            {
+              "title": null,
+              "text": "`aiosmtpd` as a **dev** dependency for in-process SMTP integration tests."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "Local/dev addresses such as `simplified-iam@localhost` and `ops@mailpit` are now accepted for"
+            },
+            {
+              "title": null,
+              "text": "`from_email` / `reply_to` / `envelope_from` (a domain without a dot, ASCII alphanumerics, `-` or `_` only). Every dotted domain still goes through pydantic's full `EmailStr` check, and malformed addresses still return 422."
+            },
+            {
+              "title": null,
+              "text": "`GET /api/email/settings` serialised `timeout_seconds = None` in env mode, because SQLAlchemy"
+            },
+            {
+              "title": null,
+              "text": "column defaults are not applied to a transient (never-inserted) object. The env row now sets the defaults explicitly and a regression test pins the full payload key set for both modes."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": null,
+              "text": "The email settings modal could never return to environment-managed configuration once a row"
+            },
+            {
+              "title": null,
+              "text": "was saved; the DB row always won. **Reset to environment** closes that one-way door."
+            },
+            {
+              "title": "`POST /api/campaigns/{id}/start` could 500",
+              "text": "(`MissingGreenlet`) and silently discard the"
+            },
+            {
+              "title": null,
+              "text": "status transition when a launch-mail dedupe key already existed. `outbox.notify()` now probes for the key first and inserts inside a savepoint, so a collision returns \"duplicate\" instead of aborting the caller's transaction; the transition hook logs and continues when the notification fails. Dedupe keys are built from the campaign's `created_at` (its instance), not its numeric id, because SQLite reuses ids after a delete — a new campaign no longer inherits the suppression record of a deleted one."
+            },
+            {
+              "title": "The test message could be starved",
+              "text": "`POST /api/email/test-message` pumped the single"
+            },
+            {
+              "title": null,
+              "text": "oldest due row, so an older leftover pending row (e.g. the launch mail of a deleted campaign) was delivered instead and the operator's message was reported as failed. The endpoint now delivers its own row (`pump(only_id=...)`)."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_email_smoke.py` passed on a host where the start had in fact failed with a 500:"
+            },
+            {
+              "title": null,
+              "text": "it never checked the response, and counted outbox rows by `reference_id` alone. It now asserts the transition, counts only rows for its own campaign instance, matches the delivered mail on its own unique campaign name, and seeds a reviewable source when a sibling smoke has left identities with no entitlements (32 checks, was 16)."
+            },
+            {
+              "title": null,
+              "text": "The connection-security labels (\"STARTTLS (upgrade after connect)\", \"SSL / TLS (implicit"
+            },
+            {
+              "title": null,
+              "text": "TLS)\") were clipped by the select at the modal's column width. Labels are now short (**None (plain SMTP)** / **STARTTLS** / **SSL / TLS**) and the explanation moved to a hint under the field; `scripts/responsive_check.py` now measures every option against its select at 1024 and 1440 px."
+            },
+            {
+              "title": null,
+              "text": "The delivery-log drawer's HTML preview was a fixed 288 px iframe, so the mail's button was"
+            },
+            {
+              "title": null,
+              "text": "cut off. It now sizes to its document (capped at 640 px) and needs `allow-same-origin` to do so — without `allow-scripts` the framed mail cannot run anything, and the preview is only ever our own escaped templates."
+            },
+            {
+              "title": null,
+              "text": "Screenshots 70–77 did not show what they are named for: the Email card ran under the fold,"
+            },
+            {
+              "title": null,
+              "text": "the advanced section and the per-step test results sat below the modal's scroll area, and the \"saved\" toast covered the drawer. `scripts/phase_g_screenshots.py` now scrolls each subject into its scroller and asserts the geometry before every shot, waits for toasts to clear, and sends a fresh test message so the log's first page holds this run's mail."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-25",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase F — SaaS role catalog and explainable privileged classification: shipped vendor role definitions, a privileged flag that names its reason, entitlement ↔ catalog links, tenant overrides and naming-pattern suggestions, surfaced wherever access is reviewed."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": "SaaS role catalog",
+              "text": "(migration `0006`): `catalog_vendors`, `catalog_roles`,"
+            },
+            {
+              "title": null,
+              "text": "`catalog_role_overrides`, `entitlement_catalog_links` and `catalog_settings`. Shipped, versioned data under `backend/app/data/role_catalog/` — Microsoft Entra ID (142 roles with descriptions and per-role action lists), Google Workspace (16), Okta (14), GitHub (13), Slack (30); 215 roles in total, each with vendor description, category, tier, source link, reviewed date and licence note. An idempotent loader upserts by `(vendor_code, key)` and marks missing roles `retired_at` (never deletes a linked role). `scripts/build_entra_catalog.py` regenerates the Entra file from Microsoft's permissions-reference page."
+            },
+            {
+              "title": "Explainable privileged flag",
+              "text": "`privileged_basis` ∈ `sensitive_action | vendor_marked |"
+            },
+            {
+              "title": null,
+              "text": "curated | null` with `privileged_detail`. The Entra rule set (`sensitive-actions.json`, 32 include / 3 exclude globs over `microsoft.directory` actions) implements Microsoft's `isPrivileged` semantics and is visible in the UI and at `GET /api/catalog/rules`; eight curated roles carry a vendor-sentence rationale. Tenant overrides live in their own table and never edit shipped data."
+            },
+            {
+              "title": "Entra directory roles",
+              "text": "are ingested as `role` entitlements with"
+            },
+            {
+              "title": null,
+              "text": "`catalog_key = microsoft-entra-id/<template id>` (active assignments only); the mock Entra tenant serves `transitiveMemberOf .../microsoft.graph.directoryRole`."
+            },
+            {
+              "title": "Catalog linking",
+              "text": "auto-link by `catalog_key` / exact name (with connector-type vendor"
+            },
+            {
+              "title": null,
+              "text": "preference), tenant **naming patterns** per connector type (first capture group = role name) whose matches are *pending suggestions* with no privilege effect until an admin accepts or dismisses them, and manual link/unlink. A link raises `is_privileged` (never lowers it) and fills an empty description from the vendor text. Runs after every successful sync."
+            },
+            {
+              "title": "API",
+              "text": "(`/api/catalog`): `vendors`, `meta`, `rules`, `roles` (vendor / privileged / tier /"
+            },
+            {
+              "title": null,
+              "text": "category / retired filters, search), `roles/{id}`, `roles/{id}/entitlements`, `suggest?entitlement_id=`, `suggestions`, `links` (POST/DELETE), `links/{id}/accept`, `auto-link` (`dry_run`), `roles/{id}/override`, `settings` (GET/PUT), `reload`, `export.csv`. Every authenticated role may read; auditors read + export; writes are admin-only."
+            },
+            {
+              "title": "UI",
+              "text": "**Role Catalog** page (`/catalog`, Sidebar → Access) with vendor cards, search,"
+            },
+            {
+              "title": null,
+              "text": "privileged/tier/vendor filters, basis tooltips, the collapsible sensitive-action rule set, a role drawer (description, summary, actions table, source link, review date, linked entitlements, admin override with note) and an admin panel (settings, naming patterns, pending suggestions with preview/apply/accept/dismiss, reload diff, CSV export). The entitlement drawer shows a catalog card with link/unlink and ranked suggestions; the entitlements list gains a *Vendor role* column and filter. Certification items (queue, items tab, decision modal, My Reviews) show a `Privileged · <role>` badge with the description as tooltip; the item serializer adds `privileged`, `privileged_source` and a `catalog` summary. Access profiles show \"Privileged via catalog\"; the dashboard KPI reports \"n via catalog\" and a \"Privileged by vendor\" list."
+            },
+            {
+              "title": null,
+              "text": "Audit on every write: `catalog.link` (manual links and accepted pattern suggestions, which"
+            },
+            {
+              "title": null,
+              "text": "also record `accepted_from: pattern`), `catalog.unlink` (also when a pending suggestion is dismissed), `catalog.override`, `catalog.settings`, `catalog.reload`, `catalog.apply`."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_catalog_smoke.py` (48 live checks), Entra smoke extended to 30 checks"
+            },
+            {
+              "title": null,
+              "text": "(directory roles), regression smoke covers catalog RBAC, `scripts/phase_f_screenshots.py` (screenshots 60–66 with rendered-text assertions), responsive check covers `/catalog`."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": null,
+              "text": "`useAsync` gained an `enabled` option; the catalog role drawer no longer requests"
+            },
+            {
+              "title": null,
+              "text": "`/api/catalog/roles/null` while closed (was a 422 in the console on every page)."
+            },
+            {
+              "title": null,
+              "text": "`Badge` forwards a `testId` so walkthrough scripts can target badges reliably."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-24",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase E — Access governance: certification campaigns, access-profile assignment, a first-class audit and admin experience, and a product-level polish pass. This closes the v1 arc: connect → correlate → govern."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": "Certification campaigns",
+              "text": "`campaigns` + `campaign_items` tables (migration `0004`);"
+            },
+            {
+              "title": null,
+              "text": "scope `{source_ids?, all_sources, entitlement_types?}`, reviewer identity, due date; draft → active → completed / cancelled state machine with `start`, `complete`, `cancel`, `reopen`. Generation creates one item per held (identity, entitlement) pair, is idempotent and only replaces *pending* rows. Decisions (`approved` / `revoked`) carry a comment and `decided_at` / `decided_by`; `revoked` requires a non-empty comment (HTTP 400). A campaign auto-completes on its last decision."
+            },
+            {
+              "title": null,
+              "text": "`GET /api/campaigns` (status / name filter), `POST /api/campaigns`, `GET/PUT/DELETE"
+            },
+            {
+              "title": null,
+              "text": "/api/campaigns/{id}`, `POST .../generate|start|complete|cancel|reopen|decide`, `GET .../items`, `GET .../export` (CSV), and `POST /api/campaigns/estimate` for the wizard's live item count."
+            },
+            {
+              "title": "Review queue",
+              "text": "(`/api/reviews`): the signed-in reviewer's pending items across active"
+            },
+            {
+              "title": null,
+              "text": "campaigns with identity / entitlement / source context, plus a counts endpoint for badges. Reviewer authorization is `campaign.reviewer_identity_id == user.identity_id` or admin."
+            },
+            {
+              "title": "Access-profile assignment",
+              "text": "`POST /api/access-profiles/{id}/assign|unassign`, a holders"
+            },
+            {
+              "title": null,
+              "text": "view and holder counts in the listing; audited."
+            },
+            {
+              "title": null,
+              "text": "`users.last_login_at` (migration `0005`, idempotent) and a **linked identity** on users so a"
+            },
+            {
+              "title": null,
+              "text": "reviewer can be assigned campaigns."
+            },
+            {
+              "title": "Frontend",
+              "text": "Campaigns list (status, progress, due, reviewer, scope) and create wizard with a"
+            },
+            {
+              "title": null,
+              "text": "live estimate; Campaign detail with Overview / Review queue / Items / Report tabs and admin lifecycle actions; **My Reviews** with inline approve / revoke-with-reason and an \"All caught up\" state; access-profile detail drawer with holders and an assign modal (identity search); audit log with date presets, action / entity filters and a chain-verify banner; Users & Roles with role badges, last sign-in and an identity picker; dashboard campaign-health card, top access profiles and upcoming-due list; live global search (identities + campaigns, 300 ms debounce); pending-reviews bell; reviewer-scoped sidebar; modal focus trap, skip-to-content."
+            },
+            {
+              "title": null,
+              "text": "`scripts/phase_e_screenshots.py`: Playwright walkthrough of every page that fails on console"
+            },
+            {
+              "title": null,
+              "text": "errors or failed API calls and captures the Phase E screenshots."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": "Audit chain no longer forks under concurrent writers.",
+              "text": "The Phase D host run showed two rows"
+            },
+            {
+              "title": null,
+              "text": "with the same `prev_hash`. `append_audit` now claims a one-row compare-and-swap head (`audit_chain_head`, migration `0003`, seeded from the existing tail) *before* inserting, inside the caller's transaction; a losing writer re-reads and recomputes (bounded). A rolled-back caller leaves head and chain untouched. Correct on SQLite and Postgres and with `--workers > 1`; a process-wide lock would not have been."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "The users API accepts `identity_id` on create and update."
+            },
+            {
+              "title": null,
+              "text": "Dashboard payload adds `campaign_health` and `upcoming_campaigns`; the campaign card and top"
+            },
+            {
+              "title": null,
+              "text": "access profiles are computed with grouped aggregates (no N+1)."
+            },
+            {
+              "title": null,
+              "text": "`ProgressBar` moved into the shared UI kit."
+            }
+          ]
+        },
+        {
+          "title": "Verified",
+          "items": [
+            {
+              "title": null,
+              "text": "`uv run pytest`: 408 passed. `npm run build`: green. `./scripts/smoke.sh`: 35 checks OK"
+            },
+            {
+              "title": null,
+              "text": "including estimate → create → generate → start → decide → auto-complete → export."
+            },
+            {
+              "title": null,
+              "text": "UI walkthrough (`scripts/phase_e_screenshots.py`): 11 pages, 0 console errors, 0 failed API"
+            },
+            {
+              "title": null,
+              "text": "calls (light + dark screenshots)."
+            },
+            {
+              "title": null,
+              "text": "Audit chain: the `asyncio.gather` reproduction test (`tests/test_audit_chain_concurrency.py`,"
+            },
+            {
+              "title": null,
+              "text": "25 writers) passes, and a live parallel run of `live_webapi_smoke.py` + `live_entra_smoke.py` left `GET /api/audit/verify` at `{\"ok\": true, \"checked\": 394, \"first_bad_id\": null}`."
+            },
+            {
+              "title": null,
+              "text": "Live smokes: Web API 25 checks, Entra 22 checks, LDAP 18 checks — all passing on 0.5.0."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-24",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase D — Generic Web API sources: any REST API with JSON responses as an identity source."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": null,
+              "text": "**Backend**"
+            },
+            {
+              "title": null,
+              "text": "Web API connector (`app/services/connectors/web_api.py`, source type `web_api`): a declarative"
+            },
+            {
+              "title": null,
+              "text": "config (`WebApiConfig`) covering `base_url`, auth (`none`, `basic`, `bearer`, `api_key`, `oauth2_client_credentials` with an in-process token cache and refresh on 401), static headers, `accounts.endpoint` / `method` / `request_body`, `record_path`, `field_map`, entitlements and pagination. No code is required to connect a new system."
+            },
+            {
+              "title": null,
+              "text": "Auth per request: `oauth2_client_credentials` POSTs the token URL as"
+            },
+            {
+              "title": null,
+              "text": "`application/x-www-form-urlencoded` with `client_id`/`client_secret`/`scope` and caches the token until expiry; `api_key` sends the configured header; `basic` uses HTTPBasic; `bearer` sends `Authorization: Bearer`. Credentials live in `connector_secret`, never in the config JSON."
+            },
+            {
+              "title": null,
+              "text": "Pagination, all four shapes: `none` (single request), `limit_offset` (limit/offset params with a"
+            },
+            {
+              "title": null,
+              "text": "records-or-1-based-pages offset unit, stopping on a short or empty page), `cursor` (`cursor_path` → `cursor_param`, stopping when the cursor is missing) and `next_link` (absolute or relative, with a repeated-link loop guard). Every strategy is bounded by `max_pages` (hard ceiling) so a misbehaving API cannot loop forever."
+            },
+            {
+              "title": null,
+              "text": "Record extraction via JSONPath-lite `record_path` (dotted segments, numeric indexes, bracket"
+            },
+            {
+              "title": null,
+              "text": "syntax, optional leading `$`). A path that does not resolve to an array is a clear error rather than an empty sync. Records without a `native_id` are skipped and counted, never silently dropped."
+            },
+            {
+              "title": null,
+              "text": "Entitlements from an account field (list or separator-delimited string, upserted with a"
+            },
+            {
+              "title": null,
+              "text": "configurable type) and an optional catalog `endpoint` that supplies display names and descriptions; membership always comes from the account field either way."
+            },
+            {
+              "title": null,
+              "text": "`validate` and `preview` return readable error mappings (401 → authentication failed, 404 →"
+            },
+            {
+              "title": null,
+              "text": "endpoint not found, timeout, connection refused, JSON parse error) and never leak the credential. `POST /api/sources/web-api/preview` (cert-admin) works before the source exists."
+            },
+            {
+              "title": null,
+              "text": "Demo API (`deploy/demo-api/`, compose profile `demo-api`, compose network only): `POST /oauth/token`,"
+            },
+            {
+              "title": null,
+              "text": "`GET /v1/users` with both limit-offset (`per_page`/`page`) and cursor (`paging=cursor`) paging over 45 users with a pipe-delimited `roles` field, bearer **or** `X-API-Key` auth enforced, and `GET /v1/roles` as the catalog. Overlay `compose.demo-api.yml` sets `SIA_ALLOW_PRIVATE_URLS=true` for the demo only."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_webapi_smoke.py`: live smoke that creates a bearer + limit-offset source, checks"
+            },
+            {
+              "title": null,
+              "text": "the preview maps rows, syncs and aggregates all 45 accounts plus the role entitlements, then repeats with a cursor-paged variant. Non-zero on failure."
+            },
+            {
+              "title": null,
+              "text": "**Frontend**"
+            },
+            {
+              "title": null,
+              "text": "Web API source type in the wizard: connection step (base URL, auth type selector with dynamic"
+            },
+            {
+              "title": null,
+              "text": "per-type fields, static headers, accounts endpoint, method, pagination with conditional fields, timeout and max-pages guards), records & mapping step (`record_path`, field-map grid with an **Auto-map common fields** shortcut, entitlements mode with conditional fields), and a review step with a live **Test configuration** preview showing status, latency and mapped sample rows."
+            },
+            {
+              "title": null,
+              "text": "`Webhook` icon and a distinct teal accent for the Web API card, so it reads differently from"
+            },
+            {
+              "title": null,
+              "text": "file, LDAP and Entra sources."
+            },
+            {
+              "title": null,
+              "text": "Source detail: `WebApiConfigCard` summarising base URL, endpoint, record path, auth type,"
+            },
+            {
+              "title": null,
+              "text": "pagination, paging params, timeout, max pages and the field map, with the secret masked as write-only. The file-upload panel is hidden for Web API sources."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "`backend/pyproject.toml`, `frontend/package.json` and the version fallback bumped to `0.4.0`;"
+            },
+            {
+              "title": null,
+              "text": "the existing version test asserts `/api/health`, `/api/settings` and both packages agree."
+            }
+          ]
+        },
+        {
+          "title": "Security",
+          "items": [
+            {
+              "title": null,
+              "text": "The Web API base URL and **every followed next link** pass through the existing Phase C SSRF"
+            },
+            {
+              "title": null,
+              "text": "guard (`app/core/net.py`); no second guard was written. Redirects do not cross hosts unless the target passes the same check, which closes host-hopping through a `next_link`."
+            },
+            {
+              "title": null,
+              "text": "Response bodies are refused when `Content-Length` exceeds the configured cap, every request"
+            },
+            {
+              "title": null,
+              "text": "carries a timeout, and redirects are followed manually with each target re-checked by the guard."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-24",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase C — Microsoft Entra ID: Graph aggregation and OIDC single sign-on."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": null,
+              "text": "**Backend**"
+            },
+            {
+              "title": null,
+              "text": "Entra ID connector (`app/services/connectors/entra.py`, source type `entra`): OAuth2"
+            },
+            {
+              "title": null,
+              "text": "client-credentials token fetch against `{authority}/oauth2/v2.0/token` with an in-process token cache keyed by `(token_url, client_id)`, paged `GET /users` following `@odata.nextLink` with a configurable `$select`/`$top`, `GET /groups` with an optional `groupTypes` `$filter`, and app-role assignments via `GET /users/{id}/appRoleAssignments` plus one service-principal read per resource to resolve role names. Memberships are read from whichever side needs fewer requests (`/groups/{id}/members` vs `/users/{id}/memberOf`). Graph `429` is retried once, honouring `Retry-After`; `401`/`403`/`404` map to actionable messages and never include the access token. Disabled Entra accounts land inactive; app roles with the same name on different resources are qualified (`Resource: Admin`)."
+            },
+            {
+              "title": null,
+              "text": "`EntraConfig` (`app/schemas/source.py`): tenant/client ids validated, `authority` overridable"
+            },
+            {
+              "title": null,
+              "text": "(`{tenant}` expanded), `graph_base` overridable, `page_size` 1–999, `group_types` and `user_select` (must contain `id`) validated."
+            },
+            {
+              "title": null,
+              "text": "OIDC single sign-on (`app/services/entra_oidc.py` + `app/routers/entra_auth.py`):"
+            },
+            {
+              "title": null,
+              "text": "authorization-code flow with PKCE S256, signed httpOnly `state` cookie compared in constant time and single-use, JWKS-verified ID token (signature via PyJWT + cryptography, `kid` resolution, issuer, audience, expiry, nonce), claim-based identity mapping with auto-provision and inactive-user rejection. Endpoints: `GET /api/auth/entra/login`, `GET /api/auth/entra/callback`, `GET /api/auth/providers` (now reports `entra`), and `GET /api/health` reports the package version."
+            },
+            {
+              "title": null,
+              "text": "Settings for SSO (`SIA_ENTRA_OIDC_*`, `SIA_APP_BASE_URL`) with auto-provision defaults mirroring"
+            },
+            {
+              "title": null,
+              "text": "the Phase B PTA ones. Unset `SIA_ENTRA_OIDC_ENABLED` means \"on when tenant, client id and secret are present\" so an empty `.env` can never half-enable the flow; `false` is a kill switch that turns SSO off without deleting the credentials, and `true` alone still requires them."
+            },
+            {
+              "title": null,
+              "text": "Identity profiles: `auth_mode` accepts `entra_oidc` alongside `local` and `ldap`."
+            },
+            {
+              "title": null,
+              "text": "`MappedRecord` carries first/last name and per-entitlement type overrides so the Entra connector"
+            },
+            {
+              "title": null,
+              "text": "can emit groups and app roles as distinct entitlement types."
+            },
+            {
+              "title": null,
+              "text": "Mock Entra tenant (`deploy/mock-entra/`): FastAPI service on the compose `mock-entra` service"
+            },
+            {
+              "title": null,
+              "text": "only (no host port) serving the v2.0 token endpoint (client-credentials and authorization-code grants with PKCE verification), discovery, a startup-generated JWKS, Graph `users`/`groups`/ `members`/`memberOf`/`appRoleAssignments`/`servicePrincipals`, and a stub consent page that auto-approves `alice@contoso.example`. Compose overlay `compose.mock-entra.yml` supplies the SSO env vars, so the default stack keeps single sign-on off."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_entra_smoke.py`: 22-check live smoke (token fetch, Graph aggregation of users +"
+            },
+            {
+              "title": null,
+              "text": "groups + app roles, disabled-account handling, authorize URL, PKCE/state/nonce presence, httpOnly state cookie, full redirect-following OIDC login, session cookie, `/api/auth/me`, write-only secret, audit entry)."
+            },
+            {
+              "title": null,
+              "text": "**Frontend**"
+            },
+            {
+              "title": null,
+              "text": "Entra wizard step (tenant, client id, secret, graph/authority overrides, paging and group/app-role"
+            },
+            {
+              "title": null,
+              "text": "options) and Entra source card/detail."
+            },
+            {
+              "title": "Sign in with Microsoft",
+              "text": "button on the login page, shown only when the providers endpoint"
+            },
+            {
+              "title": null,
+              "text": "reports Entra enabled; no trademarked assets, a drawn mark plus text."
+            },
+            {
+              "title": null,
+              "text": "`/auth/entra/callback` view (\"Finishing sign-in…\") that exchanges nothing itself — it reads the"
+            },
+            {
+              "title": null,
+              "text": "already-set session cookie, refreshes the user and toasts success or a readable error."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "`APP_VERSION` now derives from installed package metadata (`app/core/version.py`) with a"
+            },
+            {
+              "title": null,
+              "text": "`pyproject.toml` fallback; `backend/pyproject.toml` and `frontend/package.json` bumped to `0.3.0` and a test asserts `/api/health` reports the package version."
+            },
+            {
+              "title": null,
+              "text": "`GET /api/auth/providers` includes `entra`, so the login page no longer needs to probe."
+            }
+          ]
+        },
+        {
+          "title": "Security",
+          "items": [
+            {
+              "title": null,
+              "text": "SSRF guard (`app/core/net.py`) for every user-supplied outbound URL: the Entra authority and"
+            },
+            {
+              "title": null,
+              "text": "Graph base, the OIDC discovery document and the provider-published `jwks_uri` are checked before any request is sent, so the client secret is never transmitted to a refused target. `https` is required (plain `http` only with `SIA_ALLOW_PRIVATE_URLS=true`), loopback / RFC 1918 / link-local (incl. the `169.254.169.254` metadata endpoint) / CGNAT / IPv4-mapped IPv6 are refused, a host with any non-public record is refused, and an unresolvable host is an error rather than a silent pass. 21 dedicated tests; unit tests stub the resolver so nothing touches the network."
+            },
+            {
+              "title": null,
+              "text": "Client secrets remain write-only: absent from `SourceOut`, from audit details and from logs; the"
+            },
+            {
+              "title": null,
+              "text": "live smoke asserts the secret appears nowhere in the audit payload."
+            },
+            {
+              "title": null,
+              "text": "ID-token negative paths are pinned by tests: wrong issuer, wrong audience, expired, not yet"
+            },
+            {
+              "title": null,
+              "text": "valid, bad nonce, tampered signature, unknown `kid`, unsupported algorithm — each rejected with a distinct error code."
+            },
+            {
+              "title": null,
+              "text": "Callback never renders tokens into HTML; failures redirect with a machine-readable code only."
+            }
+          ]
+        },
+        {
+          "title": "Docs",
+          "items": [
+            {
+              "title": null,
+              "text": "`docs/admin-guide.md`: \"Connect Microsoft Entra ID\" (app registration, application permissions"
+            },
+            {
+              "title": null,
+              "text": "with admin consent, client secret) and \"Enable Microsoft sign-in\" (redirect URI, env vars, claim mapping, auto-provisioning), plus the mock-tenant demo."
+            },
+            {
+              "title": null,
+              "text": "`docs/decisions.md`: Phase C rationale (authority shape, membership strategy, app-role naming,"
+            },
+            {
+              "title": null,
+              "text": "state/nonce handling, mock networking, version derivation)."
+            },
+            {
+              "title": null,
+              "text": "README: Entra sync + Microsoft SSO in features, quick start with `compose.mock-entra.yml`,"
+            },
+            {
+              "title": null,
+              "text": "configuration table rows, Phase C screenshots."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-24",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase B — LDAP v3 / Active Directory: directory sync and pass-through authentication."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": null,
+              "text": "**Backend**"
+            },
+            {
+              "title": null,
+              "text": "LDAP connector (`app/services/connectors/ldap_directory.py`, source type `ldap`): service-account"
+            },
+            {
+              "title": null,
+              "text": "bind, paged search with a hard page cap, configurable scope/filter/page size, `account_attr` with fallbacks (`sAMAccountName` → `uid` → `userPrincipalName` → `mail`), `memberOf` → CN entitlement names, optional group search for the group catalog, bind account excluded, entries without an account attribute skipped and counted. Blocking `ldap3` calls run via `asyncio.to_thread`; no DB transaction is held while the directory is read."
+            },
+            {
+              "title": null,
+              "text": "Transport security shared by sync and PTA (`open_connection`): LDAPS (`ldaps://` or `use_tls`),"
+            },
+            {
+              "title": null,
+              "text": "StartTLS (`open → start_tls → bind`, fail closed — never falls back to plaintext), optional `tls_ca_pem` (inline PEM or path) and `tls_verify` (default **true**, warning carried in validate and audit details when off). `start_tls` + `ldaps://`/`use_tls` is a schema validation error."
+            },
+            {
+              "title": null,
+              "text": "Plaintext guard: `ldap://` without StartTLS is rejected when `SIA_ENV=production` unless"
+            },
+            {
+              "title": null,
+              "text": "`SIA_LDAP_ALLOW_PLAINTEXT=true`."
+            },
+            {
+              "title": null,
+              "text": "Bind password required whenever a bind DN is set — no anonymous/unauthenticated simple bind."
+            },
+            {
+              "title": null,
+              "text": "Pass-through authentication (`app/services/pta.py`): resolve the user DN with the service"
+            },
+            {
+              "title": null,
+              "text": "account (LDAP-filter-escaped username), exactly-one-match rule, then bind as the user on a fresh connection. Generic 401 on any failure; `pta_login_success` / `pta_login_failed` audit entries with no password material. Identity-level lockout applies."
+            },
+            {
+              "title": null,
+              "text": "Identity profile: `auth_mode` (`local` / `ldap`), `auth_source_id`, `pta_username_attr`"
+            },
+            {
+              "title": null,
+              "text": "(defaults to the source `account_attr`). Auto-provisions the app user row on first PTA login (`SIA_PTA_AUTO_PROVISION`, default true; role from `SIA_PTA_DEFAULT_ROLE`, default `reviewer`). The bootstrap admin always authenticates locally."
+            },
+            {
+              "title": null,
+              "text": "`POST /api/sources/validate-config` (validate before save, secret accepted write-only) and"
+            },
+            {
+              "title": null,
+              "text": "`GET /api/auth/options` (drives the login hint and the profile editor)."
+            },
+            {
+              "title": null,
+              "text": "**Frontend**"
+            },
+            {
+              "title": null,
+              "text": "Source wizard: LDAP / Active Directory type. Connection step with encryption select"
+            },
+            {
+              "title": null,
+              "text": "(None / StartTLS / LDAPS), host/port, service DN + required bind password, base DN, scope, filter, CA certificate (PEM) textarea/file picker and a verify toggle with an inline warning; accounts & entitlements step; review shows the derived config and the encryption badge; test runs validate with the secret; save starts the first sync."
+            },
+            {
+              "title": null,
+              "text": "Sources list and source detail: encryption badge (Plain warning / StartTLS / LDAPS lock),"
+            },
+            {
+              "title": null,
+              "text": "directory connection card, accounts with identity-link badges, entitlements with holder counts."
+            },
+            {
+              "title": null,
+              "text": "Identity profile editor: auth mode (Local / Directory), LDAP auth source, username attribute"
+            },
+            {
+              "title": null,
+              "text": "override; create and edit."
+            },
+            {
+              "title": null,
+              "text": "Login: \"use your directory password\" hint when a profile uses PTA."
+            },
+            {
+              "title": null,
+              "text": "**Demo directory & tooling**"
+            },
+            {
+              "title": null,
+              "text": "Optional compose profile `directory` (glauth) on host ports `13890:389` / `1636:636`, service"
+            },
+            {
+              "title": null,
+              "text": "account `svc-iam`, six users in `engineering` / `admins`, LDAPS with a committed self-signed demo certificate; `deploy/glauth/directory-ca.pem` is the CA bundle."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_ldap_smoke.py` / `.sh`: plain LDAP sync, LDAPS sync through the demo CA with"
+            },
+            {
+              "title": null,
+              "text": "`tls_verify=true`, and a PTA login as `jdoe`; every assertion printed, non-zero exit on failure."
+            },
+            {
+              "title": null,
+              "text": "`scripts/ldap_screenshots.py`: captures the Phase B screens (`20-…` to `30-…`)."
+            },
+            {
+              "title": null,
+              "text": "63 new backend tests (LDAP connector, StartTLS ordering and fail-closed, plaintext guard, bind"
+            },
+            {
+              "title": null,
+              "text": "password, PTA including the bootstrap-admin escape hatch, validate-config, auth options)."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "README: LDAP/PTA moved from roadmap to features; new settings documented; demo directory quick"
+            },
+            {
+              "title": null,
+              "text": "start. `.env.example` gains `SIA_LDAP_ALLOW_PLAINTEXT`, `SIA_PTA_AUTO_PROVISION`, `SIA_PTA_DEFAULT_ROLE`."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-23",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase A — foundation, core domain, delimited-file sources, UI shell. The app is usable end to end: log in, create a file source through the wizard, upload accounts, watch them correlate to identities, browse identities and access, verify the audit chain."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": [
+            {
+              "title": null,
+              "text": "**Backend**"
+            },
+            {
+              "title": null,
+              "text": "FastAPI application with lifespan: Alembic migrations run to head inside the startup event"
+            },
+            {
+              "title": null,
+              "text": "loop, bootstrap admin, background scheduler, SPA mount, `/api/health`, `/api/docs`."
+            },
+            {
+              "title": null,
+              "text": "Core: pydantic-settings (`SIA_*` env aliases, empty-value handling, list parsing from CSV/JSON),"
+            },
+            {
+              "title": null,
+              "text": "bcrypt password hashing, JWT httpOnly cookie sessions, per-username+IP lockout, audit hash chain (`sha256(prev_hash + canonical_json)`) with `verify_chain`, first-run bootstrap + one-time setup."
+            },
+            {
+              "title": null,
+              "text": "Domain models + Alembic initial migration: identities, identity profiles, data sources, source"
+            },
+            {
+              "title": null,
+              "text": "files, accounts, account↔entitlement junction, entitlements, sync runs, audit entries, access profiles, users."
+            },
+            {
+              "title": null,
+              "text": "Delimited-file connector: CSV/TSV/TXT/XLSX, delimiter/encoding/header/skip-lines/comment-char,"
+            },
+            {
+              "title": null,
+              "text": "multi-value entitlement columns, column auto-detection, preview (first 20 mapped records), config validation, test-connection."
+            },
+            {
+              "title": null,
+              "text": "Aggregation engine `apply_snapshot`: single transaction, entitlement/account upserts, junction"
+            },
+            {
+              "title": null,
+              "text": "replace per account, missing-account flagging, **deletion guard** that aborts before any write, identity upsert for authoritative sources via attribute mappings with transforms, stats."
+            },
+            {
+              "title": null,
+              "text": "Correlation engine: ordered criteria, first match wins, case-insensitive default, unlinked-only"
+            },
+            {
+              "title": null,
+              "text": "candidates, manual link/unlink, per-source uncorrelated worklist."
+            },
+            {
+              "title": null,
+              "text": "Sync service: `run_sync` lifecycle (pending → running → success/failed), stale-run cancellation,"
+            },
+            {
+              "title": null,
+              "text": "scheduler tick that picks up due sources, duplicate-run protection."
+            },
+            {
+              "title": null,
+              "text": "Routers: auth, setup, dashboard, sources, source files (upload/preview/detect-columns), accounts,"
+            },
+            {
+              "title": null,
+              "text": "entitlements, syncs, identities, identity profiles, access profiles, audit (list/verify/export CSV), users, settings. RBAC on every route (admin / auditor / reviewer)."
+            },
+            {
+              "title": null,
+              "text": "Dashboard API: KPIs, sources by type, 30-day sync activity, latest runs, top entitlements by"
+            },
+            {
+              "title": null,
+              "text": "holders, recent audit."
+            },
+            {
+              "title": null,
+              "text": "114 backend tests: connectors with temp files, table-driven aggregation semantics, correlation,"
+            },
+            {
+              "title": null,
+              "text": "audit tamper detection, auth/lockout/setup, sources/uploads/guard, RBAC, sync + scheduler, startup migrations, settings parsing."
+            },
+            {
+              "title": null,
+              "text": "**Frontend**"
+            },
+            {
+              "title": null,
+              "text": "React 18 + TypeScript (strict) + Vite + Tailwind design system: Button, Card, Badge, Input,"
+            },
+            {
+              "title": null,
+              "text": "Select, Toggle, Modal, Drawer, DataTable (sort/search/pagination/skeleton/empty state), Tabs, Toast, Stat, error boundary, 404."
+            },
+            {
+              "title": null,
+              "text": "App shell: collapsible sidebar (Overview / Identity / Sources / Access / Compliance / Admin),"
+            },
+            {
+              "title": null,
+              "text": "topbar with search stub, theme toggle (light/dark, persisted), user menu."
+            },
+            {
+              "title": null,
+              "text": "Screens: Login, Setup, forced password change, Dashboard, Sources (cards/table), 5-step Source"
+            },
+            {
+              "title": null,
+              "text": "Wizard with column auto-detection and validation, Source detail (overview / accounts / correlation / sync / settings tabs), Identities + detail, Identity Profiles, Entitlements, Access Profiles, Audit (filters, verify, export), Users & Roles, Settings, Sync Runs, Uncorrelated Accounts, My Access."
+            },
+            {
+              "title": null,
+              "text": "Typed API client (`credentials: include`, normalized errors); no `any` in the API layer."
+            },
+            {
+              "title": null,
+              "text": "**Infrastructure & tooling**"
+            },
+            {
+              "title": null,
+              "text": "Multi-stage `Dockerfile` (node build → `uv sync --frozen` → non-root python runtime serving the"
+            },
+            {
+              "title": null,
+              "text": "SPA on 8095) with healthcheck, `.dockerignore`."
+            },
+            {
+              "title": null,
+              "text": "`docker-compose.yml`: `app` on 8095 with a `sia-data` volume; optional `postgres` profile."
+            },
+            {
+              "title": null,
+              "text": "`.env.example` documenting every `SIA_*` setting."
+            },
+            {
+              "title": null,
+              "text": "`scripts/smoke.py` + `smoke.sh`: end-to-end smoke (health, login, source create, upload, counts,"
+            },
+            {
+              "title": null,
+              "text": "correlation, audit verify, RBAC, cleanup) — 20 checks."
+            },
+            {
+              "title": null,
+              "text": "`scripts/acceptance_evidence.py`: deletion guard (10% fails / 20% flags 3 inactive), correlation"
+            },
+            {
+              "title": null,
+              "text": "worklist, audit tamper via direct SQLite."
+            },
+            {
+              "title": null,
+              "text": "`scripts/screenshots.py`: Playwright capture of 18 Phase A screens into `docs/screenshots/`."
+            },
+            {
+              "title": null,
+              "text": "**Documentation**"
+            },
+            {
+              "title": null,
+              "text": "README: features, Docker and local quick start, configuration table, screenshots."
+            },
+            {
+              "title": null,
+              "text": "`docs/decisions.md`, `docs/admin-guide.md`."
+            },
+            {
+              "title": null,
+              "text": "18 screenshots under `docs/screenshots/`."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": null,
+              "text": "`SIA_ENV` was silently ignored (the field used an explicit alias that bypassed the `SIA_`"
+            },
+            {
+              "title": null,
+              "text": "prefix), so every deployment ran as `dev`. It is now read correctly and covered by a regression test."
+            },
+            {
+              "title": null,
+              "text": "`Settings.validate_secrets()` was never called: production could start with the well-known dev"
+            },
+            {
+              "title": null,
+              "text": "secret and no admin. It now runs in the lifespan after bootstrap and refuses to start, naming the missing settings."
+            },
+            {
+              "title": null,
+              "text": "Alembic migrations now run inside the running event loop instead of at import time (fresh"
+            },
+            {
+              "title": null,
+              "text": "databases no longer fail on first boot)."
+            },
+            {
+              "title": null,
+              "text": "Empty environment values (`SIA_SECRET_KEY=`, `SIA_BOOTSTRAP_ADMIN_PASSWORD=`, list settings)"
+            },
+            {
+              "title": null,
+              "text": "are treated as \"not set\" instead of producing an unusable empty JWT key or a parse error — required for `docker compose` `${VAR:-}` interpolation."
+            },
+            {
+              "title": null,
+              "text": "Source wizard step 2 no longer lets you continue without a sample file (the \"has header\""
+            },
+            {
+              "title": null,
+              "text": "default previously satisfied the gate)."
+            },
+            {
+              "title": null,
+              "text": "`/change-password` no longer redirects to itself for users with `must_change_password`."
+            }
+          ]
+        },
+        {
+          "title": "Known limitations",
+          "items": [
+            {
+              "title": null,
+              "text": "Lockout state is in-memory (single-process deployments)."
+            },
+            {
+              "title": null,
+              "text": "Demoting the last admin is not blocked (deleting them is)."
+            },
+            {
+              "title": null,
+              "text": "Container images are built locally; no published image or CI pipeline yet."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
