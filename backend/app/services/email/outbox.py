@@ -4,6 +4,8 @@ Delivery rules the tests pin down:
 
 - ``notify`` inserts one ``pending`` row, or a ``skipped`` row with a ``skip_reason`` when the
   recipient has no usable address — the log stays honest instead of silently dropping mail.
+  Skipped rows carry the dedupe key too, so a periodic sweep that repeats the same event
+  gets ``duplicate=True`` instead of adding one skipped row per tick.
 - **Dedupe**: ``dedupe_key`` is unique. A reminder is keyed by ``(campaign, recipient, template,
   reminder_day)`` so a second scheduler tick queues nothing new.
 - **Claim**: ``UPDATE ... WHERE status='pending'`` flips a row to ``sending`` before it leaves
@@ -110,117 +112,22 @@ def _dedupe_key(
     return ":".join(parts)[:255]
 
 
-async def notify(
-    db: AsyncSession,
-    recipient: Any,
-    template_key: str,
-    context: dict[str, Any] | None = None,
-    *,
-    reference_type: str | None = None,
-    reference_id: int | str | None = None,
-    dedupe_extra: str | None = None,
-    respect_settings: bool = True,
-) -> NotifyResult:
-    """Queue one message. Never raises for a missing or invalid address."""
-    from app.services.email.settings_service import redact_context
+def _recipient_ref(recipient: Any) -> str | None:
+    """Who the recipient is when no address is known (keeps address-less recipients apart)."""
+    pk = getattr(recipient, "id", None)
+    if pk is None:
+        return None
+    return f"{type(recipient).__name__.lower()}-{pk}"
 
-    context = context or {}
-    address, identity_context = _normalize_recipient(recipient)
-    if not address and not isinstance(recipient, str):
-        address = await resolve_recipient(db, recipient)
-    merged = {**identity_context, **context}
-    if respect_settings:
-        from app.services.email.settings_service import resolve_config
 
-        config = await resolve_config(db)
-        if not config.enabled or not config.configured:
-            row = EmailMessage(
-                to=[address] if address else [],
-                cc=[],
-                subject="",
-                body_text="",
-                template_key=template_key,
-                context=redact_context(merged),
-                reference_type=reference_type,
-                reference_id=str(reference_id) if reference_id is not None else None,
-                status="skipped",
-                skip_reason=SKIP_DISABLED,
-                attempts=0,
-                next_attempt_at=utcnow(),
-            )
-            db.add(row)
-            await db.flush()
-            return NotifyResult(row)
-    if not address:
-        row = EmailMessage(
-            to=[],
-            cc=[],
-            subject="",
-            body_text="",
-            template_key=template_key,
-            context=redact_context(merged),
-            reference_type=reference_type,
-            reference_id=str(reference_id) if reference_id is not None else None,
-            status="skipped",
-            skip_reason=SKIP_NO_RECIPIENT,
-            attempts=0,
-            next_attempt_at=utcnow(),
-        )
-        db.add(row)
-        await db.flush()
-        return NotifyResult(row)
-    if not _valid_address(address):
-        row = EmailMessage(
-            to=[address],
-            cc=[],
-            subject="",
-            body_text="",
-            template_key=template_key,
-            context=redact_context(merged),
-            reference_type=reference_type,
-            reference_id=str(reference_id) if reference_id is not None else None,
-            status="skipped",
-            skip_reason=SKIP_INVALID_RECIPIENT,
-            attempts=0,
-            next_attempt_at=utcnow(),
-        )
-        db.add(row)
-        await db.flush()
-        return NotifyResult(row)
-    try:
-        subject, body_text, body_html = render(template_key, merged)
-    except KeyError:
-        logger.error("Unknown email template %s", template_key)
-        raise
-    dedupe = _dedupe_key(
-        template_key,
-        reference_type,
-        str(reference_id) if reference_id else None,
-        address,
-        dedupe_extra,
-    )
-    # Pre-check, then insert inside a savepoint: a colliding key (a concurrent writer, or a
-    # reused reference id) must neither roll back the caller's transaction nor leave the
-    # session unusable. ``db.rollback()`` here would discard the caller's pending writes and
-    # expire every ORM object, which turns the next attribute access into MissingGreenlet.
-    existing = await db.scalar(select(EmailMessage.id).where(EmailMessage.dedupe_key == dedupe))
-    if existing is not None:
-        return NotifyResult(await db.get(EmailMessage, existing), duplicate=True)
-    row = EmailMessage(
-        dedupe_key=dedupe,
-        to=[address],
-        cc=[],
-        subject=subject or template_key,
-        body_text=body_text,
-        body_html=body_html,
-        template_key=template_key,
-        context=redact_context(merged),
-        reference_type=reference_type,
-        reference_id=str(reference_id) if reference_id is not None else None,
-        status="pending",
-        attempts=0,
-        next_attempt_at=utcnow(),
-    )
+async def _insert(db: AsyncSession, row: EmailMessage, dedupe: str) -> NotifyResult:
+    """Add ``row`` inside a savepoint; a colliding unique key returns the existing row.
+
+    A colliding key (a concurrent writer, or a reused reference id) must neither roll back the
+    caller's transaction nor leave the session unusable. ``db.rollback()`` here would discard the
+    caller's pending writes and expire every ORM object, which turns the next attribute access
+    into MissingGreenlet.
+    """
     try:
         async with db.begin_nested():
             db.add(row)
@@ -232,6 +139,90 @@ async def notify(
         )
         return NotifyResult(existing_row, duplicate=True)
     return NotifyResult(row)
+
+
+async def notify(
+    db: AsyncSession,
+    recipient: Any,
+    template_key: str,
+    context: dict[str, Any] | None = None,
+    *,
+    reference_type: str | None = None,
+    reference_id: int | str | None = None,
+    dedupe_extra: str | None = None,
+    respect_settings: bool = True,
+) -> NotifyResult:
+    """Queue one message. Never raises for a missing or invalid address.
+
+    Every row carries the dedupe key — the early ``skipped`` ones included. Before 0.9.0 a skipped
+    row had no key, so ``sweep_completed_campaigns`` never found it and re-queued one skipped
+    creator mail per 30 s tick for every closed campaign.
+    """
+    from app.services.email.settings_service import redact_context
+
+    context = context or {}
+    address, identity_context = _normalize_recipient(recipient)
+    if not address and not isinstance(recipient, str):
+        address = await resolve_recipient(db, recipient)
+    merged = {**identity_context, **context}
+    reference = str(reference_id) if reference_id is not None else None
+    dedupe = _dedupe_key(
+        template_key, reference_type, reference, address or _recipient_ref(recipient), dedupe_extra
+    )
+    existing = await db.scalar(select(EmailMessage.id).where(EmailMessage.dedupe_key == dedupe))
+    if existing is not None:
+        return NotifyResult(await db.get(EmailMessage, existing), duplicate=True)
+
+    skip_reason: str | None = None
+    if respect_settings:
+        from app.services.email.settings_service import resolve_config
+
+        config = await resolve_config(db)
+        if not config.enabled or not config.configured:
+            skip_reason = SKIP_DISABLED
+    if skip_reason is None and not address:
+        skip_reason = SKIP_NO_RECIPIENT
+    if skip_reason is None and not _valid_address(address):
+        skip_reason = SKIP_INVALID_RECIPIENT
+    if skip_reason is not None:
+        row = EmailMessage(
+            dedupe_key=dedupe,
+            to=[address] if address else [],
+            cc=[],
+            subject="",
+            body_text="",
+            template_key=template_key,
+            context=redact_context(merged),
+            reference_type=reference_type,
+            reference_id=reference,
+            status="skipped",
+            skip_reason=skip_reason,
+            attempts=0,
+            next_attempt_at=utcnow(),
+        )
+        return await _insert(db, row, dedupe)
+
+    try:
+        subject, body_text, body_html = render(template_key, merged)
+    except KeyError:
+        logger.error("Unknown email template %s", template_key)
+        raise
+    row = EmailMessage(
+        dedupe_key=dedupe,
+        to=[address],
+        cc=[],
+        subject=subject or template_key,
+        body_text=body_text,
+        body_html=body_html,
+        template_key=template_key,
+        context=redact_context(merged),
+        reference_type=reference_type,
+        reference_id=reference,
+        status="pending",
+        attempts=0,
+        next_attempt_at=utcnow(),
+    )
+    return await _insert(db, row, dedupe)
 
 
 def backoff_for(attempts: int) -> timedelta:

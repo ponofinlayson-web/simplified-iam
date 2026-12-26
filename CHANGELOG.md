@@ -91,6 +91,12 @@ Phase H run 2: access requests & approvals with grant tasks.
   silently kept the previous person. An explicit `null` now clears the field (a payload that
   leaves it out still keeps the stored value); the route then falls through to the next role or
   the administrator fallback, as documented.
+- The closed-campaign sweep re-queued the creator's `campaign_cancelled` / completion mail on
+  **every 30 s scheduler tick** when the first attempt had been skipped (email disabled, recipient
+  without an address, or the undeliverable bootstrap `admin@localhost`): a skipped outbox row was
+  written without its dedupe key, so the sweep never recognised it. Every outbox row — the skipped
+  ones included — now carries the dedupe key; a repeat of the same event returns
+  `duplicate = true` and adds no row.
 
 ### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
 

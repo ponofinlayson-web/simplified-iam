@@ -362,7 +362,7 @@ async def sweep_completed_campaigns(db: AsyncSession) -> int:
         results = await notify_campaign_closed(
             db, campaign, completed=campaign.status == "completed"
         )
-        queued += sum(1 for item in results if item.row is not None)
+        queued += sum(1 for item in results if item.row is not None and not item.duplicate)
     await db.flush()
     return queued
 

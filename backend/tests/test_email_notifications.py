@@ -246,3 +246,21 @@ async def test_due_soon_is_true_only_near_the_deadline(db: AsyncSession) -> None
     assert notifications.due_soon(far, days=7) is False
     no_due = await seed_campaign(db, reviewer, due_in_days=None)
     assert notifications.due_soon(no_due, days=7) is False
+
+
+async def test_sweep_does_not_regrow_a_skipped_creator_mail(db: AsyncSession) -> None:
+    """Regression (2026-12-25): the bootstrap admin's ``admin@localhost`` is not deliverable, and
+    the sweep used to insert a fresh skipped row on every 30 s scheduler tick."""
+    reviewer = await seed_reviewer(db)
+    await seed_campaign(db, reviewer, status="cancelled", created_by="admin")
+    await seed_admin(db, username="admin", email="admin@localhost")
+    assert await notifications.sweep_completed_campaigns(db) == 1
+    await db.commit()
+    assert await notifications.sweep_completed_campaigns(db) == 0
+    assert await notifications.sweep_completed_campaigns(db) == 0
+    await db.commit()
+    queued = await rows(db)
+    assert len(queued) == 1
+    assert queued[0].template_key == "campaign_cancelled"
+    assert queued[0].status == "skipped"
+    assert queued[0].skip_reason == "invalid_recipient"

@@ -359,3 +359,77 @@ async def test_template_keys_cover_the_brief() -> None:
     assert "3 days" in subject
     assert "<html" in html.lower()
     assert "http" in text  # the text alternative carries the absolute link
+
+
+async def test_skipped_rows_carry_the_dedupe_key(db: AsyncSession) -> None:
+    """Regression (2026-12-25): a key-less skipped row let every sweep re-queue the same mail."""
+    args = dict(
+        recipient="admin@localhost",  # the bootstrap admin's address: no dot in the domain
+        template_key="campaign_cancelled",
+        context={"campaign_name": "Q1"},
+        reference_type="campaign",
+        reference_id=4,
+        dedupe_extra="2026-01-01T00:00:00",
+        respect_settings=False,
+    )
+    first = await outbox.notify(db, **args)
+    await db.commit()
+    assert first.skipped and first.row is not None and first.duplicate is False
+    assert first.row.skip_reason == "invalid_recipient"
+    assert first.row.dedupe_key is not None
+    second = await outbox.notify(db, **args)
+    await db.commit()
+    assert second.duplicate is True
+    assert second.row is not None and second.row.id == first.row.id
+    assert len((await db.execute(select(EmailMessage))).scalars().all()) == 1
+
+
+async def test_skipped_rows_dedupe_while_email_is_disabled(db: AsyncSession) -> None:
+    from app.models.email import EmailSettings
+
+    db.add(EmailSettings(preset="custom", enabled=False))
+    await db.flush()
+    args = dict(recipient="reviewer@example.com", template_key="test_message", context={})
+    first = await outbox.notify(db, **args)
+    second = await outbox.notify(db, **args)
+    await db.commit()
+    assert first.skipped and first.row is not None and first.row.skip_reason == "email_disabled"
+    assert second.duplicate is True
+    assert len((await db.execute(select(EmailMessage))).scalars().all()) == 1
+
+
+async def test_address_less_recipients_keep_one_skipped_row_each(db: AsyncSession) -> None:
+    """Without an address the key uses the recipient's own id, so two users stay two rows."""
+    from app.models.user import User
+
+    users = [User(username=f"u{index}", email=None, password_hash="x") for index in range(2)]
+    db.add_all(users)
+    await db.flush()
+    results = [
+        await outbox.notify(
+            db,
+            user,
+            "campaign_cancelled",
+            {"campaign_name": "Q1"},
+            reference_type="campaign",
+            reference_id=1,
+            dedupe_extra="2026-01-01T00:00:00",
+            respect_settings=False,
+        )
+        for user in users
+    ]
+    await db.commit()
+    assert all(item.skipped and item.row is not None for item in results)
+    assert [item.duplicate for item in results] == [False, False]
+    assert len((await db.execute(select(EmailMessage))).scalars().all()) == 2
+    again = await outbox.notify(
+        db,
+        users[1],
+        "campaign_cancelled",
+        {"campaign_name": "Q1"},
+        reference_type="campaign",
+        reference_id=1,
+        dedupe_extra="2026-01-01T00:00:00",
+        respect_settings=False,
+    )
+    assert again.duplicate is True
