@@ -14,6 +14,37 @@ import type { Column } from '../components/ui';
 const ROUTE_ROLES = ['manager', 'source_owner', 'technician', 'administrator', 'other'] as const;
 type RouteRole = (typeof ROUTE_ROLES)[number];
 
+const ROUTE_PRESETS: { label: string; roles: RouteRole[] }[] = [
+  { label: 'Manager', roles: ['manager'] },
+  { label: 'Manager + source owner', roles: ['manager', 'source_owner'] },
+  { label: 'Source owner', roles: ['source_owner'] },
+  { label: 'Technician', roles: ['technician'] },
+];
+
+type ReminderChoice = 'policy' | 'minutes' | 'hours' | 'days';
+const REMINDER_CHOICES: { value: ReminderChoice; label: string }[] = [
+  { value: 'policy', label: 'Policy schedule (default)' },
+  { value: 'minutes', label: 'Every 5 minutes' },
+  { value: 'hours', label: 'Every 4 hours' },
+  { value: 'days', label: 'Every 3 days' },
+];
+
+function reminderChoice(policy: Record<string, unknown> | null | undefined): ReminderChoice {
+  const every = policy?.repeat_every;
+  const unit = policy?.repeat_unit;
+  if (every === 5 && unit === 'minutes') return 'minutes';
+  if (every === 4 && unit === 'hours') return 'hours';
+  if (every === 3 && unit === 'days') return 'days';
+  return 'policy';
+}
+
+function reminderPolicy(choice: ReminderChoice): Record<string, unknown> {
+  if (choice === 'minutes') return { repeat_every: 5, repeat_unit: 'minutes' };
+  if (choice === 'hours') return { repeat_every: 4, repeat_unit: 'hours' };
+  if (choice === 'days') return { repeat_every: 3, repeat_unit: 'days' };
+  return {};
+}
+
 export function AccessProfiles() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -166,6 +197,7 @@ function ProfileModal({
   const [customRoute, setCustomRoute] = useState(false);
   const [route, setRoute] = useState<RouteRole[]>([]);
   const [otherId, setOtherId] = useState<number | null>(null);
+  const [reminder, setReminder] = useState<ReminderChoice>('policy');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -187,6 +219,7 @@ function ProfileModal({
     setCustomRoute(profile?.approval_route != null);
     setRoute((profile?.approval_route ?? []).filter((role): role is RouteRole => (ROUTE_ROLES as readonly string[]).includes(role)));
     setOtherId(profile?.route_other_identity_id ?? null);
+    setReminder(reminderChoice(profile?.reminder_policy));
     setError(null);
   }, [open, profile]);
 
@@ -207,6 +240,7 @@ function ProfileModal({
           requestable,
           approval_route: customRoute ? route : null,
           route_other_identity_id: customRoute && route.includes('other') ? otherId : null,
+          reminder_policy: reminderPolicy(reminder),
         });
       } else {
         await accessProfilesApi.create({
@@ -218,6 +252,7 @@ function ProfileModal({
           requestable,
           approval_route: customRoute ? route : null,
           route_other_identity_id: customRoute && route.includes('other') ? otherId : null,
+          reminder_policy: reminderPolicy(reminder),
         });
       }
       onSaved();
@@ -342,6 +377,31 @@ function ProfileModal({
                     ? 'Empty route: only allowed when no entitlement is privileged — nobody is asked to approve.'
                     : 'Every checked role gets its own approval; all of them must approve.'}
                 </p>
+                <div className="flex flex-wrap gap-1.5" data-testid="profile-route-presets">
+                  {ROUTE_PRESETS.map((preset) => {
+                    const active = route.length === preset.roles.length && preset.roles.every((role) => route.includes(role));
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setRoute(preset.roles);
+                          if (!preset.roles.includes('other')) setOtherId(null);
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                            : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                        }`}
+                        aria-pressed={active}
+                        data-testid={`profile-route-preset-${preset.roles.join('-')}`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                  <span className="self-center text-xs text-slate-400 dark:text-slate-500">or pick roles:</span>
+                </div>
                 {ROUTE_ROLES.map((role) => (
                   <label key={role} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                     <input
@@ -374,6 +434,25 @@ function ProfileModal({
             ) : (
               <p className="pl-6 text-xs text-slate-500 dark:text-slate-400">Uses the default approval route from the routing settings.</p>
             )}
+            <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="profile-privileged-note">
+              Privileged profiles always need an approver; nobody approves their own access without an admin override.
+            </p>
+            <Field
+              label="Approval reminders"
+              hint="Replaces the policy's repeat interval for this profile's requests; escalation and the cap still come from the policy."
+            >
+              <Select
+                value={reminder}
+                onChange={(event) => setReminder(event.target.value as ReminderChoice)}
+                data-testid="profile-reminder"
+              >
+                {REMINDER_CHOICES.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
         </fieldset>
         {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
