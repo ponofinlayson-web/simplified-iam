@@ -257,6 +257,38 @@ async def request_override(
     return override
 
 
+async def _override_decided_body(db: AsyncSession, override: SelfApprovalOverride) -> str:
+    """The inbox sentence for a decided override: what it was about, in the reader's words.
+
+    ``access_request_approval`` → ``Your request for your self-approval override for "Sales
+    team" (request #12) was approved.``; a campaign item → ``… in <campaign>``. Falls back to
+    the humanised reference type when the row behind it is gone.
+    """
+    if override.reference_type == "access_request_approval":
+        from app.models.access_profile import AccessProfile
+        from app.models.requests import AccessRequest
+
+        approval = await db.get(AccessRequestApproval, override.reference_id)
+        request = await db.get(AccessRequest, approval.request_id) if approval else None
+        profile = await db.get(AccessProfile, request.access_profile_id) if request else None
+        if profile is not None:
+            subject = f'your self-approval override for "{profile.name}" (request #{request.id})'
+        elif request is not None:
+            subject = f"your self-approval override for request #{request.id}"
+        else:
+            subject = "your self-approval override"
+    elif override.reference_type == "campaign_item":
+        item = await db.get(CampaignItem, override.reference_id)
+        campaign = await db.get(Campaign, item.campaign_id) if item else None
+        subject = f"your self-review override in {campaign.name}" if campaign else "your self-review override"
+    else:
+        subject = f"your self-approval override for {override.reference_type.replace('_', ' ')} #{override.reference_id}"
+    sentence = f"Your request for {subject} was {override.status}."
+    if override.decision_note:
+        sentence += f" Note: {override.decision_note}"
+    return sentence
+
+
 async def decide_override(
     db: AsyncSession,
     override: SelfApprovalOverride,
@@ -306,7 +338,9 @@ async def decide_override(
     await close_all_for_reference(
         db, reference_type="self_approval_override", reference_id=override.id
     )
-    # Notify the requester of the decision.
+    # Notify the requester of the decision. The body names the thing the override is about
+    # in the words the inbox reader knows (the access profile, the campaign) — never the
+    # storage key of the reference (the bell shows this sentence, not the raw row).
     requester = await db.scalar(select(User).where(User.username == override.requested_by))
     if requester is not None:
         db.add(
@@ -316,9 +350,7 @@ async def decide_override(
                 title=f"Override {override.status}: you may now decide"
                 if approve
                 else "Override rejected",
-                body=f"Your request for {override.reference_type} #{override.reference_id} was "
-                f"{override.status}."
-                + (f" Note: {override.decision_note}" if override.decision_note else ""),
+                body=await _override_decided_body(db, override),
                 reference_type=override.reference_type,
                 reference_id=str(override.reference_id),
                 link=action_link(override.reference_type, override.reference_id),

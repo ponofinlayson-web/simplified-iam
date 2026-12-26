@@ -434,8 +434,18 @@ async def test_self_approval_lock_and_override_flow(client: AsyncClient):
         f"/api/overrides/{override['id']}/decide", json={"approve": True, "note": "ok"}
     )
     assert decided.status_code == 200, decided.text
-    # The row is pending again, Alice may decide it, and the decision carries the override id.
+    # The requester's inbox sentence names the access profile and the request — never the
+    # storage key ``access_request_approval`` nor the bare approval-row id.
     await _logout(client)
+    await _login(client, "alice", PASSWORD)
+    inbox = (await client.get("/api/notifications/inbox?unread_only=false")).json()
+    note = next(row for row in inbox["items"] if row["kind"] == "self_approval_override_decided")
+    assert note["title"] == "Override approved: you may now decide", note
+    assert '"Sales team"' in note["body"] and f"request #{detail['id']}" in note["body"], note
+    assert "access_request_approval" not in note["body"], note
+    assert note["body"].endswith("Note: ok"), note
+    await _logout(client)
+    # The row is pending again, Alice may decide it, and the decision carries the override id.
     await _login(client, "alice", PASSWORD)
     detail = (await client.get(f"/api/requests/{detail['id']}")).json()
     owner_row = _row(detail, "source_owner")
