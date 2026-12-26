@@ -1,5 +1,27 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
+
+/* Inter Variable (Mintlify's default face). Only the latin subset is declared: the package's
+   index.css pulls nine unicode-range files, and the preload below needs one stable URL. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-italic.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -28,14 +50,16 @@
   --color-ink: #0f172a;
   --color-ink-soft: #334155;
   --color-ink-muted: #64748b;
-  --color-ink-faint: #94a3b8;
+  --color-ink-faint: #6b7280;
 
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.18);
   --shadow-frame: 0 24px 60px -24px rgb(15 23 42 / 0.35), 0 2px 8px rgb(15 23 42 / 0.06);
   --radius-card: 14px;
 }
 
-/* Semantic surfaces flip with the .dark class, so a component never hard-codes a theme. */
+/* Semantic surfaces flip with the .dark class, so a component never hard-codes a theme.
+   ink-faint is the lightest *text* colour: it must stay >= 4.5:1 on surface-subtle (#f8fafc),
+   where the footer legal line sits — #94a3b8 (slate-400) is 2.45:1 there and fails axe. */
 :root {
   --surface: #ffffff;
   --surface-subtle: #f8fafc;
@@ -45,7 +69,7 @@
   --ink: #0f172a;
   --ink-soft: #334155;
   --ink-muted: #64748b;
-  --ink-faint: #94a3b8;
+  --ink-faint: #6b7280;
   --grid-dot: rgb(15 23 42 / 0.07);
   --glow: rgb(79 70 229 / 0.12);
   color-scheme: light;
