@@ -32,6 +32,9 @@ from app.models.user import User
 
 __all__ = [
     "AccessProfile",
+    "AccessRequest",
+    "AccessRequestApproval",
+    "AccessRequestComment",
     "Account",
     "AccountEntitlement",
     "AuditChainHead",

@@ -256,6 +256,9 @@ class TaskOut(BaseModel):
     last_verified_at: datetime | None
     created_at: datetime
     accounts: list[dict[str, Any]] = Field(default_factory=list)
+    # Phase H run 2: grant tasks belong to an access request.
+    access_request_id: int | None = None
+    entitlements: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # ------------------------------------------------------------------------------------------

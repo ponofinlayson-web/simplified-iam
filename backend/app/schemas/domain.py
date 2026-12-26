@@ -234,6 +234,11 @@ class AccessProfileBase(BaseModel):
     owner_identity_id: int | None = None
     is_active: bool = True
     entitlement_ids: list[int] = Field(default_factory=list)
+    # Phase H run 2: request settings. ``approval_route = None`` inherits the default route.
+    requestable: bool = True
+    approval_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    reminder_policy: dict[str, Any] | None = None
 
 
 class AccessProfileCreate(AccessProfileBase):
@@ -251,6 +256,10 @@ class AccessProfileUpdate(BaseModel):
     is_active: bool | None = None
     entitlement_ids: list[int] | None = None
     identity_ids: list[int] | None = None
+    requestable: bool | None = None
+    approval_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    reminder_policy: dict[str, Any] | None = None
 
 
 class AccessProfileOut(BaseModel):
@@ -269,6 +278,11 @@ class AccessProfileOut(BaseModel):
     source_name: str | None = None
     # Phase F: catalog roles that make this profile privileged (count + role names).
     privileged_via_catalog: list[CatalogLinkSummary] = Field(default_factory=list)
+    # Phase H run 2: request settings.
+    requestable: bool = True
+    approval_route: list[str] | None = None
+    route_other_identity_id: int | None = None
+    reminder_policy: dict[str, Any] | None = None
 
 
 class AssignIn(BaseModel):

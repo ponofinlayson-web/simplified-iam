@@ -62,12 +62,55 @@ async def _out(
         holder_count=len(profile.identities),
         source_name=source_names.get(profile.source_id) if source_names else None,
         privileged_via_catalog=[summary for summary in summaries.values() if summary.privileged],
+        requestable=profile.requestable,
+        approval_route=profile.approval_route,
+        route_other_identity_id=profile.route_other_identity_id,
+        reminder_policy=profile.reminder_policy,
     )
 
 
 async def _source_names(db: AsyncSession) -> dict[int, str]:
     rows = await db.execute(select(DataSource.id, DataSource.name))
     return {row.id: row.name for row in rows}
+
+
+REQUEST_ROUTE_ROLES = ("manager", "source_owner", "technician", "administrator", "other")
+
+
+def _validate_route(payload: AccessProfileCreate | AccessProfileUpdate) -> list[str] | None:
+    """Validate the request settings: vocabulary, ``other`` needs an identity, no duplicates."""
+    route = payload.approval_route
+    if route is None:
+        return None
+    for role in route:
+        if role not in REQUEST_ROUTE_ROLES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown approval route role '{role}'; use manager, source owner, "
+                "technician, administrator or other",
+            )
+    if "other" in route and payload.route_other_identity_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Pick an identity for the 'other' role of the approval route",
+        )
+    if len(set(route)) != len(route):
+        raise HTTPException(status_code=422, detail="Approval route roles must be unique")
+    return route
+
+
+async def _ensure_not_privileged_with_empty_route(db: AsyncSession, profile: AccessProfile) -> None:
+    """``[]`` is an explicit empty route: a privileged profile may not use it (400)."""
+    if profile.approval_route != [] or not profile.entitlements:
+        return
+    from app.services.requests.common import profile_privileged
+
+    if await profile_privileged(db, profile):
+        raise HTTPException(
+            status_code=400,
+            detail="A profile with a privileged entitlement needs an approver: the approval "
+            "route cannot be empty",
+        )
 
 
 async def _load(profile: AccessProfile, db: AsyncSession, entitlement_ids: list[int]) -> None:
@@ -118,8 +161,15 @@ async def create_access_profile(
         source_id=payload.source_id,
         owner_identity_id=payload.owner_identity_id,
         is_active=payload.is_active,
+        requestable=payload.requestable,
+        approval_route=_validate_route(payload),
+        route_other_identity_id=payload.route_other_identity_id,
+        reminder_policy=payload.reminder_policy,
     )
     await _load(profile, db, payload.entitlement_ids)
+    await _ensure_not_privileged_with_empty_route(db, profile)
+    # flush() expires attributes; keep the names for the audit entry before it.
+    entitlement_names = [entitlement.name for entitlement in profile.entitlements]
     if payload.identity_ids:
         identities = (
             (await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids))))
@@ -138,7 +188,7 @@ async def create_access_profile(
         details={
             "name": profile.name,
             "source_id": profile.source_id,
-            "entitlements": [entitlement.name for entitlement in profile.entitlements],
+            "entitlements": entitlement_names,
         },
         ip_address=_client_ip(request),
     )
@@ -180,8 +230,17 @@ async def update_access_profile(
         profile.owner_identity_id = payload.owner_identity_id
     if payload.is_active is not None:
         profile.is_active = payload.is_active
+    if payload.requestable is not None:
+        profile.requestable = payload.requestable
+    if payload.approval_route is not None:
+        profile.approval_route = _validate_route(payload)
+    if payload.route_other_identity_id is not None:
+        profile.route_other_identity_id = payload.route_other_identity_id
+    if payload.reminder_policy is not None:
+        profile.reminder_policy = payload.reminder_policy
     if payload.entitlement_ids is not None:
         await _load(profile, db, payload.entitlement_ids)
+    await _ensure_not_privileged_with_empty_route(db, profile)
     if payload.identity_ids is not None:
         identities = (
             (await db.execute(select(Identity).where(Identity.id.in_(payload.identity_ids))))

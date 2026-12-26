@@ -161,8 +161,14 @@ def _create_approvals(existing: set[str]) -> None:
             name="uq_access_request_approval_assignee",
         ),
     )
-    op.create_index("ix_access_request_approvals_request_id", "access_request_approvals", ["request_id"])
-    op.create_index("ix_access_request_approvals_status", "access_request_approvals", ["status"])
+    op.create_index(
+        "ix_access_request_approvals_request_id",
+        "access_request_approvals",
+        ["request_id"],
+    )
+    op.create_index(
+        "ix_access_request_approvals_status", "access_request_approvals", ["status"]
+    )
     op.create_index(
         "ix_access_request_approvals_assignee_status",
         "access_request_approvals",
@@ -193,7 +199,9 @@ def _create_comments(existing: set[str]) -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_access_request_comments_request_id", "access_request_comments", ["request_id"])
+    op.create_index(
+        "ix_access_request_comments_request_id", "access_request_comments", ["request_id"]
+    )
 
 
 def _fk_column(name: str, target: str, *, ondelete: str = "SET NULL") -> sa.Column:

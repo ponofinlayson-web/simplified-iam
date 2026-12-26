@@ -42,6 +42,8 @@ from app.routers import (
     policies,
     precedence,
     remediation,
+    request_approvals,
+    requests,
     reviews,
     routing,
     setup,
@@ -192,6 +194,8 @@ app.include_router(settings_router.router)
 app.include_router(routing.router)
 app.include_router(remediation.router)
 app.include_router(overrides.router)
+app.include_router(request_approvals.router)
+app.include_router(requests.router)
 app.include_router(policies.router)
 app.include_router(notifications.router)
 

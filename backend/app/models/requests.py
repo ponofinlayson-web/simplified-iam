@@ -3,7 +3,8 @@
 The lifecycle is
 
     pending_override ──(override approved)──▶ pending ──(all rows decided)──▶ approved
-    pending ──(any row rejected)──▶ rejected          approved ──(grant task done / detected)──▶ fulfilled
+    pending ──(any row rejected)──▶ rejected
+    approved ──(grant task done / detected)──▶ fulfilled
     open ──(recipient / requester / admin)──▶ cancelled
 
 A request holds one approval row per role of its route, decided **in parallel**: every row is
@@ -18,7 +19,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
-    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -68,9 +68,7 @@ class AccessRequest(Base, TimestampMixin):
     source_id: Mapped[int] = mapped_column(
         ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=False
     )
-    status: Mapped[str] = mapped_column(
-        String(32), default="pending", nullable=False, index=True
-    )
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
     justification: Mapped[str | None] = mapped_column(Text, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -105,9 +103,7 @@ class AccessRequestApproval(Base, TimestampMixin):
     assignee_identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
-    status: Mapped[str] = mapped_column(
-        String(16), default="pending", nullable=False, index=True
-    )
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
     skip_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
