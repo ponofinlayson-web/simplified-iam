@@ -39,6 +39,14 @@ All notable changes to Simplified-IAM are documented here. Format follows
   `docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content
   root and are listed in `docs/site/.mintignore`.
 
+### Fixed
+
+- **The Users page lists the accounts.** `GET /api/users` returns a bare array (its shape since
+  Phase A), but the client typed it as a page and the view read `items`, so **Admin → Users**
+  showed "No users" on every instance. The client now types the call as the array it is and the
+  view renders it directly (no API change). Found while capturing the page for the documentation
+  site; verified live on the inspection stack (23 accounts listed).
+
 ## [0.9.0] - 2026-12-26
 
 Phase H run 2: access requests & approvals with grant tasks.
