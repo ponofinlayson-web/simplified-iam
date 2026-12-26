@@ -358,7 +358,7 @@ export function SourceDetail() {
               />
               <Stat
                 label="Pages"
-                value={latest?.stats?.pages ?? '—'}
+                value={latest?.stats?.pages_fetched ?? '—'}
                 hint={`${scimConfig?.pageSize ?? 100} per request (server may cap)`}
                 icon={<Database className="h-5 w-5" />}
                 testId="stat-scim-pages"
