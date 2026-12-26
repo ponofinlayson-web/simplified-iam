@@ -411,7 +411,9 @@ def collect_rbac() -> list[tuple[str, str, str, str, str]]:
                 )
             )
     for route in app.routes:  # the health probe and any other plain APIRoute
-        if type(route).__name__ == "APIRoute":
+        # include_in_schema=False routes (the SPA catch-all, registered only once the
+        # frontend is built) stay out, exactly as they stay out of openapi.json.
+        if type(route).__name__ == "APIRoute" and getattr(route, "include_in_schema", True):
             rows.append(
                 (
                     ", ".join(sorted(route.methods or [])).upper(),
