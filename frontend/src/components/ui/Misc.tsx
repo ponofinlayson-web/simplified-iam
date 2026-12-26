@@ -98,12 +98,14 @@ export function Stat({
   hint,
   icon,
   tone = 'indigo',
+  testId,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   icon?: ReactNode;
   tone?: 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet';
+  testId?: string;
 }) {
   const tones: Record<string, string> = {
     indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
@@ -114,7 +116,7 @@ export function Stat({
     violet: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400',
   };
   return (
-    <div className="card flex items-start justify-between gap-4 p-5">
+    <div className="card flex items-start justify-between gap-4 p-5" data-testid={testId}>
       <div>
         <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
         <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{value}</p>

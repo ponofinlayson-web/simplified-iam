@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Database, FileSpreadsheet, Globe, LayoutGrid, List, Network, Plus } from 'lucide-react';
+import { Cloud, Database, FileSpreadsheet, Fingerprint, Globe, LayoutGrid, List, Network, Plus } from 'lucide-react';
 import { sourcesApi } from '../api';
 import type { Source } from '../api/types';
 import { EntraBadge } from '../components/entra/EntraConnection';
@@ -16,7 +16,18 @@ function sourceStatus(source: Source): { label: string; tone: 'slate' | 'emerald
 }
 
 function TypeIcon({ type }: { type: string }) {
-  const icon = type === 'delimited_file' ? FileSpreadsheet : type === 'ldap' ? Network : type === 'entra' ? Globe : Database;
+  const icon =
+    type === 'delimited_file'
+      ? FileSpreadsheet
+      : type === 'ldap'
+        ? Network
+        : type === 'entra'
+          ? Globe
+          : type === 'scim'
+            ? Fingerprint
+            : type === 'google_workspace'
+              ? Cloud
+              : Database;
   return (
     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
       {(() => {
@@ -49,7 +60,12 @@ const COLUMNS: Column<Source>[] = [
       </div>
     ),
   },
-  { key: 'type', header: 'Type', sortValue: (row) => row.source_type, render: (row) => <span className="capitalize">{row.source_type.replace('_', ' ')}</span> },
+  {
+    key: 'type',
+    header: 'Type',
+    sortValue: (row) => row.source_type,
+    render: (row) => <span className="capitalize">{row.source_type.replace('google_workspace', 'Google Workspace').replace('_', ' ')}</span>,
+  },
   {
     key: 'encryption',
     header: 'Encryption',

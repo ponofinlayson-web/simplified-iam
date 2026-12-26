@@ -6,7 +6,9 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Cloud,
   FileSpreadsheet,
+  Fingerprint,
   Globe,
   KeyRound,
   Network,
@@ -14,8 +16,15 @@ import {
   Webhook,
   XCircle,
 } from 'lucide-react';
-import { sourcesApi } from '../api';
-import type { CorrelationCriterion, FileMapping, PreviewRecord } from '../api/types';
+import { profilesApi, sourcesApi } from '../api';
+import type {
+  AttributeMapping,
+  ConnectionTestStep,
+  CorrelationCriterion,
+  FileMapping,
+  PreviewRecord,
+  SourcePreset,
+} from '../api/types';
 import {
   EntraConnectionFields,
   buildEntraConfig,
@@ -29,6 +38,7 @@ import {
   validateWebApiConnection,
   validateWebApiSchema,
   webApiSecret,
+  webApiStateFromConfig,
 } from '../components/webapi/WebApiConnection';
 import {
   LdapConnectionFields,
@@ -37,19 +47,65 @@ import {
   buildLdapConfig,
   initialLdapState,
 } from '../components/ldap/LdapConnection';
+import {
+  GoogleConnectionFields,
+  buildGoogleConfig,
+  initialGoogleState,
+  validateGoogleConnection,
+} from '../components/google/GoogleConnection';
+import {
+  ScimConnectionFields,
+  buildScimConfig,
+  initialScimState,
+  scimSecret,
+  validateScimConnection,
+} from '../components/scim/ScimConnection';
 import { useAuth } from '../auth/AuthContext';
-import { errorMessage } from '../hooks/useAsync';
+import { errorMessage, useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, Field, Input, Select, Toggle, useToast } from '../components/ui';
+import type { WebApiConfig } from '../api/types';
 
 const STEPS = ['Type', 'Connection', 'Schema & mapping', 'Correlation', 'Review & test'] as const;
 type StepIndex = 0 | 1 | 2 | 3 | 4;
 
 const SOURCE_TYPES = [
-  { value: 'delimited_file', label: 'Delimited file', description: 'CSV, TSV or XLSX upload', icon: FileSpreadsheet, enabled: true },
+  { value: 'delimited_file', label: 'Delimited file', description: 'CSV, TSV or XLSX upload · HR feed template', icon: FileSpreadsheet, enabled: true },
   { value: 'ldap', label: 'LDAP / Active Directory', description: 'Sync users and groups, sign in with directory passwords', icon: Network, enabled: true },
   { value: 'entra', label: 'Microsoft Entra ID', description: 'Sync users, groups and app roles from Microsoft Graph', icon: Globe, enabled: true },
-  { value: 'web_api', label: 'Web API', description: 'Any REST API with JSON responses', icon: Webhook, enabled: true },
+  { value: 'scim', label: 'SCIM 2.0', description: 'Provisioning-enabled apps (RFC 7644): users and groups', icon: Fingerprint, enabled: true },
+  { value: 'google_workspace', label: 'Google Workspace', description: 'Users, groups and admin roles via the Directory API', icon: Cloud, enabled: true },
+  { value: 'web_api', label: 'Web API', description: 'Any REST API with JSON responses · Workday / SuccessFactors presets', icon: Webhook, enabled: true },
 ];
+
+/** Which tile colour a type uses (teal stays the Web API tile's; everything else indigo). */
+function tileTone(type: string): 'indigo' | 'teal' {
+  return type === 'web_api' ? 'teal' : 'indigo';
+}
+
+const HR_PROFILE_PREVIEW: { identity_attr: string; label: string }[] = [
+  { identity_attr: 'department', label: 'Department' },
+  { identity_attr: 'title', label: 'Title' },
+  { identity_attr: 'location', label: 'Location' },
+  { identity_attr: 'manager', label: 'Manager' },
+  { identity_attr: 'lifecycle_state', label: 'Status' },
+];
+
+function ConnectionSteps({ steps }: { steps: ConnectionTestStep[] }) {
+  return (
+    <ul className="mt-2 space-y-1" data-testid="connection-steps">
+      {steps.map((item) => (
+        <li key={item.step} className="flex items-start gap-2 text-xs" data-testid={`connection-step-${item.step}`}>
+          {item.ok ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />}
+          <span className="font-medium text-slate-700 dark:text-slate-300">{item.step}:</span>
+          <span className="text-slate-600 dark:text-slate-400">
+            {item.message}
+            {item.count != null ? ` (${item.count}${item.total != null ? ` of ${item.total}` : ''})` : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const ACCOUNT_FIELDS: { key: keyof FileMapping; label: string; required?: boolean }[] = [
   { key: 'native_id', label: 'Native ID', required: true },
@@ -63,6 +119,12 @@ const ACCOUNT_FIELDS: { key: keyof FileMapping; label: string; required?: boolea
 ];
 
 const IDENTITY_ATTRS = ['username', 'email', 'display_name', 'first_name', 'last_name', 'department', 'title', 'location'];
+
+const SCIM_AUTH_LABELS: Record<string, string> = {
+  bearer: 'bearer token',
+  basic: 'basic',
+  oauth2_client_credentials: 'OAuth2 client credentials',
+};
 
 const WEB_API_AUTH_LABELS: Record<string, string> = {
   none: 'none',
@@ -142,6 +204,16 @@ export function SourceWizard() {
   const [entra, setEntra] = useState(initialEntraState);
   const [webApi, setWebApi] = useState(initialWebApiState);
   const [webApiPreviewRows, setWebApiPreviewRows] = useState<PreviewRecord[]>([]);
+  const [scim, setScim] = useState(initialScimState);
+  const [google, setGoogle] = useState(initialGoogleState);
+  const [scimPreviewRows, setScimPreviewRows] = useState<PreviewRecord[]>([]);
+  const [testSteps, setTestSteps] = useState<ConnectionTestStep[] | null>(null);
+  const [hrPreset, setHrPreset] = useState<SourcePreset | null>(null);
+  const [appliedPreset, setAppliedPreset] = useState<string | null>(null);
+  const presets = useAsync(() => sourcesApi.presets(), [{}]);
+  const presetItems = presets.data?.items ?? [];
+  const webApiPresets = presetItems.filter((preset) => preset.source_type === 'web_api');
+  const hrPresetItem = presetItems.find((preset) => preset.code === 'hr_feed') ?? null;
 
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -155,6 +227,10 @@ export function SourceWizard() {
   const isLdap = sourceType === 'ldap';
   const isEntra = sourceType === 'entra';
   const isWebApi = sourceType === 'web_api';
+  const isScim = sourceType === 'scim';
+  const isGoogle = sourceType === 'google_workspace';
+  /** Types with a fixed server-side mapping: no file columns, no native_id rule on step 2. */
+  const isFixedSchema = isLdap || isEntra || isScim || isGoogle;
 
   const canNext = useMemo(() => {
     switch (step) {
@@ -170,9 +246,15 @@ export function SourceWizard() {
         if (isWebApi) {
           return Boolean(name.trim() && webApi.baseUrl.trim() && webApi.accountsEndpoint.trim());
         }
+        if (isScim) {
+          return Boolean(name.trim() && scim.baseUrl.trim() && scimSecret(scim));
+        }
+        if (isGoogle) {
+          return Boolean(name.trim() && google.subjectEmail.trim() && google.serviceAccountJson.trim());
+        }
         return name.trim().length > 0 && (file !== null || columns.length > 0);
       case 2:
-        if (isLdap || isEntra) return true;
+        if (isFixedSchema) return true;
         if (isWebApi) return Boolean(webApi.fieldMap.native_id?.trim());
         return Boolean(mapping.native_id) && columns.length > 0;
       case 3:
@@ -180,7 +262,7 @@ export function SourceWizard() {
       default:
         return true;
     }
-  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
+  }, [step, sourceType, name, columns.length, file, mapping.native_id, criteria, isLdap, isEntra, isWebApi, isScim, isGoogle, isFixedSchema, ldap, entra, webApi, scim, google]);
 
   const validateStep = useCallback((): boolean => {
     const errors: Record<string, string> = {};
@@ -208,11 +290,15 @@ export function SourceWizard() {
         }
       } else if (isWebApi) {
         Object.assign(errors, validateWebApiConnection(webApi));
+      } else if (isScim) {
+        Object.assign(errors, validateScimConnection(scim));
+      } else if (isGoogle) {
+        Object.assign(errors, validateGoogleConnection(google));
       } else if (!file && columns.length === 0) {
         errors.file = 'Upload a sample file to detect columns';
       }
     }
-    if (step === 2 && !isLdap && !isEntra) {
+    if (step === 2 && !isFixedSchema) {
       if (isWebApi) {
         Object.assign(errors, validateWebApiSchema(webApi));
       } else if (!mapping.native_id) {
@@ -221,12 +307,14 @@ export function SourceWizard() {
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [step, name, file, columns.length, mapping.native_id, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
+  }, [step, name, file, columns.length, mapping.native_id, isLdap, isEntra, isWebApi, isScim, isGoogle, isFixedSchema, ldap, entra, webApi, scim, google]);
 
   const buildConfig = useCallback((): Record<string, unknown> => {
     if (isLdap) return buildLdapConfig(ldap) as unknown as Record<string, unknown>;
     if (isEntra) return buildEntraConfig(entra);
     if (isWebApi) return buildWebApiConfig(webApi) as unknown as Record<string, unknown>;
+    if (isScim) return buildScimConfig(scim);
+    if (isGoogle) return buildGoogleConfig(google);
     const fileMapping: Record<string, unknown> = {};
     for (const [key, column] of Object.entries(mapping)) {
       if (column) fileMapping[key] = column;
@@ -242,7 +330,48 @@ export function SourceWizard() {
       columns,
       mapping: fileMapping,
     };
-  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, isWebApi, ldap, entra, webApi]);
+  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, isWebApi, isScim, isGoogle, ldap, entra, webApi, scim, google]);
+
+  const secretFor = (): string | undefined => {
+    if (isLdap) return ldap.bindPassword || undefined;
+    if (isEntra) return entra.clientSecret || undefined;
+    if (isWebApi) return webApiSecret(webApi);
+    if (isScim) return scimSecret(scim);
+    if (isGoogle) return google.serviceAccountJson.trim() || undefined;
+    return undefined;
+  };
+
+  /** Apply a preset: file template (mapping + criteria + profile) or Web API config. */
+  const applyPreset = (preset: SourcePreset) => {
+    setAppliedPreset(preset.code);
+    if (preset.source_type === 'web_api') {
+      setWebApi(webApiStateFromConfig(preset.config as unknown as WebApiConfig));
+      if (!name.trim()) setName(preset.label.replace(/\s*\(.*\)$/, ''));
+      return;
+    }
+    const config = preset.config as {
+      delimiter?: string;
+      has_header?: boolean;
+      encoding?: string;
+      multi_value_sep?: string;
+      columns?: string[];
+      mapping?: Record<string, string | string[]>;
+    };
+    if (config.delimiter) setDelimiter(config.delimiter);
+    setHasHeader(config.has_header !== false);
+    if (config.encoding) setEncoding(config.encoding);
+    if (config.multi_value_sep) setMultiValueSep(config.multi_value_sep);
+    if (config.columns) setDetected({ columns: config.columns, row_count: 0 });
+    const mappingDraft: Record<string, string> = {};
+    for (const [key, value] of Object.entries(config.mapping ?? {})) {
+      if (typeof value === 'string') mappingDraft[key] = value;
+    }
+    setMapping(mappingDraft);
+    setEntitlementColumns([]);
+    if (preset.correlation_config) setCriteria(preset.correlation_config);
+    setHrPreset(preset);
+    setIsAuthoritative(preset.is_authoritative !== false);
+  };
 
   const runPreview = async (selected: File) => {
     setPreviewing(true);
@@ -293,8 +422,18 @@ export function SourceWizard() {
   const runTest = async () => {
     setTesting(true);
     setTestResult(null);
+    setTestSteps(null);
     try {
-      if (isLdap) {
+      if (isScim) {
+        const result = await sourcesApi.validateConfig('scim', buildConfig(), scimSecret(scim));
+        setTestSteps(result.steps ?? null);
+        setScimPreviewRows(result.records ?? []);
+        setTestResult({ ok: true, message: result.message });
+      } else if (isGoogle) {
+        const result = await sourcesApi.validateConfig('google_workspace', buildConfig(), google.serviceAccountJson.trim() || undefined);
+        setTestSteps(result.steps ?? null);
+        setTestResult({ ok: true, message: result.message });
+      } else if (isLdap) {
         const result = await sourcesApi.validateConfig('ldap', buildConfig(), ldap.bindPassword);
         const parts = [result.message];
         if (result.encryption) parts.push(`encryption=${result.encryption}`);
@@ -336,29 +475,44 @@ export function SourceWizard() {
         is_authoritative: isAuthoritative,
         is_active: true,
         connector_config: buildConfig(),
-        ...(isLdap ? { connector_secret: ldap.bindPassword } : {}),
-        ...(isEntra ? { connector_secret: entra.clientSecret } : {}),
-        ...(isWebApi ? { connector_secret: webApiSecret(webApi) } : {}),
+        ...(secretFor() ? { connector_secret: secretFor() } : {}),
         correlation_config: criteria,
         sync_interval_minutes: syncInterval ? Number(syncInterval) : null,
         delete_guard_percent: deleteGuard,
       });
-      if (isLdap || isEntra || isWebApi) {
+      // The HR template's authoritative identity profile: created with the source so the very
+      // first sync already populates department / title / location / manager / lifecycle state.
+      let profileCreated = false;
+      if (hrPreset?.identity_profile && source.identity_profile_id == null) {
+        try {
+          await profilesApi.create({ ...hrPreset.identity_profile, source_id: source.id });
+          profileCreated = true;
+        } catch (err) {
+          toast('error', 'Identity profile not created', errorMessage(err));
+        }
+      }
+      if (isFixedSchema || isWebApi) {
         await sourcesApi.sync(source.id);
       }
-      if (file && !isLdap && !isEntra && !isWebApi) {
+      if (file && !isFixedSchema && !isWebApi) {
         await sourcesApi.upload(source.id, file);
       }
       toast(
         'success',
         'Source created',
-        isLdap || isEntra
-          ? 'First sync started from the directory.'
-          : isWebApi
-            ? 'First sync started from the API.'
-            : file
-              ? 'First sync started from the uploaded file.'
-              : 'You can upload a file from the source page.',
+        isScim
+          ? 'First sync started from the SCIM service.'
+          : isGoogle
+            ? 'First sync started from Google Workspace.'
+            : isLdap || isEntra
+              ? 'First sync started from the directory.'
+              : isWebApi
+                ? 'First sync started from the API.'
+                : file
+                  ? profileCreated
+                    ? 'First sync started; the HR identity profile is in place.'
+                    : 'First sync started from the uploaded file.'
+                  : 'You can upload a file from the source page.',
       );
       navigate(`/sources/${source.id}`);
     } catch (err) {
@@ -385,20 +539,30 @@ export function SourceWizard() {
       ) : null}
 
       {step === 0 ? (
-        <StepPanel step={0} title="Choose a source type" description="Delimited files, LDAP / Active Directory, Microsoft Entra ID and generic Web APIs are available now.">
+        <StepPanel
+          step={0}
+          title="Choose a source type"
+          description="Delimited files, LDAP / Active Directory, Microsoft Entra ID, SCIM 2.0, Google Workspace and generic Web APIs are available now."
+        >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SOURCE_TYPES.map((type) => {
               const Icon = type.icon;
               const selected = sourceType === type.value;
+              const tone = tileTone(type.value);
               return (
                 <button
                   key={type.value}
                   type="button"
+                  data-testid={`source-type-${type.value}`}
                   disabled={!type.enabled}
-                  onClick={() => setSourceType(type.value)}
+                  onClick={() => {
+                    setSourceType(type.value);
+                    setTestResult(null);
+                    setTestSteps(null);
+                  }}
                   className={`rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     selected
-                      ? type.value === 'web_api'
+                      ? tone === 'teal'
                         ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-500/20 dark:border-teal-400 dark:bg-teal-500/10'
                         : 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20 dark:border-indigo-400 dark:bg-indigo-500/10'
                       : 'border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
@@ -408,7 +572,7 @@ export function SourceWizard() {
                     <Icon
                       className={`h-6 w-6 ${
                         selected
-                          ? type.value === 'web_api'
+                          ? tone === 'teal'
                             ? 'text-teal-600 dark:text-teal-400'
                             : 'text-indigo-600 dark:text-indigo-400'
                           : 'text-slate-400'
@@ -416,9 +580,7 @@ export function SourceWizard() {
                     />
                     {selected ? (
                       <CheckCircle2
-                        className={`h-5 w-5 ${
-                          type.value === 'web_api' ? 'text-teal-600 dark:text-teal-400' : 'text-indigo-600 dark:text-indigo-400'
-                        }`}
+                        className={`h-5 w-5 ${tone === 'teal' ? 'text-teal-600 dark:text-teal-400' : 'text-indigo-600 dark:text-indigo-400'}`}
                       />
                     ) : null}
                   </div>
@@ -428,6 +590,91 @@ export function SourceWizard() {
               );
             })}
           </div>
+
+          {/* Quick-starts live on the tile step so an admin never has to find them later. */}
+          {sourceType === 'delimited_file' && hrPresetItem ? (
+            <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/5" data-testid="hr-quickstart">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Quick-start: HR feed (standard template)</p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    {hrPresetItem.description}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={() => applyPreset(hrPresetItem)}
+                  disabled={appliedPreset === 'hr_feed'}
+                  data-testid="hr-quickstart-apply"
+                >
+                  {appliedPreset === 'hr_feed' ? 'Template applied' : 'Use the HR template'}
+                </Button>
+              </div>
+              {appliedPreset === 'hr_feed' ? (
+                <div className="mt-3">
+                  <Badge tone="emerald" dot testId="hr-quickstart-applied">
+                    Mapping, correlation and the authoritative identity profile are pre-filled — upload the extract on the next step.
+                  </Badge>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {sourceType === 'web_api' ? (
+            <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50/60 p-4 dark:border-teal-500/30 dark:bg-teal-500/5" data-testid="preset-picker">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Start from a preset</p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    Pre-fills the endpoint, field mapping and paging. Credentials are always entered by you.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor="webapi-preset">
+                    Preset
+                  </label>
+                  <Select
+                    id="webapi-preset"
+                    value={appliedPreset && webApiPresets.some((preset) => preset.code === appliedPreset) ? appliedPreset : ''}
+                    onChange={(event) => {
+                      const preset = webApiPresets.find((item) => item.code === event.target.value);
+                      if (preset) applyPreset(preset);
+                    }}
+                    data-testid="preset-select"
+                  >
+                    <option value="">— choose a vendor —</option>
+                    {webApiPresets.map((preset) => (
+                      <option key={preset.code} value={preset.code}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setWebApi(initialWebApiState);
+                      setAppliedPreset(null);
+                    }}
+                    disabled={!appliedPreset}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+              {appliedPreset && webApiPresets.some((preset) => preset.code === appliedPreset) ? (
+                <div className="mt-3 space-y-2" data-testid="preset-applied">
+                  {webApiPresets
+                    .find((preset) => preset.code === appliedPreset)
+                    ?.notes.map((note) => (
+                      <p key={note} className="text-xs text-slate-600 dark:text-slate-400">
+                        • {note}
+                      </p>
+                    ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </StepPanel>
       ) : null}
 
@@ -474,6 +721,56 @@ export function SourceWizard() {
               />
             </div>
           </StepPanel>
+        ) : isScim ? (
+          <StepPanel
+            step={1}
+            title="SCIM 2.0 connection"
+            description="Point at the identity provider's SCIM service root and give it a read-only credential."
+          >
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Source name" error={fieldErrors.name}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Okta SCIM directory" autoFocus />
+                </Field>
+                <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                  <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
+                </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Users and groups published over SCIM" />
+                </Field>
+              </div>
+              <ScimConnectionFields
+                state={scim}
+                errors={fieldErrors}
+                onChange={(patch) => setScim((current) => ({ ...current, ...patch }))}
+              />
+            </div>
+          </StepPanel>
+        ) : isGoogle ? (
+          <StepPanel
+            step={1}
+            title="Google Workspace connection"
+            description="Create a service account with domain-wide delegation and impersonate a super admin."
+          >
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Source name" error={fieldErrors.name}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Corporate Workspace" autoFocus />
+                </Field>
+                <Field label="Sync interval (minutes)" hint="Leave empty for manual only">
+                  <Input type="number" min={5} value={syncInterval} onChange={(event) => setSyncInterval(event.target.value)} placeholder="e.g. 60" />
+                </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Users, groups and admin roles" />
+                </Field>
+              </div>
+              <GoogleConnectionFields
+                state={google}
+                errors={fieldErrors}
+                onChange={(patch) => setGoogle((current) => ({ ...current, ...patch }))}
+              />
+            </div>
+          </StepPanel>
         ) : isWebApi ? (
           <StepPanel
             step={1}
@@ -515,7 +812,20 @@ export function SourceWizard() {
             </div>
           </StepPanel>
         ) : (
-          <StepPanel step={1} title="Connection & file" description="Name the source and upload a sample file so we can detect its columns.">
+          <StepPanel
+            step={1}
+            title="Connection & file"
+            description={
+              hrPreset
+                ? 'HR template applied — upload the extract with the template columns; the mapping is already set.'
+                : 'Name the source and upload a sample file so we can detect its columns.'
+            }
+          >
+              {hrPreset ? (
+                <div className="mb-4" data-testid="hr-template-banner">
+                  <Badge tone="indigo">HR template · {hrPreset.config.columns ? (hrPreset.config.columns as string[]).length : 0} columns</Badge>
+                </div>
+              ) : null}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Source name" error={fieldErrors.name}>
                 <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Corporate HR feed" autoFocus />
@@ -600,6 +910,77 @@ export function SourceWizard() {
               onChange={(patch) => setWebApi((current) => ({ ...current, ...patch }))}
             />
           </StepPanel>
+        ) : isScim ? (
+          <StepPanel step={2} title="Accounts & entitlements" description="SCIM users and groups come from the service with a fixed field mapping.">
+            <div className="space-y-5 text-sm text-slate-600 dark:text-slate-400">
+              <p>
+                Users are read from <code className="font-mono text-xs">GET /Users</code> and mapped as follows — no file mapping is needed.
+              </p>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+                {[
+                  ['id', 'Native ID'],
+                  ['userName', 'Account name'],
+                  ['name.givenName', 'First name'],
+                  ['name.familyName', 'Last name'],
+                  ['displayName', 'Display name'],
+                  ['emails[work|primary|other].value', 'Email'],
+                  ['active', 'Active flag'],
+                  ['enterprise.department', 'Department'],
+                  ['enterprise.employeeNumber', 'Employee number'],
+                  ['enterprise.manager.value', 'Manager'],
+                ].map(([scimField, accountField]) => (
+                  <div key={scimField} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
+                    <dt className="font-mono text-xs text-slate-700 dark:text-slate-300">{scimField}</dt>
+                    <dd className="text-xs">{accountField}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
+                <p className="font-medium text-slate-700 dark:text-slate-300">Entitlements</p>
+                <p className="mt-1">
+                  Groups become <span className="font-medium">group</span> entitlements named <span className="font-mono">{scim.entitlementPrefix}</span>
+                  <span className="font-mono">displayName</span>. SCIM groups are never privileged by rule: mark the few that are with the admin-only
+                  override, or link them to a privileged catalog role. Memberships come from{' '}
+                  {scim.membershipMode === 'user_groups' ? "each user's groups attribute" : 'the members of each group'}.
+                </p>
+              </div>
+            </div>
+          </StepPanel>
+        ) : isGoogle ? (
+          <StepPanel step={2} title="Accounts & entitlements" description="Google users, groups and admin roles come from the Directory API with a fixed field mapping.">
+            <div className="space-y-5 text-sm text-slate-600 dark:text-slate-400">
+              <p>
+                Users are read from <code className="font-mono text-xs">GET /users</code> and mapped as follows — no file mapping is needed.
+              </p>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+                {[
+                  ['id', 'Native ID'],
+                  ['primaryEmail', 'Account name / email'],
+                  ['name.fullName', 'Display name'],
+                  ['name.givenName', 'First name'],
+                  ['name.familyName', 'Last name'],
+                  ['organizations[0].title', 'Title'],
+                  ['organizations[0].department', 'Department'],
+                  ['organizations[0].location', 'Location'],
+                  ['suspended / archived', 'Active flag'],
+                  ['lastLoginTime', 'Last login (attribute)'],
+                ].map(([googleField, accountField]) => (
+                  <div key={googleField} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
+                    <dt className="font-mono text-xs text-slate-700 dark:text-slate-300">{googleField}</dt>
+                    <dd className="text-xs">{accountField}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
+                <p className="font-medium text-slate-700 dark:text-slate-300">Entitlements</p>
+                <p className="mt-1">
+                  Groups become <span className="font-medium">group</span> and admin roles <span className="font-medium">role</span> entitlements
+                  (prefix <span className="font-mono">google:</span>). <span className="font-medium">_SUPER_ADMIN_ROLE_</span> and delegated admin roles are
+                  privileged; plain groups are not.
+                </p>
+              </div>
+            </div>
+          </StepPanel>
         ) : isEntra ? (
           <StepPanel step={2} title="Accounts & entitlements" description="Entra accounts come from Graph with a fixed field mapping.">
             <div className="space-y-5 text-sm text-slate-600 dark:text-slate-400">
@@ -636,8 +1017,49 @@ export function SourceWizard() {
             </div>
           </StepPanel>
         ) : (
-          <StepPanel step={2} title="Schema & mapping" description="Map file columns to account fields and pick which columns carry entitlements.">
+          <StepPanel
+            step={2}
+            title="Schema & mapping"
+            description={
+              hrPreset
+                ? 'The HR template mapping. Review it, then check the identity profile it will drive.'
+                : 'Map file columns to account fields and pick which columns carry entitlements.'
+            }
+          >
             <div className="space-y-6">
+              {hrPreset ? (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/5" data-testid="hr-profile-preview">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Authoritative identity profile preview</p>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                        Created with the source ({(hrPreset.identity_profile?.name as string) ?? 'HR feed profile'}). Identities are built from this
+                        source only because it is authoritative.
+                      </p>
+                    </div>
+                    <Badge tone="indigo" testId="hr-profile-priority">
+                      priority {(hrPreset.identity_profile?.priority as number) ?? 10}
+                    </Badge>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                    {HR_PROFILE_PREVIEW.map((row) => {
+                      const mapping = ((hrPreset.identity_profile?.attribute_mappings as AttributeMapping[]) ?? []).find(
+                        (item) => item.identity_attr === row.identity_attr,
+                      );
+                      return (
+                        <div key={row.identity_attr} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/40">
+                          <dt className="text-xs text-slate-600 dark:text-slate-400">{row.label}</dt>
+                          <dd className="font-mono text-xs text-slate-800 dark:text-slate-200">{mapping?.source_attr ?? '—'}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    employment_status <span className="font-medium">active</span> or <span className="font-medium">leave</span> keeps the identity active;
+                    any other value (terminated, retired, …) marks it inactive.
+                  </p>
+                </div>
+              ) : null}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {ACCOUNT_FIELDS.map((field) => (
                   <Field key={field.key} label={field.label} error={field.key === 'native_id' ? fieldErrors.native_id : undefined}>
@@ -704,7 +1126,7 @@ export function SourceWizard() {
                   >
                     {(isLdap
                       ? [...new Set(['email', 'account_name', 'native_id', ldap.accountAttr])]
-                      : isWebApi
+                      : isWebApi || isScim || isGoogle
                         ? ['email', 'account_name', 'native_id']
                         : [...new Set([...Object.values(mapping).filter(Boolean), 'email', 'account_name', 'native_id'])]
                     ).map((column) => (
@@ -798,7 +1220,7 @@ export function SourceWizard() {
               </div>
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {isLdap ? 'Directory' : isEntra ? 'Entra tenant' : isWebApi ? 'API' : 'Mapping'}
+                  {isLdap ? 'Directory' : isEntra ? 'Entra tenant' : isScim ? 'SCIM service' : isGoogle ? 'Workspace' : isWebApi ? 'API' : 'Mapping'}
                 </p>
                 {isLdap ? (
                   <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
@@ -844,6 +1266,50 @@ export function SourceWizard() {
                       <span className="text-slate-500 dark:text-slate-400">Sync:</span>
                       {` users${entra.includeGroups ? ' + groups' : ''}${entra.includeAppRoles ? ' + app roles' : ''}`}
                       {entra.includeGroups && entra.groupTypes.length > 0 ? ` (${entra.groupTypes.join(', ')})` : ''}
+                    </li>
+                  </ul>
+                ) : isScim ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300" data-testid="review-scim">
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Base URL:</span>{' '}
+                      <span className="font-mono text-xs">{buildScimConfig(scim).base_url as string}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Auth:</span> {SCIM_AUTH_LABELS[scim.authType]}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Membership:</span> {scim.membershipMode === 'user_groups' ? "user groups attribute" : 'group members'}
+                      {scim.userFilter.trim() ? ` · filter ${scim.userFilter}` : ''}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Entitlements:</span>{' '}
+                      <span className="font-mono text-xs">{scim.entitlementPrefix}</span> + displayName
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Inactive users:</span> {scim.includeInactive ? 'included (flagged)' : 'skipped'}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Page size:</span> {scim.pageSize}
+                    </li>
+                  </ul>
+                ) : isGoogle ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300" data-testid="review-google">
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Subject:</span> <span className="font-mono text-xs">{google.subjectEmail}</span>
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Domain:</span> {google.domain || 'all domains'}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Sync:</span> users + groups{google.fetchRoles ? ' + admin roles' : ''}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Suspended:</span> {google.includeSuspended ? 'included (flagged inactive)' : 'excluded'}
+                      {' · archived: '}
+                      {google.includeArchived ? 'included' : 'excluded'}
+                    </li>
+                    <li>
+                      <span className="text-slate-500 dark:text-slate-400">Key file:</span> {google.serviceAccountJson.trim() ? '•••••••• (write-only)' : 'not set'}
                     </li>
                   </ul>
                 ) : isWebApi ? (
@@ -919,12 +1385,55 @@ export function SourceWizard() {
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
                       : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
                   }`}
+                  data-testid="test-result"
                 >
                   {testResult.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
                   {testResult.message}
                 </div>
               ) : null}
             </div>
+
+            {testSteps ? (
+              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Connection steps</p>
+                <ConnectionSteps steps={testSteps} />
+              </div>
+            ) : null}
+
+            {isScim && scimPreviewRows.length > 0 ? (
+              <div data-testid="scim-preview">
+                <p className="label">Preview rows from page 1</p>
+                <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+                  These are the mapped rows a sync would ingest — exactly what the SCIM service returned for the first page.
+                </p>
+                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                    <thead className="bg-slate-50 dark:bg-slate-900">
+                      <tr>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Native ID</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Account</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Email</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Department</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Active</th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Entitlements</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800" data-testid="scim-preview-rows">
+                      {scimPreviewRows.map((row, index) => (
+                        <tr key={`${row.native_id}-${index}`}>
+                          <td className="px-3 py-2 font-mono text-xs">{row.native_id ?? '—'}</td>
+                          <td className="px-3 py-2">{row.account_name ?? row.display_name ?? '—'}</td>
+                          <td className="px-3 py-2">{row.email ?? '—'}</td>
+                          <td className="px-3 py-2">{row.department ?? '—'}</td>
+                          <td className="px-3 py-2">{row.attributes?.active === false || row.attributes?.is_active === false ? 'inactive' : 'active'}</td>
+                          <td className="px-3 py-2 text-xs">{row.entitlements.join(', ') || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
 
             {isWebApi && webApiPreviewRows.length > 0 ? (
               <div>

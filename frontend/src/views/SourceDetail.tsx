@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  Cloud,
   Database,
   FileSpreadsheet,
+  Fingerprint,
   Globe,
   Link2,
   Network,
@@ -21,6 +23,8 @@ import type {
   WebApiConfig,
 } from '../api/types';
 import { ldapStateFromConfig, LdapEncryptionBadge } from '../components/ldap/LdapConnection';
+import { googleStateFromConfig } from '../components/google/GoogleConnection';
+import { scimStateFromConfig } from '../components/scim/ScimConnection';
 import { WebApiConfigCard } from '../components/webapi/WebApiConfigCard';
 import { IdentitySelect } from '../components/governance/RoutingCard';
 import { useAsync } from '../hooks/useAsync';
@@ -53,7 +57,21 @@ const TYPE_ICON: Record<string, typeof Database> = {
   ldap: Network,
   entra: Globe,
   web_api: Database,
+  scim: Fingerprint,
+  google_workspace: Cloud,
 };
+
+/** Types that read their accounts from a live service; no file upload applies to them. */
+const LIVE_TYPES = new Set(['ldap', 'entra', 'web_api', 'scim', 'google_workspace']);
+
+function configOf(data: Source): Record<string, unknown> {
+  return (data.connector_config ?? {}) as Record<string, unknown>;
+}
+
+function statOf(run: SyncRun | undefined, key: string): number | null {
+  const value = run?.stats?.[key];
+  return typeof value === 'number' ? value : null;
+}
 
 function formatTime(value: string | null | undefined): string {
   if (!value) return '—';
@@ -224,9 +242,12 @@ export function SourceDetail() {
   const runItems = runs.data?.items ?? [];
   const uncorrelatedItems = uncorrelated.data ?? [];
   const isLdap = data.source_type === 'ldap';
-  const ldapConfig = isLdap
-    ? ldapStateFromConfig(data.connector_config as Record<string, unknown>)
-    : null;
+  const isScim = data.source_type === 'scim';
+  const isGoogle = data.source_type === 'google_workspace';
+  const isLive = LIVE_TYPES.has(data.source_type);
+  const ldapConfig = isLdap ? ldapStateFromConfig(data.connector_config as Record<string, unknown>) : null;
+  const scimConfig = isScim ? scimStateFromConfig(configOf(data)) : null;
+  const googleConfig = isGoogle ? googleStateFromConfig(configOf(data)) : null;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -252,7 +273,7 @@ export function SourceDetail() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!isLdap && data.source_type !== 'web_api' ? (
+          {!isLive ? (
             <label className="btn-secondary cursor-pointer">
               <Upload className="h-4 w-4" />
               {uploading ? 'Uploading…' : 'Upload file'}
@@ -282,6 +303,42 @@ export function SourceDetail() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Accounts" value={data.account_count} icon={<Database className="h-5 w-5" />} />
           <Stat label="Entitlements" value={data.entitlement_count} icon={<Link2 className="h-5 w-5" />} tone="amber" />
+          {isScim ? (
+            <Stat
+              label="Inactive users"
+              value={statOf(latest, 'inactive_users') ?? '—'}
+              hint="active=false, aggregated with the inactive flag"
+              icon={<Fingerprint className="h-5 w-5" />}
+              tone="amber"
+              testId="stat-scim-inactive"
+            />
+          ) : isGoogle ? (
+            <Stat
+              label="Suspended"
+              value={statOf(latest, 'suspended') ?? '—'}
+              hint={(() => {
+                const superAdmins = statOf(latest, 'super_admins');
+                return superAdmins != null ? `${superAdmins} super admin(s) after the last sync` : 'From the last sync';
+              })()}
+              icon={<Cloud className="h-5 w-5" />}
+              tone="amber"
+              testId="stat-google-suspended"
+            />
+          ) : (
+            <Stat
+              label="Last sync"
+              value={latest?.status ? latest.status : 'Never'}
+              hint={formatTime(data.last_sync_at)}
+              icon={<RefreshCw className="h-5 w-5" />}
+              tone={latest?.status === 'failed' ? 'rose' : 'emerald'}
+            />
+          )}
+          <Stat label="Delete guard" value={`${data.delete_guard_percent}%`} hint="Missing accounts abort the run" icon={<FileSpreadsheet className="h-5 w-5" />} tone="sky" />
+        </div>
+      ) : null}
+
+      {tab === 'overview' && (isScim || isGoogle) ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             label="Last sync"
             value={latest?.status ? latest.status : 'Never'}
@@ -289,7 +346,38 @@ export function SourceDetail() {
             icon={<RefreshCw className="h-5 w-5" />}
             tone={latest?.status === 'failed' ? 'rose' : 'emerald'}
           />
-          <Stat label="Delete guard" value={`${data.delete_guard_percent}%`} hint="Missing accounts abort the run" icon={<FileSpreadsheet className="h-5 w-5" />} tone="sky" />
+          {isScim ? (
+            <>
+              <Stat label="Groups" value={statOf(latest, 'groups') ?? '—'} hint="Read from GET /Groups" icon={<Link2 className="h-5 w-5" />} tone="sky" testId="stat-scim-groups" />
+              <Stat
+                label="Membership"
+                value={scimConfig?.membershipMode === 'group_members' ? 'Group members' : "User's groups"}
+                hint={scimConfig?.membershipMode === 'group_members' ? 'Resolved from each group’s members' : 'Read from each user resource'}
+                icon={<Fingerprint className="h-5 w-5" />}
+                testId="stat-scim-membership"
+              />
+              <Stat
+                label="Pages"
+                value={latest?.stats?.pages ?? '—'}
+                hint={`${scimConfig?.pageSize ?? 100} per request (server may cap)`}
+                icon={<Database className="h-5 w-5" />}
+                testId="stat-scim-pages"
+              />
+            </>
+          ) : (
+            <>
+              <Stat label="Groups" value={statOf(latest, 'groups') ?? '—'} hint="Directory groups" icon={<Link2 className="h-5 w-5" />} tone="sky" testId="stat-google-groups" />
+              <Stat label="Admin roles" value={statOf(latest, 'roles') ?? '—'} hint={googleConfig?.fetchRoles ? 'Role assignments read' : 'Role sync is off'} icon={<Link2 className="h-5 w-5" />} tone="sky" testId="stat-google-roles" />
+              <Stat
+                label="Privileged"
+                value={statOf(latest, 'privileged_accounts') ?? '—'}
+                hint={`${statOf(latest, 'super_admins') ?? 0} super · ${statOf(latest, 'delegated_admins') ?? 0} delegated admin(s)`}
+                icon={<Cloud className="h-5 w-5" />}
+                tone="rose"
+                testId="stat-google-privileged"
+              />
+            </>
+          )}
         </div>
       ) : null}
 
@@ -393,6 +481,90 @@ export function SourceDetail() {
               </div>
             </dl>
           </Card>
+        ) : isScim && scimConfig ? (
+          <Card title="SCIM 2.0 service" description="How this source reads users and groups from the identity provider" data-testid="card-scim">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Base URL</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{configOf(data).base_url as string}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Authentication</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200 capitalize">{scimConfig.authType.replace(/_/g, ' ')}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Secret</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{data.has_secret ? '•••••••• (stored, write-only)' : 'not set'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Membership mode</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {scimConfig.membershipMode === 'group_members' ? 'Group members (GET /Groups)' : "User's groups attribute"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Groups</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{statOf(latest, 'groups') ?? '—'} after the last sync</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Entitlement prefix</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{scimConfig.entitlementPrefix}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Inactive users</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{scimConfig.includeInactive ? 'Included, flagged inactive' : 'Skipped'}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">User filter</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{scimConfig.userFilter || 'none'}</dd>
+              </div>
+            </dl>
+          </Card>
+        ) : isGoogle && googleConfig ? (
+          <Card title="Google Workspace" description="How this source reads the Directory API through a service account" data-testid="card-google">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Subject (impersonated admin)</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{googleConfig.subjectEmail}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Domain</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{googleConfig.domain || 'all domains'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Service account key</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{data.has_secret ? '•••••••• (stored, write-only)' : 'not set'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Customer ID</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{googleConfig.customerId}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Suspended users</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {googleConfig.includeSuspended ? `${statOf(latest, 'suspended') ?? 0} included (flagged inactive)` : 'excluded'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Super admins</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="google-super-admins">
+                  {statOf(latest, 'super_admins') ?? '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Admin roles</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {googleConfig.fetchRoles ? `${statOf(latest, 'roles') ?? 0} role(s) after the last sync` : 'role sync is off'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Privileged accounts</dt>
+                <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
+                  {statOf(latest, 'privileged_accounts') ?? '—'}
+                </dd>
+              </div>
+            </dl>
+          </Card>
         ) : data.source_type === 'web_api' ? (
           <WebApiConfigCard config={data.connector_config as unknown as WebApiConfig} hasSecret={data.has_secret} />
         ) : (
@@ -411,7 +583,7 @@ export function SourceDetail() {
           loading={accounts.loading}
           rowKey={(row) => row.id}
           emptyTitle="No accounts yet"
-          emptyDescription={isLdap ? 'Run a sync to aggregate accounts from the directory.' : 'Upload a file to aggregate accounts from this source.'}
+          emptyDescription={isLive ? 'Run a sync to aggregate accounts from the service.' : 'Upload a file to aggregate accounts from this source.'}
         />
       ) : null}
 
@@ -516,7 +688,7 @@ export function SourceDetail() {
             rowKey={(row) => row.id}
             onRowClick={(row) => setRun(row)}
             emptyTitle="No sync runs"
-            emptyDescription={isLdap ? 'Press Sync now to read the directory.' : 'Upload a file or press Sync now to start the first run.'}
+            emptyDescription={isLive ? 'Press Sync now to read the service.' : 'Upload a file or press Sync now to start the first run.'}
           />
         </Card>
       ) : null}

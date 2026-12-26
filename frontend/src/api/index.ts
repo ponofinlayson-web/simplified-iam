@@ -43,6 +43,7 @@ import type {
   SetupStatus,
   Source,
   SourceList,
+  SourcePresetList,
   ReviewCounts,
   ReviewQueue,
   SyncRunList,
@@ -123,6 +124,8 @@ export const setupApi = {
 export const sourcesApi = {
   list: (params?: ListParams & { source_type?: string }) =>
     api.get<SourceList>('/api/sources', params),
+  /** Phase O: shipped connector presets (admin only; the wizard pre-fills from them). */
+  presets: () => api.get<SourcePresetList>('/api/sources/presets'),
   get: (id: number) => api.get<Source>(`/api/sources/${id}`),
   create: (body: Record<string, unknown>) => api.post<Source>('/api/sources', body),
   update: (id: number, body: Record<string, unknown>) => api.put<Source>(`/api/sources/${id}`, body),

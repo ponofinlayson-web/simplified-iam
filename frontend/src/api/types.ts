@@ -1,6 +1,6 @@
 export type Role = 'admin' | 'auditor' | 'reviewer';
 
-export type SourceType = 'delimited_file' | 'ldap' | 'entra' | 'web_api';
+export type SourceType = 'delimited_file' | 'ldap' | 'entra' | 'web_api' | 'scim' | 'google_workspace';
 
 export interface User {
   id: number;
@@ -94,6 +94,41 @@ export interface LdapTestResult {
   client_id?: string;
   authority?: string;
   graph_base?: string;
+  /** Phase O: step-by-step connection results (SCIM users / groups, Google token / users). */
+  steps?: ConnectionTestStep[];
+  /** Phase O: SCIM totals from the test request (directory-wide, not just page 1). */
+  total_results?: number;
+  groups?: number;
+  membership_mode?: string;
+  /** Phase O: the mapped rows page 1 produced, for the preview table. */
+  records?: PreviewRecord[];
+}
+
+export interface ConnectionTestStep {
+  step: string;
+  ok: boolean;
+  message: string;
+  count?: number;
+  total?: number | null;
+}
+
+/** Phase O: a shipped connector preset (HR feed template, Workday RaaS, SuccessFactors). */
+export interface SourcePreset {
+  code: string;
+  label: string;
+  source_type: SourceType;
+  vendor: string | null;
+  description: string | null;
+  notes: string[];
+  config: Record<string, unknown>;
+  correlation_config?: CorrelationCriterion[] | null;
+  identity_profile?: Record<string, unknown> | null;
+  is_authoritative?: boolean | null;
+}
+
+export interface SourcePresetList {
+  items: SourcePreset[];
+  total: number;
 }
 
 export type WebApiAuthType = 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2_client_credentials';
@@ -107,7 +142,7 @@ export interface WebApiAuth {
   scope?: string;
 }
 
-export type WebApiPaginationType = 'none' | 'limit_offset' | 'cursor' | 'next_link';
+export type WebApiPaginationType = 'none' | 'limit_offset' | 'cursor' | 'next_link' | 'odata_next_link';
 
 export interface WebApiPagination {
   type: WebApiPaginationType;

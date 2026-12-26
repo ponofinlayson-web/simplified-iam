@@ -24,6 +24,7 @@ export const WEB_API_PAGINATION_TYPES = [
   { value: 'limit_offset', label: 'Limit + offset' },
   { value: 'cursor', label: 'Cursor' },
   { value: 'next_link', label: 'Next link' },
+  { value: 'odata_next_link', label: 'OData next link' },
 ] as const;
 
 export interface WebApiConnectionState {
@@ -42,7 +43,7 @@ export interface WebApiConnectionState {
   accountsEndpoint: string;
   accountsMethod: 'GET' | 'POST';
   requestBodyText: string;
-  paginationType: 'none' | 'limit_offset' | 'cursor' | 'next_link';
+  paginationType: 'none' | 'limit_offset' | 'cursor' | 'next_link' | 'odata_next_link';
   pageSize: string;
   limitParam: string;
   offsetParam: string;
@@ -171,6 +172,9 @@ export function buildWebApiConfig(state: WebApiConnectionState): WebApiConfig {
     pagination.page_size = Number(state.pageSize) || 100;
     pagination.limit_param = state.limitParam.trim() || 'limit';
     pagination.next_link_path = state.nextLinkPath.trim();
+  } else if (state.paginationType === 'odata_next_link') {
+    pagination.type = 'odata_next_link';
+    pagination.page_size = Number(state.pageSize) || 100;
   }
 
   let requestBody: unknown = undefined;
@@ -557,6 +561,12 @@ export function WebApiConnectionFields({
             </>
           ) : null}
 
+          {state.paginationType === 'odata_next_link' ? (
+            <Field label="How it pages" hint="Follows d.__next / @odata.nextLink (OData v2 / v4) as-is; no params are sent">
+              <Input value="Server-driven next links" readOnly className="text-slate-500 dark:text-slate-400" />
+            </Field>
+          ) : null}
+
           {state.paginationType === 'next_link' ? (
             <>
               <Field
@@ -801,4 +811,51 @@ export function autoMapCommonFields(): Record<string, string> {
     display_name: 'name',
     is_active: 'enabled',
   };
+}
+
+/** Rebuild the wizard state from a stored or preset `connector_config` (no secret: it is write-only). */
+export function webApiStateFromConfig(config: WebApiConfig): WebApiConnectionState {
+  const pagination = config.pagination;
+  const entitlements = config.entitlements;
+  const accounts = config.accounts;
+  const auth = config.auth;
+  const state: WebApiConnectionState = {
+    ...initialWebApiState,
+    baseUrl: config.base_url ?? '',
+    authType: auth?.type ?? 'none',
+    username: auth?.username ?? '',
+    apiKeyHeader: auth?.header_name ?? 'X-API-Key',
+    tokenUrl: auth?.token_url ?? '',
+    clientId: auth?.client_id ?? '',
+    scope: auth?.scope ?? '',
+    headersText: headersToText(config.headers),
+    accountsEndpoint: accounts?.endpoint ?? '/api/users',
+    accountsMethod: accounts?.method ?? 'GET',
+    requestBodyText: accounts?.request_body ? JSON.stringify(accounts.request_body, null, 2) : '',
+    pageSize: pagination?.page_size != null ? String(pagination.page_size) : '100',
+    limitParam: pagination?.limit_param ?? 'limit',
+    offsetParam: pagination?.offset_param ?? 'offset',
+    offsetUnit: pagination?.offset_unit ?? 'records',
+    offsetStart: pagination?.offset_start != null ? String(pagination.offset_start) : '0',
+    cursorParam: pagination?.cursor_param ?? 'cursor',
+    cursorPath: pagination?.cursor_path ?? 'meta.next_cursor',
+    nextLinkPath: pagination?.next_link_path ?? 'meta.next',
+    paginationType: pagination?.type ?? 'none',
+    timeoutSeconds: String(config.timeout_seconds ?? 30),
+    maxPages: String(config.max_pages ?? 100),
+    recordPath: accounts?.record_path ?? '',
+    fieldMap: Object.fromEntries(
+      Object.entries(accounts?.field_map ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    ),
+    entitlementsMode: entitlements?.mode ?? 'account_field',
+    entitlementsField: entitlements?.field ?? 'roles',
+    entitlementsSeparator: entitlements?.separator ?? '|',
+    entitlementsEndpoint: entitlements?.endpoint ?? '',
+    entitlementsRecordPath: entitlements?.record_path ?? '',
+    entitlementsNameField: entitlements?.name_field ?? 'name',
+    entitlementsDescriptionField: entitlements?.description_field ?? 'description',
+    entitlementsTypeField: entitlements?.type_field ?? 'type',
+    entitlementsType: entitlements?.type ?? 'role',
+  };
+  return state;
 }
