@@ -16,13 +16,14 @@ Playwright only; nothing here is installed into the site's package.json.
 from __future__ import annotations
 
 import argparse
-import json
+import contextlib
 import sys
 from collections import deque
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-from playwright.sync_api import Browser, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 ALLOW_404 = {"/404", "/404.html"}
 
@@ -72,29 +73,30 @@ def settle_images(page: Page, timeout_ms: int = 30_000) -> None:
     y = 0
     while y < height:
         page.evaluate(f"window.scrollTo(0, {y})")
-        try:
+        with contextlib.suppress(PlaywrightTimeoutError):
             page.wait_for_function(
                 "() => Array.from(document.images).every(i => i.complete)", timeout=timeout_ms
             )
-        except PlaywrightTimeoutError:
-            pass
         height = page.evaluate("document.body.scrollHeight")
         y += step
     page.evaluate("window.scrollTo(0, 0)")
-    try:
+    with contextlib.suppress(PlaywrightTimeoutError):
         page.wait_for_function(
             "() => Array.from(document.images).every(i => i.complete)", timeout=timeout_ms
         )
-    except PlaywrightTimeoutError:
-        pass
 
 
-def check_page(page: Page, url: str, viewport: dict, dark: bool) -> tuple[list[str], bool]:
-    """Return (problems, horizontal_overflow)."""
+def check_page(
+    page: Page, url: str, viewport: dict, dark: bool, shot: Path | None = None
+) -> tuple[list[str], bool]:
+    """Load the page once, check images and overflow, and (optionally) write the full-page
+    screenshot from that same load. Return (problems, horizontal_overflow)."""
     page.set_viewport_size(viewport)
     page.goto(url, wait_until="networkidle")
     page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", dark)
+    page.evaluate("async () => await document.fonts.ready")
     settle_images(page)
+    page.wait_for_timeout(200)
     problems: list[str] = []
 
     broken = page.evaluate(
@@ -112,19 +114,9 @@ def check_page(page: Page, url: str, viewport: dict, dark: bool) -> tuple[list[s
             "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
         )
         problems.append(f"horizontal overflow: scrollWidth={width[0]} clientWidth={width[1]}")
+    if shot is not None:
+        page.screenshot(path=str(shot), full_page=True)
     return problems, overflow
-
-
-def shoot(page: Page, url: str, slug: str, out: Path, viewport: dict, dark: bool) -> Path:
-    page.set_viewport_size(viewport)
-    page.goto(url, wait_until="networkidle")
-    page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", dark)
-    page.evaluate("async () => await document.fonts.ready")
-    settle_images(page)
-    page.wait_for_timeout(200)
-    target = out / f"{slug}-{'dark' if dark else 'light'}-{viewport['width']}.png"
-    page.screenshot(path=str(target), full_page=True)
-    return target
 
 
 def main() -> int:
@@ -174,16 +166,14 @@ def main() -> int:
             slug = urlparse(url).path.strip("/").replace("/", "-") or "home"
             for viewport in viewports:
                 for dark in (False, True):
-                    problems, overflow = check_page(page, url, viewport, dark)
+                    shot = out / f"{slug}-{'dark' if dark else 'light'}-{viewport['width']}.png"
+                    problems, overflow = check_page(page, url, viewport, dark, shot=shot)
                     broken_total += sum(1 for q in problems if "broken image" in q)
                     overflow_total += int(overflow)
                     for problem in problems:
-                        print(f"  {viewport['width']}px {'dark' if dark else 'light'} {slug}: {problem}")
+                        theme = "dark" if dark else "light"
+                        print(f"  {viewport['width']}px {theme} {slug}: {problem}")
                         failed = True
-                    if viewport["width"] in (1440, 360):
-                        path = shoot(page, url, slug, out, viewport, dark)
-                        if slug == "home":
-                            print(f"  shot {path}")
 
         print(
             f"check_www: {len(pages)} pages, broken images {broken_total}, "

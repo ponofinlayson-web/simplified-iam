@@ -26,9 +26,9 @@ jobs:
       - name: Tests
         run: uv run pytest
       - name: Lint
-        run: uv run ruff check . ../scripts
+        run: uv run ruff check . ../scripts ../www/scripts
       - name: Format
-        run: uv run ruff format --check . ../scripts
+        run: uv run ruff format --check . ../scripts ../www/scripts
 
   frontend:
     name: Frontend (tsc + vite build)
