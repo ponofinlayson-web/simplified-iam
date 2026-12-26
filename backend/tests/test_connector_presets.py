@@ -204,12 +204,11 @@ async def test_presets_require_authentication(client) -> None:
     assert response.status_code == 401
 
 
-async def test_presets_follow_the_sources_rbac(reviewer_client, auditor_client) -> None:
-    """``ReadUser`` (any authenticated role) may list presets; only admins apply them."""
-    assert (await reviewer_client.get("/api/sources/presets")).status_code == 200
-    response = await auditor_client.get("/api/sources/presets")
-    assert response.status_code == 200
-    assert response.json()["total"] == 3
+async def test_presets_are_admin_only(reviewer_client, auditor_client) -> None:
+    """Brief §3: the presets endpoint is admin only — a reviewer or auditor gets 403."""
+    for role_client in (reviewer_client, auditor_client):
+        response = await role_client.get("/api/sources/presets")
+        assert response.status_code == 403, response.text
 
 
 def test_preset_files_match_shipped_sample_column_names() -> None:

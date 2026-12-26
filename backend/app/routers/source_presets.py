@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.core.auth import ReadUser
+from app.core.auth import AdminUser
 from app.services.connector_presets import all_presets
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
@@ -34,11 +34,12 @@ class PresetList(BaseModel):
 
 
 @router.get("/presets", response_model=PresetList)
-async def list_presets(_: ReadUser) -> PresetList:
+async def list_presets(_: AdminUser) -> PresetList:
     """List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors).
 
-    Presets carry no secrets: every credential is left for the operator to enter. The list is
-    read-only, so no audit entry is written.
+    Admin only: presets exist to pre-fill the wizard, which only admins may use. They carry no
+    secrets (every credential is left for the operator to enter) and the list is read-only, so
+    no audit entry is written.
     """
     items = [PresetOut(**preset) for preset in all_presets()]
     return PresetList(items=items, total=len(items))
