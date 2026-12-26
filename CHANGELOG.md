@@ -5,6 +5,40 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Documentation site (Mintlify) and continuous integration
+
+- **Public documentation site under `docs/site/`** (Mintlify) — 64 pages: Introduction with
+  role-based entry points (administrator, reviewer/approver, requester, auditor) and "I want to…"
+  task cards, Concepts, Feature tour, Roadmap, Licence; Getting started (requirements, install,
+  first boot, 10-minute quickstart, configuration, upgrade, backup); Sources and connectors
+  (wizard, delimited file, LDAP / Active Directory, Microsoft Entra ID, Web API, test & sync,
+  troubleshooting); Identities (correlation, authoritative profiles, accounts & entitlements);
+  Governance (access model, campaigns, reviewing, completion & overrides, remediation, access
+  requests); Role catalog (vendors & enablement, native roles, linking, refresh, access profiles);
+  Email and notifications (SMTP settings, templates, policies, delivery log); Administration
+  (users & roles, settings, audit log, scheduler, security, troubleshooting); Reference; and a
+  Contributing guide. One page per role. Every UI page follows one template (purpose →
+  prerequisites → Steps with the real UI labels → screenshot in a `Frame` → pitfalls → related)
+  and all 106 feature screenshots are captioned and reachable from the screenshot index.
+- **Generated reference — no hand-typed tables that drift.** `scripts/gen_docs_reference.py`
+  emits `reference/env-vars.mdx` (every `Settings` field cross-checked with `.env.example`),
+  `reference/screenshots.mdx` (every file in `docs/screenshots/` with its caption),
+  `reference/rbac.mdx` (every API operation with the roles its dependencies require) and
+  `openapi.json` (the REST API tab). It fails when a setting has no description or a screenshot
+  has no caption. `backend/tests/test_docs_reference.py` regenerates into a temp dir and asserts
+  the committed files are identical, so a later phase that adds a setting fails CI until the docs
+  are regenerated.
+- **`scripts/check_docs_site.py`** crawls the running site: every navigation page 200 and not the
+  not-found shell, every image loaded (`naturalWidth > 0`), the internal engineering documents
+  404, and a full-page screenshot of every page (dark mode for the landing pages) written outside
+  the repository. Exit non-zero on anything broken.
+- **`.github/workflows/ci.yml`** — `backend` (uv sync, pytest, ruff check, ruff format --check),
+  `frontend` (npm ci, `npm run build`) and `docs` (regeneration check + test) on push to `main`
+  and on pull requests. README gains a Documentation section and the CI badge.
+- **Internal documents never publish**: `docs/briefs/`, `docs/research/`, `docs/adr/`,
+  `docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content
+  root and are listed in `docs/site/.mintignore`.
+
 ## [0.9.0] - 2026-12-26
 
 Phase H run 2: access requests & approvals with grant tasks.

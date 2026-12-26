@@ -13,6 +13,35 @@ Enterprise IGA is powerful but heavy: appliances, consultants, six-figure licens
 need the core loop — **connect → correlate → govern** — in something they can run on a laptop or a
 small server and actually read the source of. That is Simplified-IAM.
 
+[![CI](https://github.com/ponofinlayson-web/simplified-iam/actions/workflows/ci.yml/badge.svg)](https://github.com/ponofinlayson-web/simplified-iam/actions/workflows/ci.yml)
+
+## Documentation
+
+The documentation site lives in [`docs/site/`](docs/site/README.md) (Mintlify). Until it is
+deployed, the pages are readable as MDX in the repository:
+
+- [Introduction](docs/site/introduction.mdx) — what it is, who it is for, concepts, feature tour.
+- [Getting started](docs/site/getting-started/install.mdx) — Docker Compose, first boot, the
+  10-minute quickstart, configuration, upgrade, backup.
+- [Sources and connectors](docs/site/sources.mdx) — delimited file, LDAP / Active Directory,
+  Microsoft Entra ID, Web API.
+- [Identities](docs/site/identities.mdx) · [Governance](docs/site/governance.mdx) ·
+  [Role catalog](docs/site/role-catalog.mdx) · [Email and notifications](docs/site/email.mdx) ·
+  [Administration](docs/site/admin.mdx).
+- [Reference](docs/site/reference/rest-api.mdx) — REST API (generated OpenAPI), environment
+  variables, the RBAC matrix, the screenshot index, the changelog.
+- [Contributing](docs/site/contributing/development.mdx) — development setup, the gates,
+  definition of done, reporting issues.
+
+Engineering documents (not part of the public site):
+
+- [Product specification](docs/SPEC.md) — domain model, features, architecture, API, security.
+- [SailPoint IdentityNow research](docs/research/sailpoint-identitynow-research.md) — the domain
+  study behind the design.
+- [Admin guide](docs/admin-guide.md) — setup, first source, correlation, audit.
+- [Decisions](docs/decisions.md) — notable choices with rationale.
+- [Changelog](CHANGELOG.md)
+
 ## Features
 
 ### Available in Phase A (v0.1.0)
@@ -385,15 +414,6 @@ page, the profile route editor and the notification bell: `100-…` to `111-…`
 | ![Microsoft sign-in](docs/screenshots/31-login-microsoft-button.png) | ![Entra wizard](docs/screenshots/32-entra-wizard-connection.png) |
 | ![SSO dashboard](docs/screenshots/41-entra-sso-alice-dashboard.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
 | ![Web API wizard](docs/screenshots/43-webapi-wizard-connection.png) | ![Web API test preview](docs/screenshots/45-webapi-wizard-preview.png) |
-
-## Documentation
-
-- [Product specification](docs/SPEC.md) — domain model, features, architecture, API, security.
-- [SailPoint IdentityNow research](docs/research/sailpoint-identitynow-research.md) — the domain
-  study behind the design.
-- [Admin guide](docs/admin-guide.md) — setup, first source, correlation, audit.
-- [Decisions](docs/decisions.md) — notable choices with rationale.
-- [Changelog](CHANGELOG.md)
 
 ## Status
 
