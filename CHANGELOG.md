@@ -220,7 +220,8 @@ Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape chang
   with the requester's name, and its chips use sentence case like the status beside them.
 - The request modal's profile chip shows the source name instead of `Source #11`.
 - The request drawer shows the requester's display name (login as secondary text), like the
-  "For" box; the top bar avatar also leads with the display name.
+  "For" box; the top bar avatar also leads with the display name. An administrator sees the
+  display name of whoever decided or reassigned an approval ("Approved by Grace Reviewer").
 
 ### Changed
 
