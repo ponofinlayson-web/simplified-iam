@@ -52,20 +52,20 @@ locked and every field stays editable.
 
 ## Presets
 
-| Provider | Host | Port | Security | Authentication |
-|---|---|---|---|---|
-| Microsoft 365 / Exchange Online | `smtp.office365.com` | 587 | STARTTLS | password or OAuth2 client |
-| Gmail | `smtp.gmail.com` | 587 | STARTTLS | password (app password) |
-| Google Workspace SMTP relay | `smtp-relay.gmail.com` | 587 | STARTTLS | none or password |
-| Amazon SES | `email-smtp.<region>.amazonaws.com` | 587 (or 465) | STARTTLS (or SSL) | password |
-| SendGrid | `smtp.sendgrid.net` | 587 | STARTTLS | password (`apikey` / API key) |
-| Mailgun | `smtp.mailgun.org` | 587 | STARTTLS | password |
-| Postmark | `smtp.postmarkapp.com` | 587 | STARTTLS | password |
-| Brevo | `smtp-relay.brevo.com` | 587 | STARTTLS | password |
-| Zoho Mail | `smtp.zoho.com` (.eu / .in) | 465 | SSL | password |
-| Yahoo / AOL | `smtp.mail.yahoo.com` | 465 | SSL | password (app password) |
-| Self-hosted relay (Postfix, Exchange, LAN) | your relay | 25 / 587 / 465 | none / STARTTLS / SSL | none or password |
-| Local development (Mailpit) | `mailpit` | 1025 | none | none |
+| Provider | Server — host · port · security | Authentication |
+|---|---|---|
+| Microsoft 365 / Exchange Online | `smtp.office365.com` · 587 · STARTTLS | password or OAuth2 client |
+| Gmail | `smtp.gmail.com` · 587 · STARTTLS | password (app password) |
+| Google Workspace SMTP relay | `smtp-relay.gmail.com` · 587 · STARTTLS | none or password |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` · 587 (or 465) · STARTTLS (or SSL) | password |
+| SendGrid | `smtp.sendgrid.net` · 587 · STARTTLS | password (`apikey` / API key) |
+| Mailgun | `smtp.mailgun.org` · 587 · STARTTLS | password |
+| Postmark | `smtp.postmarkapp.com` · 587 · STARTTLS | password |
+| Brevo | `smtp-relay.brevo.com` · 587 · STARTTLS | password |
+| Zoho Mail | `smtp.zoho.com` (.eu / .in) · 465 · SSL | password |
+| Yahoo / AOL | `smtp.mail.yahoo.com` · 465 · SSL | password (app password) |
+| Self-hosted relay (Postfix, Exchange, LAN) | your relay · 25 / 587 / 465 · none / STARTTLS / SSL | none or password |
+| Local development (Mailpit) | `mailpit` · 1025 · none | none |
 
 Internal relay names and private IP addresses are allowed by design — a self-hosted IAM is
 expected to talk to `mail.internal.corp`.

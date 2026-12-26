@@ -279,15 +279,20 @@ def render_env_vars() -> str:
     for group, rows in ENV_GROUPS.items():
         out.append(f"## {group}")
         out.append("")
-        out.append("| Variable | Type | Default | `.env.example` | Purpose |")
-        out.append("|---|---|---|---|---|")
+        # Two columns, not five: the long code tokens (names, URLs) squeezed the purpose column
+        # to a few characters per line at the site's content width.
+        out.append("| Variable | Type · default · `.env.example` — purpose |")
+        out.append("|---|---|")
         for name, description in rows:
             field = fields[name]
             typ = _py_type(field.annotation)
             default = _default_text(field)
             example = example_vars.get(_env_var_name(name), "")
             cell = f"`{example}`" if example else ("—" if default == "—" else "(unset)")
-            out.append(f"| `{_env_var_name(name)}` | {typ} | {default} | {cell} | {description} |")
+            out.append(
+                f"| `{_env_var_name(name)}` | {typ} · default {default} · `.env.example` {cell}. "
+                f"{description} |"
+            )
         out.append("")
     out += [
         "## Settings that are not environment variables",

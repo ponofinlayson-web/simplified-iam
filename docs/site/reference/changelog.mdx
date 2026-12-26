@@ -13,7 +13,7 @@ This page condenses it; dates are ISO, versions follow semver.
 
 - A public documentation site under `docs/site/` (Mintlify): introduction, role-based entry
   points, getting started, every connector, identities, governance, the role catalog, email,
-  administration, generated reference pages and a contributing guide — 106 screenshots captioned
+  administration, generated reference pages and a contributing guide — 107 screenshots captioned
   from the walkthrough scripts that produced them.
 - `scripts/gen_docs_reference.py` emits the environment-variable page, the screenshot index,
   the RBAC matrix and `openapi.json` from the code; `backend/tests/test_docs_reference.py`
@@ -23,19 +23,26 @@ This page condenses it; dates are ISO, versions follow semver.
 - `.github/workflows/ci.yml`: `backend`, `frontend` and `docs` jobs on push to `main` and on
   pull requests.
 
-### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
+## 0.9.0 — 2026-12-26
 
-- Five more vendors in the shipped role catalog — Atlassian cloud administration (6 roles),
-  GitLab (8), Datadog (4), Zendesk Support (6) and AWS IAM job functions (11) — 250 roles in
-  all, each from the vendor's official documentation.
-- Per-vendor enablement: admins enable a vendor from **Available vendors** and can disable any
-  again; a disabled vendor is excluded from every active surface, nothing is deleted, and
-  privileged inheritance is computed at read time (`effective_privileged`, amber **dormant**
-  badge).
-- Custom roles inside an enabled vendor with the same explainable privileged flag; violet
-  **Custom** badge, **Edit** / **Delete**; the loader never overwrites them.
-- Tier labels **Tier 0 · owner / Tier 1 · admin / Tier 2 · member**; in-app confirmations for
-  the vendor toggles and the custom-role delete.
+Phase H run 2 — access requests & approvals — and the Phase F2 role catalog.
+
+- **Access requests**: a user (or a manager or administrator on their behalf) requests a
+  *requestable* access profile; the service validates the recipient, the duplicate and cap rules,
+  the justification rule, and resolves the approval route with the recipient and the requester
+  excluded from every role.
+- **Approvals in parallel** with a strict self-approval rule: a role that resolves to the recipient
+  or the requester is *locked* until an administrator approves an override; any rejection rejects
+  the request; an approval can be reassigned to any role with a reason; comment threads.
+- **Grant fulfilment**: an approved request opens a grant task with the entitlement checklist; the
+  sync-end hook detects the grant; cancel, comments and notifications with deep links.
+- **Role catalog, Phase F2**: five more vendors — Atlassian cloud administration, GitLab, Datadog,
+  Zendesk Support and AWS IAM job functions — 250 roles in all; per-vendor enablement (a disabled
+  vendor is excluded from every active surface, nothing deleted); custom roles inside an enabled
+  vendor with the same explainable privileged flag; tier labels owner / admin / member.
+- Fixed: a grant task verified by sync reads `granted` (not the revoke vocabulary); an explicit
+  `null` clears a source's Owner / Technician; a skipped outbox row keeps its dedupe key, so the
+  closed-campaign sweep no longer re-queues mail on every scheduler tick.
 
 ## 0.8.1 — 2026-12-25
 
