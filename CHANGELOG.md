@@ -193,6 +193,11 @@ All notable changes to Simplified-IAM are documented here. Format follows
   Web API 25, catalog 48, audit verify `ok`, 0 × 5xx, `iag-*` untouched. Fast-forward merged to
   `main` and pushed.
 
+
+## [0.9.1] - 2026-12-26
+
+Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape change.
+
 ### Fixed
 
 - **The Users page lists the accounts.** `GET /api/users` returns a bare array (its shape since
@@ -208,6 +213,32 @@ All notable changes to Simplified-IAM are documented here. Format follows
   now runs once per open and leaves a field React focused on mount where it is, so the reason
   field is focused as soon as the dialog opens. Found by the owner; proven on the inspection
   stack (three characters typed one by one stay in the field, focus never leaves).
+- The notification bell shows whole lines (title and body wrap to two lines) and the
+  override-decided inbox message names the profile and the request instead of the storage
+  key `access_request_approval`.
+- The locked approval card prints its justification once, reads "on behalf of Diego Report"
+  with the requester's name, and its chips use sentence case like the status beside them.
+- The request modal's profile chip shows the source name instead of `Source #11`.
+- The request drawer shows the requester's display name (login as secondary text), like the
+  "For" box; the top bar avatar also leads with the display name.
+
+### Changed
+
+- Grant and remediation task badges use the shared status labels (`Pending`, not `open`).
+- The requests page KPI chips share one height with their values on one baseline.
+- The access profile route editor labels the bare holder counts ("3 entitlements").
+- Settings page is wider so the Routing card fills its row; chip remove / move buttons are
+  larger with visible focus rings.
+- Campaign details keep each route hop whole and wrap between hops; the Progress card is
+  sized to its content.
+- The campaign item row no longer repeats the name of the person under review as the
+  assignee.
+- The remediation task actions are stacked with an even gap.
+- Identities: username and email never wrap mid-address (ellipsis, full value on hover); the
+  manager lock icon has a hover title.
+- The top bar avatar initials come from the display name.
+- Walkthrough scripts (`phase_g`, `phase_h`, `phase_h2`) capture whole elements only, and
+  `phase_h` opens the Overrides tab that 0.9.0 introduced.
 
 ## [0.9.0] - 2026-12-26
 
