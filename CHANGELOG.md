@@ -39,6 +39,102 @@ All notable changes to Simplified-IAM are documented here. Format follows
   `docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content
   root and are listed in `docs/site/.mintignore`.
 
+### Phase O - connector pack (run 1)
+
+#### Added
+
+- **SCIM 2.0 sources** (`source_type = scim`, RFC 7644, read-only). `GET {base}/Users` with
+  `startIndex` / `count` paging (stops on a short page or when the start index passes
+  `totalResults`; an empty directory is 0 accounts, not an error), an optional `user_filter`,
+  and `GET {base}/Groups` as the group catalog. Account attributes: `id`, `userName`,
+  `name.formatted` / `displayName`, the work email (`emails[type eq "work"]`, then the primary,
+  then any address — never an invented one), `active`, `externalId`, the enterprise extension
+  (`department`, `manager.value`, `employeeNumber`, `division`) and `meta.created` /
+  `meta.lastModified`. Membership comes from each user's `groups[]` (default) or, with
+  `group_membership = group_members`, from each group's `members[]`. Groups become
+  `{entitlement_prefix}{displayName}` entitlements (default prefix `scim:group:`). **SCIM groups
+  are never privileged by rule**: privilege is the admin-only override or a catalog link, and a
+  sync never lowers it. Auth reuses the Web API connector's machinery: `bearer`, `basic` or
+  `oauth2_client_credentials` (token cached, refreshed once on a 401). The one secret is
+  write-only (`connector_secret`, never echoed). Every URL passes the SSRF guard.
+- **Google Workspace sources** (`source_type = google_workspace`, read-only). A service-account
+  key file (`service_account_json`, write-only, up to 64 KB) is signed into an RS256 JWT
+  assertion (`iss` = client email, `scope` = the three fixed `admin.directory.*.readonly`
+  scopes, `aud` = token endpoint, `sub` = `subject_email` — domain-wide delegation) and exchanged
+  for a cached access token refreshed before expiry and once on a 401. Directory API reads:
+  `users` (`nextPageToken` paging, `projection=full`), `groups` + each group's `members`,
+  `roles` + `roleAssignments` (optional, `fetch_roles`). Account attributes: `id`,
+  `primaryEmail`, `name.fullName`, `aliases`, `suspended`, `archived`, `orgUnitPath`,
+  `lastLoginTime`, `isAdmin`, `isDelegatedAdmin`, `creationTime`, `lastModifiedTime` and
+  flattened `customSchemas.*` fields. Entitlements: `google:group:<email>` and
+  `google:role:<name>`. **Privileged** = `isAdmin` or `isDelegatedAdmin` or an assigned role in
+  the privileged list (the built-in super-admin role by id or `isSuperAdminRole`); the list
+  extends through the existing privileged override, never by changing the catalog. Suspended
+  users are kept and flagged inactive by default (`include_suspended`), archived users are
+  skipped (`include_archived = false`).
+- **HR feed template** — a `delimited_file` preset ("HR feed (standard template)") with the
+  twelve standard columns (`employee_id, work_email, first_name, last_name, manager_email,
+  department, job_title, location, country, employment_status, hire_date, termination_date`),
+  a pre-filled mapping (display name composed from the name parts, manager = `manager_email`,
+  `native_id` = `employee_id`), correlation on work email then employee id, and an
+  **authoritative identity profile** whose `lifecycle_state` mapping reads
+  `employment_status`: `active`, `leave` / `on_leave` / `parental leave`, `sabbatical`,
+  `secondment` and `probation` keep the identity active; anything else (`terminated`, `fired`,
+  `retired`, `inactive`, …) marks the identity inactive — a leaver. The file mapping's
+  `is_active` / `active_values` fields disable a leaver's **account** on the same sync (never
+  delete it). `docs/samples/hr-feed.csv` ships twelve rows (nine active, one on leave, two
+  terminated). The wizard applies the template with one click and creates the profile with the
+  source. `FileMapping` gains `first_name` / `last_name`, `is_active`, `active_values`.
+- **Web API presets** — `backend/app/data/connector_presets/workday_raas.json` (custom report
+  as JSON, Basic auth, `page` / `limit` paging in 1-based pages) and `sap_success_factors.json`
+  (OData v2 `User` entity, rows under `d.results`, paging through `d.__next`), served by the new
+  admin-only `GET /api/sources/presets` (`{items: [{code, label, source_type, vendor,
+  description, notes, config, …}], total}`) and applied by the wizard's Web API tile. A new
+  `odata_next_link` paging mode follows `d.__next` (OData v2) or `@odata.nextLink` / `__next`
+  from the same page; the cursor mode cannot express a next link nested inside the payload, so
+  the new mode was warranted (decisions.md). Both presets validate into a `WebApiConfig` at
+  load time and in tests; **there is no live tenant** — they are validated against recorded
+  shapes only.
+- **`http_common.py`** — the Web API and Entra connectors' HTTP, paging, token-cache, redirect,
+  size-cap, redaction and error helpers moved into one shared module as pure moves (their
+  tests unchanged). `connector_secret` accepts up to 64 KB (a service-account key file).
+- **Frontend** — wizard tiles for **SCIM 2.0** and **Google Workspace**, an **HR feed
+  quick-start** on the delimited-file tile (pre-filled mapping, correlation and an authoritative
+  identity-profile preview with department / title / location / manager / status), a
+  **preset picker** on the Web API tile, `ScimConnection.tsx` and `GoogleConnection.tsx` in the
+  `EntraConnection` style (write-only secrets, Test connection with step results, SCIM preview
+  rows), and type-aware source detail cards (SCIM: groups, membership mode, pages, service
+  card; Google: groups, admin roles, privileged / super / delegated admin counts).
+- **Demo services and smokes** — `deploy/mock-scim` + `compose.mock-scim.yml` (profile
+  `mock-scim`: 64 users / 8 groups over three pages at a 30-row cap, 4 inactive, 2 without a work
+  address, bearer auth, `POST /admin/remove/{id}` for the deletion guard; `expose:` only, no host
+  port), `deploy/mock-google` + `compose.mock-google.yml` (profile `mock-google`: 24 users,
+  4 groups, 3 admin roles, 2 suspended, 1 archived, a token endpoint that **verifies the RS256
+  assertion** and refuses a subject without delegation; `expose:` only).
+  `scripts/live_scim_smoke.py` (74 checks), `scripts/live_hr_feed_smoke.py` (53 checks) and
+  `scripts/live_google_smoke.py` (69 checks). Screenshots **170–179** via
+  `scripts/phase_o_screenshots.py`.
+
+#### Fixed
+
+- Source detail's SCIM **Pages** stat read `stats.pages`, which the backend never writes
+  (`pages_fetched`), so it showed "—" after a successful sync.
+- Presets are listed only for administrators (`GET /api/sources/presets` → 403 otherwise);
+  the router is registered before `/api/sources/{source_id}` so the path is not shadowed.
+
+#### Verification
+
+- `uv run pytest` → 780 passed; `ruff check` / `ruff format --check` clean; `npm run build`
+  green.
+- `docker compose --profile mock-scim --profile mock-google … up -d --build` healthy;
+  `scripts/smoke.sh` → `smoke.py`: 44 checks OK; `python3 scripts/smoke.py`: 44 checks OK;
+  `live_scim_smoke.py` 74 checks; `live_hr_feed_smoke.py` 53 checks; `live_google_smoke.py`
+  69 checks; `phase_o_screenshots.py` 170–179 (plus 171b / 173b / 178b variants) with per-shot
+  MUST lists, geometry assertions and 0 page errors; `responsive_check.py` no horizontal
+  overflow at 1024 / 1440; `GET /api/audit/verify` `{"ok": true}` (464 entries);
+  `admin/admin` logs in with `must_change_password=false`; `docker port` on both mock
+  containers prints nothing.
+
 ### Fixed
 
 - **The Users page lists the accounts.** `GET /api/users` returns a bare array (its shape since

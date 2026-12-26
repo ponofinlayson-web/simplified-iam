@@ -608,3 +608,64 @@ One line per notable choice, with rationale. Newest last.
   `catalog_roles.origin` (+ index) and the custom-role audit columns, and seeds by calling the
   loader itself so an existing tenant gets the five new vendors (disabled) and the `enabled`
   value of the five it already had in one upgrade. `down_revision = "0008_governance_routing"`.
+
+## Phase O — Connector pack: SCIM 2.0, Google Workspace, HR feeds
+
+- **SCIM groups are never privileged by rule; the flag is a manual override or a catalog link.**
+  RFC 7644 groups carry no administrative semantics — `admins@example` and `all-staff@example`
+  look the same to the connector — so any heuristic would be a guess that either under-reports
+  real admins or flags half the directory. The connector sets `is_privileged=False` on every
+  group (`scim_mapping`), the existing `is_privileged` override and the role-catalog link remain
+  the two ways to mark one, and the admin guide says so next to the entitlement table.
+- **Google privileged = `isAdmin` or `isDelegatedAdmin` or an assigned privileged role (the
+  built-in super-admin role, `isSuperAdminRole`).** Unlike a SCIM group, a Directory role has a
+  vendor-defined meaning, so `role_is_privileged` trusts `isSuperAdminRole` / the `superadmin`
+  role id (and a small named list), `apply_role_privilege` folds the admin flags into the
+  **account's** `is_privileged` attribute, and the aggregation step only ever raises the flag
+  (`aggregation.py`: `if entry["is_privileged"]: entitlement.is_privileged = True`) — a sync
+  can never lower it, so an admin's override survives every re-read.
+- **HR `employment_status` drives the identity lifecycle through one pure function,
+  `precedence.lifecycle_from_status`.** The HR template pins `is_active` ← `employment_status`
+  and `status` ← `employment_status` (`test_hr_feed_template` keeps both in step with the
+  function). `active`, the other employed statuses (`sabbatical`, `secondment`, `probation`) and
+  anything containing *leave* stay active (`lifecycle_state = leave` for the latter); `terminated`
+  / `fired` / `dismissed` map to `terminated` and inactive; anything else is inactive; **an empty
+  status leaves the identity untouched** so a feed without the column cannot deactivate a whole
+  workforce. Leavers keep their accounts and history — the connector reflects a leaver, it does
+  not disable the account (that is the source system's job).
+- **Paging follows the protocol, not one shared rule.** SCIM is `startIndex`/`count` with
+  `totalResults` authoritative when the server publishes it (continue until the next
+  `startIndex` passes it, so a server that narrows pages below `count` still yields every
+  resource); without a total an empty or short page ends the walk, and a page that does not
+  advance `startIndex` ends it too (loop guard). Google is `nextPageToken` until the token is
+  missing. Both reuse the Web API connector's `MAX_PAGES` ceiling, timeout, response-size cap,
+  manual bounded redirects and the one SSRF guard rather than growing a second HTTP stack, and
+  the OAuth2 grant is the Web API connector's own (token cached, refreshed on expiry and once on
+  a 401). The short-page stop stays the spec's rule for the same reason as Phase D: a short final
+  page is normal, so warning on it would fire on nearly every real sync — truncation is shown by
+  the Test configuration preview row count instead.
+- **Group membership is read from the user by default and from the group on request.** RFC 7644
+  allows either; most IdPs publish `groups[]` on the user (one request per page), some leave it
+  empty and only expose `members[]` per group (one request per group). `group_membership =
+  user_groups | group_members` is a one-word config choice with a wizard control, and the mock
+  serves both shapes so the two code paths are exercised by tests and the live smoke.
+- **The Google Workspace key is the whole service-account JSON file, as one write-only secret.**
+  The connector needs `client_email` and `private_key`; asking for two fields invites a paste
+  error and the file already has both. The secret lives in `DataSource.connector_secret`, the
+  config model is `extra="forbid"` so the key can never leak into `connector_config`, the UI
+  replaces the textarea with a masked `•••• · N characters loaded` view, and the mock verifies
+  the RS256 assertion with the real public key and only accepts tokens it issued — a forged
+  `ya29.` bearer is a 401, so the token step is a real gate, not a formality.
+- **No live Google, Workday or SuccessFactors tenant was used; the shapes were validated against
+  recorded fixtures and compose-network mocks.** The brief allowed recorded fixtures alone; the
+  mocks (`deploy/mock-scim`, `deploy/mock-google`) went further so the live smokes exercise the
+  real connectors end to end (paging, membership, roles, secrets, RBAC, audit) on the compose
+  network only — `expose:` with no host port, and the only place `SIA_ALLOW_PRIVATE_URLS=true`
+  is set is the overlay file. The admin guide and the presets say "recorded shapes, check the
+  preview rows" rather than promising a tenant.
+- **Presets are admin-only and pre-fill a Web API source; they never carry credentials.** A
+  preset is a JSON document (endpoint, mapping, paging, notes) applied by the frontend to the
+  same `WebApiConfig` the wizard builds — there is no preset-only code path in the connector.
+  `GET /api/sources/presets` requires the admin role like the rest of source administration, and
+  the Workday (`limit_offset`, `limit` / 1-based `page`) and SuccessFactors (`odata_next_link`
+  following `d.__next`) documents pin the paging recipe a tenant really needs.

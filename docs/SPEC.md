@@ -192,6 +192,52 @@ write-only: API returns `has_secret: true/false`, never the value.
 - **F2.5 Scheduler**: background worker enqueues due sources (one in-flight per source), claims
   with `FOR UPDATE SKIP LOCKED` semantics, fetches outside DB transactions, applies atomically,
   records a SyncRun + audit entry.
+- **F2.6 SCIM 2.0 (RFC 7644)** — read-only. Config `base_url` (service root; `/Users` and
+  `/Groups` are appended), `auth` (`bearer` / `basic` / `oauth2_client_credentials`, the same
+  model as F2.4), `page_size` (default 100; `startIndex`/`count` paging, stop on a short page or
+  when `startIndex + count >= totalResults`), `user_filter?` (a server-side SCIM filter, e.g.
+  `userType eq "Employee"`), `group_membership` (`user_groups` — the user's `groups[]`, default —
+  or `group_members` — each group's `members[]`), `entitlement_prefix` (default `scim:group:`),
+  `include_inactive` (default true: `active=false` users are kept and flagged inactive; off =
+  excluded), `timeout_seconds`, `allowed_hosts?`. Secret = the bearer token / basic password /
+  OAuth2 client secret (write-only). Map: `userName`→account_name, `name.formatted`/`displayName`,
+  work `emails[]`, `enterprise.manager`→manager, `enterprise.department`, `enterprise.employeeNumber`
+  (kept in attributes), `title`, `addresses[work].locality`→location; groups → entitlements
+  `{prefix}{displayName}`. Validate =
+  `GET /Users?startIndex=1&count=1` + `GET /Groups?...` (a token fetch first for OAuth2). **SCIM
+  groups are never privileged by rule** — the flag is a manual override or a catalog link
+  (decisions.md). An empty directory is 0 accounts, not an error.
+- **F2.7 Google Workspace** — Directory API, read-only. Config `subject_email` (the admin the key
+  impersonates — domain-wide delegation), `domain?`, `customer_id` (default `my_customer`),
+  `include_suspended` (default true: suspended users kept, flagged inactive), `include_archived`
+  (default false), `fetch_roles` (default true), `page_size` (default 500, `nextPageToken`),
+  `timeout_seconds`, `token_url` / `directory_base` (defaults = Google's), `entitlement_prefix`
+  (default `google:`). Secret = the **whole service-account key file JSON** (write-only). Auth =
+  an RS256 JWT assertion (`iss` = client email, `sub` = `subject_email`, `scope` = the read-only
+  directory scopes, `aud` = token endpoint) exchanged for a cached access token, refreshed before
+  expiry and once on a 401. Sync = `users`, `groups` + each group's `members`, optional `roles` +
+  `roleAssignments`. Map: `primaryEmail`, `name.fullName`/`givenName`/`familyName`, `orgUnitPath`,
+  `department`, `title`, `locations[area]`, manager from `relations[type=manager]`; `lastLoginTime`,
+  `suspended`, `isAdmin`, `isDelegatedAdmin` and flattened `customSchemas.<Schema>.<field>` are
+  persisted on the account (the identity profile exposes them). Entitlements `google:group:<email>`
+  and `google:role:<name>`. **Privileged** = `isAdmin` or `isDelegatedAdmin` or an assigned
+  privileged role (the super-admin role is built in); a sync never lowers the flag.
+- **F2.8 HR feeds and presets**: the **HR feed (standard template)** is a delimited file source
+  with a fixed column set (`employee_id, work_email, first_name, last_name, manager_email,
+  department, job_title, location, country, employment_status, hire_date, termination_date`;
+  sample: `docs/samples/hr-feed.csv`), a ready mapping, `work_email` as the correlation key and an
+  authoritative identity profile at priority 10 (`department`, `title`, `location`, `manager`,
+  `status` ← `employment_status`). `employment_status` drives the lifecycle: `active`, the leave variants
+  (`leave`, `on_leave`, `parental leave`…) and the other employed statuses (`sabbatical`,
+  `secondment`, `probation`) keep the identity active; anything else (`terminated`, `fired`,
+  `dismissed`, `retired`, `inactive`…) marks it **inactive** (`terminated` for the three leaver
+  words); an empty status leaves the identity untouched. **Presets** (`GET /api/sources/presets`,
+  admin-only) pre-fill a **Web API** source for Workday RaaS (Custom Report) and SAP
+  SuccessFactors (OData v2) — endpoint, mapping and paging only (`limit_offset` with `limit` /
+  1-based `page` for Workday; the `odata_next_link` mode following `d.__next` for SuccessFactors);
+  credentials are always entered by the operator and the shapes were validated against recorded
+  fixtures, not a live tenant.
+  All three connectors are **read-only**: no provisioning, no write-back to the source.
 
 ### F3 — Aggregation & correlation
 
@@ -204,6 +250,17 @@ write-only: API returns `has_secret: true/false`, never the value.
   are never rewritten by sync (only manual relink or config change + re-run).
 - Identities: if the source is authoritative with an identity profile, upsert identities from
   accounts via `attribute_mappings`; create missing identities, update mapped attributes.
+- **Inactive accounts (Phase O)**: a connector that sees a disabled/suspended user keeps the
+  account and sets `is_active=false` (SCIM `active=false` when `include_inactive`, Google
+  `suspended=true` when `include_suspended`); the account is never deleted and never counts as
+  missing. Missing-from-snapshot accounts are flagged the same way (above).
+- **HR leaver semantics (Phase O)**: when an authoritative HR source's profile maps `status` ←
+  `employment_status`, the identity's `lifecycle_state` / `is_active` follow the mapping in F2.8
+  on every sync and on a precedence recompute; a leaver keeps their accounts and entitlements
+  history (campaigns, overrides and tasks still see them) but is inactive for new access.
+- **Privileged flags (Phase O)**: SCIM groups are never privileged by rule; Google accounts are
+  privileged when `isAdmin`/`isDelegatedAdmin` or an assigned privileged role. A sync never
+  lowers `is_privileged` on an entitlement or account — only an explicit override can.
 - Manual relink: `POST /api/accounts/{id}/link {identity_id}` and unlink. Uncorrelated accounts
   view with filters.
 - Sync history page per source: runs with stats, duration, error, expandable log lines.

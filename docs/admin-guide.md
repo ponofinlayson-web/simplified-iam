@@ -276,11 +276,152 @@ The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the demo is a private com
 address. Remove that file from the command and the guard refuses it — which is the production
 behaviour you want.
 
+### SCIM 2.0 sources
+
+SCIM 2.0 (RFC 7644) is the standard provisioning API most identity providers publish. Simplified-IAM
+reads it as a **source**: users, their groups and their enterprise attributes. The connector is
+read-only — it never writes back, so it can be pointed at a production IdP without side effects.
+
+**Obtaining a token from your identity provider.** The steps are the same everywhere; only the
+button names differ between vendors. In the IdP's admin console, create an **enterprise application**
+(or "app integration", "SAML/SCIM app") for the directory you want to read, enable **SCIM
+provisioning** on its *Provisioning* tab, and let the IdP generate the **bearer token** / **secret
+token** shown on that page — copy it once, it is not shown again. Note the **SCIM base URL**
+(tenant URL / "SCIM 2.0 API endpoint") from the same page: it is the service root, and
+Simplified-IAM appends `/Users` and `/Groups`, so if your IdP shows the full `/Users` URL, strip
+that suffix. If your IdP does not issue long-lived SCIM tokens, choose **OAuth2 client
+credentials** instead and create an API client with the SCIM read scope; or **Basic** for the
+few IdPs that still support it. The account the token belongs to needs **read** access to users
+and groups only.
+
+In the wizard choose **SCIM 2.0**:
+
+| Field | Value |
+| --- | --- |
+| SCIM base URL | the service root, e.g. `https://idp.example.com/scim/v2` (plain `http` is refused unless private targets are allowed) |
+| Authentication | Bearer token (most IdPs), Basic, or OAuth2 client credentials |
+| Page size | `startIndex`/`count` page size (default 100; a server may cap it, which is fine) |
+| User filter | optional server-side filter, e.g. `userType eq "Employee"` |
+| Group membership | **User's groups attribute** (default; reads each user's `groups[]`) or **Group's members** (reads each group's `members[]` — use this when your IdP leaves `groups[]` empty) |
+| Entitlement prefix | `scim:group:` by default; change it only when two SCIM sources would otherwise produce the same names |
+| Include inactive users | on (default): `active=false` users are kept and flagged inactive; off: they are excluded |
+
+*Test configuration* fetches one user page and the groups and shows the counts; the preview rows on
+the next step show the **mapped** account, including the enterprise extension (`department`,
+`manager`, `employeeNumber`, `title`). A short page or an empty directory is not an error.
+
+What you get: accounts with the SCIM attributes, one entitlement per group (`scim:group:<displayName>`)
+and memberships. **SCIM groups are never marked privileged automatically** — the connector cannot
+know which of them grant administrative rights. Mark the ones that do with an explicit
+`is_privileged` override or a role-catalog link (section 6).
+
+**Try it with the mock SCIM server.** `deploy/mock-scim` is a FastAPI SCIM server with 64 users in
+8 groups (4 inactive, 2 without a work email, the enterprise extension) on the compose network
+only — it publishes **no host port**:
+
+```bash
+docker compose --profile mock-scim -f docker-compose.yml -f compose.mock-scim.yml up -d --build
+python3 scripts/live_scim_smoke.py   # run inside the app container (see the README)
+```
+
+Base URL `http://mock-scim:8080`, bearer token `mock-scim-token`, the overlay sets
+`SIA_ALLOW_PRIVATE_URLS=true` for that private address.
+
+### Google Workspace sources
+
+Simplified-IAM reads the Google **Admin SDK Directory API** through a **service account** with
+**domain-wide delegation**: the account belongs to a Google Cloud project, not to a person, and
+it impersonates an admin so the read is attributable. It is read-only.
+
+**Set up in Google Cloud** (steps only — the console's navigation changes often):
+
+1. In a Google Cloud project, create a **service account** (IAM & Admin → Service Accounts).
+2. Create a JSON **key** for it (Keys → Add key → Create new key → JSON) and keep the file.
+3. In the Admin console (**Security → API controls → Domain-wide Delegation**), authorise the
+   service account's **client ID** (the `client_id` in the key file) for these OAuth scopes:
+   `https://www.googleapis.com/auth/admin.directory.user.readonly`,
+   `https://www.googleapis.com/auth/admin.directory.group.readonly` and, if you sync admin roles,
+   `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly`.
+4. Decide the **subject**: the super-admin address the key impersonates (e.g. `admin@example.com`).
+   The key itself must carry no admin rights — the impersonated subject does.
+
+In the wizard choose **Google Workspace**:
+
+| Field | Value |
+| --- | --- |
+| Service account key file (JSON) | the **whole** key file including `private_key`. Write-only: once saved it is shown as `•••• · N characters loaded` and never returned again |
+| Subject email | the admin the key impersonates (required) |
+| Domain | e.g. `example.com` — limits users/groups to one domain; leave empty for `my_customer` across all domains |
+| Include suspended users | on (default): suspended users are kept and flagged inactive |
+| Include archived users | off by default |
+| Sync admin roles | on: reads `roles` + `roleAssignments` so roles become entitlements and privileged admins are classified |
+| Page size | Directory API `maxResults` (default 500) |
+
+*Test configuration* verifies the real chain: it builds the RS256 assertion, exchanges it for a
+token, then lists one page of users, the groups and the roles — a wrong key, a wrong subject or
+missing delegation fails here, before anything is saved. The token endpoint and Directory base
+URL default to Google's and the form exposes no override (use them only through the API for a
+recording proxy).
+
+What you get: accounts with `primaryEmail`, name, `orgUnitPath`, department, title, location and
+manager, plus the attributes later phases need — `lastLoginTime`, `suspended`, `isAdmin`,
+`isDelegatedAdmin` and flattened `customSchemas.<Schema>.<field>` — persisted on the account and
+available to an identity profile. Entitlements: `google:group:<email>` and `google:role:<name>`.
+**Privileged accounts** = `isAdmin`, `isDelegatedAdmin`, or an assigned privileged role (the
+super-admin role is built in). A sync never lowers a privileged flag — only an explicit override
+can.
+
+No live tenant was used for this connector: the shapes were validated against recorded fixtures
+and a compose-network mock (`deploy/mock-google`, `compose.mock-google.yml`,
+`scripts/live_google_smoke.py`).
+
+### HR feeds and presets
+
+The HR system is usually the **authoritative** source for who exists and who has left. The
+quick-start builds that source for you from a **standard template**:
+
+```
+employee_id,work_email,first_name,last_name,manager_email,department,job_title,location,country,employment_status,hire_date,termination_date
+```
+
+(`docs/samples/hr-feed.csv` is a filled example.) In the wizard choose **Quick-start: HR feed
+(standard template)**, upload the CSV (or point at a server-side file), review the mapping and
+the **authoritative identity profile preview** (Department, Title, Location, Manager and Status
+← `employment_status`), then save. The source is created **authoritative**, correlated on
+`work_email`, with an identity profile in that order — so department, title, location and manager
+on an identity come from HR and win over other sources.
+
+**Leavers.** `employment_status` drives the identity's lifecycle on every sync and on a
+precedence recompute:
+
+| `employment_status` | Identity |
+| --- | --- |
+| `active`, `sabbatical`, `secondment`, `probation` | active |
+| `leave`, `on_leave`, `parental leave`, … (anything containing *leave*) | active (`leave`) |
+| `terminated`, `fired`, `dismissed` | **inactive**, lifecycle `terminated` |
+| anything else (`retired`, `inactive`, …) | **inactive** |
+| empty | untouched — a feed without the column cannot deactivate everybody |
+
+A leaver keeps their accounts and history (campaigns, overrides and remediation tasks still see
+them) but is inactive for new access. The leaver's **accounts** are not disabled by this
+connector — disabling is the source system's job; Simplified-IAM only reflects it.
+
+**Presets** are pre-filled **Web API** configurations, admin-only (`GET /api/sources/presets`):
+**Workday RaaS (Custom Report)** (a JSON array at the top level, `Report_Entry` rows,
+`limit_offset` paging with `limit` / 1-based `page`) and **SAP SuccessFactors (OData v2)** (rows
+in `d.results`, next page in `d.__next`, the `odata_next_link` paging mode). A preset fills the
+endpoint, the mapping and the paging —
+**never credentials**: you still enter the username/password or OAuth2 client, and you should
+adjust the base URL to your tenant. Both presets were validated against recorded fixtures, not a
+live tenant, and a real tenant's report or entity may expose different field names — check the
+preview rows before you trust a sync.
+
 ### Outbound URL guard (SSRF)
 
 Every URL the application dials on an administrator's behalf — an Entra authority, a Graph base,
-the OIDC discovery document, a `jwks_uri` published by the provider, and a Web API base URL and
-every next link it follows — passes through one guard before any request is sent:
+the OIDC discovery document, a `jwks_uri` published by the provider, a Web API base URL and
+every next link it follows, a SCIM base URL and its OAuth2 token URL, and the Google token and
+Directory endpoints — passes through one guard before any request is sent:
 
 - the scheme must be `http` or `https`, and plain `http` is refused unless private targets are
   allowed;

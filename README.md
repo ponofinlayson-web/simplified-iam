@@ -86,6 +86,23 @@ Engineering documents (not part of the public site):
   optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
   save, and the base URL plus every followed link pass the same SSRF guard as every other
   connector.
+- **SCIM 2.0** — read users, groups and memberships from any identity provider that publishes
+  the standard SCIM API (RFC 7644): bearer, basic or OAuth2 client-credentials auth,
+  `startIndex`/`count` paging, a server-side user filter, membership from the user's `groups[]`
+  or each group's `members[]`, the enterprise extension (department, manager, employee number),
+  inactive users kept and flagged. Groups become entitlements and are **never** marked privileged
+  automatically — you mark the ones that matter. Read-only.
+- **Google Workspace** — read the Admin SDK Directory API through a service account with
+  domain-wide delegation (RS256 assertion → token, cached and refreshed): users, groups,
+  memberships and admin roles; suspended users kept and flagged inactive; `lastLoginTime`,
+  `orgUnitPath`, `isAdmin` and custom-schema fields persisted on the account. **Privileged** =
+  super admin, delegated admin or an assigned privileged role. The key file is a write-only
+  secret. Read-only.
+- **HR feeds and presets** — a one-click **HR feed (standard template)** quick-start (fixed
+  columns, `work_email` correlation, an authoritative identity profile for department / title /
+  location / manager) whose `employment_status` drives the lifecycle: leavers become inactive,
+  never deleted. Admin-only **presets** pre-fill a Web API source for Workday RaaS and SAP
+  SuccessFactors (endpoint, mapping, paging — never credentials).
 - **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of **ten vendors**
   (Microsoft Entra ID, Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog,
   Zendesk, AWS IAM job functions; 250 roles, five vendors enabled by default and the rest one
@@ -309,6 +326,25 @@ docker compose -f docker-compose.yml -f compose.demo-api.yml up -d --build
 python3 scripts/live_webapi_smoke.py   # bearer + limit-offset, then a cursor-paged variant
 ```
 
+With the mock SCIM server and the mock Google Workspace directory (optional; both compose-network
+only, no host port):
+
+```bash
+docker compose --profile mock-scim -f docker-compose.yml -f compose.mock-scim.yml -f compose.mock-google.yml up -d --build
+docker cp scripts/live_scim_smoke.py scripts/live_hr_feed_smoke.py scripts/live_google_smoke.py simplified-iam-app:/tmp/
+docker compose -f docker-compose.yml -f compose.mock-scim.yml -f compose.mock-google.yml exec app \
+  /app/.venv/bin/python /tmp/live_scim_smoke.py       # 74 checks: paging, groups, enterprise attrs, deletion guard
+docker compose -f docker-compose.yml -f compose.mock-scim.yml -f compose.mock-google.yml exec app \
+  /app/.venv/bin/python /tmp/live_hr_feed_smoke.py    # 53 checks: template, leavers, authoritative profile
+docker compose -f docker-compose.yml -f compose.mock-scim.yml -f compose.mock-google.yml exec app \
+  /app/.venv/bin/python /tmp/live_google_smoke.py     # 69 checks: signed assertion, roles, privilege, secrets
+```
+
+The SCIM mock (`deploy/mock-scim`) serves 64 users in 8 groups with bearer token `mock-scim-token`
+at `http://mock-scim:8080`; the Google mock (`deploy/mock-google`) verifies the service-account
+assertion with its own key pair at `http://mock-google:8080`. Both overlays set
+`SIA_ALLOW_PRIVATE_URLS=true` because the addresses are private.
+
 With Mailpit (optional; local SMTP sink for the email features):
 
 ```bash
@@ -373,7 +409,7 @@ All settings are environment variables prefixed `SIA_` (see [`.env.example`](.en
 | `SIA_CORS_ORIGINS` | _empty_ | Comma-separated allowed origins (empty = no CORS middleware). |
 | `SIA_TRUSTED_HOSTS` | _empty_ | Comma-separated allowed Host headers (empty = allow all). |
 | `SIA_MAX_UPLOAD_MB` | `50` | Upload size limit. |
-| `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow private/plain-HTTP targets for Entra authority/Graph and Web API base URLs (SSRF guard). Demo only. |
+| `SIA_ALLOW_PRIVATE_URLS` | `false` | Allow private/plain-HTTP targets for Entra authority/Graph, Web API base URLs and next links, SCIM base/token URLs and Google token/Directory URLs (SSRF guard). Demo only. |
 | `SIA_LDAP_ALLOW_PLAINTEXT` | `false` | Allow `ldap://` without StartTLS when `SIA_ENV=production`. Demo only. |
 | `SIA_PTA_AUTO_PROVISION` | `true` | Create the app user row on first directory (PTA) login. |
 | `SIA_PTA_DEFAULT_ROLE` | `reviewer` | Role given to an auto-provisioned PTA user. |
@@ -405,6 +441,11 @@ modal with its routing preview, My requests, the approvals card and reassign mod
 override state, the admin Overrides tab, the Access requests page and drawer, the grant task
 page, the profile route editor and the notification bell: `100-…` to `111-…`, captured by
 `scripts/phase_h2_screenshots.py`.
+Phase O adds the connector
+pack — the wizard's type tiles with the HR quick-start, the SCIM connection and its test
+steps, SCIM preview rows, the Google service-account form, the HR preset mapping with its
+profile preview, the type-aware SCIM / Google source detail, the privileged badge and the
+Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_screenshots.py`.
 
 | | |
 |---|---|
@@ -414,6 +455,8 @@ page, the profile route editor and the notification bell: `100-…` to `111-…`
 | ![Microsoft sign-in](docs/screenshots/31-login-microsoft-button.png) | ![Entra wizard](docs/screenshots/32-entra-wizard-connection.png) |
 | ![SSO dashboard](docs/screenshots/41-entra-sso-alice-dashboard.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
 | ![Web API wizard](docs/screenshots/43-webapi-wizard-connection.png) | ![Web API test preview](docs/screenshots/45-webapi-wizard-preview.png) |
+| ![SCIM connection](docs/screenshots/171-scim-connection.png) | ![Google connection](docs/screenshots/173-google-connection.png) |
+| ![SCIM source detail](docs/screenshots/175-scim-detail-overview.png) | ![Privileged badge](docs/screenshots/176-scim-entitlements.png) |
 
 ## Status
 
