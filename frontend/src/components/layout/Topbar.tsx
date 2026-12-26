@@ -46,6 +46,16 @@ function titleFromPath(pathname: string): { title: string; section?: string } {
   };
 }
 
+/** Identity display names resolved by the top bar, keyed by identity id (one lookup each). */
+const identityNameCache = new Map<number, string | null>();
+
+/** Two letters from a person's name: "Frank Tech" → FT, "frank" → FR. */
+function nameInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return parts[0]?.slice(0, 2).toUpperCase() ?? '?';
+}
+
 export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { user, logout, theme, setTheme } = useAuth();
   const navigate = useNavigate();
@@ -95,6 +105,37 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   }, [query]);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
+
+  // The avatar and the menu lead with the identity's display name (the login stays as
+  // secondary text); one lookup per session, cached across re-renders and page changes.
+  const identityId = user?.identity_id ?? null;
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  useEffect(() => {
+    if (identityId === null) {
+      setDisplayName(null);
+      return;
+    }
+    const cached = identityNameCache.get(identityId);
+    if (cached !== undefined) {
+      setDisplayName(cached);
+      return;
+    }
+    let alive = true;
+    identitiesApi
+      .get(identityId)
+      .then((identity) => {
+        const name = identity.display_name || identity.username || null;
+        identityNameCache.set(identityId, name);
+        if (alive) setDisplayName(name);
+      })
+      .catch(() => {
+        if (alive) setDisplayName(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [identityId]);
+  const shownName = displayName ?? user?.username ?? '?';
 
   useEffect(() => {
     if (!results) return;
@@ -199,12 +240,14 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
-            {(user?.username ?? '?').slice(0, 2).toUpperCase()}
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white" data-testid="topbar-avatar">
+            {nameInitials(shownName)}
           </span>
           <span className="hidden text-left sm:block">
-            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">{user?.username}</span>
-            <span className="block text-[11px] capitalize text-slate-500 dark:text-slate-400">{role}</span>
+            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100" data-testid="topbar-user-name">{shownName}</span>
+            <span className="block text-[11px] capitalize text-slate-500 dark:text-slate-400">
+              {displayName ? `${role} · ${user?.username}` : role}
+            </span>
           </span>
           <ChevronDown className="h-4 w-4 text-slate-400" />
         </button>
@@ -214,9 +257,10 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             className="absolute right-0 z-30 mt-2 w-56 animate-fade-in overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-pop dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{user?.username}</p>
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{shownName}</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 <Badge tone={role === 'admin' ? 'indigo' : 'slate'}>{role}</Badge>
+                {displayName ? <span className="ml-1 font-mono">{user?.username}</span> : null}
               </p>
             </div>
             <button

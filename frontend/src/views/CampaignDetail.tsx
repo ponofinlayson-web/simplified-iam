@@ -389,7 +389,7 @@ export function CampaignDetail() {
         <Stat label="Completion" value={`${campaign.metrics.completion_percent}%`} tone="indigo" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Progress</p>
           <ProgressBar percent={campaign.metrics.completion_percent} className="mt-3" />
@@ -419,14 +419,17 @@ export function CampaignDetail() {
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500 dark:text-slate-400">Revokes go to</dt>
+              <dt className="shrink-0 text-slate-500 dark:text-slate-400">Revokes go to</dt>
               <dd
-                className="font-medium text-slate-800 dark:text-slate-200"
+                className="flex flex-wrap items-center justify-end gap-x-1.5 font-medium text-slate-800 dark:text-slate-200"
                 data-testid="campaign-route-summary"
               >
-                {(campaign.revoke_route ?? ['technician', 'source_owner', 'administrator'])
-                  .map((role) => ROLE_LABEL[role] ?? role)
-                  .join(' → ')}
+                {(campaign.revoke_route ?? ['technician', 'source_owner', 'administrator']).map((role, index) => (
+                  <span key={`${role}-${index}`} className="flex items-center gap-1.5">
+                    {index > 0 ? <span className="text-slate-400">→</span> : null}
+                    <span className="whitespace-nowrap">{ROLE_LABEL[role] ?? role}</span>
+                  </span>
+                ))}
               </dd>
             </div>
             <div className="flex justify-between gap-4">

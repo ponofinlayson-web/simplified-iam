@@ -88,11 +88,15 @@ export function ReassignModal({ campaignId, campaignName, items, onClose, onDone
       <div className="space-y-4">
         <ul className="max-h-28 overflow-y-auto rounded-lg border border-slate-200 text-xs dark:border-slate-800">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between px-3 py-1.5">
+            <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
               <span className="truncate text-slate-700 dark:text-slate-200">
                 {item.identity_name || item.identity_username} · {item.entitlement_name}
               </span>
-              <span className="ml-2 shrink-0 text-slate-400">from {item.assignee_name ?? 'the campaign reviewer'}</span>
+              {/* The assignee equals the person under review on a locked item: saying so again
+                  would just repeat the name at both ends of the row. */}
+              {item.assignee_name && item.assignee_name !== (item.identity_name || item.identity_username) ? (
+                <span className="shrink-0 text-slate-400">assigned to {item.assignee_name}</span>
+              ) : null}
             </li>
           ))}
         </ul>

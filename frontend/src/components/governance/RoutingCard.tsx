@@ -98,38 +98,41 @@ export function RoutingCard() {
                       {ROLE_LABEL[role] ?? role}
                       <button
                         type="button"
-                        className="ml-1 rounded p-0.5 text-slate-400 hover:text-rose-600"
+                        className="ml-0.5 rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 dark:text-slate-400 dark:hover:bg-rose-500/10"
                         aria-label={`Remove ${role}`}
+                        title={`Remove ${ROLE_LABEL[role] ?? role}`}
                         onClick={() => updateRoute(route.key, arr.filter((_, i) => i !== index))}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                       {index > 0 ? (
                         <button
                           type="button"
-                          className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
                           aria-label={`Move ${role} up`}
+                          title={`Move ${ROLE_LABEL[role] ?? role} up`}
                           onClick={() => {
                             const next = [...arr];
                             [next[index - 1], next[index]] = [next[index], next[index - 1]];
                             updateRoute(route.key, next);
                           }}
                         >
-                          <ArrowUp className="h-3 w-3" />
+                          <ArrowUp className="h-3.5 w-3.5" />
                         </button>
                       ) : null}
                       {index < arr.length - 1 ? (
                         <button
                           type="button"
-                          className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
                           aria-label={`Move ${role} down`}
+                          title={`Move ${ROLE_LABEL[role] ?? role} down`}
                           onClick={() => {
                             const next = [...arr];
                             [next[index + 1], next[index]] = [next[index], next[index + 1]];
                             updateRoute(route.key, next);
                           }}
                         >
-                          <ArrowDown className="h-3 w-3" />
+                          <ArrowDown className="h-3.5 w-3.5" />
                         </button>
                       ) : null}
                     </span>

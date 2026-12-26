@@ -79,8 +79,32 @@ export function Identities() {
           </div>
         ),
       },
-      { key: 'username', header: 'Username', sortValue: (row) => row.username, render: (row) => <span className="font-mono text-xs">{row.username}</span> },
-      { key: 'email', header: 'Email', sortValue: (row) => row.email ?? '', render: (row) => row.email ?? '—' },
+      {
+        key: 'username',
+        header: 'Username',
+        sortValue: (row) => row.username,
+        // A long login never wraps mid-address: one line, ellipsis, full value on hover.
+        className: 'max-w-[180px]',
+        render: (row) => (
+          <span className="block truncate font-mono text-xs" title={row.username}>
+            {row.username}
+          </span>
+        ),
+      },
+      {
+        key: 'email',
+        header: 'Email',
+        sortValue: (row) => row.email ?? '',
+        className: 'max-w-[240px]',
+        render: (row) =>
+          row.email ? (
+            <span className="block truncate" title={row.email}>
+              {row.email}
+            </span>
+          ) : (
+            '—'
+          ),
+      },
       {
         key: 'manager',
         header: 'Manager',
@@ -101,7 +125,15 @@ export function Identities() {
             >
               <span className="truncate">{manager ? manager.display_name ?? manager.username : '—'}</span>
               {row.manager_locked ? (
-                <Lock className="h-3 w-3 shrink-0 text-amber-500" aria-label="Manager locked" />
+                <span
+                  className="inline-flex shrink-0 text-amber-500"
+                  title="Manager locked — the sync cannot change it"
+                  data-testid="manager-lock"
+                >
+                  <Lock className="h-3.5 w-3.5" aria-label="Manager locked">
+                    <title>Manager locked</title>
+                  </Lock>
+                </span>
               ) : null}
             </button>
           );

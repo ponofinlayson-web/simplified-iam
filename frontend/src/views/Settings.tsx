@@ -86,7 +86,7 @@ export function Settings() {
   if (!form) return <Skeleton className="h-96" />;
 
   return (
-    <div className="max-w-3xl space-y-6 animate-fade-in">
+    <div className="max-w-5xl space-y-6 animate-fade-in">
       <div>
         <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Settings</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">Runtime configuration for this Simplified-IAM instance.</p>
