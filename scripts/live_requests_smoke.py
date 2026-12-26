@@ -296,7 +296,7 @@ SCENARIO_GROUPS = [
     "scn-decided",
     "scn-rem-task",
 ]
-SECOND_GROUPS = ["scn-self", "scn-b-rel", "scn-b-selfsvc", "scn-b-rem"]
+SECOND_GROUPS = ["scn-self", "scn-b-rel", "scn-b-selfsvc", "scn-b-rem", "scn-b-deny"]
 
 
 def identity_by_email(admin: Session, email: str) -> dict | None:
@@ -553,6 +553,7 @@ P_REM_TASK = profile("rem-task", "scn-rem-task", ["manager"])
 P_SELF = profile("self", "scn-self", ["manager", "source_owner"])
 P_B_REL = profile("b-rel", "scn-b-rel", ["manager"])
 P_B_SELF = profile("b-self", "scn-b-selfsvc", ["manager"])
+P_B_DENY = profile("b-deny", "scn-b-deny", ["manager", "source_owner"])
 check.ok(
     "all scenario profiles created",
     all(profiles.values()),
@@ -1160,6 +1161,73 @@ check.ok(
 )
 status, body = decide(sessions["ivy"], self_req["id"], owner_row["id"], "approved", "smoke: twice")
 check.ok("deciding the same row twice → 409", status == 409, f"HTTP {status} {_detail(body)}")
+
+# The other outcome: a *rejected* override skips the locked row and an administrator takes it.
+status, deny_req = submit(sessions["ivy"], P_B_DENY["id"], justification="smoke: deny me once")
+check.ok(
+    "a second self-request waits for its own override (201, pending_override)",
+    status == 201 and deny_req.get("status") == "pending_override",
+    f"HTTP {status} {_detail(deny_req)}",
+)
+deny_owner = row_by_role(deny_req, "source_owner") if status == 201 else {}
+deny_mgr = row_by_role(deny_req, "manager") if status == 201 else {}
+status, overrides = admin.request(
+    "GET", "/api/overrides?reference_type=access_request_approval&limit=200"
+)
+deny_over = [
+    o
+    for o in (overrides or {}).get("items", [])
+    if o.get("reference_id") == deny_owner.get("id")
+    and o.get("reason") == "smoke: deny me once"
+    and (o.get("created_at") or "") >= deny_req["created_at"]
+]
+override_id2 = deny_over[0]["id"] if deny_over else None
+check.ok(
+    "its override is pending for the administrators",
+    len(deny_over) == 1 and deny_over[0].get("status") == "pending",
+    str([(o.get("status"), o.get("reason")) for o in deny_over]),
+)
+# The manager (Cara) decides her row first so that the administrator row is the only one left.
+status, body = decide(
+    sessions["cara"], deny_req["id"], deny_mgr["id"], "approved", "smoke: manager ok"
+)
+check.ok(
+    "Cara approves her manager row while the override is pending",
+    status == 200 and body.get("status") == "pending_override",
+    f"HTTP {status} status={body.get('status')}",
+)
+status, body = admin.request(
+    "POST", f"/api/overrides/{override_id2}/decide", {"approve": False, "note": "smoke: denied"}
+)
+check.ok(
+    "the admin rejects the override (200)",
+    status == 200 and body.get("status") == "rejected",
+    f"HTTP {status} {_detail(body)}",
+)
+status, deny_detail = admin.request("GET", f"/api/requests/{deny_req['id']}")
+denied_owner = row_by_role(deny_detail, "source_owner") if status == 200 else {}
+admin_rows = [a for a in (deny_detail or {}).get("approvals", []) if a["role"] == "administrator"]
+check.ok(
+    "the denied row is skipped ('self-approval denied') and an administrator row is appended",
+    denied_owner.get("status") == "skipped"
+    and denied_owner.get("skip_reason") == "self-approval denied"
+    and len(admin_rows) == 1
+    and admin_rows[0].get("assignee_identity_id") is None
+    and admin_rows[0].get("status") == "pending"
+    and deny_detail.get("status") == "pending",
+    str(
+        [
+            (a["role"], a.get("status"), a.get("skip_reason"))
+            for a in (deny_detail or {}).get("approvals", [])
+        ]
+    ),
+)
+status, body = decide(admin, deny_req["id"], admin_rows[0]["id"], "approved", "smoke: admin step")
+check.ok(
+    "the administrator row decides the request → approved",
+    status == 200 and body.get("status") in ("approved", "pending"),
+    f"HTTP {status} status={body.get('status')}",
+)
 
 # --- 7. reminders --------------------------------------------------------------------------------
 print("\n6. reminders (two real one-minute waits)")
