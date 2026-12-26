@@ -456,20 +456,6 @@ def seed() -> dict:
                     assert status == 200, f"approving failed: HTTP {status} {detail}"
         status, detail = api("GET", f"/api/requests/{request_id}")
         grant_task_id = detail.get("fulfilment_task_id")
-        for row in approved["approvals"]:
-            if row["status"] == "pending":
-                status, detail = api(
-                    "POST",
-                    f"/api/requests/{request_id}/decide",
-                    {
-                        "approval_id": row["id"],
-                        "decision": "approved",
-                        "comment": "Approved for the on-call rota.",
-                    },
-                )
-                assert status == 200, f"approving failed: HTTP {status} {detail}"
-        status, detail = api("GET", f"/api/requests/{request_id}")
-        grant_task_id = detail.get("fulfilment_task_id")
     assert grant_task_id, "no open grant task for the technician"
     return {
         "alice": alice,
