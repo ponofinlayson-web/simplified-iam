@@ -1,0 +1,20 @@
+# Demo overlay: a small Google Workspace Directory API stand-in (deploy/mock-google) for the
+# Google Workspace connector.
+#
+#   sudo -n docker compose --profile mock-google -f docker-compose.yml -f compose.mock-google.yml \
+#     -f compose.mock-scim.yml up -d --build
+#   python3 scripts/live_google_smoke.py   (run inside the app container; see the script header)
+#
+# The `--profile mock-google` flag enables the mock service; this overlay additionally turns off
+# the SSRF guard (SIA_ALLOW_PRIVATE_URLS) because the mock is a private compose-network address.
+# Never use this overlay for a real deployment.
+services:
+  app:
+    environment:
+      # Explicit dev password: an operator-supplied bootstrap password is NOT flagged for a
+      # forced change (only the built-in default is), so demo logins and smoke tests can rely
+      # on admin / admin. Honours an SIA_BOOTSTRAP_ADMIN_PASSWORD set in .env.
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+      SIA_ALLOW_PRIVATE_URLS: "true"
+  mock-google:
+    profiles: []
