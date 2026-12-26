@@ -119,6 +119,26 @@ services:
       retries: 5
       start_period: 10s
 
+  mock-scim:
+    # Demo-only SCIM 2.0 server (deploy/mock-scim) for the Phase O SCIM connector smoke
+    # test. Not in the default profile and not published on any host port: the app reaches
+    # it over the compose network only. See compose.mock-scim.yml.
+    profiles: ["mock-scim"]
+    build: ./deploy/mock-scim
+    image: simplified-iam/mock-scim:local
+    container_name: simplified-iam-mock-scim
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      MOCK_SCIM_TOKEN: ${MOCK_SCIM_TOKEN:-mock-scim-token}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   sia-data:
   sia-pg:

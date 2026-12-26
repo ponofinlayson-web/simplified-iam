@@ -12,8 +12,11 @@
 **/.pytest_cache
 **/.ruff_cache
 **/data
-# ...but keep the shipped role catalog (it is code-adjacent data, not runtime state)
+# ...but keep the shipped role catalog and connector presets (code-adjacent data, not
+# runtime state). A new app/data/* directory must be listed here or the image silently
+# ships without it (the catalog loader then finds no vendors).
 !backend/app/data/role_catalog
+!backend/app/data/connector_presets
 **/*.db
 **/*.sqlite
 **/*.sqlite3

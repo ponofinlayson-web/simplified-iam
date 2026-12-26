@@ -1,0 +1,18 @@
+# Demo overlay: a fake SCIM 2.0 server (deploy/mock-scim) for the SCIM connector.
+#
+#   sudo -n docker compose --profile mock-scim -f docker-compose.yml -f compose.mock-scim.yml up -d --build
+#   python3 scripts/live_scim_smoke.py   (run inside the app container; see the script header)
+#
+# The `--profile mock-scim` flag enables the mock service; this overlay additionally turns off
+# the SSRF guard (SIA_ALLOW_PRIVATE_URLS) because the mock is a private compose-network address.
+# Never use this overlay for a real deployment.
+services:
+  app:
+    environment:
+      # Explicit dev password: an operator-supplied bootstrap password is NOT flagged for a
+      # forced change (only the built-in default is), so demo logins and smoke tests can rely
+      # on admin / admin. Honours an SIA_BOOTSTRAP_ADMIN_PASSWORD set in .env.
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+      SIA_ALLOW_PRIVATE_URLS: "true"
+  mock-scim:
+    profiles: []
