@@ -726,8 +726,14 @@ check.ok(
     status == 201,
     f"HTTP {status} {_detail(body)}",
 )
-# Bob keeps requesting through the remaining scenarios, so give him headroom; the footer restores.
-set_routing(max_open_per_identity=50)
+# Bob keeps requesting through the remaining scenarios, so give him headroom, and pin the
+# default route so the checks below do not depend on whatever an earlier run left behind.
+# The footer restores both.
+set_routing(
+    max_open_per_identity=50,
+    default_approval_route=["manager", "source_owner"],
+    default_fulfilment_route=["technician", "administrator"],
+)
 
 # The default route, and whose access drives it. Ivy's manager is Cara, Bob's is Alice.
 status, preview = admin.request(
