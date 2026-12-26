@@ -1,0 +1,50 @@
+{
+  "code": "workday_raas",
+  "label": "Workday RaaS (Custom Report)",
+  "source_type": "web_api",
+  "vendor": "Workday",
+  "description": "Workday Report-as-a-Service (RaaS) custom report as JSON. Create a web-service-enabled custom report in Workday (Workday Writer output format JSON), share it with an integration system user, and use that user's credentials for HTTP Basic auth. Paging uses the report's page / limit parameters when the report is configured to page; a report that returns everything in one response works with pagination type none.",
+  "notes": [
+    "No live tenant was used: the shapes were validated against recorded RaaS report fixtures.",
+    "Workday returns report rows as a JSON array at the top level (Report_Entry is the row type).",
+    "Set base_url to your Workday tenant + integration system user, e.g. https://services1.myworkday.com/ccx/service/customreport2/<tenant>/<is_user>, and the endpoint to /<report>?format=json"
+  ],
+  "config": {
+    "base_url": "https://services1.myworkday.com/ccx/service/customreport2/YOUR_TENANT/YOUR_IS_USER",
+    "auth": {
+      "type": "basic",
+      "username": "YOUR_IS_USER@YOUR_TENANT"
+    },
+    "headers": {
+      "Accept": "application/json"
+    },
+    "accounts": {
+      "endpoint": "/Get_Workers?format=json",
+      "method": "GET",
+      "request_body": {},
+      "record_path": "",
+      "field_map": {
+        "native_id": "employee_ID",
+        "account_name": "user_ID",
+        "email": "work_email",
+        "display_name": "display_Name",
+        "department": "department",
+        "manager": "manager_ID"
+      }
+    },
+    "entitlements": {
+      "mode": "account_field",
+      "field": "business_Title",
+      "separator": "|",
+      "type": "role"
+    },
+    "pagination": {
+      "type": "limit_offset",
+      "page_size": 500,
+      "limit_param": "limit",
+      "offset_param": "page",
+      "offset_unit": "pages",
+      "offset_start": 1
+    }
+  }
+}

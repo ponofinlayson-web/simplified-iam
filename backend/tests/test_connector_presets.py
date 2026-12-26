@@ -7,6 +7,7 @@ fixtures below prove the preset's paging settings actually walk a paged HR API r
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,28 @@ PRESET_CODES = ("hr_feed", "sap_success_factors", "workday_raas")
 def test_preset_dir_holds_the_two_web_api_presets() -> None:
     files = sorted(path.name for path in PRESET_DIR.glob("*.json"))
     assert files == ["sap_success_factors.json", "workday_raas.json"]
+
+
+def test_shipped_presets_are_tracked_by_git() -> None:
+    """The preset files live under an ignored directory (``backend/app/data/*``).
+
+    When the connector pack first shipped, the exception for ``connector_presets/`` was missing, so
+    the two Web API presets existed only on the author's disk: a clean-checkout image answered
+    ``GET /api/sources/presets`` with ``hr_feed`` alone. Reading the directory (the test above)
+    cannot see that; asking git can.
+    """
+    root = PRESET_DIR.parents[3]
+    if not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+    tracked = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--", "backend/app/data/connector_presets"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    on_disk = sorted(path.relative_to(root).as_posix() for path in PRESET_DIR.glob("*.json"))
+    untracked = sorted(set(on_disk) - set(tracked))
+    assert not untracked, f"preset files on disk but not tracked by git: {untracked}"
 
 
 def test_every_preset_validates_into_its_source_type_config() -> None:

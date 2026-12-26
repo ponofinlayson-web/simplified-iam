@@ -1,0 +1,39 @@
+{
+  "code": "sap_success_factors",
+  "label": "SAP SuccessFactors (OData v2)",
+  "source_type": "web_api",
+  "vendor": "SAP",
+  "description": "SAP SuccessFactors User entity through the OData v2 API (CompoundEmployee / User). Create an API user with a technical secret, authenticate with HTTP Basic (company ID + user) or an OAuth2 SAML bearer assertion, and read the User entity. OData v2 paging follows d.__next; the connector also understands OData v4 @odata.nextLink.",
+  "notes": [
+    "No live tenant was used: the shapes were validated against recorded OData v2 fixtures.",
+    "SuccessFactors OData v2 wraps rows in d.results and publishes the next page in d.__next.",
+    "Basic auth username is '<companyId>@<userId>' when using an API account; for OAuth2 use your SAML assertion flow and set auth.type to oauth2_client_credentials."
+  ],
+  "config": {
+    "base_url": "https://apiXX.successfactors.com/odata/v2",
+    "auth": {"type": "basic", "username": "YOUR_COMPANY@YOUR_API_USER"},
+    "headers": {"Accept": "application/json"},
+    "accounts": {
+      "endpoint": "/User",
+      "method": "GET",
+      "request_body": {},
+      "record_path": "d.results",
+      "field_map": {
+        "native_id": "userId",
+        "account_name": "username",
+        "email": "email",
+        "display_name": "defaultFullName",
+        "department": "department",
+        "manager": "manager/hr/managerId",
+        "title": "title"
+      }
+    },
+    "entitlements": {
+      "mode": "account_field",
+      "field": "modules",
+      "separator": "|",
+      "type": "role"
+    },
+    "pagination": {"type": "odata_next_link", "page_size": 200}
+  }
+}
