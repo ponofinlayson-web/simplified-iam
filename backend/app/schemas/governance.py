@@ -186,6 +186,7 @@ class OverrideOut(BaseModel):
     reference_type: str
     reference_id: int
     campaign_id: int | None = None
+    access_request_id: int | None = None
     requested_for_identity_id: int | None
     requested_for_name: str | None = None
     reason: str

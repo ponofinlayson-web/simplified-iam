@@ -1022,6 +1022,7 @@ export interface SelfReviewOverride {
   reference_type: string;
   reference_id: number;
   campaign_id: number | null;
+  access_request_id: number | null;
   requested_for_identity_id: number | null;
   requested_for_name: string | null;
   reason: string;

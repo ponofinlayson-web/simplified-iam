@@ -83,9 +83,9 @@ export function Approvals() {
         <div>
           <p className="font-medium text-slate-800 dark:text-slate-200">{row.requested_for_name || `Identity #${row.requested_for_identity_id}`}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {row.reference_type === 'access_request' ? (
-              <Link to={`/my-requests/${row.reference_id}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
-                Access request #{row.reference_id}
+            {row.access_request_id ? (
+              <Link to={`/my-requests/${row.access_request_id}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
+                Access request #{row.access_request_id}
               </Link>
             ) : row.reference_type === 'campaign_item' ? (
               `Review item #${row.reference_id}`

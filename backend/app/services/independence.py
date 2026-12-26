@@ -25,6 +25,7 @@ from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.mixins import utcnow
 from app.models.notifications import Notification
+from app.models.requests import AccessRequestApproval
 from app.models.routing import SelfApprovalOverride
 from app.models.source import DataSource
 from app.models.user import User
@@ -354,7 +355,11 @@ async def override_out(db: AsyncSession, override: SelfApprovalOverride) -> dict
         else None
     )
     campaign_id = None
+    access_request_id = None
     identity_name = (identity.display_name or identity.username) if identity else None
+    if override.reference_type == "access_request_approval":
+        approval = await db.get(AccessRequestApproval, override.reference_id)
+        access_request_id = approval.request_id if approval is not None else None
     if override.reference_type == "campaign_item":
         item = await db.get(CampaignItem, override.reference_id)
         if item is not None:
@@ -369,6 +374,7 @@ async def override_out(db: AsyncSession, override: SelfApprovalOverride) -> dict
         "reference_type": override.reference_type,
         "reference_id": override.reference_id,
         "campaign_id": campaign_id,
+        "access_request_id": access_request_id,
         "requested_for_identity_id": override.requested_for_identity_id,
         "requested_for_name": identity_name,
         "reason": override.reason,
