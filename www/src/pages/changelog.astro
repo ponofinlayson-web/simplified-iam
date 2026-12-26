@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Badge from '../components/Badge.astro';
 import CallToAction from '../components/CallToAction.astro';
 import changelog from '../content/changelog.json';
-import { SITE_NAME, REPO_URL, VERSION, LAST_TAGGED_VERSION } from '../data/site';
+import { SITE_NAME, REPO_URL, LAST_TAGGED_VERSION } from '../data/site';
 
 const entries = changelog.entries;
 
@@ -52,8 +52,9 @@ const totalItems = entries.reduce(
           CHANGELOG.md
         </code>
         in the repository and fails CI when it is stale, so what you read here is what the release
-        notes say. The v{VERSION} notes are at the top under Unreleased (the last tagged release is
-        v{LAST_TAGGED_VERSION}); {entries.length} versions and {totalItems} notes are below.
+        notes say. Unreleased work on main comes first, then v{LAST_TAGGED_VERSION} — the current
+        tagged release — and every earlier version; {entries.length} versions and {totalItems} notes
+        are below.
       </p>
       <p class="mt-4 text-[13px] text-fg-faint">
         <a

@@ -6,7 +6,7 @@ import Button from '../components/Button.astro';
 import RoadmapCard from '../components/RoadmapCard.astro';
 import TableFrame from '../components/TableFrame.astro';
 import { getCollection } from 'astro:content';
-import { SITE_NAME, VERSION, LAST_TAGGED_VERSION, REPO_URL } from '../data/site';
+import { SITE_NAME, LAST_TAGGED_VERSION, REPO_URL } from '../data/site';
 
 const entries = (await getCollection('roadmap')).sort((a, b) => {
   const order = { shipped: 0, next: 1, planned: 2 } as Record<string, number>;
@@ -59,7 +59,7 @@ const notBuilt = [
         <Badge tone="brand">Next · {next.length}</Badge>
         <Badge tone="neutral">Planned · {planned.length}</Badge>
         <span class="ml-2 font-mono text-xs text-fg-faint">
-          v{VERSION} on main · last tagged v{LAST_TAGGED_VERSION}
+          current release v{LAST_TAGGED_VERSION} · the work after it is unreleased
         </span>
       </div>
     </div>
@@ -68,8 +68,8 @@ const notBuilt = [
   <Section
     id="shipped"
     eyebrow="Shipped"
-    title={`On main today (v${VERSION})`}
-    intro={`Each item is in the code on main and documented; the v${VERSION} notes sit under Unreleased until the owner tags the release. Nothing in this list is aspirational.`}
+    title={`Released in v${LAST_TAGGED_VERSION} and earlier`}
+    intro={`Each item is in the code, documented and part of a tagged release (v${LAST_TAGGED_VERSION} or earlier). Nothing in this list is aspirational.`}
   >
     <ol class="relative space-y-4 border-l border-line pl-6">
       {shipped.map((entry) => (
@@ -82,7 +82,7 @@ const notBuilt = [
     id="next"
     eyebrow="Next"
     title="What we are working on"
-    intro="The next three releases close the gap between a solid 0.x and something an enterprise rollout can be pinned on."
+    intro="The next releases close the gap between a solid 0.x and something an enterprise rollout can be pinned on."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
     <div class="grid gap-4 lg:grid-cols-3">
@@ -95,7 +95,7 @@ const notBuilt = [
   <Section
     id="planned"
     eyebrow="Planned"
-    title="Connectors, business roles, lifecycle, NHI and more"
+    title="Business roles, lifecycle, NHI and more"
     intro="In order. Each one is small enough to ship on its own and useful on its own; none is a prerequisite for the loop that exists today."
   >
     <div class="grid gap-4 sm:grid-cols-2">

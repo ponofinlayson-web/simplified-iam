@@ -112,6 +112,34 @@ if (!existsSync(captionsSource)) {
   );
 }
 
+// 4. tracked -----------------------------------------------------------------------------------
+
+// A file that is on disk but ignored (the root .gitignore has `data/`, which once swallowed
+// src/data/site.ts) is invisible in `git status`: the build passes locally and fails on a clean
+// checkout. Nothing under www/ except bytecode caches may be ignored-but-present.
+if (existsSync(join(root, '.git'))) {
+  const ignored = spawnSync(
+    'git',
+    ['ls-files', '--others', '--ignored', '--exclude-standard', '--', 'src', 'public', 'scripts'],
+    { encoding: 'utf8', cwd: www },
+  );
+  if (ignored.status !== 0) {
+    fail(`git ls-files exited ${ignored.status}: ${ignored.stderr}`);
+  } else {
+    const files = ignored.stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.includes('__pycache__/') && !line.endsWith('.pyc'));
+    for (const file of files) {
+      fail(
+        `${file} is on disk but ignored by .gitignore - a clean checkout lacks it (add a !exception and track it)`,
+      );
+    }
+    if (!files.length)
+      console.log('check-generated: no ignored-but-present files under www/src, public, scripts');
+  }
+}
+
 if (failed) {
   console.error('check-generated: FAILED');
   process.exit(1);

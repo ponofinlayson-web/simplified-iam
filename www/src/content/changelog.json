@@ -22,7 +22,7 @@
             },
             {
               "title": null,
-              "text": "loop, a 14-shot tour, security strip, roadmap teaser, SoftwareApplication JSON-LD), Features (8 features, Connect / Govern / Prove / Run, each with what / why / how and docs links), How it works (an inline-SVG governance loop, the quickstart commands, six steps with real screens), Screenshots (all 106 docs screenshots with their captions, filterable by area), Security (eight defaults, the audit chain, a deployment checklist, honest limits, private reporting), Roadmap (shipped / next / planned from TASKS.md, no dates, plus not-built), Get started (requirements, compose, production, from source), Changelog (generated from CHANGELOG.md), FAQ (12 questions, FAQPage JSON-LD), Community, Privacy, 404."
+              "text": "loop, a 14-shot tour, security strip, roadmap teaser, SoftwareApplication JSON-LD), Features (8 features, Connect / Govern / Prove / Run, each with what / why / how and docs links), How it works (an inline-SVG governance loop, the quickstart commands, six steps with real screens), Screenshots (every docs screenshot with its caption - 120 once the connector pack's shots are in - filterable by area; the gallery's group ranges are checked against the captions file so a new shot cannot be dropped silently), Security (eight defaults, the audit chain, a deployment checklist, honest limits, private reporting), Roadmap (shipped / next / planned from TASKS.md, no dates, plus not-built), Get started (requirements, compose, production, from source), Changelog (generated from CHANGELOG.md), FAQ (12 questions, FAQPage JSON-LD), Community, Privacy, 404."
             },
             {
               "title": "Generated content, checked in CI",
@@ -30,7 +30,7 @@
             },
             {
               "title": null,
-              "text": "`docs/screenshots/` and the captions file; `gen-changelog.mjs` turns `CHANGELOG.md` into `src/content/changelog.json`; `check-generated.mjs` fails on a missing or stale copy (`npm run check`, `npm run test`, and the new `www` CI job). `public/og.png` is rendered from `src/og/home.html` with Playwright. `scripts/check_www.py` crawls the site: every internal link 200, every image decoded, no horizontal overflow at 360 / 1440 in both themes."
+              "text": "`docs/screenshots/` and the captions file; `gen-changelog.mjs` turns `CHANGELOG.md` into `src/content/changelog.json` (`####` sub-headings of a phase block become \"Phase - Added\" sections, not raw bullets); `check-generated.mjs` fails on a missing or stale copy (`npm run check`, `npm run test`, and the new `www` CI job). `public/og.png` is rendered from `src/og/home.html` with Playwright. `scripts/check_www.py` crawls the site: every internal link 200, every image decoded, no horizontal overflow at 360 / 1440 in both themes."
             },
             {
               "title": "Cloudflare",
@@ -46,7 +46,7 @@
             },
             {
               "title": null,
-              "text": "tokens clear WCAG AA 4.5:1 on every surface in both themes; `CodeBlock.astro` makes every code block keyboard-scrollable (`tabindex=\"0\"`); the latin Inter subset is declared in `global.css` and preloaded from `Base.astro` (nine font files → two, hero no longer re-wraps on font swap). axe-core: 0 violations on all 12 pages × light/dark × 360/1440, including the open mobile menu and every gallery filter. Lighthouse 12: 100 / 100 / 100 / 100 on every page, desktop and mobile, CLS 0 (the 404 scores SEO 66 by design — it is `noindex`). Copy fixes traced to the repository: thirteen SMTP presets (`PRESETS`), v0.9.0 described as \"on main, last tagged v0.8.1\", competitor names only in the FAQ."
+              "text": "tokens clear WCAG AA 4.5:1 on every surface in both themes; `CodeBlock.astro` makes every code block keyboard-scrollable (`tabindex=\"0\"`); the latin Inter subset is declared in `global.css` and preloaded from `Base.astro` (nine font files → two, hero no longer re-wraps on font swap). axe-core: 0 violations on all 12 pages × light/dark × 360/1440, including the open mobile menu and every gallery filter. Lighthouse 12: 100 / 100 / 100 / 100 on every page, desktop and mobile, CLS 0 (the 404 scores SEO 66 by design — it is `noindex`). Copy fixes traced to the repository: thirteen SMTP presets (`PRESETS`), v0.9.0 described as the tagged release (one module holds the version and the last tag), competitor names only in the FAQ."
             }
           ]
         },
@@ -94,6 +94,154 @@
               "text": "`docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content root and are listed in `docs/site/.mintignore`."
             }
           ]
+        },
+        {
+          "title": "Phase O - connector pack (run 1) - Added",
+          "items": [
+            {
+              "title": "SCIM 2.0 sources",
+              "text": "(`source_type = scim`, RFC 7644, read-only). `GET {base}/Users` with"
+            },
+            {
+              "title": null,
+              "text": "`startIndex` / `count` paging (stops on a short page or when the start index passes `totalResults`; an empty directory is 0 accounts, not an error), an optional `user_filter`, and `GET {base}/Groups` as the group catalog. Account attributes: `id`, `userName`, `name.formatted` / `displayName`, the work email (`emails[type eq \"work\"]`, then the primary, then any address — never an invented one), `active`, `externalId`, the enterprise extension (`department`, `manager.value`, `employeeNumber`, `division`) and `meta.created` / `meta.lastModified`. Membership comes from each user's `groups[]` (default) or, with `group_membership = group_members`, from each group's `members[]`. Groups become `{entitlement_prefix}{displayName}` entitlements (default prefix `scim:group:`). **SCIM groups are never privileged by rule**: privilege is the admin-only override or a catalog link, and a sync never lowers it. Auth reuses the Web API connector's machinery: `bearer`, `basic` or `oauth2_client_credentials` (token cached, refreshed once on a 401). The one secret is write-only (`connector_secret`, never echoed). Every URL passes the SSRF guard."
+            },
+            {
+              "title": "Google Workspace sources",
+              "text": "(`source_type = google_workspace`, read-only). A service-account"
+            },
+            {
+              "title": null,
+              "text": "key file (`service_account_json`, write-only, up to 64 KB) is signed into an RS256 JWT assertion (`iss` = client email, `scope` = the three fixed `admin.directory.*.readonly` scopes, `aud` = token endpoint, `sub` = `subject_email` — domain-wide delegation) and exchanged for a cached access token refreshed before expiry and once on a 401. Directory API reads: `users` (`nextPageToken` paging, `projection=full`), `groups` + each group's `members`, `roles` + `roleAssignments` (optional, `fetch_roles`). Account attributes: `id`, `primaryEmail`, `name.fullName`, `aliases`, `suspended`, `archived`, `orgUnitPath`, `lastLoginTime`, `isAdmin`, `isDelegatedAdmin`, `creationTime`, `lastModifiedTime` and flattened `customSchemas.*` fields. Entitlements: `google:group:<email>` and `google:role:<name>`. **Privileged** = `isAdmin` or `isDelegatedAdmin` or an assigned role in the privileged list (the built-in super-admin role by id or `isSuperAdminRole`); the list extends through the existing privileged override, never by changing the catalog. Suspended users are kept and flagged inactive by default (`include_suspended`), archived users are skipped (`include_archived = false`)."
+            },
+            {
+              "title": "HR feed template",
+              "text": "a `delimited_file` preset (\"HR feed (standard template)\") with the"
+            },
+            {
+              "title": null,
+              "text": "twelve standard columns (`employee_id, work_email, first_name, last_name, manager_email, department, job_title, location, country, employment_status, hire_date, termination_date`), a pre-filled mapping (display name composed from the name parts, manager = `manager_email`, `native_id` = `employee_id`), correlation on work email then employee id, and an **authoritative identity profile** whose `lifecycle_state` mapping reads `employment_status`: `active`, `leave` / `on_leave` / `parental leave`, `sabbatical`, `secondment` and `probation` keep the identity active; anything else (`terminated`, `fired`, `retired`, `inactive`, …) marks the identity inactive — a leaver. The file mapping's `is_active` / `active_values` fields disable a leaver's **account** on the same sync (never delete it). `docs/samples/hr-feed.csv` ships twelve rows (nine active, one on leave, two terminated). The wizard applies the template with one click and creates the profile with the source. `FileMapping` gains `first_name` / `last_name`, `is_active`, `active_values`."
+            },
+            {
+              "title": "Web API presets",
+              "text": "`backend/app/data/connector_presets/workday_raas.json` (custom report"
+            },
+            {
+              "title": null,
+              "text": "as JSON, Basic auth, `page` / `limit` paging in 1-based pages) and `sap_success_factors.json` (OData v2 `User` entity, rows under `d.results`, paging through `d.__next`), served by the new admin-only `GET /api/sources/presets` (`{items: [{code, label, source_type, vendor, description, notes, config, …}], total}`) and applied by the wizard's Web API tile. A new `odata_next_link` paging mode follows `d.__next` (OData v2) or `@odata.nextLink` / `__next` from the same page; the cursor mode cannot express a next link nested inside the payload, so the new mode was warranted (decisions.md). Both presets validate into a `WebApiConfig` at load time and in tests; **there is no live tenant** — they are validated against recorded shapes only."
+            },
+            {
+              "title": "`http_common.py`",
+              "text": "the Web API and Entra connectors' HTTP, paging, token-cache, redirect,"
+            },
+            {
+              "title": null,
+              "text": "size-cap, redaction and error helpers moved into one shared module as pure moves (their tests unchanged). `connector_secret` accepts up to 64 KB (a service-account key file)."
+            },
+            {
+              "title": "Frontend",
+              "text": "wizard tiles for **SCIM 2.0** and **Google Workspace**, an **HR feed"
+            },
+            {
+              "title": null,
+              "text": "quick-start** on the delimited-file tile (pre-filled mapping, correlation and an authoritative identity-profile preview with department / title / location / manager / status), a **preset picker** on the Web API tile, `ScimConnection.tsx` and `GoogleConnection.tsx` in the `EntraConnection` style (write-only secrets, Test connection with step results, SCIM preview rows), and type-aware source detail cards (SCIM: groups, membership mode, pages, service card; Google: groups, admin roles, privileged / super / delegated admin counts)."
+            },
+            {
+              "title": "Demo services and smokes",
+              "text": "`deploy/mock-scim` + `compose.mock-scim.yml` (profile"
+            },
+            {
+              "title": null,
+              "text": "`mock-scim`: 64 users / 8 groups over three pages at a 30-row cap, 4 inactive, 2 without a work address, bearer auth, `POST /admin/remove/{id}` for the deletion guard; `expose:` only, no host port), `deploy/mock-google` + `compose.mock-google.yml` (profile `mock-google`: 24 users, 4 groups, 3 admin roles, 2 suspended, 1 archived, a token endpoint that **verifies the RS256 assertion** and refuses a subject without delegation; `expose:` only). `scripts/live_scim_smoke.py` (74 checks), `scripts/live_hr_feed_smoke.py` (53 checks) and `scripts/live_google_smoke.py` (69 checks). Screenshots **170–179** via `scripts/phase_o_screenshots.py`."
+            }
+          ]
+        },
+        {
+          "title": "Phase O - connector pack (run 1) - Fixed",
+          "items": [
+            {
+              "title": null,
+              "text": "Source detail's SCIM **Pages** stat read `stats.pages`, which the backend never writes"
+            },
+            {
+              "title": null,
+              "text": "(`pages_fetched`), so it showed \"—\" after a successful sync."
+            },
+            {
+              "title": null,
+              "text": "Presets are listed only for administrators (`GET /api/sources/presets` → 403 otherwise);"
+            },
+            {
+              "title": null,
+              "text": "the router is registered before `/api/sources/{source_id}` so the path is not shadowed."
+            },
+            {
+              "title": "The connector pack ships its presets.",
+              "text": "`backend/app/data/connector_presets/` is versioned"
+            },
+            {
+              "title": null,
+              "text": "data, but only the role catalog was excepted from the `backend/app/data/*` ignore rule, so the Workday RaaS and SAP SuccessFactors presets existed on the author's machine alone: every gate passed there, and a clean-checkout image answered `GET /api/sources/presets` with the HR template alone (the host verification's first run stopped `live_scim_smoke.py` at its first check). `.gitignore` excepts the directory, both files are tracked, and `test_shipped_presets_are_tracked_by_git` fails whenever a preset file is on disk but untracked (it was proven failing before the fix)."
+            },
+            {
+              "title": "Source detail → Entitlements shows holders.",
+              "text": "The tab's **Holders** column rendered a field"
+            },
+            {
+              "title": null,
+              "text": "that does not exist (`row.holders`) and was blank for every source while `GET /api/entitlements/{id}/holders` answered correctly; it renders `holder_count` as the Entitlements and Access profiles pages do. Found by the Phase O screenshot review (shot 176), proven on the host stack (eight holders on every SCIM group), shot recaptured."
+            }
+          ]
+        },
+        {
+          "title": "Phase O - connector pack (run 1) - Verification",
+          "items": [
+            {
+              "title": null,
+              "text": "`uv run pytest` → 780 passed; `ruff check` / `ruff format --check` clean; `npm run build`"
+            },
+            {
+              "title": null,
+              "text": "green."
+            },
+            {
+              "title": null,
+              "text": "`docker compose --profile mock-scim --profile mock-google … up -d --build` healthy;"
+            },
+            {
+              "title": null,
+              "text": "`scripts/smoke.sh` → `smoke.py`: 44 checks OK; `python3 scripts/smoke.py`: 44 checks OK; `live_scim_smoke.py` 74 checks; `live_hr_feed_smoke.py` 53 checks; `live_google_smoke.py` 69 checks; `phase_o_screenshots.py` 170–179 (plus 171b / 173b / 178b variants) with per-shot MUST lists, geometry assertions and 0 page errors; `responsive_check.py` no horizontal overflow at 1024 / 1440; `GET /api/audit/verify` `{\"ok\": true, \"first_bad_id\": null}`; `admin/admin` logs in with `must_change_password=false`; `docker port` on both mock containers prints nothing."
+            },
+            {
+              "title": null,
+              "text": "Host verification (goose, fresh volumes, every overlay incl. `mock-scim` / `mock-google` and"
+            },
+            {
+              "title": null,
+              "text": "the loopback-only Mailpit inspection overlay) at `83c4ccb`: 19 / 19 steps green — `smoke.py` 44, Entra 30, governance 103, email 32, requests 153, SCIM 74, Google 69, HR feed 53, LDAP 18, Web API 25, catalog 48, audit verify `ok`, 0 × 5xx, `iag-*` untouched. Fast-forward merged to `main` and pushed."
+            }
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            {
+              "title": "The Users page lists the accounts.",
+              "text": "`GET /api/users` returns a bare array (its shape since"
+            },
+            {
+              "title": null,
+              "text": "Phase A), but the client typed it as a page and the view read `items`, so **Admin → Users** showed \"No users\" on every instance. The client now types the call as the array it is and the view renders it directly (no API change). Found while capturing the page for the documentation site; verified live on the inspection stack (23 accounts listed)."
+            },
+            {
+              "title": "Typing in a modal keeps the focus.",
+              "text": "Every modal's focus handling re-ran on each render of"
+            },
+            {
+              "title": null,
+              "text": "its parent (callers pass `onClose` as an inline arrow), so the cleanup pulled the focus out of the field after the first keystroke and the deferred focus landed on the header's **Close** button: the **Revoke access** reason accepted one character and then lost focus (the same for *Request an override* and every other modal whose form state lives in the page). The effect now runs once per open and leaves a field React focused on mount where it is, so the reason field is focused as soon as the dialog opens. Found by the owner; proven on the inspection stack (three characters typed one by one stay in the field, focus never leaves)."
+            }
+          ]
         }
       ]
     },
@@ -109,10 +257,6 @@
               "text": "Phase H run 2: access requests & approvals with grant tasks."
             }
           ]
-        },
-        {
-          "title": "Added",
-          "items": []
         },
         {
           "title": "Added (Phase H run 2 — access requests, approvals, grant tasks)",

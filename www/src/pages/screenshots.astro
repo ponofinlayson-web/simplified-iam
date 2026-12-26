@@ -51,6 +51,13 @@ const groups: Group[] = [
     ranges: [[42, 48]],
   },
   {
+    id: 'connectors',
+    title: 'Connector pack: SCIM, Google Workspace, HR feeds, Web API presets',
+    intro:
+      'On main, ships in 1.5.0: SCIM 2.0 and Google Workspace sources, the HR feed preset with its authoritative identity profile, and the Workday and SAP SuccessFactors Web API presets.',
+    ranges: [[170, 179]],
+  },
+  {
     id: 'campaigns',
     title: 'Certification campaigns',
     intro:
@@ -104,7 +111,7 @@ const total = entries.length;
 
 <Base
   title={`Screenshots — ${SITE_NAME}`}
-  description="Every screen in Simplified-IAM, captured from the running demo stack at 1440 × 900: sources, identities, campaigns, the role catalog, email, routing, requests, remediation and the audit log."
+  description="Every screen in Simplified-IAM, captured from the running demo stack at 1440 × 900: sources, the SCIM / Google Workspace / HR connectors, identities, campaigns, the role catalog, email, routing, requests, remediation and the audit log."
   path="/screenshots"
 >
   <section class="glow border-b border-line">

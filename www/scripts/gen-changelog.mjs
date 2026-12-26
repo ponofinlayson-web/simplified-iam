@@ -25,9 +25,11 @@ const entries = [];
 let current = null;
 let section = null;
 let paragraph = null;
+let sectionTitle = null; // the last ### heading: the parent of a #### sub-heading
 
 const VERSION_RE = /^## \[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?\s*$/;
 const SECTION_RE = /^### (.+)$/;
+const SUBSECTION_RE = /^#### (.+)$/;
 const BULLET_RE = /^- (.+)$/;
 const BOLD_LEAD_RE = /^\*\*(.+?)\*\*\s*(?:[:—-]\s*)?(.*)$/;
 
@@ -44,9 +46,10 @@ function flushSection() {
   section = null;
 }
 
-function openSection(title) {
+function openSection(title, isHeading = false) {
   flushSection();
   if (!current) return;
+  if (isHeading) sectionTitle = title.trim();
   section = { title: title.trim(), items: [] };
   current.sections.push(section);
 }
@@ -68,7 +71,15 @@ for (const line of lines) {
 
   const heading = SECTION_RE.exec(line);
   if (heading) {
-    openSection(heading[1]);
+    openSection(heading[1], true);
+    continue;
+  }
+
+  // A phase block uses #### Added / #### Fixed under its ### heading: keep it as a section
+  // named after both ("Phase O - connector pack (run 1) - Added") instead of a raw bullet.
+  const sub = SUBSECTION_RE.exec(line);
+  if (sub) {
+    openSection(sectionTitle ? `${sectionTitle} - ${sub[1].trim()}` : sub[1].trim());
     continue;
   }
 
@@ -107,7 +118,11 @@ flushSection();
 
 const out = {
   generatedFrom: 'CHANGELOG.md',
-  entries,
+  // A heading followed directly by a sub-heading owns no items: drop the empty section.
+  entries: entries.map((entry) => ({
+    ...entry,
+    sections: entry.sections.filter((s) => s.items.length > 0),
+  })),
 };
 
 const json = `${JSON.stringify(out, null, 2)}\n`;

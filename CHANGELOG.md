@@ -16,14 +16,15 @@ All notable changes to Simplified-IAM are documented here. Format follows
   loop, a 14-shot tour, security strip, roadmap teaser, SoftwareApplication JSON-LD), Features
   (8 features, Connect / Govern / Prove / Run, each with what / why / how and docs links),
   How it works (an inline-SVG governance loop, the quickstart commands, six steps with real
-  screens), Screenshots (all 106 docs screenshots with their captions, filterable by area),
+  screens), Screenshots (every docs screenshot with its caption - 120 once the connector pack's shots are in - filterable by area; the gallery's group ranges are checked against the captions file so a new shot cannot be dropped silently),
   Security (eight defaults, the audit chain, a deployment checklist, honest limits, private
   reporting), Roadmap (shipped / next / planned from TASKS.md, no dates, plus not-built),
   Get started (requirements, compose, production, from source), Changelog (generated from
   CHANGELOG.md), FAQ (12 questions, FAQPage JSON-LD), Community, Privacy, 404.
 - **Generated content, checked in CI** — `www/scripts/sync-screenshots.mjs` copies
   `docs/screenshots/` and the captions file; `gen-changelog.mjs` turns `CHANGELOG.md` into
-  `src/content/changelog.json`; `check-generated.mjs` fails on a missing or stale copy
+  `src/content/changelog.json` (`####` sub-headings of a phase block become
+  "Phase - Added" sections, not raw bullets); `check-generated.mjs` fails on a missing or stale copy
   (`npm run check`, `npm run test`, and the new `www` CI job). `public/og.png` is rendered from
   `src/og/home.html` with Playwright. `scripts/check_www.py` crawls the site: every internal
   link 200, every image decoded, no horizontal overflow at 360 / 1440 in both themes.
@@ -40,8 +41,9 @@ All notable changes to Simplified-IAM are documented here. Format follows
   on font swap). axe-core: 0 violations on all 12 pages × light/dark × 360/1440, including the
   open mobile menu and every gallery filter. Lighthouse 12: 100 / 100 / 100 / 100 on every
   page, desktop and mobile, CLS 0 (the 404 scores SEO 66 by design — it is `noindex`). Copy
-  fixes traced to the repository: thirteen SMTP presets (`PRESETS`), v0.9.0 described as "on
-  main, last tagged v0.8.1", competitor names only in the FAQ.
+  fixes traced to the repository: thirteen SMTP presets (`PRESETS`), v0.9.0 described as the
+  tagged release (one module holds the version and the last tag), competitor names only in the
+  FAQ.
 
 ### Documentation site (Mintlify) and continuous integration
 
