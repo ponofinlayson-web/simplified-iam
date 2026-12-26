@@ -79,7 +79,7 @@ export function Users() {
 
       <DataTable
         columns={columns}
-        rows={list.data?.items ?? []}
+        rows={list.data ?? []}
         loading={list.loading}
         rowKey={(row) => row.id}
         emptyTitle="No users"

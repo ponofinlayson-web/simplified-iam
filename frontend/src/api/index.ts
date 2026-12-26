@@ -296,7 +296,7 @@ export const auditApi = {
 };
 
 export const usersApi = {
-  list: () => api.get<{ items: User[]; total: number }>('/api/users'),
+  list: () => api.get<User[]>('/api/users'),
   create: (body: Record<string, unknown>) => api.post<User>('/api/users', body),
   update: (id: number, body: Record<string, unknown>) => api.put<User>(`/api/users/${id}`, body),
 };
