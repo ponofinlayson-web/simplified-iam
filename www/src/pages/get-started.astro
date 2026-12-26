@@ -11,6 +11,7 @@ import Badge from '../components/Badge.astro';
 import dashboard from '../assets/screenshots/50-dashboard-governance.png';
 import ScreenshotFrame from '../components/ScreenshotFrame.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import TableFrame from '../components/TableFrame.astro';
 
 const clone = `git clone ${REPO_URL.replace('https://github.com/', 'https://github.com/')}.git && cd simplified-iam
 cp .env.example .env          # optional - the defaults work for a local trial
@@ -207,7 +208,7 @@ const withoutDocker = [
     intro="For development, or if you would rather not use containers."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
-    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+    <TableFrame label="Components and versions to run from source">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
@@ -232,7 +233,7 @@ const withoutDocker = [
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
     <div class="mt-4 flex flex-wrap gap-2">
       <Button href={docsHref('getting-started', 'install')} variant="secondary">
         Install in the docs <Icon name="arrow" class="h-4 w-4" />

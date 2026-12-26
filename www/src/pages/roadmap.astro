@@ -4,6 +4,7 @@ import Section from '../components/Section.astro';
 import Badge from '../components/Badge.astro';
 import Button from '../components/Button.astro';
 import RoadmapCard from '../components/RoadmapCard.astro';
+import TableFrame from '../components/TableFrame.astro';
 import { getCollection } from 'astro:content';
 import { SITE_NAME, VERSION, LAST_TAGGED_VERSION, REPO_URL } from '../data/site';
 
@@ -111,7 +112,7 @@ const notBuilt = [
     intro="A roadmap should also say what is out of scope, so you can decide early whether this is the right tool."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
-    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+    <TableFrame label="What we have decided not to build yet">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
@@ -132,7 +133,7 @@ const notBuilt = [
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
     <p class="mt-4 text-[13px] text-fg-faint">
       Disagree with one of these? That is what the
       <a

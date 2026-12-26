@@ -1,0 +1,23 @@
+---
+/**
+ * A data table in a card. On a narrow screen the table is wider than the card, so the card is
+ * the scroll container; `tabindex="0"` makes that scroll reachable by keyboard (axe
+ * `scrollable-region-focusable`) and `role="region"` + the label tell a screen reader what is
+ * being scrolled.
+ */
+interface Props {
+  label: string;
+  class?: string;
+}
+
+const { label, class: className = '' } = Astro.props;
+---
+
+<div
+  tabindex="0"
+  role="region"
+  aria-label={label}
+  class:list={['overflow-x-auto rounded-card border border-line bg-surface shadow-card', className]}
+>
+  <slot />
+</div>

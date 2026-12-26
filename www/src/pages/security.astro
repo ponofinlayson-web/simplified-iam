@@ -8,6 +8,7 @@ import { docsHref } from '../lib/content';
 import verifyShot from '../assets/screenshots/56-audit-verify-banner.png';
 import ScreenshotFrame from '../components/ScreenshotFrame.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import TableFrame from '../components/TableFrame.astro';
 
 const defaults = [
   {
@@ -202,7 +203,7 @@ const notYet = [
     title="Six choices that make it stronger"
     intro="None of these are required to run. All of them are what we would do before pointing it at production directories."
   >
-    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+    <TableFrame label="Six choices that make it stronger">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
@@ -223,7 +224,7 @@ const notYet = [
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
   </Section>
 
   <Section
@@ -233,7 +234,7 @@ const notYet = [
     intro="A security page that only lists the good parts is marketing. These are the limits we know about, stated the way we would want a vendor to state them to us."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
-    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+    <TableFrame label="What it does not do yet">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
@@ -254,7 +255,7 @@ const notYet = [
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
     <p class="mt-4 text-[13px] text-fg-faint">
       Found something that belongs on this list? Open an issue —
       <a

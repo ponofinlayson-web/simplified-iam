@@ -7,6 +7,7 @@ import CallToAction from '../components/CallToAction.astro';
 import { SITE_NAME, REPO_URL } from '../data/site';
 import { docsHref } from '../lib/content';
 import CodeBlock from '../components/CodeBlock.astro';
+import TableFrame from '../components/TableFrame.astro';
 
 const ways = [
   {
@@ -137,7 +138,7 @@ const rules = [
     intro="These are the project's non-negotiables. They are in the repository's working rules and they apply to the marketing site too."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
-    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+    <TableFrame label="What every change is measured against">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
@@ -158,7 +159,7 @@ const rules = [
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
     <div class="mt-4 flex flex-wrap gap-2">
       <Button href={docsHref('contributing', 'reporting-issues')} variant="secondary">
         Reporting issues <Icon name="arrow" class="h-4 w-4" />
