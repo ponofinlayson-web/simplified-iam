@@ -691,6 +691,20 @@ def main() -> None:
             "the 9th (last) policy row",
         )
         print("  asserted all 9 policy rows rendered; the last one is fully above the footer")
+        # No horizontal scrolling at 1440: the Actions column (Save / Reset) must be in view.
+        # One-line headers "Stop after" / "Escalate" keep the table narrower than the modal body.
+        policy_overflow = page.evaluate(
+            """() => {
+              const key = 'policy-row-certification_review_pending';
+              const row = document.querySelector(`[data-testid="${key}"]`);
+              const wrap = row && row.closest('.overflow-x-auto');
+              return wrap ? wrap.scrollWidth - wrap.clientWidth : null;
+            }"""
+        )
+        assert policy_overflow is not None and policy_overflow <= 0, (
+            f"the policy table needs horizontal scrolling ({policy_overflow}px)"
+        )
+        print("  asserted the policy table has no horizontal overflow (Actions column in view)")
         shot(page, "86-policies-tab")
         page.get_by_role("tab", name="Message templates").click()
         page.wait_for_selector('[data-testid="template-row-certification_review_pending"]')

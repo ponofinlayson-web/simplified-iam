@@ -110,15 +110,24 @@ export function ReminderPolicyPanel() {
       {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[820px] table-fixed text-sm">
+          {/* Fixed widths: the six columns always fit the modal body (no horizontal scroll). */}
+          <colgroup>
+            <col />
+            <col className="w-[72px]" />
+            <col className="w-[184px]" />
+            <col className="w-[104px]" />
+            <col className="w-[104px]" />
+            <col className="w-[148px]" />
+          </colgroup>
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
             <tr>
-              <th className="px-3 py-2">Event</th>
-              <th className="px-3 py-2">Enabled</th>
-              <th className="px-3 py-2">Repeat every</th>
-              <th className="whitespace-nowrap px-3 py-2">Max repeats</th>
-              <th className="whitespace-nowrap px-3 py-2">Escalate after</th>
-              <th className="px-3 py-2 text-right">Actions</th>
+              <th className="px-2 py-2">Event</th>
+              <th className="px-2 py-2">Enabled</th>
+              <th className="px-2 py-2">Repeat every</th>
+              <th className="whitespace-nowrap px-2 py-2" title="Stop after this many reminders (blank = until acted upon)">Stop after</th>
+              <th className="whitespace-nowrap px-2 py-2" title="Escalate to the administrators after this many reminders (blank = never)">Escalate</th>
+              <th className="px-2 py-2 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -132,18 +141,20 @@ export function ReminderPolicyPanel() {
                 draft.escalate_after_repeats !== row.escalate_after_repeats;
               return (
                 <tr key={row.event_key} className="border-t border-slate-200 dark:border-slate-800" data-testid={`policy-row-${row.event_key}`}>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <p className="font-medium text-slate-800 dark:text-slate-200">{row.label}</p>
-                    <p className="font-mono text-[11px] text-slate-400">{row.event_key}</p>
+                    <p className="truncate font-mono text-[11px] text-slate-400" title={row.event_key}>
+                      {row.event_key}
+                    </p>
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <Toggle
                       checked={draft.enabled}
                       onChange={(checked) => patch(row.event_key, { enabled: checked })}
                       label={`Enable ${row.label}`}
                     />
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <div className="flex items-center gap-2">
                       <Input
                         type="number"
@@ -154,7 +165,7 @@ export function ReminderPolicyPanel() {
                         data-testid={`policy-repeat-every-${row.event_key}`}
                       />
                       <Select
-                        className="w-28"
+                        className="w-24"
                         value={draft.repeat_unit}
                         onChange={(event) => patch(row.event_key, { repeat_unit: event.target.value as RepeatUnit })}
                         data-testid={`policy-repeat-unit-${row.event_key}`}
@@ -167,7 +178,7 @@ export function ReminderPolicyPanel() {
                       </Select>
                     </div>
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <Input
                       type="number"
                       min={1}
@@ -182,7 +193,7 @@ export function ReminderPolicyPanel() {
                       data-testid={`policy-max-${row.event_key}`}
                     />
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <Input
                       type="number"
                       min={1}
@@ -197,7 +208,7 @@ export function ReminderPolicyPanel() {
                       data-testid={`policy-escalate-${row.event_key}`}
                     />
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <div className="flex justify-end gap-2">
                       <Button
                         variant="secondary"
