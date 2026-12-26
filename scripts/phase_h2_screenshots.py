@@ -5,20 +5,30 @@ Seeds the request scenario through the API (two authoritative file sources, logi
 the identities, two requestable access profiles), then walks every surface the brief names as
 the real user and asserts rendered text rather than only the absence of console errors:
 
-    100-request-modal           My requests → Request access: profile picked, routing preview
-                                naming Alice (manager) and Frank (source owner), justification
+    100-request-modal           Bob → My requests → Request access: the Ops profile picked (its
+                                route has both legs), routing preview naming Alice (manager) and
+                                Frank (source owner), justification
     101-my-requests             /my-requests as Bob: pending + approved rows with status badges
-    102-my-request-detail       /my-requests/{id}: step bar, approvals in parallel, fulfilment box
+    102-my-request-detail       /my-requests/{id}: step bar, approvals in parallel (both still
+                                waiting), fulfilment box, comment field
     103-approvals-card          /approvals as Alice: her card with Approve / Reject / Reassign
-    104-reassign-modal          the Reassign modal (target select, reason, exclusions)
-    105-locked-override-state   Alice requests for herself → the locked row, override request,
-                                the drawer's "Self-approval overrides" section
+    104-reassign-modal          the Reassign modal (target select, picked person, reason) — the
+                                product shows no exclusion rule here; the recipient is only
+                                filtered out of the person picker
+    105-locked-override-state   Alice requests Engineering for Diego (on behalf) → the locked row,
+                                override request, the drawer's "Self-approval overrides" section
     106-admin-overrides         admin → /approvals → Overrides: the pending override, Approve
     107-requests-page           admin → /requests: KPI chips, filters, the table, export
-    108-request-drawer          the request drawer with approvals history (decided, reassigned)
+    108-request-drawer          the request drawer with approvals history: Alice's row reassigned
+                                to Grace (from Alice, reason shown) and Frank's row reassigned to
+                                Grace then approved by Grace (who, when, comment)
     109-grant-task              Frank → /remediation/{id}: "What to grant" with the checklist
     110-profile-route-editor    admin → /access-profiles → Edit: route presets, roles, reminders
     111-notification-bell       Alice's bell dropdown with request links
+
+The walkthrough is real: step 104 submits Alice's reassignment to Grace instead of pressing
+Escape, Frank reassigns his source-owner row to Grace through the API, and Grace decides that
+row — so step 108 captures a history that exists, not two rows still waiting.
 
 Prerequisites: a running instance (default http://localhost:8095) with the ``mailpit``
 overlay up and the admin password still ``admin`` (this script never rotates it).
@@ -109,6 +119,10 @@ EMPLOYEES_CSV = (
 # Scenario names are unique per run-family so re-runs never meet "already holds" / "duplicate".
 PROFILE_OPS = "H2 shots Ops access"
 PROFILE_ENG = "H2 shots Engineering access"
+# The reassignment reasons are asserted on the shot-108 history rows.
+ALICE_REASON = "I am on leave next week; Grace covers the approvals."
+FRANK_REASON = "Grace owns the ops roster this month."
+GRACE_COMMENT = "Ops roster confirmed with Frank."
 
 
 def find_source(name: str) -> dict | None:
@@ -215,20 +229,42 @@ def ensure_profile(
     return profile if status in (200, 201) else None
 
 
+def as_user(username: str, password: str):
+    """Return an ``api()`` bound to a fresh cookie jar logged in as ``username``."""
+    session_jar = http.cookiejar.CookieJar()
+    session = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(session_jar))
+
+    def call(method: str, path: str, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(
+            f"{BASE}{path}",
+            data=data,
+            method=method,
+            headers={
+                "Accept": "application/json",
+                **({"Content-Type": "application/json"} if data else {}),
+            },
+        )
+        try:
+            with session.open(req, timeout=60) as resp:
+                text = resp.read().decode()
+                return resp.status, (json.loads(text) if text else None)
+        except urllib.error.HTTPError as exc:
+            text = exc.read().decode()
+            try:
+                return exc.code, json.loads(text) if text else None
+            except urllib.JSONDecodeError:
+                return exc.code, text
+
+    status, _ = call("POST", "/api/auth/login", {"username": username, "password": password})
+    assert status == 200, f"login as {username} failed (HTTP {status})"
+    return call
+
+
 def submit(
     username: str, password: str, profile_id: int, identity_id: int | None = None, **extra
 ) -> tuple[int, object]:
     """Submit a request as ``username`` through a separate cookie jar."""
-    session_jar = http.cookiejar.CookieJar()
-    session = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(session_jar))
-    body = {"username": username, "password": password}
-    req = urllib.request.Request(
-        f"{BASE}/api/auth/login",
-        data=json.dumps(body).encode(),
-        method="POST",
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
-    )
-    session.open(req, timeout=60).read()
     payload = {
         "access_profile_id": profile_id,
         "justification": extra.pop("justification", "Walkthrough access"),
@@ -236,17 +272,20 @@ def submit(
     }
     if identity_id is not None:
         payload["identity_id"] = identity_id
-    req = urllib.request.Request(
-        f"{BASE}/api/requests",
-        data=json.dumps(payload).encode(),
-        method="POST",
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+    return as_user(username, password)("POST", "/api/requests", payload)
+
+
+def pristine(detail: dict) -> bool:
+    """True when every approval row still waits for its original assignee.
+
+    The walkthrough reassigns both rows of Bob's Ops request and has Grace decide one, so a
+    request left behind by an earlier run no longer shows the parallel, untouched approvals
+    that steps 102/103 need — the seed cancels it and submits a fresh one.
+    """
+    approvals = detail.get("approvals") or []
+    return bool(approvals) and all(
+        row["status"] == "pending" and not row.get("reassigned") for row in approvals
     )
-    try:
-        with session.open(req, timeout=60) as resp:
-            return resp.status, json.loads(resp.read().decode())
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode()
 
 
 def seed() -> dict:
@@ -313,24 +352,38 @@ def seed() -> dict:
     ensure_user("h2s_frank", frank["id"], "reviewer")
     ensure_user("h2s_grace", grace["id"], "reviewer")
 
-    # Fresh requests for the walkthrough: Bob → Ops (two approvals), Alice → Engineering for
-    # Diego (her own manager row locks → override pending).
+    # Fresh requests for the walkthrough: Bob → Ops (two approvals, untouched: step 102 shows
+    # them in parallel and step 103/104 need Alice's card), Alice → Engineering for Diego (her
+    # own manager row locks → override pending).
+    bob_call = as_user("h2s_bob", USER_PASSWORD)
     status, listing = api("GET", f"/api/requests?q={urllib.parse.quote(PROFILE_OPS)}&limit=100")
     existing = (listing or {}).get("items", []) if status == 200 else []
-    open_ids = [
-        row["id"]
-        for row in existing
-        if row["identity_id"] == bob["id"] and row["status"] in ("pending", "pending_override")
-    ]
-    if open_ids:
-        bob_request = next(row for row in existing if row["id"] == open_ids[0])
-    else:
-        status, bob_request = submit(
-            "h2s_bob",
-            USER_PASSWORD,
-            profile_ops["id"],
-            justification="Need the ops group to cover on-call rotations next quarter.",
-            comment="Starting with the runbook access only.",
+    bob_request = None
+    for row in existing:
+        if row["identity_id"] != bob["id"] or row["status"] not in ("pending", "pending_override"):
+            continue
+        if bob_request is None and pristine(api("GET", f"/api/requests/{row['id']}")[1] or {}):
+            bob_request = row
+        else:
+            # Left behind by an earlier run (rows reassigned / decided): Bob cancels it so the
+            # one-open-request rule lets a fresh one through.
+            status, out = bob_call(
+                "POST",
+                f"/api/requests/{row['id']}/cancel",
+                {"comment": "Superseded by a new walkthrough run"},
+            )
+            assert status == 200, (
+                f"cancelling stale request #{row['id']} failed: HTTP {status} {out}"
+            )
+    if bob_request is None:
+        status, bob_request = bob_call(
+            "POST",
+            "/api/requests",
+            {
+                "access_profile_id": profile_ops["id"],
+                "justification": "Need the ops group to cover on-call rotations next quarter.",
+                "comment": "Starting with the runbook access only.",
+            },
         )
         assert status == 201, f"Bob's request failed: HTTP {status} {bob_request}"
     status, listing = api("GET", f"/api/requests?q={urllib.parse.quote(PROFILE_ENG)}&limit=100")
@@ -374,7 +427,8 @@ def seed() -> dict:
             assert status == 201, f"Alice's on-behalf request failed: HTTP {status} {alice_request}"
     status, alice_request = api("GET", f"/api/requests/{alice_request['id']}")
 
-    # The override request for Alice's locked manager row (if the row is still locked).
+    # The override request for Alice's locked manager row (if the row is still locked). Alice asks
+    # for it herself, so the administrator's decision lands in her inbox (step 111).
     overrides = [
         row for row in (alice_request.get("overrides") or []) if row.get("status") == "pending"
     ]
@@ -382,7 +436,7 @@ def seed() -> dict:
         row["status"] == "locked" for row in alice_request.get("approvals", [])
     ):
         locked_row = next(row for row in alice_request["approvals"] if row["status"] == "locked")
-        status, out = api(
+        status, out = as_user("h2s_alice", USER_PASSWORD)(
             "POST",
             "/api/overrides",
             {
@@ -471,10 +525,59 @@ def seed() -> dict:
     }
 
 
-def shot(page: Page, name: str) -> None:
+def scroll_main_top(page: Page) -> None:
+    """Scroll the page scroller (``<main>``) and the sidebar nav back to the top.
+
+    ``scroll_into_view_if_needed`` and focused inputs leave ``<main>`` a few pixels down, so
+    the page title behind a modal is cut under the top bar in the capture.
+    """
+    page.evaluate(
+        """() => {
+          for (const el of [document.querySelector('main'), document.querySelector('aside nav')]) {
+            if (el) el.scrollTop = 0;
+          }
+        }"""
+    )
+
+
+def shot(page: Page, name: str, *, main_top: bool = True) -> None:
+    if main_top:
+        scroll_main_top(page)
     page.wait_for_timeout(700)
     page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
     print(f"  saved {name}.png")
+
+
+VIEWPORT = {"width": 1440, "height": 900}
+TALL_VIEWPORT = {"width": 1440, "height": 1100}
+
+
+def use_viewport(page: Page, viewport: dict) -> None:
+    page.set_viewport_size(viewport)
+    page.wait_for_timeout(300)
+
+
+def assert_whole(page: Page, selector: str, label: str, inside: str | None = None) -> None:
+    """Fail unless ``selector`` is fully inside the viewport (and inside ``inside`` when given).
+
+    A half-cut line is the defect this guards against: the bottom edge of the element must be
+    above the bottom edge of its scroll container and of the window, the top edge below the
+    container's top.
+    """
+    box = page.locator(selector).first.bounding_box()
+    assert box, f"{label}: {selector} not visible"
+    top_limit = 0
+    bottom_limit = page.viewport_size["height"]
+    if inside:
+        parent = page.locator(inside).first.bounding_box()
+        assert parent, f"{label}: container {inside} not visible"
+        top_limit = max(top_limit, parent["y"])
+        bottom_limit = min(bottom_limit, parent["y"] + parent["height"])
+    assert box["y"] >= top_limit - 0.5, f"{label}: top edge cut ({box['y']} < {top_limit})"
+    assert box["y"] + box["height"] <= bottom_limit + 0.5, (
+        f"{label}: bottom edge cut ({box['y'] + box['height']:.0f} > {bottom_limit})"
+    )
+    print(f"  {label} whole: y {box['y']:.0f}–{box['y'] + box['height']:.0f}")
 
 
 def login(page: Page, username: str, password: str) -> None:
@@ -532,6 +635,7 @@ def scroll_modal_by(page: Page, selector: str, edge: str) -> None:
 
 
 MODAL_BODY = '[role="dialog"] > div.overflow-y-auto'
+DRAWER_BODY = '[role="dialog"] .overflow-y-auto'
 
 
 def main() -> None:
@@ -578,22 +682,34 @@ def main() -> None:
 
         page.on("response", on_response)
 
-        # ---- 100. request modal with the routing preview (as Bob)
+        # ---- 100. request modal with the routing preview (as Bob). The Ops profile's route has
+        # both legs (manager + source owner), so the preview names two approvers.
         login(page, "h2s_bob", USER_PASSWORD)
         page.goto(f"{BASE}/my-requests")
         page.wait_for_selector('[data-testid="new-request"]')
         page.click('[data-testid="new-request"]')
         page.wait_for_selector('[data-testid="request-profile-input"]')
-        page.fill('[data-testid="request-profile-input"]', PROFILE_ENG)
+        page.fill('[data-testid="request-profile-input"]', PROFILE_OPS)
         page.wait_for_selector('[data-testid="request-profile-option"]')
         page.click('[data-testid="request-profile-option"]')
         page.wait_for_selector('[data-testid="request-routing-preview"]')
-        expect_text(page, "Alice Manager", "routing preview names Alice")
+        expect_text(page, "Alice Manager", "routing preview names Alice (manager)")
+        expect_text(page, "Frank Tech", "routing preview names Frank (source owner)")
+        preview = page.locator('[data-testid="request-routing-sentence"]').inner_text()
+        assert "Alice Manager" in preview and "Frank Tech" in preview, preview
         page.fill(
             '[data-testid="request-justification"]',
             "Refresher access for the quarterly internal audit.",
         )
         page.wait_for_timeout(400)
+        assert_whole(page, '[data-testid="request-routing-sentence"]', "routing preview")
+        # Focusing the justification scrolls the modal body so the hint under it is half under
+        # the footer edge; bring the last field and its hint whole into view before the shot.
+        scroll_modal_by(page, '[data-testid="request-note"] + p', "bottom")
+        assert_whole(
+            page, "text=Visible to the approvers with the request.", "note hint", MODAL_BODY
+        )
+        assert_whole(page, '[data-testid="request-note"]', "note field", MODAL_BODY)
         shot(page, "100-request-modal")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
@@ -605,12 +721,18 @@ def main() -> None:
         shot(page, "101-my-requests")
 
         # ---- 102. my request detail (step bar, approvals, fulfilment) ----------------------------
+        # A taller viewport: the drawer's comment field and action button sit under its footer
+        # at 900 px, and no named element may be captured half-cut.
+        use_viewport(page, TALL_VIEWPORT)
         page.goto(f"{BASE}/my-requests/{seeded['bob_request']['id']}")
         page.wait_for_selector('[data-testid="request-step-bar"]')
         expect_text(page, "Alice Manager", "the manager approval row")
         expect_text(page, "Frank Tech", "the source-owner approval row")
         page.wait_for_timeout(400)
-        shot(page, "102-my-request-detail")
+        assert_whole(page, '[data-testid="request-approvals"]', "approvals list", DRAWER_BODY)
+        assert_whole(page, '[data-testid="request-comment-send"]', "comment action button")
+        shot(page, "102-my-request-detail", main_top=False)
+        use_viewport(page, VIEWPORT)
 
         # ---- 103/104. approvals card + reassign modal (as Alice)
         login(page, "h2s_alice", USER_PASSWORD)
@@ -622,7 +744,12 @@ def main() -> None:
         assert card.count() == 1, "Alice's card for Bob's request is missing"
         card.scroll_into_view_if_needed()
         page.wait_for_timeout(400)
-        shot(page, "103-approvals-card")
+        assert_whole(
+            page,
+            f'[data-testid="approval-card"][data-request-id="{seeded["bob_request"]["id"]}"]',
+            "Alice's card",
+        )
+        shot(page, "103-approvals-card", main_top=False)
         card.locator('[data-testid^="reassign-open-"]').click()
         page.wait_for_selector('[data-testid="reassign-target"]')
         page.select_option('[data-testid="reassign-target"]', "other")
@@ -632,30 +759,54 @@ def main() -> None:
         page.click("text=Grace Reviewer")
         page.fill(
             '[data-testid="reassign-reason"]',
-            "I am on leave next week; Grace covers the approvals.",
+            ALICE_REASON,
         )
         page.wait_for_timeout(400)
+        assert_whole(page, '[data-testid="reassign-reason"]', "reassign reason", MODAL_BODY)
         shot(page, "104-reassign-modal")
-        page.keyboard.press("Escape")
+        # Submit the reassignment (the scenario continues with it in step 108).
+        page.click('[data-testid="reassign-submit"]')
+        page.wait_for_selector('[role="status"]')
+        wait_no_toast(page)
         page.wait_for_timeout(400)
+        status, detail = api("GET", f"/api/requests/{seeded['bob_request']['id']}")
+        manager_row = next(row for row in detail["approvals"] if row["role"] == "manager")
+        assert manager_row["reassigned"] and manager_row["assignee_name"] == "Grace Reviewer", (
+            f"step 104 did not reassign Alice's row to Grace: {manager_row}"
+        )
+        print("  step 104 submitted: Alice's manager row now waits for Grace Reviewer")
 
-        # ---- 105. locked / override state (Alice's own on-behalf request)
+        # ---- 105. locked / override state (Alice's on-behalf request for Diego). Tall viewport
+        # like 102/108: the overrides section and the locked note must both be whole.
+        use_viewport(page, TALL_VIEWPORT)
         page.goto(f"{BASE}/my-requests/{seeded['alice_request']['id']}")
         page.wait_for_selector('[data-testid="request-override-row"]')
         expect_text(page, "Self-approval overrides", "the overrides section")
         page.wait_for_selector('[data-testid="approval-locked-note"]')
-        shot(page, "105-locked-override-state")
+        expect_text(page, "on behalf of Diego Report", "the on-behalf line names Diego")
+        page.wait_for_timeout(400)
+        scroll_modal_to(page, '[data-testid="request-approvals"]')
+        assert_whole(page, '[data-testid="approval-locked-note"]', "locked note", DRAWER_BODY)
+        assert_whole(page, '[data-testid="request-override-row"]', "override row", DRAWER_BODY)
+        shot(page, "105-locked-override-state", main_top=False)
+        use_viewport(page, VIEWPORT)
         wait_no_toast(page)
 
+        # 105b. the same lock on the approvals page (Alice's locked card under "Waiting for an
+        # override"). After step 104 Alice has no open card left, so wait for the locked one.
         page.goto(f"{BASE}/approvals")
-        page.wait_for_selector('[data-testid="approval-card"]')
+        page.wait_for_selector('[data-testid="locked-card"]')
+        expect_text(page, "Waiting for an override", "the locked section")
         locked_card = page.locator(
-            f'[data-testid="approval-card"][data-request-id="{seeded["alice_request"]["id"]}"]'
-        )
-        if locked_card.count():
-            locked_card.scroll_into_view_if_needed()
-            page.wait_for_selector('[data-testid="approval-locked-banner"]')
-            shot(page, "105b-approvals-locked-banner")
+            '[data-testid="locked-card"]',
+            has_text=f"View request #{seeded['alice_request']['id']}",
+        ).first
+        assert locked_card.count() == 1, "Alice's locked card for Diego's request is missing"
+        locked_card.scroll_into_view_if_needed()
+        expect_text(page, "also its requester or recipient", "the locked explanation")
+        page.wait_for_timeout(300)
+        assert_whole(page, '[data-testid="locked-card"]', "Alice's locked card")
+        shot(page, "105b-approvals-locked-banner", main_top=False)
         wait_no_toast(page)
 
         # ---- 106. admin decides the override
@@ -671,6 +822,7 @@ def main() -> None:
             "Approved: director confirmed in writing."
         )
         page.wait_for_timeout(400)
+        assert_whole(page, '[data-testid="override-decide-submit"]', "override decision button")
         shot(page, "106-admin-overrides")
         page.click('[data-testid="override-decide-submit"]')
         wait_no_toast(page)
@@ -682,12 +834,77 @@ def main() -> None:
         page.wait_for_timeout(500)
         shot(page, "107-requests-page")
 
-        # ---- 108. request drawer with approvals history (reassigned + decided rows) --------------
-        page.goto(f"{BASE}/requests/{seeded['bob_request']['id']}")
+        # ---- 108. request drawer with approvals history ----------------------------------------
+        # Frank reassigns his source-owner row to Grace (other identity) and Grace decides it, so
+        # the drawer shows one row still waiting after a reassignment and one decided row.
+        request_id = seeded["bob_request"]["id"]
+        frank_call = as_user("h2s_frank", USER_PASSWORD)
+        status, detail = api("GET", f"/api/requests/{request_id}")
+        owner_row = next(row for row in detail["approvals"] if row["role"] == "source_owner")
+        if not owner_row["reassigned"]:
+            status, out = frank_call(
+                "POST",
+                f"/api/requests/{request_id}/approvals/{owner_row['id']}/reassign",
+                {
+                    "target_role": "other",
+                    "target_identity_id": seeded["grace"]["id"],
+                    "reason": FRANK_REASON,
+                },
+            )
+            assert status == 200, f"Frank's reassignment failed: HTTP {status} {out}"
+        status, detail = api("GET", f"/api/requests/{request_id}")
+        owner_row = next(row for row in detail["approvals"] if row["role"] == "source_owner")
+        if owner_row["status"] != "approved":
+            grace_call = as_user("h2s_grace", USER_PASSWORD)
+            status, out = grace_call(
+                "POST",
+                f"/api/requests/{request_id}/approvals/{owner_row['id']}/decide",
+                {"decision": "approved", "comment": GRACE_COMMENT},
+            )
+            assert status == 200, f"Grace's decision failed: HTTP {status} {out}"
+        status, detail = api("GET", f"/api/requests/{request_id}")
+        manager_row = next(row for row in detail["approvals"] if row["role"] == "manager")
+        owner_row = next(row for row in detail["approvals"] if row["role"] == "source_owner")
+        assert manager_row["reassigned"] and manager_row["status"] == "pending", manager_row
+        assert owner_row["reassigned"] and owner_row["status"] == "approved", owner_row
+        assert detail["status"] == "pending", (
+            "the request must still wait for Grace on the manager row"
+        )
+
+        use_viewport(page, TALL_VIEWPORT)
+        page.goto(f"{BASE}/requests/{request_id}")
         page.wait_for_selector('[data-testid="request-detail"]')
         page.wait_for_selector('[data-testid="request-approval-row"]')
+        manager = page.locator('[data-testid="request-approval-row"][data-status="pending"]').first
+        decided = page.locator('[data-testid="request-approval-row"][data-status="approved"]').first
+        # The reassigned row: who it came from, who holds it now, and the reason in plain text.
+        expect_text(page, "Grace Reviewer", "the row now waits for Grace")
+        # The "from" name is resolved from the identity id in a second request: wait for it.
+        manager.locator('[data-testid="approval-reassigned-note"]').get_by_text(
+            "from Alice Manager"
+        ).wait_for()
+        reassigned_note = manager.locator('[data-testid="approval-reassigned-note"]').inner_text()
+        assert "Reassigned by h2s_alice" in reassigned_note, reassigned_note
+        assert "from Alice Manager" in reassigned_note, reassigned_note
+        assert ALICE_REASON in reassigned_note, reassigned_note
+        expect_text(page, "Reassigned", "the Reassigned badge")
+        # The decided row: decision, who, when, comment — after Frank's reassignment to Grace.
+        decided.get_by_text("from Frank Tech").wait_for()
+        decided_text = decided.inner_text()
+        assert "Reassigned by h2s_frank" in decided_text, decided_text
+        assert "from Frank Tech" in decided_text, decided_text
+        assert FRANK_REASON in decided_text, decided_text
+        assert "Approved by h2s_grace on" in decided_text, decided_text
+        assert GRACE_COMMENT in decided_text, decided_text
+        print(f"  history asserted: {reassigned_note!r}")
         page.wait_for_timeout(600)
-        shot(page, "108-request-drawer")
+        scroll_modal_by(
+            page, '[data-testid="request-approval-row"][data-status="approved"]', "bottom"
+        )
+        assert_whole(page, '[data-testid="request-approvals"]', "approvals history", DRAWER_BODY)
+        assert_whole(page, '[data-testid="request-comment-send"]', "comment action button")
+        shot(page, "108-request-drawer", main_top=False)
+        use_viewport(page, VIEWPORT)
 
         # ---- 109. grant task page (checklist) as Frank
         login(page, "h2s_frank", USER_PASSWORD)
@@ -699,25 +916,55 @@ def main() -> None:
         page.wait_for_timeout(300)
         shot(page, "109-grant-task")
 
-        # ---- 110. access profile route editor (admin)
+        # ---- 110. access profile route editor (admin). Taller viewport: the entitlement list and
+        # the route presets must both be whole — no row half under the modal header.
         login(page, "admin", ADMIN_PASSWORD)
+        use_viewport(page, TALL_VIEWPORT)
         page.goto(f"{BASE}/access-profiles")
-        # The table is client-paginated (25/page): walk to the page holding the Ops profile.
+        # The table is client-paginated (25/page): wait for it, then walk to the page holding
+        # the Ops profile (the pager's Next button only exists when there is a next page).
+        page.wait_for_selector("tbody tr")
         row = page.locator("tr", has_text=PROFILE_OPS).first
+        next_button = page.get_by_role("button", name="Next page")
         for _ in range(6):
             if row.count():
                 break
-            page.get_by_role("button", name="Next page").click()
+            if not next_button.count():
+                break
+            next_button.click()
             page.wait_for_timeout(300)
         assert row.count(), f"{PROFILE_OPS} is not in the access profile list"
         row.get_by_role("button", name="Edit").click()
         page.wait_for_selector('[data-testid="profile-route-presets"]')
         page.wait_for_selector('[data-testid="profile-reminder"]')
-        scroll_modal_to(page, '[data-testid="profile-route-presets"]')
+        page.wait_for_selector('[data-testid="profile-entitlement-row"]')
+        scroll_modal_to(page, '[data-testid="profile-entitlement-row"]')
         page.wait_for_timeout(400)
+        # Align the list box top instead of its first row: the first row sat half under the header.
+        page.evaluate(
+            """() => {
+              const first = document.querySelector('[data-testid="profile-entitlement-row"]');
+              const list = first.parentElement;
+              let body = list;
+              while (body && !(body.scrollHeight > body.clientHeight + 10
+                     && /(auto|scroll)/.test(getComputedStyle(body).overflowY))) {
+                body = body.parentElement;
+              }
+              if (body) {
+                const shift = list.getBoundingClientRect().top - body.getBoundingClientRect().top;
+                body.scrollTop += shift - 12;
+              }
+            }"""
+        )
+        page.wait_for_timeout(300)
+        assert_whole(
+            page, '[data-testid="profile-entitlement-row"]', "first entitlement row", MODAL_BODY
+        )
+        assert_whole(page, '[data-testid="profile-route-presets"]', "route presets", MODAL_BODY)
         shot(page, "110-profile-route-editor")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
+        use_viewport(page, VIEWPORT)
 
         # ---- 111. bell dropdown with request links (Alice)
         login(page, "h2s_alice", USER_PASSWORD)
@@ -733,6 +980,14 @@ def main() -> None:
         assert any("access" in title.lower() or "approv" in title.lower() for title in titles), (
             titles
         )
+        # The override decision names the profile and the request — never the storage key.
+        assert any(
+            "Override approved" in title
+            and "Engineering access" in title
+            and "access_request_approval" not in title
+            for title in titles
+        ), titles
+        assert_whole(page, '[data-testid="notification-bell-dropdown"]', "bell dropdown")
         page.wait_for_timeout(400)
         shot(page, "111-notification-bell")
         page.keyboard.press("Escape")

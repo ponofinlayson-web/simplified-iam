@@ -147,7 +147,9 @@ _SCROLL_INTO_VIEW = """
   }
   if (!body) return null;
   const er = el.getBoundingClientRect(), br = body.getBoundingClientRect();
-  const offset = align === 'center' ? (el.offsetHeight - body.clientHeight) / 2 : 8;
+  // "center" centres a card that is shorter than the scroller; a taller one aligns to the
+  // top like "top" (a negative offset would push it out of view above).
+  const offset = align === 'center' ? Math.max(8, (body.clientHeight - el.offsetHeight) / 2) : 8;
   body.scrollTop += er.top - br.top - offset;
   const rr = el.getBoundingClientRect(), bb = body.getBoundingClientRect();
   return {top: Math.round(rr.top), bottom: Math.round(rr.bottom),

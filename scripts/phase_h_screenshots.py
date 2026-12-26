@@ -769,8 +769,12 @@ def main() -> None:
         page.wait_for_timeout(400)
 
         # ---- 90. approvals tab (admin) ---------------------------------------------------------
+        # 0.9.0 split the page into tabs; the override rows with Approve / Reject live under
+        # "Overrides" (the default tab is "My approvals").
         login(page, "admin", ADMIN_PASSWORD)
         page.goto(f"{BASE}/approvals")
+        page.wait_for_selector('[role="tab"]', timeout=20_000)
+        page.get_by_role("tab", name="Overrides").click()
         page.wait_for_selector('[data-testid="override-approve"]', timeout=20_000)
         expect_text(page, "Alice Manager", "approvals lists Alice's request")
         stamps = page.locator('[data-testid="override-requested-at"]')
