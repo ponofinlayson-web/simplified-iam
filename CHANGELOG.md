@@ -160,6 +160,14 @@ All notable changes to Simplified-IAM are documented here. Format follows
   showed "No users" on every instance. The client now types the call as the array it is and the
   view renders it directly (no API change). Found while capturing the page for the documentation
   site; verified live on the inspection stack (23 accounts listed).
+- **Typing in a modal keeps the focus.** Every modal's focus handling re-ran on each render of
+  its parent (callers pass `onClose` as an inline arrow), so the cleanup pulled the focus out of
+  the field after the first keystroke and the deferred focus landed on the header's **Close**
+  button: the **Revoke access** reason accepted one character and then lost focus (the same for
+  *Request an override* and every other modal whose form state lives in the page). The effect
+  now runs once per open and leaves a field React focused on mount where it is, so the reason
+  field is focused as soon as the dialog opens. Found by the owner; proven on the inspection
+  stack (three characters typed one by one stay in the field, focus never leaves).
 
 ## [0.9.0] - 2026-12-26
 
