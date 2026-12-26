@@ -20,20 +20,32 @@ const FOCUSABLE =
 
 export function Modal({ open, title, description, onClose, children, footer, size = 'md' }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Callers pass `onClose` as an inline arrow, a new function on every render. Reading the latest
+  // one through a ref keeps the effect below to one run per `open`: with `onClose` as a
+  // dependency every parent re-render (each keystroke in a field whose state the caller holds)
+  // re-ran it, and the cleanup's focus restore pulled focus out of the field.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    // Move focus into the dialog; prefer the first field so typing starts at once.
+    // Move focus into the dialog; prefer the first field so typing starts at once. React's
+    // `autoFocus` focuses the field on mount without writing an `autofocus` attribute, so a
+    // focus already inside the panel is left where it is.
     window.setTimeout(() => {
-      const target = panel?.querySelector<HTMLElement>('[autofocus]') ?? focusables()[0];
+      if (panel?.contains(document.activeElement)) return;
+      const target =
+        panel?.querySelector<HTMLElement>(
+          '[autofocus], input:not([disabled]), textarea:not([disabled]), select:not([disabled])',
+        ) ?? focusables()[0];
       target?.focus();
     }, 0);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;
@@ -54,7 +66,7 @@ export function Modal({ open, title, description, onClose, children, footer, siz
       document.removeEventListener('keydown', onKey);
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
