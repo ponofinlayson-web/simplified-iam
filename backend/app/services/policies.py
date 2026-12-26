@@ -67,6 +67,11 @@ EVENT_LABELS = {
     "access_request_fulfilment_pending": "Access request fulfilment pending",
     "remediation_detected": "Remediation: removal detected by sync",
     "remediation_still_present": "Remediation: access still present",
+    # Access-request outcomes (one-off notices, Phase H run 2 — not reminder-tracked).
+    "request_approved": "Access request approved",
+    "request_rejected": "Access request rejected",
+    "request_cancelled": "Access request cancelled",
+    "request_fulfilled": "Access request fulfilled",
 }
 
 PLACEHOLDER_HELP = {
@@ -273,6 +278,10 @@ def action_link(reference_type: str, reference_id: int, *, campaign_id: int | No
         return f"{base}/remediation/{reference_id}"
     if reference_type == "self_approval_override":
         return f"{base}/approvals"
+    if reference_type == "access_request":
+        return f"{base}/requests/{reference_id}"
+    if reference_type == "access_request_approval":
+        return f"{base}/requests/{reference_id}"
     if reference_type == "campaign":
         return f"{base}/reviews?campaign_id={reference_id}"
     return base

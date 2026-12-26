@@ -317,6 +317,10 @@ async def mark_done(
         ip_address=None,
     )
     await close_all_for_reference(db, reference_type="remediation_task", reference_id=task.id)
+    if task.kind == "grant" and task.access_request_id is not None:
+        from app.services.requests.fulfilment import fulfil_from_task
+
+        await fulfil_from_task(db, task, actor=actor, outcome="done")
     return task
 
 
@@ -428,6 +432,10 @@ async def cancel_task(
         ip_address=None,
     )
     await close_all_for_reference(db, reference_type="remediation_task", reference_id=task.id)
+    if task.kind == "grant" and task.access_request_id is not None:
+        from app.services.requests.fulfilment import fulfil_from_task
+
+        await fulfil_from_task(db, task, actor=actor, outcome="cancelled")
     return task
 
 
@@ -468,7 +476,14 @@ async def _notify_verification(db: AsyncSession, task: RemediationTask, *, event
 async def verify_after_sync(
     db: AsyncSession, source_id: int, *, actor: str = "system"
 ) -> dict[str, int]:
-    """The sync-end hook: detect removed access, flag access that is still present."""
+    """The sync-end hook: detect removed access, flag access that is still present.
+
+    Phase H run 2: a ``grant`` task is detected when the recipient now holds every entitlement
+    of its checklist (the mirror image of a ``remove`` task's "no longer holds").
+    """
+    from app.services.requests.fulfilment import detect_fulfilment_after_sync
+
+    grant_result = await detect_fulfilment_after_sync(db, source_id, actor=actor)
     moment = utcnow()
     open_tasks = (
         (
@@ -482,8 +497,10 @@ async def verify_after_sync(
         .scalars()
         .all()
     )
-    result = {"detected": 0, "still_present": 0}
+    result = {"detected": grant_result["fulfilled"], "still_present": 0}
     for task in open_tasks:
+        if task.kind == "grant":
+            continue
         task.last_verified_at = moment
         still = await account_holds(db, task.identity_id, task.entitlement_id, source_id=source_id)
         if task.status == "open" and not still:
@@ -565,6 +582,8 @@ async def task_out(db: AsyncSession, task: RemediationTask) -> dict[str, Any]:
         "kind": task.kind,
         "status": task.status,
         "verification": task.verification,
+        "access_request_id": task.access_request_id,
+        "entitlements": list(task.entitlements_json or []),
         "campaign_id": task.campaign_id,
         "campaign_name": campaign.name if campaign else None,
         "campaign_item_id": task.campaign_item_id,

@@ -283,6 +283,10 @@ async def decide_override(
         if item is not None:
             item.override_id = override.id
             item.self_review_locked = False
+    if override.reference_type == "access_request_approval":
+        from app.services.requests.lifecycle import apply_override_decision
+
+        await apply_override_decision(db, override, approve=approve, actor=actor)
     await append_audit(
         db,
         actor=actor,
