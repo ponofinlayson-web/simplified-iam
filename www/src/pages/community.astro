@@ -6,6 +6,7 @@ import Icon from '../components/Icon.astro';
 import CallToAction from '../components/CallToAction.astro';
 import { SITE_NAME, REPO_URL } from '../data/site';
 import { docsHref } from '../lib/content';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const ways = [
   {
@@ -55,7 +56,7 @@ const ways = [
 const rules = [
   [
     'Clean-room',
-    'No code, text or assets from SailPoint, Okta, Saviynt or any other IAM product. Concepts, not implementations.',
+    'No code, text or assets from any commercial IAM product. Concepts, not implementations.',
   ],
   [
     'Read-only connectors',
@@ -177,13 +178,17 @@ const rules = [
     title="The gates, in one place"
     intro="Run these from the repository root. The definition of done lists them per phase; this is the short version."
   >
-    <pre class="overflow-x-auto rounded-lg border border-line bg-surface-sunken p-4 font-mono text-[12px] leading-relaxed text-fg shadow-card dark:bg-surface"><code>{`cd backend && uv sync && uv run pytest
+    <CodeBlock
+      label="Verification commands"
+      class="text-[12px]"
+      code={`cd backend && uv sync && uv run pytest
 cd backend && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts
 cd frontend && npm install && npm run build
 cd www && npm install && npm run check && npm run build
 
 docker compose up -d --build
-./scripts/smoke.sh`}</code></pre>
+./scripts/smoke.sh`}
+    />
   </Section>
 
   <CallToAction

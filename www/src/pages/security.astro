@@ -7,6 +7,7 @@ import { SITE_NAME, REPO_URL } from '../data/site';
 import { docsHref } from '../lib/content';
 import verifyShot from '../assets/screenshots/56-audit-verify-banner.png';
 import ScreenshotFrame from '../components/ScreenshotFrame.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const defaults = [
   {
@@ -163,7 +164,11 @@ const notYet = [
   >
     <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
       <div class="min-w-0">
-        <pre class="overflow-x-auto rounded-lg border border-line bg-surface-sunken p-4 font-mono text-[12px] leading-relaxed text-fg dark:bg-surface"><code>hash = sha256(prev_hash + canonical_json(entry))</code></pre>
+        <CodeBlock
+          label="Audit chain hash"
+          class="text-[12px]"
+          code="hash = sha256(prev_hash + canonical_json(entry))"
+        />
         <ul class="prose-site mt-4 space-y-2 text-sm text-fg-muted">
           <li>
             Appended in the <strong>same transaction</strong> as the write it records.

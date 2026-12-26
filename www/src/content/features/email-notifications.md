@@ -1,12 +1,12 @@
 ---
 name: 'Email and notifications'
-summary: 'Twelve SMTP presets, templates with placeholders, repeating reminders and escalation, a delivery log and an in-app bell.'
+summary: 'Thirteen SMTP presets, templates with placeholders, repeating reminders and escalation, a delivery log and an in-app bell.'
 icon: mail
 area: Run
 screenshot: 76-email-delivery-log.png
 screenshotAlt: 'Email delivery log'
 caption: 'Every message: recipient, date, text and status.'
-what: 'One email modal for any provider — **twelve presets** (Microsoft 365, Google Workspace SMTP relay, SendGrid, Mailgun, Amazon SES and others) pre-fill host, port and encryption; OAuth2 client credentials is supported for Microsoft 365. Message templates have a subject and an intro with placeholders (`{recipient_name}`, `{item_name}`, `{due_date}`, `{pending_count}`, `{link}`…), and there is a live preview. A **delivery log** keeps every message.'
+what: 'One email modal for any provider — **thirteen presets** (Microsoft 365, Google Workspace SMTP relay, SendGrid, Mailgun, Amazon SES and others) pre-fill host, port and encryption; OAuth2 client credentials is supported for Microsoft 365. Message templates have a subject and an intro with placeholders (`{recipient_name}`, `{item_name}`, `{due_date}`, `{pending_count}`, `{link}`…), and there is a live preview. A **delivery log** keeps every message.'
 why: 'A certification nobody knows about is a certification that does not happen. Reminders are the difference between a campaign that closes and one that sits at 60 % for a month.'
 docs:
   - label: 'SMTP settings'

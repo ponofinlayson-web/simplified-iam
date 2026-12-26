@@ -58,8 +58,10 @@
 }
 
 /* Semantic surfaces flip with the .dark class, so a component never hard-codes a theme.
-   ink-faint is the lightest *text* colour: it must stay >= 4.5:1 on surface-subtle (#f8fafc),
-   where the footer legal line sits — #94a3b8 (slate-400) is 2.45:1 there and fails axe. */
+   Every ink-* token is a *text* colour, so each must stay >= 4.5:1 on all three surfaces and
+   on the brand-50 tint (filter chips): slate-400 (#94a3b8) is 2.45:1 in light and the old
+   dark ink-faint #64748b only 3.2:1 on a dark surface. Light: muted #57657a (>= 5.3),
+   faint #5f6b7d (>= 4.8). Dark: muted #9aa5b8 (>= 6.1), faint #8b96a8 (>= 5.1). */
 :root {
   --surface: #ffffff;
   --surface-subtle: #f8fafc;
@@ -68,8 +70,8 @@
   --line-strong: #cbd5e1;
   --ink: #0f172a;
   --ink-soft: #334155;
-  --ink-muted: #64748b;
-  --ink-faint: #6b7280;
+  --ink-muted: #57657a;
+  --ink-faint: #5f6b7d;
   --grid-dot: rgb(15 23 42 / 0.07);
   --glow: rgb(79 70 229 / 0.12);
   color-scheme: light;
@@ -83,8 +85,8 @@
   --line-strong: #334155;
   --ink: #e2e8f0;
   --ink-soft: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --ink-faint: #64748b;
+  --ink-muted: #9aa5b8;
+  --ink-faint: #8b96a8;
   --grid-dot: rgb(148 163 184 / 0.16);
   --glow: rgb(109 111 243 / 0.16);
   color-scheme: dark;

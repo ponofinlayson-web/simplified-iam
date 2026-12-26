@@ -1,0 +1,25 @@
+---
+/**
+ * A terminal / file block. `tabindex="0"` makes a block that overflows scrollable by keyboard
+ * (axe `scrollable-region-focusable`); a screen reader announces the label, not the raw code.
+ */
+interface Props {
+  code: string;
+  label?: string;
+  class?: string;
+  /** Smaller padding + 12px type, for a code line inside a dense card. */
+  compact?: boolean;
+}
+
+const { code, label = 'Code block', class: className = '', compact = false } = Astro.props;
+---
+
+<pre
+  tabindex="0"
+  aria-label={label}
+  class:list={[
+    'overflow-x-auto rounded-lg border border-line bg-surface-sunken font-mono leading-relaxed text-fg shadow-card dark:bg-surface',
+    compact ? 'p-3 text-[12px]' : 'p-4 text-[13px]',
+    className,
+  ]}
+><code>{code}</code></pre>

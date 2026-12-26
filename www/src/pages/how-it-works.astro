@@ -12,6 +12,7 @@ import campaign from '../assets/screenshots/53-campaign-detail-queue.png';
 import remediation from '../assets/screenshots/92-remediation-page.png';
 import request from '../assets/screenshots/108-request-drawer.png';
 import audit from '../assets/screenshots/56-audit-verify-banner.png';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const stages = [
   {
@@ -140,9 +141,13 @@ const stages = [
         Three commands to a running instance; the rest is clicking through the wizard with the
         sample CSV that ships in the repository.
       </p>
-      <pre class="mt-5 overflow-x-auto rounded-lg border border-line bg-surface p-4 font-mono text-[13px] leading-relaxed text-fg shadow-card"><code>{`git clone ${REPO_URL}.git && cd simplified-iam
+      <CodeBlock
+        label="Quickstart commands"
+        class="mt-5"
+        code={`git clone ${REPO_URL}.git && cd simplified-iam
 docker compose up -d --build
-# open http://localhost:8095 - first boot creates admin / admin and asks you to change it`}</code></pre>
+# open http://localhost:8095 - first boot creates admin / admin and asks you to change it`}
+      />
       <ol class="mt-5 grid gap-3 text-sm sm:grid-cols-3">
         <li class="rounded-lg border border-line bg-surface p-4">
           <span class="font-mono text-xs text-brand-600 dark:text-brand-300">1</span>

@@ -5,7 +5,7 @@ import Badge from '../components/Badge.astro';
 import Button from '../components/Button.astro';
 import RoadmapCard from '../components/RoadmapCard.astro';
 import { getCollection } from 'astro:content';
-import { SITE_NAME, VERSION, REPO_URL } from '../data/site';
+import { SITE_NAME, VERSION, LAST_TAGGED_VERSION, REPO_URL } from '../data/site';
 
 const entries = (await getCollection('roadmap')).sort((a, b) => {
   const order = { shipped: 0, next: 1, planned: 2 } as Record<string, number>;
@@ -57,7 +57,9 @@ const notBuilt = [
         <Badge tone="success">Shipped · {shipped.length}</Badge>
         <Badge tone="brand">Next · {next.length}</Badge>
         <Badge tone="neutral">Planned · {planned.length}</Badge>
-        <span class="ml-2 font-mono text-xs text-fg-faint">current release v{VERSION}</span>
+        <span class="ml-2 font-mono text-xs text-fg-faint">
+          v{VERSION} on main · last tagged v{LAST_TAGGED_VERSION}
+        </span>
       </div>
     </div>
   </section>
@@ -65,8 +67,8 @@ const notBuilt = [
   <Section
     id="shipped"
     eyebrow="Shipped"
-    title={`In the release you can pull today (v${VERSION})`}
-    intro="Each item is in the current release and documented. Nothing in this list is aspirational."
+    title={`On main today (v${VERSION})`}
+    intro={`Each item is in the code on main and documented; the v${VERSION} notes sit under Unreleased until the owner tags the release. Nothing in this list is aspirational.`}
   >
     <ol class="relative space-y-4 border-l border-line pl-6">
       {shipped.map((entry) => (
