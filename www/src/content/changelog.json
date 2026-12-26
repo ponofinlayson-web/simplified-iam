@@ -94,6 +94,155 @@
               "text": "`docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content root and are listed in `docs/site/.mintignore`."
             }
           ]
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-26",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase H run 2: access requests & approvals with grant tasks."
+            }
+          ]
+        },
+        {
+          "title": "Added",
+          "items": []
+        },
+        {
+          "title": "Added (Phase H run 2 — access requests, approvals, grant tasks)",
+          "items": [
+            {
+              "title": "Access requests",
+              "text": "a user (or an admin, or a manager with `allow_on_behalf`) requests a"
+            },
+            {
+              "title": null,
+              "text": "**requestable** access profile for an identity; the service validates the recipient, the duplicate and cap rules (`409 already_has_access`, `409 duplicate_open_request`, `400 too_many_open_requests`), the justification rule, and resolves the approval route from the profile (`approval_route`, null = the default route; `other` identity; privileged profiles never accept the empty route) with the **recipient and the requester excluded** from every role. Statuses: `pending_override | pending | approved | rejected | cancelled | fulfilled`. Migration `0010_access_requests.py`; model files `access_request.py`, `access_request_approval .py`, `access_request_comment.py`; `remediation_tasks.kind` gains `grant`."
+            },
+            {
+              "title": "Strict self-approval rule",
+              "text": "a role whose resolved person is the recipient or the requester"
+            },
+            {
+              "title": null,
+              "text": "is not skipped silently: the row is created `locked` (\"self-approval: needs an override\") and a `self_approval_overrides` row (`reference_type = access_request_approval`) is opened for the administrators; the request waits as `pending_override`. An **approved** override unlocks the row (the decision carries `override_id`); a **rejected** one skips it and falls back to an administrator row when `fallback_to_admins` is on, else the request is rejected. Nobody requests or decides an override for themselves (403)."
+            },
+            {
+              "title": "Approvals in parallel",
+              "text": "every role's row is created up-front and decided independently"
+            },
+            {
+              "title": null,
+              "text": "(compare-and-set; a second decision 409; a non-approver 403; a rejection needs a comment, 400). Any rejection rejects the request (the open rows are skipped); when no row is left the request is `approved` and a **grant task** opens for the technician (or an administrator when no technician resolves, or when the technician is the recipient) with the entitlement checklist."
+            },
+            {
+              "title": "Reassignment",
+              "text": "`POST /api/requests/{id}/approvals/{approval_id}/reassign` to any role"
+            },
+            {
+              "title": null,
+              "text": "(`manager | source_owner | technician | other`) with a required reason; the recipient and the requester are never valid targets (400); the new assignee is notified; a locked row can be reassigned instead of overridden; audit `approval.reassign`."
+            },
+            {
+              "title": "Grant fulfilment",
+              "text": "the technician/administrator marks the task done with a note → the"
+            },
+            {
+              "title": null,
+              "text": "request is `fulfilled`; the **sync-end hook detects** the grant when the recipient holds every entitlement of the profile (a partial hold leaves the task open); an admin cancelling the task cancels the request. The recipient can never close their own grant task (403)."
+            },
+            {
+              "title": "Cancel, comments, rules",
+              "text": "`POST /api/requests/{id}/cancel` by the recipient or requester"
+            },
+            {
+              "title": null,
+              "text": "while open, by an admin before fulfilled; open approvals are skipped, overrides closed and the task cancelled; `POST /api/requests/{id}/comments`; comment threads on the request."
+            },
+            {
+              "title": "Notifications",
+              "text": "first notices and repeats through Run 1's policies"
+            },
+            {
+              "title": null,
+              "text": "(`access_request_approval_pending`, `access_request_fulfilment_pending`), one-off outcome events (`request_approved|rejected|cancelled|fulfilled`) to the recipient, all with deep links; reminder states close on decision, fulfilment and cancel; dedupe keys per row."
+            },
+            {
+              "title": "API",
+              "text": "`GET /api/requests` (admin/auditor all, others own; filters + `q`),"
+            },
+            {
+              "title": null,
+              "text": "`/api/requests/stats`, `/api/requests/mine`, `/api/requests/approvals/pending` (+ `count_only`), `/api/requests/routing` preview, `POST /api/requests`, detail with approvals/overrides/comments/task/timeline, nested `decide` / `reassign` / `cancel` / `comments`, `GET /api/requests/export.csv`; participants and admin/auditor read, others 404; auditor read-only. `app/routers/requests.py` (≤ 400 lines) + `request_approvals.py`; services `app/services/requests/{routing,requests_service,fulfilment,notifications}.py`."
+            },
+            {
+              "title": "UI",
+              "text": "request-access modal with searchable profile picker and **routing preview**"
+            },
+            {
+              "title": null,
+              "text": "(opened from My Access, Access Profiles and the profile drawer); **My requests** list + detail with step bar, approvals history and fulfilment box; **Approvals** cards with Approve / Reject / Reassign and the locked \"Request override\" state; admin tabs All pending / **Overrides** / **Locked**; the **Access requests** admin page with KPI chips, filters, table and drawer; the grant task page (\"What to grant\" with a checklist); the access-profile form's **Approval route** chips with one-click presets and reminder override; the routing settings card's request defaults; dashboard KPIs; bell deep links. Screenshots 100–111 (`scripts/phase_h2_screenshots.py`)."
+            },
+            {
+              "title": "Reviewer scope (requester persona)",
+              "text": "the SPEC's reviewer role is \"own reviews + own"
+            },
+            {
+              "title": null,
+              "text": "profile\" and the primary requester, so `GET /api/identities` returns the reviewer's linked identity and their reports, `GET /api/identities/{id}/entitlements` their own identity only, and `GET /api/access-profiles` the active, requestable profiles (a hidden/inactive profile answers 403 on a single read). Admins and auditors are unchanged."
+            },
+            {
+              "title": "Overrides link to the request",
+              "text": "`OverrideOut.access_request_id` (resolved through the"
+            },
+            {
+              "title": null,
+              "text": "approval row) lets the admin Overrides table link to `/my-requests/{id}` instead of an opaque \"Approval #199\"."
+            },
+            {
+              "title": null,
+              "text": "`scripts/live_requests_smoke.py` — 153 live checks against the compose stack with the"
+            },
+            {
+              "title": null,
+              "text": "`mailpit` overlay (8 sections: seed, submit rules, routing rules, grant, reassign, self-approval + overrides, reminders with real one-minute waits, reject/cancel/audit/evidence), plus the brief's hand-over (Frank reassigns to Grace by name; she decides), the owner-less route falling back to an administrator row in both the preview and the request, and the sync-detected grant (`verification = granted`, timeline *verified by sync* → *fulfilled*)."
+            }
+          ]
+        },
+        {
+          "title": "Fixed (Phase H run 2)",
+          "items": [
+            {
+              "title": null,
+              "text": "A grant task closed by the **sync** was verified as `removed` — the revoke vocabulary — and"
+            },
+            {
+              "title": null,
+              "text": "the technician's task page showed an emerald \"removed\" badge on a grant. Grant tasks now verify as **`granted`** (revokes keep `removed` / `still_present`); the badge is emerald for either verified outcome."
+            },
+            {
+              "title": null,
+              "text": "`PUT /api/sources/{id}` dropped an explicit `null` for `owner_identity_id` /"
+            },
+            {
+              "title": null,
+              "text": "`technician_identity_id`, so choosing **None** in Source → settings saved, toasted success and silently kept the previous person. An explicit `null` now clears the field (a payload that leaves it out still keeps the stored value); the route then falls through to the next role or the administrator fallback, as documented."
+            },
+            {
+              "title": null,
+              "text": "The closed-campaign sweep re-queued the creator's `campaign_cancelled` / completion mail on"
+            },
+            {
+              "title": null,
+              "text": "**every 30 s scheduler tick** when the first attempt had been skipped (email disabled, recipient without an address, or the undeliverable bootstrap `admin@localhost`): a skipped outbox row was written without its dedupe key, so the sweep never recognised it. Every outbox row — the skipped ones included — now carries the dedupe key; a repeat of the same event returns `duplicate = true` and adds no row."
+            }
+          ]
         },
         {
           "title": "Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)",
