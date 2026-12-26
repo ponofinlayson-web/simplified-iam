@@ -151,7 +151,7 @@ const withoutDocker = [
     intro="Everything else can stay at its default."
   >
     <div class="grid gap-6 lg:grid-cols-2">
-      <div class="flex flex-col gap-4">
+      <div class="min-w-0 flex flex-col gap-4">
         <div>
           <h3 class="text-[15px] font-semibold text-fg">1 · Secrets</h3>
           <CodeBlock code={production} label="Production compose" class="mt-2 text-[12px]" />
@@ -168,7 +168,7 @@ const withoutDocker = [
           </p>
         </div>
       </div>
-      <div class="flex flex-col gap-4">
+      <div class="min-w-0 flex flex-col gap-4">
         <div class="rounded-card border border-line bg-surface p-5 shadow-card">
           <h3 class="text-[15px] font-semibold text-fg">3 · Reverse proxy</h3>
           <p class="mt-1.5 text-sm leading-relaxed text-fg-muted">
@@ -207,7 +207,7 @@ const withoutDocker = [
     intro="For development, or if you would rather not use containers."
     class="border-t border-line bg-surface-subtle dark:bg-surface-sunken"
   >
-    <div class="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+    <div class="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
