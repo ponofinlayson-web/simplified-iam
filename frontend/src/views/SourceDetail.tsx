@@ -593,7 +593,7 @@ export function SourceDetail() {
             { key: 'name', header: 'Name', sortValue: (row) => row.name, render: (row) => <span className="font-medium">{row.display_name ?? row.name}</span> },
             { key: 'type', header: 'Type', sortValue: (row) => row.entitlement_type, render: (row) => <Badge tone="slate" className="capitalize">{row.entitlement_type.replace('_', ' ')}</Badge> },
             { key: 'privileged', header: 'Privileged', render: (row) => (row.is_privileged ? <Badge tone="rose">Privileged</Badge> : <span className="text-slate-400">—</span>) },
-            { key: 'holders', header: 'Holders', sortValue: (row) => row.holder_count },
+            { key: 'holders', header: 'Holders', sortValue: (row) => row.holder_count, render: (row) => <span className="font-medium">{row.holder_count}</span> },
           ]}
           rows={entitlements.data?.items ?? []}
           loading={entitlements.loading}
