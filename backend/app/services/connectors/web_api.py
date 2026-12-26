@@ -5,9 +5,9 @@ Flow
 1. Authenticate per request: ``none``, ``basic``, ``bearer``, ``api_key`` or
    ``oauth2_client_credentials`` (a token is fetched once, cached until expiry and refreshed
    once when the API answers 401).
-2. Fetch the accounts endpoint page by page — ``none``, ``limit_offset``, ``cursor`` or
-   ``next_link`` — stopping on an empty/short page, an absent cursor or a next link that
-   leaves the allowed hosts.
+2. Fetch the accounts endpoint page by page — ``none``, ``limit_offset``, ``cursor``,
+   ``next_link`` or ``odata_next_link`` (OData ``d.__next`` / ``@odata.nextLink``) — stopping
+   on an empty/short page, an absent cursor or a next link that leaves the allowed hosts.
 3. Extract records with a JSONPath-lite ``record_path`` (dotted path, numeric indices,
    optional ``$`` prefix and ``[n]`` brackets) and map each one through ``field_map``.
 4. Turn an account field (list or separator-delimited string) into entitlement names, and
@@ -567,8 +567,11 @@ async def _fetch_pages(
                 break
             context.params = {pagination.cursor_param or "cursor": cursor}
             continue
-        # next_link
-        next_link = _lookup(payload, pagination.next_link_path or "")
+        # next_link / odata_next_link (OData v2 ``d.__next`` or v4 ``@odata.nextLink``)
+        if pagination.type == "odata_next_link":
+            next_link = _odata_next_link(payload, pagination.odata_next_link_paths)
+        else:
+            next_link = _lookup(payload, pagination.next_link_path or "")
         if next_link in (None, ""):
             break
         next_url = _next_link_url(response, str(next_link))
@@ -596,6 +599,15 @@ def _records_from_page(payload: Any, record_path: str, url: str) -> list[dict[st
             f"(got {type(records).__name__})"
         )
     return [item for item in records if isinstance(item, dict)]
+
+
+def _odata_next_link(payload: Any, paths: tuple[str, ...]) -> Any:
+    """The first non-empty OData next link on the page (``d.__next`` or ``@odata.nextLink``)."""
+    for path in paths:
+        value = _lookup(payload, path)
+        if value not in (None, ""):
+            return value
+    return None
 
 
 def _next_link_url(response: httpx.Response, next_link: str) -> str:

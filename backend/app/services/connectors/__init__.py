@@ -5,14 +5,20 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.net import OutboundURLBlocked
-from app.schemas.source import DelimitedFileConfig, EntraConfig, LDAPConfig, WebApiConfig
+from app.schemas.source import CONNECTOR_CONFIG_MODELS
 from app.services.connectors.delimited_file import FileParseError
 from app.services.connectors.entra import EntraConnectorError
 from app.services.connectors.entra import fetch as entra_fetch
 from app.services.connectors.entra import validate as entra_validate
+from app.services.connectors.google_auth import GoogleWorkspaceConnectorError
+from app.services.connectors.google_workspace import fetch as google_fetch
+from app.services.connectors.google_workspace import validate as google_validate
 from app.services.connectors.ldap_directory import LDAPConnectorError
 from app.services.connectors.ldap_directory import fetch as ldap_fetch
 from app.services.connectors.ldap_directory import validate as ldap_validate
+from app.services.connectors.scim import ScimConnectorError
+from app.services.connectors.scim import fetch as scim_fetch
+from app.services.connectors.scim import validate as scim_validate
 from app.services.connectors.web_api import WebApiConnectorError
 from app.services.connectors.web_api import fetch as web_api_fetch
 from app.services.connectors.web_api import validate as web_api_validate
@@ -26,31 +32,13 @@ def validate_config(
     source_type: str, connector_config: dict[str, Any], secret: str | None = None
 ) -> None:
     """Validate connector configuration for a source type (raises ConnectorError)."""
-    if source_type == "delimited_file":
-        try:
-            DelimitedFileConfig.model_validate(connector_config)
-        except Exception as exc:
-            raise ConnectorError(_pydantic_message(exc)) from exc
-        return
-    if source_type == "ldap":
-        try:
-            LDAPConfig.model_validate(connector_config)
-        except Exception as exc:
-            raise ConnectorError(_pydantic_message(exc)) from exc
-        return
-    if source_type == "entra":
-        try:
-            EntraConfig.model_validate(connector_config)
-        except Exception as exc:
-            raise ConnectorError(_pydantic_message(exc)) from exc
-        return
-    if source_type == "web_api":
-        try:
-            WebApiConfig.model_validate(connector_config)
-        except Exception as exc:
-            raise ConnectorError(_pydantic_message(exc)) from exc
-        return
-    raise ConnectorError(f"Unknown source type '{source_type}'")
+    model = CONNECTOR_CONFIG_MODELS.get(source_type)
+    if model is None:
+        raise ConnectorError(f"Unknown source type '{source_type}'")
+    try:
+        model.model_validate(connector_config)
+    except Exception as exc:
+        raise ConnectorError(_pydantic_message(exc)) from exc
 
 
 def _pydantic_message(exc: Exception) -> str:
@@ -94,6 +82,18 @@ async def test_connection(
         except WebApiConnectorError as exc:
             raise ConnectorError(str(exc)) from exc
         except OutboundURLBlocked as exc:
+            raise ConnectorError(str(exc)) from exc
+    if source_type == "scim":
+        try:
+            return await scim_validate(connector_config, secret)
+        except ScimConnectorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        except OutboundURLBlocked as exc:
+            raise ConnectorError(str(exc)) from exc
+    if source_type == "google_workspace":
+        try:
+            return await google_validate(connector_config, secret)
+        except (GoogleWorkspaceConnectorError, OutboundURLBlocked) as exc:
             raise ConnectorError(str(exc)) from exc
     return {"ok": True, "message": "Configuration is valid", "checked": source_type}
 
@@ -145,6 +145,37 @@ async def fetch_snapshot(
             "pages": snapshot.pages,
             "entitlement_pages": snapshot.entitlement_pages,
         }
+    if source_type == "scim":
+        try:
+            snapshot = await scim_fetch(connector_config, secret)
+        except (ScimConnectorError, OutboundURLBlocked) as exc:
+            raise ConnectorError(str(exc)) from exc
+        return {
+            "accounts": list(snapshot.accounts),
+            "entitlements": list(snapshot.entitlements),
+            "entries_skipped": snapshot.entries_skipped,
+            "pages": snapshot.pages,
+            "groups": snapshot.groups,
+            "inactive_users": snapshot.inactive_users,
+            "membership_mode": snapshot.membership_mode,
+        }
+    if source_type == "google_workspace":
+        try:
+            snapshot = await google_fetch(connector_config, secret)
+        except (GoogleWorkspaceConnectorError, OutboundURLBlocked) as exc:
+            raise ConnectorError(str(exc)) from exc
+        return {
+            "accounts": list(snapshot.accounts),
+            "entitlements": list(snapshot.entitlements),
+            "entries_skipped": snapshot.entries_skipped,
+            "pages": snapshot.pages,
+            "groups": snapshot.groups,
+            "roles": snapshot.roles,
+            "suspended": snapshot.suspended,
+            "super_admins": snapshot.super_admins,
+            "delegated_admins": snapshot.delegated_admins,
+            "privileged_accounts": snapshot.privileged_accounts,
+        }
     raise ConnectorError(f"Source type '{source_type}' does not support live aggregation")
 
 
@@ -152,7 +183,9 @@ __all__ = [
     "ConnectorError",
     "EntraConnectorError",
     "FileParseError",
+    "GoogleWorkspaceConnectorError",
     "LDAPConnectorError",
+    "ScimConnectorError",
     "WebApiConnectorError",
     "fetch_snapshot",
     "test_connection",

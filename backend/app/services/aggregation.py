@@ -202,6 +202,10 @@ async def apply_snapshot(
             entitlement.display_name = str(entry.get("display_name") or entitlement.name)
         if entry.get("description") and not entitlement.description:
             entitlement.description = str(entry["description"])
+        # A connector may *raise* privilege (Google admin roles); never lower it — a manual
+        # override or a catalog link stays authoritative (decisions.md, Phase O).
+        if entry.get("is_privileged"):
+            entitlement.is_privileged = True
         entitlement.last_seen_at = now
     await db.flush()
     result.entitlements_seen = len(seen_entitlements)

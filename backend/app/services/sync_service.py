@@ -107,6 +107,8 @@ class SnapshotFetch:
     app_roles: int = 0
     directory_roles: int = 0
     membership_mode: str | None = None
+    # Phase O: connector-specific counters that land in the run stats / log.
+    counters: dict[str, int] = field(default_factory=dict)
 
 
 async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> SnapshotFetch:
@@ -152,6 +154,41 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
             entitlement_catalog=list(payload["entitlements"]),
             entries_skipped=int(payload.get("entries_skipped", 0)),
             pages=int(payload.get("pages", 0)),
+        )
+    if source.source_type == "scim":
+        payload = await fetch_snapshot(
+            "scim", dict(source.connector_config or {}), source.connector_secret
+        )
+        return SnapshotFetch(
+            records=list(payload["accounts"]),
+            label="SCIM 2.0",
+            entitlement_catalog=list(payload["entitlements"]),
+            entries_skipped=int(payload.get("entries_skipped", 0)),
+            pages=int(payload.get("pages", 0)),
+            membership_mode=str(payload.get("membership_mode") or ""),
+            counters={key: int(payload.get(key, 0)) for key in ("groups", "inactive_users")},
+        )
+    if source.source_type == "google_workspace":
+        payload = await fetch_snapshot(
+            "google_workspace", dict(source.connector_config or {}), source.connector_secret
+        )
+        return SnapshotFetch(
+            records=list(payload["accounts"]),
+            label="Google Workspace",
+            entitlement_catalog=list(payload["entitlements"]),
+            entries_skipped=int(payload.get("entries_skipped", 0)),
+            pages=int(payload.get("pages", 0)),
+            counters={
+                key: int(payload.get(key, 0))
+                for key in (
+                    "groups",
+                    "roles",
+                    "suspended",
+                    "super_admins",
+                    "delegated_admins",
+                    "privileged_accounts",
+                )
+            },
         )
     records, filename = await _load_snapshot(source, db)
     return SnapshotFetch(records=records, label=filename)
@@ -269,6 +306,15 @@ async def run_sync(
             )
         if snapshot.membership_mode:
             _append_log(run, f"Group membership resolved via {snapshot.membership_mode}")
+        if snapshot.counters:
+            run.stats.update(snapshot.counters)
+            summary = ", ".join(
+                f"{value} {key.replace('_', ' ')}"
+                for key, value in snapshot.counters.items()
+                if value
+            )
+            if summary:
+                _append_log(run, f"Collected {summary}")
         run.stats = result.as_stats()
         run.stats["pages_fetched"] = snapshot.pages
         run.stats["records_mapped"] = len(snapshot.records)

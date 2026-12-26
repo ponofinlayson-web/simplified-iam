@@ -702,12 +702,13 @@ class GoogleWorkspaceConfig(BaseModel):
     domain: str | None = Field(default=None, max_length=255)
     customer_id: str = Field(default="my_customer", max_length=64)
     include_suspended: bool = True
-    include_archived: bool = True
+    include_archived: bool = False
     fetch_roles: bool = True
     page_size: int = Field(default=500, ge=1, le=1000)
     timeout_seconds: float = Field(default=20, ge=1, le=120)
     token_url: str = Field(default=GOOGLE_TOKEN_URL, max_length=512)
     directory_base: str = Field(default=GOOGLE_DIRECTORY_BASE, max_length=512)
+    entitlement_prefix: str = Field(default="google:", max_length=64)
 
     @field_validator("subject_email")
     @classmethod
