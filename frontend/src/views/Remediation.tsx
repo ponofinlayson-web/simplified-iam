@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { remediationApi } from '../api';
 import type { RemediationTask } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
-import { Badge, Button, Card, DataTable, PageSkeleton, Select, statusTone, useToast } from '../components/ui';
+import { Badge, Button, Card, DataTable, PageSkeleton, Select, statusLabel, statusTone, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 
 const STATUS_ORDER = ['open', 'done', 'detected', 'cancelled'];
@@ -66,9 +66,9 @@ export function Remediation() {
       render: (row) => (
         <div className="flex flex-col items-start gap-1">
           <Badge tone={statusTone(row.status)} dot>
-            {row.status}
+            {statusLabel(row.status)}
           </Badge>
-          {row.verification === 'still_present' ? <Badge tone="amber">still present</Badge> : null}
+          {row.verification === 'still_present' ? <Badge tone="amber">Still present</Badge> : null}
         </div>
       ),
     },
@@ -130,7 +130,7 @@ export function Remediation() {
             }`}
             data-testid={`remediation-chip-${key}`}
           >
-            <p className="text-xs uppercase tracking-wider text-slate-400">{key}</p>
+            <p className="text-xs uppercase tracking-wider text-slate-400">{statusLabel(key)}</p>
             <p className="text-xl font-semibold text-slate-800 dark:text-slate-100">{counts[key] ?? 0}</p>
           </button>
         ))}
@@ -142,7 +142,7 @@ export function Remediation() {
             <option value="">All statuses</option>
             {STATUS_ORDER.map((key) => (
               <option key={key} value={key}>
-                {key}
+                {statusLabel(key)}
               </option>
             ))}
           </Select>

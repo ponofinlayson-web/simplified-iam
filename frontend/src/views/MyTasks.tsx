@@ -5,7 +5,7 @@ import { remediationApi } from '../api';
 import type { RemediationTask } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
-import { Badge, Button, Card, DataTable, Field, Modal, PageSkeleton, Select, Textarea, statusTone, useToast } from '../components/ui';
+import { Badge, Button, Card, DataTable, Field, Modal, PageSkeleton, Select, Textarea, statusLabel, statusTone, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -95,7 +95,7 @@ export function MyTasksPage() {
       header: 'Status',
       render: (row) => (
         <Badge tone={statusTone(row.status)} dot>
-          {row.status}
+          {statusLabel(row.status)}
         </Badge>
       ),
     },

@@ -15,6 +15,7 @@ import {
   PageSkeleton,
   Select,
   Textarea,
+  statusLabel,
   statusTone,
   useToast,
 } from '../components/ui';
@@ -146,10 +147,10 @@ export function RemediationDetail() {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={statusTone(task.status)} dot>
-            {task.status}
+            {statusLabel(task.status)}
           </Badge>
           {task.verification !== 'pending' ? (
-            <Badge tone={task.verification === 'still_present' ? 'amber' : 'emerald'}>{task.verification.replace('_', ' ')}</Badge>
+            <Badge tone={task.verification === 'still_present' ? 'amber' : 'emerald'}>{statusLabel(task.verification)}</Badge>
           ) : null}
         </div>
       </div>
@@ -338,7 +339,9 @@ export function RemediationDetail() {
 
           {task.status === 'open' ? (
             <Card title="Actions">
-              <div className="space-y-2">
+              {/* flex rather than space-y: inline buttons in a block each sit on their own line
+                  box, and the strut's descent adds an uneven gap below every button. */}
+              <div className="flex flex-col items-start gap-2">
                 {canAct ? (
                   <Button
                     icon={<ShieldCheck className="h-4 w-4" />}

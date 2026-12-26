@@ -64,3 +64,34 @@ export function statusTone(status: string): BadgeTone {
       return 'slate';
   }
 }
+
+/** Task states in the words the other badges use (``open`` → ``Pending``), not the API key. */
+const STATUS_LABEL: Record<string, string> = {
+  open: 'Pending',
+  done: 'Done',
+  detected: 'Verified',
+  cancelled: 'Cancelled',
+  pending: 'Pending',
+  running: 'Running',
+  success: 'Success',
+  failed: 'Failed',
+  active: 'Active',
+  inactive: 'Inactive',
+  terminated: 'Terminated',
+  prehire: 'Pre-hire',
+  leave: 'On leave',
+  granted: 'Granted',
+  removed: 'Removed',
+  still_present: 'Still present',
+};
+
+export function statusLabel(status: string): string {
+  return (
+    STATUS_LABEL[status] ??
+    status
+      .split(/[_\s]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ')
+  );
+}

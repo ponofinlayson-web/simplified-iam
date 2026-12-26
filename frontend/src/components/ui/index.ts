@@ -1,7 +1,7 @@
 export { Button } from './Button';
 export type { ButtonVariant } from './Button';
 export { Card } from './Card';
-export { Badge, statusTone } from './Badge';
+export { Badge, statusLabel, statusTone } from './Badge';
 export type { BadgeTone } from './Badge';
 export { Field, Input, Select, Textarea, Toggle } from './Input';
 export { Modal } from './Modal';
