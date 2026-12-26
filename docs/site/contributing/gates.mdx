@@ -1,0 +1,55 @@
+---
+title: The gates
+description: The exact commands a change must pass before it is committed — tests, lint, format, the frontend build, and the documentation regeneration check.
+icon: check-circle
+---
+
+Every change runs these, from the repository root, before it is committed.
+
+## Backend
+
+```bash
+cd backend && uv run pytest
+cd backend && uv run ruff check . ../scripts
+cd backend && uv run ruff format --check . ../scripts
+```
+
+<Warning title="Do not add -q">
+  `pyproject.toml` already sets `addopts = "-q"`. `uv run pytest -q` becomes `-qq` and hides the
+  "N passed" summary line.
+</Warning>
+
+## Frontend
+
+```bash
+cd frontend && npm run build
+```
+
+The gate is `tsc -b && vite build`; a type error fails the build.
+
+## Documentation
+
+```bash
+cd backend && uv run python ../scripts/gen_docs_reference.py --check
+```
+
+Exits non-zero when the generated reference pages (`env-vars.mdx`, `screenshots.mdx`,
+`rbac.mdx`, `openapi.json`) differ from the committed ones. `backend/tests/test_docs_reference.py`
+runs the same check inside pytest, so CI fails on drift.
+
+## Live smokes (against a running instance)
+
+```bash
+./scripts/smoke.sh                                   # 20-check e2e
+python3 scripts/acceptance_evidence.py               # deletion guard / correlation / tamper
+docker compose --profile directory up -d && python3 scripts/live_ldap_smoke.py
+```
+
+A smoke takes its credentials from `SIA_SMOKE_USERNAME` / `SIA_SMOKE_PASSWORD` (default
+`admin/admin`). The Entra and catalog smokes need the overlay the smoke documents —
+`docker compose -f docker-compose.yml -f compose.demo-api.yml up -d app` — and a plain
+`up -d --build app` drops every overlay env var.
+
+## Definition of done
+
+See [Definition of done](/contributing/definition-of-done).

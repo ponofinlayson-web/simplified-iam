@@ -1,0 +1,59 @@
+---
+title: Completion, overrides and reports
+description: How a campaign completes, what the report contains, and the override table an administrator works through when someone must certify their own access.
+icon: lock-open
+---
+
+## Completion
+
+A campaign **completes automatically** when its last pending item is decided. An administrator
+can also complete it early from the campaign page. Once completed it cannot be reopened — its
+decisions are the audit record. **Cancel** closes a campaign without decisions; a cancelled
+campaign *can* be reopened.
+
+<Frame caption="The campaign completion screen">
+  <img src="/images/52-campaign-detail-overview.png" alt="Campaign overview with completion percentage and decision counts" />
+</Frame>
+
+## The report
+
+The **Report** tab (or `GET /api/campaigns/{id}/export`) downloads a CSV with one row per item:
+
+| Column | Content |
+|---|---|
+| campaign | The campaign name |
+| identity | Display name / username |
+| source | The entitlement's source |
+| entitlement | Name and type |
+| decision | approved / revoked / pending |
+| comment | The reviewer's reason (mandatory for a revoke) |
+| decided at / decided by | Timestamp and reviewer |
+| override | `override_id` when the decision followed an approved self-review override |
+
+The dashboard's **Campaign health** card tracks active campaigns, pending and overdue items and
+overall completion; **Upcoming due** lists the campaigns closest to their due date.
+
+## Self-review overrides
+
+When an item is about the reviewer themselves and there is no manager to reassign it to, the
+item is **locked**. The reviewer clicks **Request override** with a reason; the request lands in
+the **Approvals** tab (administrators only, also linked from the bell). Another administrator —
+never the person the access belongs to, not even as admin — approves or rejects it with a note.
+An approved override unlocks the item.
+
+<Frame caption="The Approvals tab with a pending override request">
+  <img src="/images/90-approvals-tab.png" alt="Approvals tab listing a pending self-review override" />
+</Frame>
+
+<Frame caption="The admin overrides table">
+  <img src="/images/106-admin-overrides.png" alt="Admin overrides table with requestor, reason and decision" />
+</Frame>
+
+Every step is audited (`override.request`, `override.decide`). The pending-override policy
+reminds administrators every 2 days, up to 10 times, escalating after 3.
+
+<Info>
+  The **Allow self-review** switch on the create modal (or `allow_self_review: true` through the
+  API) turns the rule off for one campaign; the campaign record keeps the flag. The switch starts
+  from the routing default.
+</Info>

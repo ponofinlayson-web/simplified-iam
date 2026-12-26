@@ -1,0 +1,81 @@
+---
+title: Troubleshooting
+description: The errors an administrator actually hits — the source test that says "must use https", the sync that ends after one short page, the login that fails after a password change — and what to do about each.
+icon: wrench
+---
+
+<Accordion title="The source test says the URL “must use https”">
+  The Web API connector refuses plain `http://` unless `SIA_ALLOW_PRIVATE_URLS=true` (only the
+  demo overlays set it) or the host is loopback. Serve the target over TLS, or — for a trusted
+  internal API only — set the flag in the deployment.
+</Accordion>
+
+<Accordion title="A sync imports 20 of 45 accounts and stops">
+  The source is configured with `limit`/`offset` against an API that pages in **page units**.
+  The short-page stop fires correctly on the one short page. Configure `per_page` / `page` with
+  `offset_unit=pages` instead, or check the preview row count before you save.
+</Accordion>
+
+<Accordion title="I configured the source but Test configuration returns zero rows">
+  The **record path** does not match the response. Open the preview, read the JSON the target
+  returned, and adjust the path (e.g. `data.items` or `value`). The preview shows the raw body
+  when nothing matches.
+</Accordion>
+
+<Accordion title="The LDAP source test passes but pass-through authentication rejects every password">
+  The bind was never checked. Connections must be opened with `lazy=False`; the test exercises
+  the same code path, so a passing test with a failing login means the **service account**
+  cannot read the user, not that the password is wrong. Check the search base and the account
+  filter (`objectClass=person` by default; glauth needs `posixAccount`).
+</Accordion>
+
+<Accordion title="Pass-through authentication works but the user has no identity">
+  `SIA_PTA_AUTO_PROVISION=true` creates a user on first login; the identity still needs a
+  matching account on a source to exist. Sync the source the user belongs to.
+</Accordion>
+
+<Accordion title="A login fails right after the forced password change">
+  The forced change sets the new password and clears the flag in one step. A 401 afterwards
+  means the password itself is wrong — `must_change_password` does not block API access.
+</Accordion>
+
+<Accordion title="The email test connection is green but no mail arrives">
+  Check the delivery log. `skipped` means the **dev sink** is on or the recipient has no
+  address; `queued` means the scheduler has not pumped yet (every 30 s) or SMTP send failed
+  silently upstream. `POST /api/email/pump` sends due rows now.
+</Accordion>
+
+<Accordion title="The settings modal is read-only">
+  The value comes from the environment (`source=env`), so the deployment owns it. Either edit
+  the deployment, or save a database row in the UI to take over (the modal becomes editable),
+  and **Reset to environment** to hand control back.
+</Accordion>
+
+<Accordion title="A catalogue vendor toggle is missing">
+  Only administrators see **Enable** / **Disable** / **Add custom role**. An auditor gets HTTP
+  403 on the API and no buttons in the UI. Ask an administrator, or check the user's role in
+  Admin → Users.
+</Accordion>
+
+<Accordion title="My Reviews is empty but the campaign is active">
+  Three common causes, in order: the reviewer's **user is not linked to an identity**, the items
+  were generated before the identity existed (regenerate — it is idempotent and keeps decided
+  rows), or the items were reassigned to the manager because they are about the reviewer
+  themselves.
+</Accordion>
+
+<Accordion title="The audit chain reports a broken row">
+  Something wrote to the database outside the app, or the volume was restored from a partial
+  backup. Export the rows around the break; the chain cannot be repaired, only explained.
+</Accordion>
+
+<Accordion title="The app will not start: “SIA_SECRET_KEY must be set”">
+  `SIA_ENV` is `production` and no key is configured. Set a long random `SIA_SECRET_KEY` in the
+  deployment; it encrypts every stored secret, so keep it with the backups.
+</Accordion>
+
+<Accordion title="The page is blank after an upgrade">
+  A stale SPA bundle in the browser. Hard-refresh (Ctrl/Cmd+Shift+R); if that fails, confirm the
+  container was recreated with the full `-f` overlay set the stack was started with — a plain
+  `up -d --build app` drops every overlay env var.
+</Accordion>

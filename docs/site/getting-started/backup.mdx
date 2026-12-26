@@ -1,0 +1,65 @@
+---
+title: Backup and restore
+description: Back up the SQLite or Postgres database and the uploaded source files, and restore them.
+icon: archive
+---
+
+Everything lives in one place: the `sia-data` volume (`/app/data`), which holds the SQLite
+database **and** the uploaded source files (stored as blobs in the database). With Postgres the
+database is in the `sia-pg` volume and the uploads are in the database too.
+
+## Backup
+
+<Tabs>
+  <Tab title="SQLite (default)">
+    A consistent copy while the app runs, using SQLite's online backup from the app's own
+    interpreter:
+
+    ```bash
+    docker compose exec app python -c \
+      "import sqlite3; s=sqlite3.connect('/app/data/simplified-iam.db'); \
+       d=sqlite3.connect('/app/data/backup.db'); s.backup(d); d.close()"
+    docker compose cp app:/app/data/backup.db ./simplified-iam-$(date +%F).db
+    ```
+
+    Or stop the app and copy the file out of the volume:
+
+    ```bash
+    docker compose stop app
+    docker run --rm -v simplified-iam_sia-data:/data -v "$PWD":/out alpine \
+      cp /data/simplified-iam.db /out/simplified-iam-$(date +%F).db
+    docker compose start app
+    ```
+  </Tab>
+  <Tab title="Postgres">
+    ```bash
+    docker compose exec db pg_dump -U sia simplified_iam > simplified-iam-$(date +%F).sql
+    ```
+  </Tab>
+</Tabs>
+
+## Restore
+
+<Tabs>
+  <Tab title="SQLite">
+    ```bash
+    docker compose stop app
+    docker run --rm -v simplified-iam_sia-data:/data -v "$PWD":/in alpine \
+      cp /in/simplified-iam-2026-01-01.db /data/simplified-iam.db
+    docker compose up -d app
+    ```
+
+    Migrations run again at boot if the backup is older than the running version.
+  </Tab>
+  <Tab title="Postgres">
+    ```bash
+    docker compose exec -T db psql -U sia simplified_iam < simplified-iam-2026-01-01.sql
+    ```
+  </Tab>
+</Tabs>
+
+<Info>
+  The compose volumes are named `simplified-iam_sia-data` and `simplified-iam_sia-pg`.
+  `docker compose down -v` deletes both — the data is gone. See [Upgrade](/getting-started/upgrade)
+  for the upgrade procedure that uses these backups.
+</Info>

@@ -1,0 +1,67 @@
+---
+title: Troubleshooting sources
+description: The errors an administrator actually hits — a refused URL, a short page, a bind failure, a failed run, an empty source — and what to do about each.
+icon: wrench
+---
+
+## "must use https" or "resolves to a private address"
+
+The [outbound URL guard](/admin/security) refused the target. Every URL the app dials for you
+— an Entra authority, a Graph base, a Web API base URL and every next link — must be `https`
+and resolve only to publicly routable addresses. Loopback, RFC 1918, link-local (including
+`169.254.169.254`), carrier-grade NAT and IPv4-mapped IPv6 are all refused, and a name with
+several records is refused if **any** of them is non-public.
+
+On a local demo where the target genuinely is private, start the stack with the overlay that
+sets `SIA_ALLOW_PRIVATE_URLS=true` (`compose.mock-entra.yml`, `compose.demo-api.yml`), or set
+it yourself — and never in production. The client secret is never sent to a refused target.
+
+## "I expected 45 accounts and got 20"
+
+The limit-offset connector **stops on a short page**. If the API ignores your `limit` parameter
+it returns one short page of its default size and the sync ends there. This is correct behaviour,
+not a bug. Fix it by using the parameter names the API actually reads — for a page-numbered API
+that is `per_page` / `page` with the offset unit set to **pages** — and check the **Test
+configuration** preview row count before saving. See [Web API source](/sources/web-api).
+
+## LDAP: "bind failed" / "invalid credentials"
+
+- The service account DN or password is wrong. Note that a **lazy** connection would hide this
+  until the first search; Simplified-IAM binds eagerly, so a wrong password fails at test time.
+- The server refused the encryption mode: a plain `ldap://` URL is refused in production unless
+  `SIA_LDAP_ALLOW_PLAINTEXT=true`. Use StartTLS (389) or LDAPS (636).
+- A private CA without the PEM pasted fails the TLS handshake; paste the PEM under
+  **Certificate**.
+
+## LDAP: zero accounts
+
+The search filter matched nothing. Active Directory wants
+`(&(objectClass=person)(objectCategory=person))`; OpenLDAP usually `(objectClass=person)`;
+POSIX-flavoured servers such as glauth need `(objectClass=posixAccount)`. Check the
+**Directory flavour** and the **account attribute** (`sAMAccountName` vs `uid`).
+
+## Entra: empty results or 403
+
+Client credentials return empty results without **admin consent** on the application
+permissions. In the app registration: **API permissions → Grant admin consent** for
+`User.Read.All`, `Group.Read.All`, `Directory.Read.All` (and `AppRoleAssignment.Read.All` for
+app roles).
+
+## The run failed: "deletion guard"
+
+The new snapshot lost more accounts than the guard allows (default 10%). Nothing was written.
+Either the export is genuinely smaller — raise the guard on the source's **Settings** tab for
+this run — or the source returned partial data (see the short-page note above).
+
+## Everything is uncorrelated
+
+Correlation rules did not match. Check the attribute names and remember matching is
+case-insensitive but exact otherwise: `alice@example.com` does not match `Alice@Example.com `
+with a trailing space. See [Correlation](/identities/correlation).
+
+## Test configuration says OK but the source is empty after sync
+
+A test reads one page or one entry; a sync reads everything. If the record path is wrong the
+sync may find zero records while the test happened to show the first response raw. Re-open the
+source, check **Record path** and the **field map**, and run **Test configuration** again
+looking at the mapped row count.

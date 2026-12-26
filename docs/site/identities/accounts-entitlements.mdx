@@ -1,0 +1,51 @@
+---
+title: Accounts and entitlements
+description: Reading an identity's access — the accounts on each source, the entitlements they hold, the global entitlements list and the entitlement drawer.
+icon: key
+---
+
+An identity's access is the sum of what its accounts hold. Simplified-IAM shows it from two
+ends: per identity, and per entitlement.
+
+## On the identity
+
+Open an identity (**Identities → row**). The detail page has:
+
+- **Accounts by source** — one row per account: source, native id, login, enabled/inactive.
+- **Access** — the entitlements held across all accounts, with source and privileged badge, and
+  the access profiles assigned.
+- The **provenance** card — which authoritative source supplied each attribute.
+- The audit timeline — every change to this identity.
+
+<Frame caption="Identity detail: accounts by source and access">
+  <img src="/images/16-identity-detail.png" alt="Identity detail with accounts by source and the access list" />
+</Frame>
+
+## The entitlements list
+
+**Access → Entitlements** (or a source → **Entitlements** tab) lists every entitlement with its
+source, type, privileged flag and holder count. Filters narrow by source, type and privilege.
+Open the drawer for holders and the linked catalog role.
+
+<Frame caption="The entitlements list with privileged badges">
+  <img src="/images/17-entitlements.png" alt="Entitlements list with source, type, privileged and holders" />
+</Frame>
+
+## The entitlement drawer
+
+Select a row to open the drawer:
+
+- name, source, type, description (from the catalog role when the entitlement has none);
+- the **privileged** flag and, when set, the reason it was flagged (catalog role, curated set,
+  vendor-marked, custom) — see [Role catalog](/role-catalog/overview);
+- the catalog role it is linked to, and **Link role** to link or change it;
+- the holders, with the account that holds it on each source.
+
+<Frame caption="The entitlement drawer">
+  <img src="/images/63-entitlement-catalog-card.png" alt="Entitlement drawer with description, privileged reason, catalog role and holders" />
+</Frame>
+
+## Access profiles
+
+An access profile is a named bundle of entitlements **from one source** that can be requested and
+approved as a unit. See [Access profiles](/role-catalog/access-profiles).

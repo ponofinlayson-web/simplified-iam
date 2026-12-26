@@ -1,0 +1,9 @@
+# Internal engineering documents are never published (they live outside this content root too).
+# Mintlify: ignored files are not published, not searchable and not reachable by URL.
+../briefs/
+../research/
+../adr/
+../SPEC.md
+../decisions.md
+../../AGENTS.md
+../../TASKS.md

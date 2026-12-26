@@ -1,0 +1,62 @@
+---
+title: Linking and naming patterns
+description: How an entitlement gets its catalog role — by catalog key or exact name automatically, by a regular-expression pattern as a suggestion you accept, or by hand.
+icon: link
+---
+
+After each successful sync, the catalog linker runs for that source and tries, per entitlement:
+
+1. **Catalog key** (confidence 1.0) — the connector supplied one (Entra directory roles carry
+   `microsoft-entra-id/<template id>`). Auto-links when *Auto-link* is on.
+2. **Exact name** with the connector type's preferred vendor (1.0) — an Entra source prefers
+   `microsoft-entra-id`. Auto-links under the same toggle.
+3. **Naming patterns** you define (0.6) — see below. These are **suggestions only**.
+
+## What a link does
+
+- raises `is_privileged` when the role is effectively privileged (**never lowers** it);
+- fills an empty entitlement description with `Per <Vendor> <Product>: …` plus the source link;
+- records `attributes.catalog_role_key`.
+
+Every link, unlink and override is audited (`catalog.link`, `.unlink`, `.override`, `.settings`,
+`.reload`, `.apply`).
+
+<Frame caption="The entitlement drawer with its linked catalog role">
+  <img src="/images/63-entitlement-catalog-card.png" alt="Entitlement drawer with catalog role card and privileged basis" />
+</Frame>
+
+## Naming patterns
+
+**Access → Role Catalog → Admin** (admin) has a pattern editor per connector type (delimited
+file, LDAP, Entra ID, Web API). A pattern is a case-insensitive regular expression whose **first
+capture group is the catalog role name**. Example for LDAP groups:
+
+```text
+^(?:AAD|Entra|EntraID|AzureAD)[-_ .](.+)$
+```
+
+A group `Entra-Global Reader` then suggests the *Global Reader* role. Matches are listed under
+**Pending suggestions** with the pattern and confidence; **Preview** (`dry_run`) writes nothing,
+**Apply** records them as pending, and each one is **Accept** (becomes a manual link with the
+effects above) or **Dismiss** (remembered; the same suggestion does not come back on the next
+sync). Nothing is ever auto-linked from a pattern.
+
+## By hand
+
+Open the entitlement (or the catalog role) and use **Link to catalog role**; suggestions for that
+entitlement are ranked with their confidence and reason. **Unlink** removes the link — the
+privileged flag stays, because a data refresh must not silently un-flag access.
+
+<Tabs>
+  <Tab title="One entitlement at a time">
+    Entitlement drawer → **Link to catalog role** → search the role → **Link**. The same place
+    shows the suggestion list for that entitlement.
+  </Tab>
+  <Tab title="From the role">
+    Catalog role drawer → **Linked entitlements** → **Link an entitlement** → search by name.
+  </Tab>
+  <Tab title="In bulk by pattern">
+    Catalog → Admin → patterns → **Preview**, read the count, **Apply**, then accept or dismiss
+    each pending suggestion.
+  </Tab>
+</Tabs>

@@ -1,0 +1,59 @@
+---
+title: Sources and connectors
+description: Connect a delimited file, an LDAP directory, Microsoft Entra ID or a JSON Web API — the five-step wizard, test-before-save, sync runs and the deletion guard.
+icon: database
+---
+
+A **source** is a system Simplified-IAM reads accounts and groups from. Four connector types
+share one five-step wizard that ends with **Test configuration** before anything is saved.
+
+<Columns cols={2}>
+  <Card title="Delimited file" icon="file-spreadsheet" href="/sources/delimited-file">
+    CSV, TSV or XLSX upload; column mapping; multi-value entitlement columns.
+  </Card>
+  <Card title="LDAP / Active Directory" icon="network" href="/sources/ldap">
+    Plain LDAP, StartTLS or LDAPS; service-account bind; memberOf groups; pass-through auth.
+  </Card>
+  <Card title="Microsoft Entra ID" icon="cloud" href="/sources/entra-id">
+    Microsoft Graph with client credentials: users, groups, app roles.
+  </Card>
+  <Card title="Web API" icon="globe" href="/sources/web-api">
+    Any JSON API: five auth types, record path, field map, four pagination styles.
+  </Card>
+</Columns>
+
+<Columns cols={2}>
+  <Card title="Test and sync" icon="refresh-cw" href="/sources/test-and-sync">
+    Test configuration, the first sync, the schedule, run history and the deletion guard.
+  </Card>
+  <Card title="Troubleshooting" icon="wrench" href="/sources/troubleshooting">
+    "I got 20 of 45 accounts", a refused URL, a bind failure, a failed run.
+  </Card>
+</Columns>
+
+## The wizard
+
+Every connector walks the same five steps. **Continue** only unlocks once the step is valid, so
+a half-configured source cannot be saved.
+
+<Steps>
+  <Step title="Type">Delimited file, LDAP / Active Directory, Microsoft Entra ID or Web API.</Step>
+  <Step title="Connection">URL, credentials, encryption, timeouts — or the file itself.</Step>
+  <Step title="Schema & mapping">Which field is the native id, the login, the email; which carry entitlements.</Step>
+  <Step title="Correlation">Ordered rules that link an account to an identity; first match wins.</Step>
+  <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
+</Steps>
+
+<Frame caption="Step 1: choose the connector type">
+  <img src="/images/06-wizard-step1-type.png" alt="New source wizard, step 1 with four connector types" />
+</Frame>
+
+Credentials are **write-only**: the API never returns a bind password, client secret or token,
+and the audit log never contains one.
+
+<Info>
+  Every URL the app dials on your behalf passes the [outbound URL guard](/admin/security): the
+  scheme must be `https` (or `http` only when private targets are allowed), and every address
+  the host resolves to must be publicly routable. `SIA_ALLOW_PRIVATE_URLS=true` is the
+  documented escape hatch for a local demo — never for production.
+</Info>

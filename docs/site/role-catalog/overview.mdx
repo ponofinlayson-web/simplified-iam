@@ -1,0 +1,61 @@
+---
+title: Role catalog
+description: The shipped catalog of ten vendors' built-in roles, the explainable privileged flag, per-vendor enablement, and how entitlements are linked to roles.
+icon: book-marked
+---
+
+The role catalog is **shipped data**: the built-in roles of Microsoft Entra ID, Google Workspace,
+Okta, GitHub, Slack, Atlassian, GitLab, Datadog, Zendesk and AWS IAM job functions — 250 roles,
+each with the vendor's description, a category, a tier, a source link and the date the entry was
+reviewed. Nothing calls a vendor site at runtime. The catalog gives an entitlement a name you
+can reason about and a **privileged** flag you can explain.
+
+<Columns cols={3}>
+  <Card title="Why a role is privileged" icon="shield-alert" href="/role-catalog/overview#why-a-role-is-privileged">
+    Rule, vendor, curated or custom — always with the basis on the badge.
+  </Card>
+  <Card title="Enable and disable vendors" icon="toggle-left" href="/role-catalog/overview#enable-and-disable-vendors">
+    Five enabled on a fresh install; the rest one click away. Nothing is deleted.
+  </Card>
+  <Card title="Custom roles and overrides" icon="pencil" href="/role-catalog/custom-roles">
+    Roles the vendor does not ship; a tenant-level override of a shipped classification.
+  </Card>
+  <Card title="Linking and naming patterns" icon="link" href="/role-catalog/linking">
+    Catalog key, exact name, pattern suggestions, manual link.
+  </Card>
+  <Card title="Refreshing the catalog" icon="refresh-cw" href="/role-catalog/refresh">
+    Reload shipped data; add a vendor; retire roles safely.
+  </Card>
+</Columns>
+
+<Frame caption="The Role catalog: enabled vendors as cards, roles below">
+  <img src="/images/60-catalog-vendors.png" alt="Role catalog with enabled vendor cards and a role table" />
+</Frame>
+
+## The page
+
+**Access → Role Catalog** lists enabled vendors as cards (role count, privileged count, review
+date) and their roles in a table with search and *Privileged only* / *Tier* / *Vendor* filters.
+The header reads `Catalog v · N roles (enabled) · P privileged`. Click a role for the full
+description, summary, the collapsible **Sensitive actions** table, the source link, review date
+and the linked entitlements. Every signed-in role can read the catalog; the write actions are
+admin-only (an auditor gets HTTP 403).
+
+## Why a role is privileged
+
+The **Privileged** flag is never a bare label. Hover it (or open the role) to see the basis:
+
+| Basis | Meaning |
+|---|---|
+| **Rule** (`sensitive_action`) | One of the role's Entra actions matches the sensitive-action rule set. The detail names the matching action(s), e.g. `microsoft.directory/users/password/update`. The rule set is shown on the catalog page ("Sensitive-action rule") and served at `GET /api/catalog/rules`. |
+| **Vendor** (`vendor_marked`) | The vendor's own description labels the role privileged/administrator (GitHub, Okta, Slack, Google Workspace — no action vocabulary exists). |
+| **Curated** (`curated`) | No action matched, but the role grants broad access (Exchange, SharePoint, Intune, Teams, Dynamics 365, Power Platform, Windows 365, Domain Name Administrator). The vendor sentence is the rationale. |
+| **Custom** (`custom`) | A tenant-defined role. The administrator's *Why is this privileged?* text is the detail; it is required when the role is marked privileged. |
+
+<Frame caption="The sensitive-action rule set on the catalog page">
+  <img src="/images/60b-catalog-rules.png" alt="Role catalog admin panel with the sensitive-action rule set" />
+</Frame>
+
+<Frame caption="A privileged role in the drawer, with its basis">
+  <img src="/images/61-catalog-privileged.png" alt="Catalog role drawer showing the privileged badge and basis" />
+</Frame>

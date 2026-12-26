@@ -1,0 +1,84 @@
+---
+title: Reviewing a certification
+description: The reviewer's side of a campaign — the queue, the decision dialog, locked items about yourself, reassignment and bulk decisions.
+icon: check-check
+---
+
+A reviewer opens **My Reviews** to work a campaign assigned to their identity. Admins may decide
+items in any campaign; a reviewer only in campaigns assigned to them.
+
+## The queue
+
+**My Reviews** lists the pending items as cards: the identity, the entitlement, its source, and
+the **privileged** badge when the catalog flags it. **All caught up** appears when nothing is
+pending. The bell in the top bar carries the pending count.
+
+<Frame caption="My Reviews with a campaign card and pending items">
+  <img src="/images/57-my-reviews.png" alt="My Reviews page with pending items and approve/revoke" />
+</Frame>
+
+## Decide an item
+
+<Steps>
+  <Step title="Open the item">
+    Each card shows who holds what, on which source, and the entitlement's description when the
+    catalog supplies one.
+  </Step>
+  <Step title="Approve or revoke">
+    **Approve** — the access is still needed. **Revoke** — it is not; a **reason is mandatory**
+    and the dialog will not let it through without one.
+    <Frame caption="The decision dialog for a revoke">
+      <img src="/images/54-decision-modal.png" alt="Decision modal with Approve and Revoke and a required comment" />
+    </Frame>
+  </Step>
+  <Step title="Follow the consequence">
+    A revoke opens a [remediation task](/governance/remediation) for the technician who can remove
+    the access. An approve closes the item.
+  </Step>
+</Steps>
+
+## Items about yourself are locked
+
+A reviewer never certifies their own access — and the rule applies to administrators too.
+
+- At **generation**, an item about the reviewer themselves is **auto-reassigned to their line
+  manager**. The manager finds it in their own My Reviews.
+- When the reviewer has **no manager**, the item is generated **locked**. The campaign page shows
+  a **locked** banner instead of the decision buttons; deciding is refused (`403
+  self_review_requires_override`) for the reviewer and for an administrator who is the person
+  under review.
+- **Request override** sends a reasoned request to the **Approvals** tab. A *different*
+  administrator approves or rejects it. An approved override unlocks the item; the decision that
+  follows carries `override_id` so the report shows the exception.
+
+<Frame caption="A locked item with the override request">
+  <img src="/images/88-campaign-locked-banner.png" alt="Campaign item with the self-review locked banner" />
+</Frame>
+
+## Reassign an item
+
+Open the item → **Reassign**, pick a role — **Manager** (of the person under review),
+**Technician** (of the item's source), **Source owner**, or **Other** (pick an identity; no free
+text) — give a **reason** (required), confirm.
+
+- The target must not be the person under review (`400`); the person must exist for the role
+  (`400` when the source has no technician).
+- Only the current assignee or an administrator can reassign (`403` otherwise).
+- The new assignee gets an in-app notification and an email; the item keeps who it came from and
+  the reason; the audit row is `review.reassign`.
+
+<Frame caption="The reassign modal">
+  <img src="/images/89-reassign-modal.png" alt="Reassign modal with role picker and required reason" />
+</Frame>
+
+## Bulk reassignment
+
+The campaign **Items** tab (admin) lists every item with its status. Select several pending items
+and **Reassign selected** to move them to the same person with one reason — useful when a
+reviewer goes on leave mid-campaign.
+
+<Info>
+  The Items page is client-paginated (25 per page); use the pager's **Next page** to reach older
+  rows. The CSV report covers every item regardless of pagination. Decisions are one item at a
+  time — there is no bulk approve/revoke.
+</Info>

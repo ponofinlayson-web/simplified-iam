@@ -1,0 +1,46 @@
+---
+title: Templates and placeholders
+description: The subject and intro text of every notification, edited with a live preview and the ten placeholders the renderer understands; a line break in a subject is refused.
+icon: type
+---
+
+Every notification is rendered from a **template**: a subject and an intro paragraph per event,
+with placeholders filled from the event. The shipped templates share a layout with the app name
+and a link back to the item, and every mail also carries a plain-text alternative.
+
+## Edit a template
+
+**Settings → Email → Configure → Message templates** (admin). Pick the event, edit the subject
+and the intro, and read the live preview on the right. The placeholder list under the editor shows
+what this event provides.
+
+<Frame caption="The Message templates tab with a live preview">
+  <img src="/images/87-templates-tab.png" alt="Email modal templates tab with subject, intro and preview" />
+</Frame>
+
+## Placeholders
+
+A placeholder is `{name}`. The renderer understands exactly these:
+
+| Placeholder | Filled with |
+|---|---|
+| `{app_name}` | Application name (Settings → General) |
+| `{recipient_name}` | Who receives the message |
+| `{identity_name}` | Person the item is about |
+| `{item_name}` | Entitlement or task name |
+| `{source_name}` | Source of the access |
+| `{campaign_name}` | Campaign name |
+| `{due_date}` | Due date, readable form |
+| `{occurrence}` | Reminder number (1 = first) |
+| `{link}` | Absolute link to the action |
+| `{pending_count}` | Items still waiting |
+
+<Warning title="Two rules the editor enforces">
+  An **unknown placeholder** renders as an empty string — it does not raise, so check the live
+  preview before you save. A **subject containing a line break** is refused (header injection).
+</Warning>
+
+<Info>
+  **Reset all to defaults** on the policies tab restores every template too; each row has its own
+  **Reset**.
+</Info>

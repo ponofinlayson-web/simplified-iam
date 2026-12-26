@@ -1,0 +1,52 @@
+---
+title: Configuration
+description: Every knob in Simplified-IAM — environment variables read at boot, and the settings an administrator changes at runtime.
+icon: sliders-horizontal
+---
+
+Configuration lives in two places. **Environment variables** are read once at start-up and
+cover secrets, the database and the network. **Runtime settings** are stored in the database,
+edited on the **Settings** page, and audited.
+
+<Columns cols={2}>
+  <Card title="Environment variables" icon="variable" href="/reference/env-vars">
+    The generated table of every `SIA_*` variable with its default and purpose.
+  </Card>
+  <Card title="Settings page" icon="settings" href="/admin/settings">
+    Session, lockout, scheduler, guard, email, routing and policies — changed without a restart.
+  </Card>
+</Columns>
+
+## The essentials
+
+| Variable | Why |
+|---|---|
+| `SIA_SECRET_KEY` | Session signing. Required outside dev/test. `openssl rand -base64 48` |
+| `SIA_BOOTSTRAP_ADMIN_PASSWORD` | First-run admin password (or leave empty → setup screen). |
+| `SIA_DATABASE_URL` | SQLite default; `postgresql+asyncpg://…` for Postgres. |
+| `SIA_DELETE_GUARD_PERCENT` | Default deletion guard for new sources (per-source override available). |
+| `SIA_SCHEDULER_ENABLED` | Background sync for sources with an interval, and the mail outbox. |
+| `SIA_APP_BASE_URL` | External URL; builds the OIDC redirect and the links in emails. |
+| `SIA_ALLOW_PRIVATE_URLS` | Leave `false` unless sources live on private addresses. |
+
+## The `.env` file
+
+Compose reads a `.env` next to `docker-compose.yml`:
+
+```bash .env
+SIA_ENV=production
+SIA_SECRET_KEY=change-me-openssl-rand-base64-48
+SIA_BOOTSTRAP_ADMIN_PASSWORD=change-me
+SIA_APP_BASE_URL=https://iam.example.com
+SIA_SCHEDULER_ENABLED=true
+```
+
+Every variable is listed on the generated
+[Environment variables](/reference/env-vars) page, cross-checked against
+`.env.example` so a variable that is documented but ignored — or used but undocumented — fails
+the build.
+
+<Info>
+  Changing an environment variable needs a restart: `docker compose up -d` after editing
+  `.env`. The **Settings** page applies immediately and is audited.
+</Info>

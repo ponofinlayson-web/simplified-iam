@@ -1,0 +1,62 @@
+---
+title: Test and sync
+description: Test configuration before saving, run the first sync, follow the schedule, read a run's stats, and how the deletion guard protects you.
+icon: refresh-cw
+---
+
+## Test configuration
+
+Every wizard ends with **Test configuration**, which makes one real request (or parses the
+uploaded file) and reports what it found — without creating the source. Use it to confirm:
+
+- the connection works (bind succeeded, token obtained, HTTP 200);
+- the mapping produces the rows you expect (a file: parsed rows; a Web API: up to ten mapped
+  rows; LDAP: one entry; Entra: the tenant it reached).
+
+Nothing is written until **Create source**.
+
+## The first sync
+
+**Create source** runs the first sync immediately for file, LDAP and Entra sources. Open the
+source → **Sync** tab to watch the run; the **Overview** tab fills with account, entitlement and
+linked counts.
+
+<Frame caption="The Sync tab: every run with status, trigger, duration and counts">
+  <img src="/images/14-source-detail-sync.png" alt="Source sync tab listing runs" />
+</Frame>
+
+## Schedule
+
+Each source has a sync interval (manual, hourly, every N hours, daily). The **scheduler** — a
+background loop in the app, every 30 seconds — picks up sources whose next run is due. Enable
+it on **Settings → Aggregation** or with `SIA_SCHEDULER_ENABLED=true`. **Sync now** runs a
+source immediately regardless of the schedule.
+
+## What a run does
+
+1. Reads the accounts and groups from the source.
+2. Applies the **deletion guard**: if the share of accounts missing from the new snapshot exceeds
+   the source's guard (default 10%), the run **fails before any write** and the error explains
+   the numbers.
+3. Upserts accounts and entitlements; accounts absent from the snapshot are flagged
+   **inactive** (never deleted automatically).
+4. Runs correlation: creates identities through authoritative profiles and links accounts by
+   the rules.
+5. Records a `SyncRun` with the stats: accounts seen / created / updated / missing,
+   entitlements created, identities created / updated, accounts linked.
+
+<Info title="Raise the guard when a real drop is expected">
+  A reorganised export that legitimately loses a third of its rows will trip a 10% guard. Raise
+  the guard on the source's **Settings** tab for that run, then lower it again.
+</Info>
+
+## Where to look next
+
+- **Sources → Uncorrelated Accounts** — accounts that matched no correlation rule.
+- Source → **Correlation** tab — the rules and the unmatched list.
+- Source → **Accounts** — the per-account view with linked identity and entitlements.
+
+```bash
+# 22 of 25 rows at guard 10 → failed, nothing applied; at guard 20 → 3 inactive
+python3 scripts/acceptance_evidence.py
+```

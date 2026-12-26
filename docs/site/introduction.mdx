@@ -1,0 +1,69 @@
+---
+title: Introduction
+description: Simplified-IAM is a stand-alone, open-source, self-hosted identity governance & administration web app — the core IGA loop without the enterprise weight.
+---
+
+Simplified-IAM is a self-hosted, open-source identity governance & administration (IGA) web
+application: a clean-room alternative to SailPoint IdentityNow for teams that need the core loop
+— connect sources → aggregate and correlate identities → govern access — without the enterprise
+price. MIT licensed.
+
+<Frame caption="The dashboard: identity KPIs, campaign health, sync activity and the latest runs">
+  <img src="/images/50-dashboard-governance.png" alt="The Simplified-IAM dashboard with identity, source, account and entitlement KPI cards, campaign health, a 30-day sync activity chart and the latest sync runs" />
+</Frame>
+
+## Start here
+
+<Columns cols={3}>
+  <Card title="Install in 10 minutes" icon="rocket" href="/getting-started/quickstart">
+    Docker Compose, first sign-in, a file source, the first sync and a certification campaign.
+  </Card>
+  <Card title="I am an administrator" icon="shield" href="/roles/administrator">
+    Set up the instance: sources, profiles, users, email, settings, the audit log.
+  </Card>
+  <Card title="I review or approve access" icon="clipboard-check" href="/roles/reviewer-approver">
+    Certify access, decide requests, work remediation tasks.
+  </Card>
+  <Card title="I request access" icon="hand" href="/roles/requester">
+    Ask for a profile for yourself or someone else and follow it to fulfilment.
+  </Card>
+  <Card title="I audit" icon="eye" href="/roles/auditor">
+    Verify the hash chain, export the log, read a campaign report.
+  </Card>
+  <Card title="I build against the API" icon="square-terminal" href="/reference/rest-api">
+    Cookie sessions, the RBAC matrix, the generated OpenAPI reference.
+  </Card>
+</Columns>
+
+## What it is
+
+- **Stand-alone.** One repository, one Docker Compose command, SQLite by default. No dependency
+  on any other project or service.
+- **Self-hosted.** It runs on a laptop or a small server; your identities, entitlements and audit
+  trail stay on your infrastructure.
+- **Read-only by default.** Every connector aggregates. Nothing writes back to a source, ever: a
+  revoke is a *decision* that opens a task for a technician, and the next sync verifies the result.
+- **Audit first.** Every write is appended to a hash-chained audit log in the same transaction.
+  **Verify chain** walks it and names the first bad row.
+- **A clean-room alternative.** Inspired by the concepts of enterprise IGA; no SailPoint code or
+  assets.
+
+## The loop
+
+The product is one loop, and every screen ladders up to it:
+
+1. **Sources** — connect a file, a directory, a tenant or an API.
+2. **Accounts** — each sync aggregates accounts and the entitlements they hold.
+3. **Identities** — correlation links accounts across sources to one person.
+4. **Governance** — certify the access, route the revokes, request and approve more.
+
+## Where to go next
+
+<Columns cols={2}>
+  <Card title="Concepts and terminology" icon="book-open" href="/introduction/concepts">
+    Source, account, identity, entitlement, access profile, campaign — in one page.
+  </Card>
+  <Card title="Feature tour" icon="compass" href="/introduction/feature-tour">
+    Nine screens in the order a new administrator meets them, each with its screenshot.
+  </Card>
+</Columns>

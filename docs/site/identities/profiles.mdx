@@ -1,0 +1,61 @@
+---
+title: Identity profiles
+description: A profile makes a source authoritative for identities — which attributes it supplies, how they are transformed, how the user signs in, and the profile's priority.
+icon: id-card
+---
+
+An **identity profile** turns accounts on a source into identities. It has three jobs: it
+declares the source **authoritative**, it maps account attributes to identity attributes, and it
+decides how those users **authenticate**.
+
+## Create a profile
+
+**Identities → Identity Profiles → New** (admin).
+
+| Field | What it does |
+|---|---|
+| Name | A label, e.g. "Corp AD" |
+| Attribute source | The source whose accounts create identities. |
+| Priority | When several authoritative sources share an identity, the [precedence](/identities#manager-and-precedence) order decides; priority breaks ties among profiles of the same source. |
+| Auth mode | `local`, `directory` (pass-through) or `entra` (Microsoft single sign-on). |
+| Auth source / username attribute | For `directory`: the LDAP source and the attribute that holds the login. |
+| Attribute mappings | Account attribute → identity attribute, with `none` / `lower` / `upper` / `trim` transforms. |
+
+<Frame caption="The identity profiles list">
+  <img src="/images/28-identity-profiles.png" alt="Identity profiles list with priority, attribute source and auth mode" />
+</Frame>
+
+## Auth modes
+
+<Tabs>
+  <Tab title="Local">
+    The user signs in with a password stored in the app (bcrypt). The bootstrap admin is always
+    local.
+  </Tab>
+  <Tab title="Directory (pass-through)">
+    The app resolves the user's DN with the directory's service account and binds **as the
+    user**. First successful login creates the app user with `SIA_PTA_DEFAULT_ROLE`.
+    See [LDAP / Active Directory source](/sources/ldap#pass-through-authentication).
+  </Tab>
+  <Tab title="Microsoft Entra ID">
+    The user clicks **Sign in with Microsoft**; the identity is resolved from the verified ID
+    token's claims. See [Sign-in methods](/admin/security#microsoft-single-sign-on).
+  </Tab>
+</Tabs>
+
+<Frame caption="Editing a profile: directory auth mode">
+  <img src="/images/29-identity-profile-auth.png" alt="Identity profile edit with auth mode set to directory" />
+</Frame>
+
+## What a profile does at sync time
+
+For each account on the attribute source: apply the mappings, find an identity that matches the
+profile's correlation rules; create one if none exists and the profile is authoritative; then
+update the identity's attributes from this source when this source is top of the precedence
+order.
+
+<Info>
+  With several authoritative sources, **strict top-wins**: the top source that has the identity
+  supplies *all* identity attributes. There is no field-by-field merging — it would make an
+  attribute's origin unauditable. See [Identities](/identities#manager-and-precedence).
+</Info>

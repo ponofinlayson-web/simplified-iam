@@ -1,0 +1,60 @@
+---
+title: Certification campaigns
+description: Create a campaign with a scope and a reviewer, estimate and generate review items, start it, and let it complete when the last item is decided.
+icon: clipboard-check
+---
+
+A certification campaign asks a reviewer to confirm, item by item, that an identity still needs
+each entitlement it holds. A **revoke** is a decision — the evidence for removing access — not a
+change.
+
+## Create the campaign
+
+**Campaigns → New campaign** (admin).
+
+<Steps>
+  <Step title="Name and scope">
+    Name it. Pick the scope: specific sources, entitlement types, or everything. The wizard shows a
+    **live estimate** of how many review items the scope will produce.
+    <Frame caption="The campaign wizard with a live estimate">
+      <img src="/images/51-campaigns-list.png" alt="Campaigns list with the New campaign action" />
+    </Frame>
+  </Step>
+  <Step title="Reviewer and due date">
+    Pick the reviewer by name — they must have a linked identity — and a due date.
+  </Step>
+  <Step title="Revokes go to">
+    Starts from the default remediation route (Settings → Routing); change it for this campaign
+    only — add roles, reorder them, pick the identity behind *Other*.
+  </Step>
+  <Step title="Allow self-review">
+    Starts from the routing default (off). With it off, reviewers cannot certify their own access
+    unless an administrator approves an override.
+  </Step>
+</Steps>
+
+## Generate, start, complete
+
+1. **Generate** — open the draft and click **Generate items** (or **Start**, which generates if the
+   campaign is empty). One item is created per (identity, entitlement) pair the identity currently
+   holds. Generation is idempotent: regenerating only touches *pending* items and never discards a
+   decision.
+2. **Start** — the campaign becomes **active** and appears in the reviewer's **My Reviews** queue
+   and in the bell with the pending count.
+3. **Complete** — when the last pending item is decided the campaign completes automatically; an
+   admin may also complete it early. **Cancel** closes a campaign without decisions (it can be
+   reopened); a *completed* campaign cannot be reopened because its decisions are the audit record.
+4. **Report** — the **Report** tab downloads a CSV with one row per item: campaign, identity,
+   source, entitlement, decision, comment, decided at, decided by.
+
+<Frame caption="The campaign detail: overview, queue and items tabs">
+  <img src="/images/52-campaign-detail-overview.png" alt="Campaign detail overview with counts, reviewer and due date" />
+</Frame>
+
+Every lifecycle action and every decision is audited (`campaign.create`, `.generate`, `.start`,
+`.complete`, `.cancel`, `.reopen`, `campaign_decision.approved` / `.revoked`).
+
+<Info>
+  The dashboard's **Campaign health** card tracks active campaigns, pending and overdue items and
+  overall completion; **Upcoming due** lists the campaigns closest to their due date.
+</Info>

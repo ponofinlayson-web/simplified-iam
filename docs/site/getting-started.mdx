@@ -1,0 +1,38 @@
+---
+title: Getting started
+description: Install Simplified-IAM, sign in, connect a source, run the first sync and start a certification — the administrator's path from zero to a governed population.
+icon: rocket
+---
+
+<Columns cols={3}>
+  <Card title="10-minute quickstart" icon="timer" href="/getting-started/quickstart">
+    Compose up, first sign-in, a file source, first sync, a campaign — the whole loop once.
+  </Card>
+  <Card title="Install for production" icon="server" href="/getting-started/install">
+    Secret key, admin password, Postgres, reverse proxy, backups.
+  </Card>
+  <Card title="Connect a source" icon="database" href="/sources">
+    Delimited file, LDAP / AD, Microsoft Entra ID, Web API — pick one and run its wizard.
+  </Card>
+</Columns>
+
+<Columns cols={2}>
+  <Card title="Configure the instance" icon="settings" href="/getting-started/configuration">
+    Environment variables and the Settings page: what each one changes.
+  </Card>
+  <Card title="Find your role's pages" icon="users" href="/roles/overview">
+    Administrator, reviewer / approver, requester, auditor.
+  </Card>
+</Columns>
+
+## What you need
+
+- Docker with the Compose plugin (or Python 3.12 + Node 20 for local development).
+- A system to read accounts from: a CSV file, an LDAP directory, an Entra tenant or a JSON API.
+- 10 minutes for the quickstart.
+
+<Info>
+  The demo stack can also start a fake directory (glauth), a mock Entra tenant, a demo Web API
+  and Mailpit so you can try every connector without touching production systems. Each is an
+  optional compose profile; see the connector pages under [Sources](/sources).
+</Info>

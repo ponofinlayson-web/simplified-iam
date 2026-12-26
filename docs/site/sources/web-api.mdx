@@ -1,0 +1,98 @@
+---
+title: Web API source
+description: Connect any REST API that returns JSON — five auth types, a record path, a field map, four pagination strategies, and a live test preview before you save.
+icon: globe
+---
+
+Any REST API that returns JSON can be a source: an HR SaaS, a ticketing system, a homegrown app.
+No code is required — the wizard builds the configuration and the connector does the rest.
+Everything the browser shows comes from the backend; the UI never calls the remote API itself.
+
+## Authentication
+
+Pick one type. The credential you type is write-only and never returned by the API.
+
+| Type | What the connector sends | Fields |
+|---|---|---|
+| `none` | nothing | — |
+| `basic` | `Authorization: Basic base64(user:password)` | username, password |
+| `bearer` | `Authorization: Bearer <token>` | token |
+| `api_key` | the header you name, e.g. `X-API-Key: <key>` | header name, key |
+| `oauth2_client_credentials` | `POST <token_url>` as a form, then `Authorization: Bearer <token>` until it expires | token URL, client id, client secret, scope |
+
+Extra static headers (one `Name: value` per line) go with every request. Never put the
+credential there — use the auth fields so the secret stays encrypted.
+
+<Frame caption="Web API wizard: connection, auth and pagination">
+  <img src="/images/43-webapi-wizard-connection.png" alt="Web API wizard connection step with base URL, endpoint, auth and pagination" />
+</Frame>
+
+## Records and mapping
+
+The response is read as JSON. **Record path** selects the array of accounts inside it, using a
+dotted path where numeric indexes and bracket segments both work (`data.items`,
+`result.0.users`, `$.data.items`). Leave it empty when the whole payload is the array. Then map
+each target field to a path inside one record; **Native ID is required** and a record without it
+is skipped and counted. **Auto-map common fields** fills `id`, `login`, `email`, `name` and
+`enabled` for the common API shape.
+
+<Frame caption="Web API wizard: record path and field map">
+  <img src="/images/44-webapi-wizard-mapping.png" alt="Web API wizard mapping step with record path and field map" />
+</Frame>
+
+## Entitlements
+
+Memberships always come from a field on each account record — a list, or a string split on a
+separator (`roles: "admins|developers"`). Optionally also read a **catalog endpoint** so each
+entitlement gets a display name and description; membership still comes from the account field.
+
+## Pagination
+
+| Type | Use when | The connector | Stop when |
+|---|---|---|---|
+| `none` | one request returns everything | sends it once | immediately |
+| `limit_offset` | `?limit=100&offset=200` or `?per_page=100&page=2` | sets both params per page; the offset unit is records or 1-based pages | a page returns fewer than *page size* records, or is empty |
+| `cursor` | the response carries an opaque cursor | reads `cursor_path` and sends it back as `cursor_param` | the cursor is missing or null |
+| `next_link` | the response carries the next URL | follows it, absolute or relative | the link is missing |
+
+<Warning title="A short page ends the sync — by design">
+  The limit-offset connector stops on a short page. If the API ignores your `limit` parameter
+  it returns one short page and the sync ends there: "I expected 45 accounts and got 20" is
+  almost always the parameter name, not a bug. Use the names the API actually reads
+  (`per_page`/`page` with unit **pages** for a page-numbered API), and check the **Test
+  configuration** preview row count before you save.
+</Warning>
+
+## Test before you save
+
+**Test configuration** sends one real request and shows the status, latency and up to ten
+**mapped** rows, so you can confirm the field map before creating anything.
+
+<Frame caption="Test configuration: HTTP 200, 20 records, mapped rows">
+  <img src="/images/45-webapi-wizard-preview.png" alt="Web API wizard preview with status, record count and mapped sample rows" />
+</Frame>
+
+## Try it with the demo API
+
+```bash
+docker compose -f docker-compose.yml -f compose.demo-api.yml up -d --build
+python3 scripts/live_webapi_smoke.py   # bearer + limit-offset, then a cursor-paged variant
+```
+
+| Field | Value |
+|---|---|
+| Base URL | `http://demo-api:8080` |
+| Accounts endpoint | `/v1/users` |
+| Authentication | Bearer token `demo-bearer-token` (an `X-API-Key: demo-api-key` header also works) |
+| Record path | `data.items` |
+| Field map | `id`, `login`, `name`, `email`, `department.name`, `title`, `enabled` |
+| Entitlements | account field `roles`, separator `|` |
+| Pagination | limit + offset, limit param `per_page`, offset param `page`, unit **pages**, page size 20 |
+
+The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the demo is a private compose-network
+address. Remove that file from the command and the guard refuses it — the production behaviour
+you want.
+
+<Frame caption="A Web API source after a sync">
+  <img src="/images/46-webapi-source-detail-overview.png" alt="Web API source overview with base URL, endpoint, auth and field map" />
+</Frame>

@@ -1,0 +1,221 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Simplified-IAM",
+  "description": "Self-hosted identity governance & administration: connect sources, correlate accounts to identities, certify access, request and approve more \u2014 with an audit trail you can verify.",
+  "colors": {
+    "primary": "#4F46E5",
+    "light": "#6D6FF3",
+    "dark": "#5B54EA"
+  },
+  "logo": {
+    "light": "/logo-light.svg",
+    "dark": "/logo-dark.svg"
+  },
+  "favicon": "/favicon.svg",
+  "appearance": {
+    "default": "light",
+    "strict": false
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/ponofinlayson-web/simplified-iam",
+        "icon": "github"
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/ponofinlayson-web/simplified-iam"
+    },
+    "links": [
+      {
+        "header": "Documentation",
+        "items": [
+          {
+            "label": "Introduction",
+            "href": "/introduction"
+          },
+          {
+            "label": "Getting started",
+            "href": "/getting-started"
+          },
+          {
+            "label": "Screenshots",
+            "href": "/reference/screenshots"
+          }
+        ]
+      },
+      {
+        "header": "Project",
+        "items": [
+          {
+            "label": "GitHub",
+            "href": "https://github.com/ponofinlayson-web/simplified-iam"
+          },
+          {
+            "label": "Changelog",
+            "href": "/reference/changelog"
+          },
+          {
+            "label": "Contributing",
+            "href": "/contributing/development"
+          }
+        ]
+      }
+    ]
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Introduction",
+            "icon": "book-open",
+            "pages": [
+              "introduction",
+              "introduction/concepts",
+              "introduction/feature-tour",
+              "introduction/roadmap",
+              "introduction/licence"
+            ]
+          },
+          {
+            "group": "Roles",
+            "icon": "users",
+            "pages": [
+              "roles/overview",
+              "roles/administrator",
+              "roles/reviewer-approver",
+              "roles/requester",
+              "roles/auditor"
+            ]
+          },
+          {
+            "group": "Getting started",
+            "icon": "rocket",
+            "root": "getting-started",
+            "pages": [
+              "getting-started/requirements",
+              "getting-started/install",
+              "getting-started/first-boot",
+              "getting-started/quickstart",
+              "getting-started/configuration",
+              "getting-started/upgrade",
+              "getting-started/backup"
+            ]
+          },
+          {
+            "group": "Sources and connectors",
+            "icon": "database",
+            "root": "sources",
+            "pages": [
+              "sources/delimited-file",
+              "sources/ldap",
+              "sources/entra-id",
+              "sources/web-api",
+              "sources/test-and-sync",
+              "sources/troubleshooting"
+            ]
+          },
+          {
+            "group": "Identities",
+            "icon": "fingerprint",
+            "root": "identities",
+            "pages": [
+              "identities/correlation",
+              "identities/profiles",
+              "identities/accounts-entitlements"
+            ]
+          },
+          {
+            "group": "Governance",
+            "icon": "clipboard-check",
+            "root": "governance",
+            "pages": [
+              "governance/access-model",
+              "governance/campaigns",
+              "governance/reviewing",
+              "governance/completion-overrides",
+              "governance/remediation",
+              "governance/access-requests"
+            ]
+          },
+          {
+            "group": "Role catalog",
+            "icon": "book-marked",
+            "root": "role-catalog",
+            "pages": [
+              "role-catalog/overview",
+              "role-catalog/custom-roles",
+              "role-catalog/linking",
+              "role-catalog/refresh",
+              "role-catalog/access-profiles"
+            ]
+          },
+          {
+            "group": "Email and notifications",
+            "icon": "mail",
+            "root": "email",
+            "pages": [
+              "email/settings",
+              "email/templates",
+              "email/policies",
+              "email/delivery-log"
+            ]
+          },
+          {
+            "group": "Administration",
+            "icon": "settings",
+            "root": "admin",
+            "pages": [
+              "admin/users-and-roles",
+              "admin/settings",
+              "admin/audit",
+              "admin/scheduler",
+              "admin/security",
+              "admin/troubleshooting"
+            ]
+          },
+          {
+            "group": "Reference",
+            "icon": "library",
+            "pages": [
+              "reference/rest-api",
+              "reference/env-vars",
+              "reference/rbac",
+              "reference/screenshots",
+              "reference/changelog"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "icon": "git-pull-request",
+            "pages": [
+              "contributing/development",
+              "contributing/gates",
+              "contributing/definition-of-done",
+              "contributing/reporting-issues",
+              "contributing/docs-site"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "REST API",
+        "icon": "square-terminal",
+        "openapi": {
+          "source": "openapi.json",
+          "directory": "api-reference",
+          "slug": "operationId"
+        }
+      }
+    ]
+  }
+}

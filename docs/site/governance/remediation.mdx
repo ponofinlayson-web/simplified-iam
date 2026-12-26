@@ -1,0 +1,80 @@
+---
+title: Remediation tasks
+description: Every revoke (and every approved grant) opens a task for the person who can act — routed technician → source owner → administrator, closed by hand or verified by the next sync.
+icon: wrench
+---
+
+Simplified-IAM never writes back to a source. A **revoke** is a decision, and an **approved
+request** is an approval; each opens a **task** for the person who can change the system.
+
+## Who gets the task
+
+The route — `technician → source owner → administrator` for revokes, `technician → administrator`
+for grants, configurable in [Settings → Routing](/admin/settings#routing) — is walked in order
+for the item's source, skipping the person under review and anybody already at **Max open per
+identity** (default 5). The role that resolved is stored on the task (`route_used`) together with
+the assignee and every skipped role with its reason (*is the person under review*, *already has
+the maximum open tasks*, *no technician*…). When nothing resolves, the administrators are used.
+
+| Role | Where it is set |
+|---|---|
+| Technician | Sources → source → **Settings** → Technician, with a default in Settings → Routing |
+| Source owner | Sources → source → **Settings** → Owner |
+| Administrator | Any administrator |
+
+## States
+
+| State | Meaning |
+|---|---|
+| `open` | Waiting for the technician; reminders follow the **Remediation task open** policy. |
+| `done` | The technician marked it done with a note. |
+| `detected` | The task was open and the next **sync** of the source no longer holds the access — closed automatically as verified. |
+| `cancelled` | An administrator closed it with a note. |
+
+## Done by hand, verified by sync
+
+<Columns cols={2}>
+  <Card title="By hand" icon="hand">
+    The technician opens the task from the email link or **My tasks**, removes the access in the
+    target system, and marks it **done** with a note. The person whose access it is cannot
+    (403).
+  </Card>
+  <Card title="By sync" icon="refresh-cw">
+    At the end of every sync of that source, open and done tasks are checked against the accounts
+    just loaded. Access gone → `detected` (or `done` with `verification = removed`); the assignee
+    is told **Verified: … was removed**.
+  </Card>
+</Columns>
+
+<Frame caption="My tasks: open remediation tasks with the reviewer's reason">
+  <img src="/images/91-my-tasks.png" alt="My tasks page listing open remediation tasks" />
+</Frame>
+
+A `done` task whose access is **still present** is flagged `verification = still_present` and the
+assignee gets **Still present: …** so the account can be checked again. `detected` is terminal: it
+cannot be cancelled or marked done through the API, but it counts toward `max_open_per_identity`.
+
+<Frame caption="A remediation task with the checklist and the evidence">
+  <img src="/images/93-remediation-task.png" alt="Remediation task with checklist, reason and history" />
+</Frame>
+
+The task carries the review evidence: the reviewer's comment, who decided and when, the accounts
+holding the entitlement, the assignee, every note and timestamp.
+
+## Grant tasks
+
+An **approved access request** opens a grant task through the same mechanics: one owner, a note,
+reminders, reassignment, admin cancel. The technician grants the profile's entitlements and marks
+the task done; the sync-end hook can also close it when the recipient's accounts hold every
+entitlement of the profile. The request becomes **fulfilled** when the grant task closes.
+
+## Reassignment and export
+
+Tasks can be reassigned with a reason (audit `remediation.reassign`; a target already at the
+open-task limit is refused with `400 assignee_at_capacity`) and cancelled by an administrator.
+**Remediation** (admin) lists and filters all tasks with counts by state; the dashboard shows
+open / overdue / verified. **Export CSV** writes one row per task:
+
+`id, status, kind, identity, source, entitlement, entitlement_type, accounts, assignee, route,
+decided_by, decided_at, decided_comment, done_by, done_at, done_note, detected_at, verification,
+campaign, opened_at`

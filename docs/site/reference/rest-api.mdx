@@ -1,0 +1,90 @@
+---
+title: REST API
+description: How to call the Simplified-IAM API — cookie sessions, the {items, total} list shape, {detail} errors, pagination limits — plus the generated OpenAPI reference for every operation.
+icon: square-terminal
+---
+
+The API lives under `/api`. The **REST API** tab of this site is generated from the application's
+`openapi.json`, so every operation, parameter and schema is the real one.
+
+## Authentication
+
+Login sets an **httpOnly session cookie** — there is no bearer token and no API key for the app
+itself.
+
+```bash
+curl -c cookies.txt -X POST http://localhost:8095/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin"}'
+```
+
+Every later call sends the cookie:
+
+```bash
+curl -b cookies.txt http://localhost:8095/api/identities
+```
+
+`POST /api/auth/login` returns the **user**, not a JWT. `GET /api/auth/me` reads the current
+session; `POST /api/auth/logout` clears it.
+
+<Warning title="A cookie, not a header">
+  Scripts must use a cookie jar (`curl -c` / `-b`, `requests.Session()`, `httpx.Client()`). A
+  header such as `Authorization: Bearer …` does nothing.
+</Warning>
+
+## List shape
+
+Every list endpoint returns the same envelope:
+
+```json
+{ "items": [ … ], "total": 42 }
+```
+
+`total` is the count **after** the filters were applied, so a filtered list can be paged
+correctly. `GET /api/accounts` is the one exception: it returns a bare list and ignores
+`source_id` — filter client-side.
+
+## Errors
+
+Errors are `{ "detail": "…" }` with an HTTP status:
+
+| Status | Meaning |
+|---|---|
+| 400 | A validation sentence a person can read (`too_many_open_requests`, `assignee_at_capacity`). |
+| 401 | No session, or the session expired. |
+| 403 | The role is not allowed (`self_review_requires_override`, `native_role_read_only`). |
+| 404 | The id does not exist, or belongs to another parent. |
+| 409 | The state does not allow it (`Generate review items before starting`). |
+| 422 | A malformed body, or a validation the schema can express. |
+
+Some 400/403 bodies carry a machine-readable `code` next to `detail`; the message is always safe
+to show a user.
+
+## Pagination
+
+`limit` / `offset` on every list; `limit` is capped per endpoint (200 for campaigns, 500 for
+overrides and requests). Requesting more than the cap silently returns the cap, so read `total`
+and page until you have it.
+
+## The OpenAPI reference
+
+<Info>
+  The **REST API** tab lists every operation by tag with its parameters, request body and
+  responses, generated from `docs/site/openapi.json`. Regenerate it after any router change:
+  `cd backend && uv run python ../scripts/gen_docs_reference.py`.
+</Info>
+
+## Useful endpoints
+
+| Area | Endpoint |
+|---|---|
+| Health | `GET /api/health` |
+| Setup state | `GET /api/setup/status` |
+| Sources | `POST /api/sources/validate-config` (validate only), `POST /api/sources/{id}/test` |
+| Sync | `POST /api/sources/{id}/sync`, `GET /api/syncs` |
+| Identities | `GET /api/identities/{id}`, `PUT /api/identities/{id}` |
+| Campaigns | `POST /api/campaigns/estimate`, `POST /api/campaigns/{id}/generate`, `/start` |
+| Review queue | `GET /api/reviews/queue?campaign_id=`, `POST /api/campaigns/{id}/items/{item_id}/decide` |
+| Access requests | `POST /api/requests`, `GET /api/requests/mine`, `POST /api/requests/{id}/approvals/{approval_id}/decide` |
+| Audit | `GET /api/audit`, `GET /api/audit/verify` |
+| Catalog | `GET /api/catalog/roles`, `PATCH /api/catalog/vendors/{code}` |

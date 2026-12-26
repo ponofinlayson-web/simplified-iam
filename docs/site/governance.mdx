@@ -1,0 +1,43 @@
+---
+title: Governance
+description: Certify access with campaigns, route the revokes to the people who remove them, and let people request and approve more — with reviewer independence enforced.
+icon: clipboard-check
+---
+
+Governance is the loop's last and longest step: who has what, should they still have it, and how
+does change happen without anyone writing to a directory.
+
+<Columns cols={3}>
+  <Card title="The access model" icon="key" href="/governance/access-model">
+    Who approves what — manager, source owner, technician, administrator — and the self-approval lock.
+  </Card>
+  <Card title="Certification campaigns" icon="clipboard-check" href="/governance/campaigns">
+    Create, scope, estimate, generate, start, complete, report.
+  </Card>
+  <Card title="Reviewing as a reviewer" icon="check-check" href="/governance/reviewing">
+    The queue, the decision dialog, locked items, bulk decisions.
+  </Card>
+  <Card title="Completion and overrides" icon="lock-open" href="/governance/completion-overrides">
+    Auto-complete, the report, self-review overrides, reassignment.
+  </Card>
+  <Card title="Remediation tasks" icon="wrench" href="/governance/remediation">
+    Revoke and grant tasks, routing, done by hand vs detected by sync.
+  </Card>
+  <Card title="Access requests" icon="hand" href="/governance/access-requests">
+    Request a profile, parallel approvals, overrides, fulfilment.
+  </Card>
+</Columns>
+
+<Frame caption="The dashboard's campaign health card">
+  <img src="/images/50-dashboard-governance.png" alt="Dashboard with campaign health, top access profiles and upcoming due" />
+</Frame>
+
+## Where each role starts
+
+| You are | Start at |
+|---|---|
+| Administrator | [Campaigns](/governance/campaigns) to set one up; [Routing settings](/admin/settings#routing) to decide who gets what |
+| Reviewer | [Reviewing](/governance/reviewing) — your queue, your decisions, the lock on your own items |
+| Approver | [Access requests](/governance/access-requests#approving) — the Approvals page |
+| Technician | [Remediation tasks](/governance/remediation) — My tasks |
+| Auditor | [Completion and overrides](/governance/completion-overrides) — reports, overrides, the audit trail |

@@ -1,0 +1,89 @@
+---
+title: Microsoft Entra ID source
+description: Aggregate users, groups, memberships and app-role assignments from Microsoft Graph with a client-credentials app registration — and optionally enable Microsoft single sign-on.
+icon: cloud
+---
+
+Microsoft Entra ID (formerly Azure AD) is aggregated through Microsoft Graph with the
+**client-credentials** flow: no signed-in user is involved, and the app registration needs
+**application permissions** with admin consent.
+
+## 1. Register an application
+
+<Steps>
+  <Step title="Entra admin center → App registrations → New registration">
+    Name it (for example `Simplified-IAM`), leave the redirect URI empty for now, register.
+    Note the **Application (client) ID** and the **Directory (tenant) ID**.
+  </Step>
+  <Step title="API permissions → Microsoft Graph → Application permissions">
+    Add `User.Read.All`, `Group.Read.All`, `Directory.Read.All` and — only if you aggregate
+    app-role assignments — `AppRoleAssignment.Read.All`. Then **Grant admin consent**; client
+    credentials silently return empty results without it.
+  </Step>
+  <Step title="Certificates & secrets → New client secret">
+    Copy the **Value** immediately; Entra shows it once. Simplified-IAM stores it write-only and
+    never returns it.
+  </Step>
+</Steps>
+
+## 2. Create the source
+
+<Steps>
+  <Step title="Connection">
+    **Sources → New source → Microsoft Entra ID**: tenant id (or a verified domain such as
+    `contoso.onmicrosoft.com`), client id, client secret. The authority defaults to
+    `https://login.microsoftonline.com/{tenant}/v2.0` and Graph to
+    `https://graph.microsoft.com/v1.0`; override both only for a test double. Both must be
+    `https` and resolve to a public address.
+    <Frame caption="Entra wizard: connection">
+      <img src="/images/32-entra-wizard-connection.png" alt="Entra wizard connection step with tenant, client id and secret" />
+    </Frame>
+  </Step>
+  <Step title="Options">
+    Page size (default 100, max 999), whether to include groups and app roles, which
+    `groupTypes` to keep (empty = every group type), and the `$select` list for users (must
+    contain `id`).
+  </Step>
+  <Step title="Correlation and review">
+    Usually *userPrincipalName equals identity email*. **Test configuration** fetches a token
+    with the client credentials and reports the tenant it reached. **Create source** runs the
+    first sync.
+    <Frame caption="Entra wizard: review and test">
+      <img src="/images/34-entra-wizard-review-test.png" alt="Entra wizard review step with test configuration" />
+    </Frame>
+  </Step>
+</Steps>
+
+## What the sync reads
+
+Users become accounts (disabled Entra accounts land inactive); groups and app-role assignments
+become entitlements, named per resource. Memberships are read the cheap way round —
+`GET /groups/{id}/members` when there are fewer groups than users, `GET /users/{id}/memberOf`
+otherwise. Graph `429` responses are retried once, honouring `Retry-After`.
+
+<Frame caption="The Entra source's accounts after a sync">
+  <img src="/images/37-entra-source-accounts.png" alt="Entra source accounts tab with users, identities and entitlements" />
+</Frame>
+
+## Microsoft single sign-on
+
+Single sign-on is configured **separately** from the source — it uses the authorization-code
+flow with PKCE against the tenant so users click **Sign in with Microsoft**. See
+[Sign-in methods](/admin/security#microsoft-single-sign-on) for the redirect URI, the
+`SIA_ENTRA_OIDC_*` variables and the claim mapping.
+
+<Frame caption="Sign-in page with Microsoft single sign-on">
+  <img src="/images/31-login-microsoft-button.png" alt="Sign-in page with the Sign in with Microsoft button" />
+</Frame>
+
+## Try it with the mock tenant
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
+python3 scripts/live_entra_smoke.py     # Graph sync + full OIDC login as alice@contoso.example
+```
+
+The mock (`deploy/mock-entra/`) is a small FastAPI service on the compose network only. It
+serves the v2.0 token, discovery, JWKS and Graph endpoints with a key generated at startup, and
+a stub consent page that approves `alice@contoso.example` (role `reviewer`). The overlay sets
+`SIA_ENTRA_OIDC_*` for the app and `SIA_ALLOW_PRIVATE_URLS=true`.

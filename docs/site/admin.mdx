@@ -1,0 +1,33 @@
+---
+title: Administration
+description: Users and roles, the RBAC matrix, runtime settings, the audit log and its verify, the scheduler, security hardening, and the errors an administrator actually hits.
+icon: settings
+---
+
+<Columns cols={3}>
+  <Card title="Users and roles" icon="users" href="/admin/users-and-roles">
+    Create users, set a role, link a reviewer to an identity, reset a password.
+  </Card>
+  <Card title="RBAC matrix" icon="lock" href="/reference/rbac">
+    Which role may call every API operation — generated from the code.
+  </Card>
+  <Card title="Settings" icon="sliders-horizontal" href="/admin/settings">
+    General, authentication, single sign-on, aggregation, email, routing, policies.
+  </Card>
+  <Card title="Audit log" icon="scroll-text" href="/admin/audit">
+    Filter, verify the hash chain, export CSV.
+  </Card>
+  <Card title="Scheduler" icon="clock" href="/admin/scheduler">
+    The 30-second background loop: syncs, mail outbox, reminder scans.
+  </Card>
+  <Card title="Security hardening" icon="shield" href="/admin/security">
+    Write-only secrets, httpOnly cookies, the SSRF guard, lockout, private-URL policy.
+  </Card>
+  <Card title="Troubleshooting" icon="wrench" href="/admin/troubleshooting">
+    The errors an administrator actually hits, and what to do.
+  </Card>
+</Columns>
+
+<Frame caption="The Settings page: General, Authentication, Single sign-on, Aggregation">
+  <img src="/images/58-settings.png" alt="Settings page with general, authentication, single sign-on and aggregation cards" />
+</Frame>

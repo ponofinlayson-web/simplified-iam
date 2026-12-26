@@ -1,0 +1,65 @@
+---
+title: Concepts and terminology
+description: The handful of nouns Simplified-IAM uses — source, account, identity, entitlement, access profile, campaign — and how they relate.
+icon: book-marked
+---
+
+Simplified-IAM uses the vocabulary of identity governance, not a vendor's product names. There
+are six nouns. Once you know how they connect, every page name in the sidebar maps to
+something you can point at.
+
+<Columns cols={3}>
+  <Card title="Source" icon="database" href="/sources">
+    A system you read accounts and groups from: a delimited file, an LDAP directory, Microsoft
+    Entra ID or a JSON web API.
+  </Card>
+  <Card title="Account" icon="at-sign" href="/identities/accounts-entitlements">
+    One row on a source — a user record with a native id, a login, an email and flags.
+  </Card>
+  <Card title="Identity" icon="fingerprint" href="/identities">
+    The person. One per human, with the accounts that belong to them across sources.
+  </Card>
+  <Card title="Entitlement" icon="key" href="/governance/access-model">
+    A permission on a source: an AD group, an Entra app role, a value from a file column.
+  </Card>
+  <Card title="Access profile" icon="package" href="/role-catalog/access-profiles">
+    A named bundle of entitlements from one source that can be requested and approved as a unit.
+  </Card>
+  <Card title="Campaign" icon="clipboard-check" href="/governance/campaigns">
+    A point-in-time certification of who holds what, decided item by item.
+  </Card>
+</Columns>
+
+## How they connect
+
+<Steps>
+  <Step title="Aggregate">
+    A sync reads every account and group from a source into the app's own database. Each run
+    is recorded; a deletion guard aborts the run when too many accounts disappear.
+  </Step>
+  <Step title="Correlate">
+    Each account is matched to exactly one identity through ordered attribute rules. The first
+    rule that matches wins; an account that matches nothing is an **uncorrelated account**.
+  </Step>
+  <Step title="Govern">
+    Identities, their accounts and their access become the population a certification campaign
+    reviews, a request refers to, or a remediation task removes.
+  </Step>
+</Steps>
+
+## Where each noun lives in the app
+
+| Noun | List page | Detail |
+|---|---|---|
+| Source | Sources | Overview, Accounts, Entitlements, Correlation and Sync tabs |
+| Account | Source → Accounts | Identity → Accounts by source |
+| Entitlement | Access → Entitlements; Source → Entitlements | Entitlement drawer (holders, catalog role) |
+| Identity | Identities | Identity detail (accounts, access, provenance, audit) |
+| Access profile | Access → Access Profiles | Access profile drawer (entitlements, holders) |
+| Campaign | Campaigns | Campaign detail (overview, review queue, items) |
+
+<Frame caption="The dashboard counts every noun at a glance" hint="Click to enlarge">
+  <img src="/images/50-dashboard-governance.png" alt="Dashboard with identity, source, account and entitlement KPI cards" />
+</Frame>
+
+The [screenshot index](/reference/screenshots) lists all 106 captures with what each one shows.

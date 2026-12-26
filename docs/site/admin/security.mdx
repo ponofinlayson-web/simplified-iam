@@ -1,0 +1,62 @@
+---
+title: Security hardening
+description: What Simplified-IAM does by default — write-only secrets, httpOnly session cookies, RBAC on every route, hash-chained audit, an SSRF guard — and the deployment choices that make it stronger.
+icon: shield
+---
+
+Security defaults are not options in Simplified-IAM; they are how the app works. This page is
+what an auditor will ask about, and the few settings that change them.
+
+## By default
+
+<Accordion title="Secrets are write-only">
+  A source's bind password, an API key, a client secret, the SMTP password: none of them is ever
+  returned by the API. The UI shows a "set" state and a **Replace** action, never the value.
+  They are encrypted at rest with `SIA_SECRET_KEY`.
+</Accordion>
+
+<Accordion title="Session cookies are httpOnly">
+  Login sets an httpOnly session cookie — there is no bearer token in local storage to steal
+  through XSS. `SameSite=Lax` always; the `Secure` flag is set when `SIA_ENV=production`.
+</Accordion>
+
+<Accordion title="RBAC on every route">
+  Every router declares its dependency (`CurrentUser`, `ReadUser`, `WriteUser`, `AdminUser`).
+  The [RBAC matrix](/reference/rbac) is generated from those declarations.
+</Accordion>
+
+<Accordion title="Audit on every write">
+  Every mutation appends a hash-chained row; `/api/audit/verify` recomputes the chain. See
+  [Audit log](/admin/audit).
+</Accordion>
+
+<Accordion title="SSRF guard on user-supplied URLs">
+  A connector URL is resolved and every address is checked against private, loopback, link-local,
+  CGNAT and metadata ranges before a request is made; redirects are followed by the same check.
+  Only `SIA_ALLOW_PRIVATE_URLS=true` (the demo overlays) lifts it.
+</Accordion>
+
+<Accordion title="Lockout">
+  `max_login_attempts` (default 5) failures inside `lockout_duration_minutes` (default 15) lock
+  the account; a success clears the counter.
+</Accordion>
+
+## Deployment checklist
+
+| Choice | Why |
+|---|---|
+| Serve over HTTPS and set `SIA_ENV=production` | The session cookie gets the `Secure` flag and the dev bootstrap admin is disabled. |
+| Set `SIA_SECRET_KEY` to a long random value | It encrypts every stored secret; losing it loses the secrets. |
+| Keep `SIA_ALLOW_PRIVATE_URLS` unset | A user who can configure a source could otherwise reach internal addresses. |
+| Back up the data volume | The audit chain and the secrets are both in `simplified-iam_sia-data`. |
+| Restrict who can reach port 8095 | The UI is the whole administrative surface. |
+
+<Frame caption="The login page with the directory hint and the Microsoft button">
+  <img src="/images/20-login-directory-hint.png" alt="Login page with the directory hint and Sign in with Microsoft" />
+</Frame>
+
+## Credentials in scripts
+
+Smoke and walkthrough scripts take credentials from `SIA_SMOKE_USERNAME` / `SIA_SMOKE_PASSWORD`
+(default `admin/admin`) so no password is typed on a command line or committed. Use the same
+pattern for your own automation.

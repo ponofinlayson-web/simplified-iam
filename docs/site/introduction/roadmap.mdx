@@ -1,0 +1,54 @@
+---
+title: Roadmap
+description: What is shipped, what is in progress and what is explicitly out of scope for Simplified-IAM.
+icon: map
+---
+
+Simplified-IAM is built in phases. Each phase adds one coherent slice, ships behind tests,
+and lands in the [changelog](/reference/changelog) with its own screenshots. This page is the
+honest state of the product: what you can rely on today, and what we will not build.
+
+<Info title="Current release">
+  Version **0.8.1** — see the [changelog](/reference/changelog) for every release from 0.1.0
+  to today, and the [screenshot index](/reference/screenshots) for what each phase looks like.
+</Info>
+
+## Shipped
+
+| Area | Since | What you get |
+|---|---|---|
+| Core platform (auth, users, audit chain, delete guard) | 0.1.0 | Local login, lockout, roles, hash-chained audit log with verify + CSV, sources, syncs, identities, entitlements |
+| LDAP / AD connector, pass-through authentication | 0.2.0 | StartTLS and LDAPS, memberOf groups, identity profiles with directory auth |
+| Entra ID connector + Microsoft single sign-on | 0.3.0 | Graph users/groups/app roles; OIDC sign-in with auto-provision |
+| Web API connector + source wizard | 0.4.0 | Any JSON API with a record path, field map, Bearer / header auth, limit-offset or cursor pagination |
+| Certification campaigns | 0.5.0 | Generate, estimate, review queue, decisions with reasons, completion screen, CSV report |
+| Role catalog (11 vendors, sensitive-action rule) | 0.6.0 – 0.8.1 | Native roles mapped to entitlements, privileged flag with a reason, custom roles |
+| Email + notifications | 0.7.0 | SMTP with presets, test connection, delivery log, reminder / escalation policies, templates |
+| Authoritative precedence, manager | 0.8.0 | Drag-reorder sources with live impact preview, provenance per attribute, manager lock |
+| Routing, self-review locks, overrides, remediation | 0.8.1 | Remediation / approval / fulfilment routes, self-review lock + override approval, tasks |
+| Access requests & approvals | 0.8.1 (F2) | Request profiles, parallel approvals, fulfilment checklists, comment timeline, notifications |
+
+<Warning title="Version numbers are indicative">
+  The table maps areas to the release that introduced them; the exact release for a feature is
+  the one listed in the [changelog](/reference/changelog). Read that page as the source of truth.
+</Warning>
+
+## Not built (and why)
+
+<Tabs>
+  <Tab title="Provisioning">
+    Simplified-IAM reads sources; it does **not** write to them. Removing access produces a
+    remediation task for a technician who has the rights, with a checklist to confirm each
+    step — and the task is only *detected* as done when a later sync no longer sees the access.
+    This is deliberate: a governance tool that can write to the directory is a blast radius we
+    do not want in a self-hosted product you point at production on day one.
+  </Tab>
+  <Tab title="Birthright / provisioning rules">
+    There is no birthright or automatic assignment engine. Access profiles are bundles that
+    can be requested and approved; assignment to an identity is manual by an administrator.
+  </Tab>
+  <Tab title="Risk scoring and machine learning">
+    No risk score, no AI recommendations. The sensitive-action rule is a visible, editable
+    pattern list, not a model.
+  </Tab>
+</Tabs>

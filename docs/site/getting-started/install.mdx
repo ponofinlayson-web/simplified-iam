@@ -1,0 +1,94 @@
+---
+title: Install
+description: Run Simplified-IAM with Docker Compose — a local trial, a production instance with Postgres, upgrades, and the reset-admin escape hatch.
+icon: server
+---
+
+Simplified-IAM ships as one container image that bundles the API, the built frontend and a
+virtualenv. SQLite is the default database; Postgres is one compose profile away.
+
+## Local trial
+
+```bash docker
+git clone https://github.com/ponofinlayson-web/simplified-iam.git && cd simplified-iam
+cp .env.example .env          # optional — the defaults work for a local trial
+docker compose up -d --build
+```
+
+Open [http://localhost:8095](http://localhost:8095). On first boot in `dev` with no `SIA_BOOTSTRAP_ADMIN_PASSWORD`, the
+app creates `admin` / `admin` and asks you to change the password at first login. Then follow
+the [quickstart](/getting-started/quickstart).
+
+## Production
+
+<Steps>
+  <Step title="Set the secrets before the first start">
+    Copy `.env.example` to `.env` and set at least:
+
+    ```bash .env
+    SIA_ENV=production
+    SIA_SECRET_KEY=<openssl rand -base64 48>
+    SIA_BOOTSTRAP_ADMIN_PASSWORD=<a strong password>
+    SIA_APP_BASE_URL=https://iam.example.com
+    ```
+
+    `SIA_ENV` set to anything but `dev`/`test` makes the app refuse to start with the
+    development secret key or without an admin password (or a completed setup screen).
+  </Step>
+  <Step title="Choose the database">
+    SQLite needs nothing. For Postgres:
+
+    ```bash
+    SIA_DATABASE_URL=postgresql+asyncpg://sia:sia@db:5432/simplified_iam \
+      docker compose --profile postgres up -d --build
+    ```
+
+    Change `sia:sia` to real credentials in production.
+  </Step>
+  <Step title="Put a reverse proxy in front">
+    Terminate TLS and forward to port `8095`. Set `SIA_TRUSTED_HOSTS=iam.example.com` and
+    `SIA_CORS_ORIGINS=` empty (same origin). The app sets the `Secure` flag on the session
+    cookie when the request is `https`.
+  </Step>
+  <Step title="Back up the volume">
+    SQLite: the file lives in the `sia-data` volume (`/app/data/simplified-iam.db`). Uploaded
+    source files are stored in the database, so one backup covers everything. See
+    [Backup and restore](/getting-started/backup).
+  </Step>
+</Steps>
+
+<Danger title="Never expose a dev instance">
+  A `SIA_ENV=dev` instance uses a well-known session secret. Anyone who can reach it can forge
+  an admin session. Treat dev as a laptop-only setting.
+</Danger>
+
+## Optional demo services
+
+Each is a compose profile that stays on the compose network unless the brief names a host port:
+
+| Profile | Starts | Try |
+|---|---|---|
+| `--profile directory` | glauth (LDAP + LDAPS) with six users and groups | `scripts/live_ldap_smoke.sh`, then an LDAP source on `ldaps://directory:636` |
+| `-f compose.mock-entra.yml` | a mock Microsoft tenant (Graph + OIDC) | `scripts/live_entra_smoke.py`, then **Sign in with Microsoft** |
+| `-f compose.demo-api.yml` | a 45-user JSON API with two paging styles | `scripts/live_webapi_smoke.py` |
+| `-f compose.mailpit.yml` | Mailpit, a local SMTP sink with a web UI | `scripts/live_email_smoke.py` |
+
+## Reset a lost admin password
+
+```bash
+docker compose exec -e PYTHONPATH=/app app \
+  /app/.venv/bin/python -m app.reset_admin --password <new-password>
+```
+
+This writes the new hash directly to the database — no API call, no old password — and clears
+the forced-change flag. `--must-change` keeps it.
+
+## Upgrade
+
+See [Upgrade](/getting-started/upgrade): pull, `up -d --build`, and the migrations run at boot.
+
+## Uninstall
+
+```bash
+docker compose down -v    # removes the container and the data volume — the data is gone
+```

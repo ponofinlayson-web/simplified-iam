@@ -1,0 +1,73 @@
+---
+title: Reviewer and approver
+description: The reviewer role — review a certification, approve access requests, work remediation tasks, and request access for someone else.
+icon: clipboard-check
+---
+
+A reviewer certifies access, approves requests and works through remediation tasks. The sidebar
+for this role is deliberately short: Dashboard, Identities (read-only), Campaigns assigned to
+them, My Reviews, My Requests, Approvals, My Tasks and the notification bell.
+
+<Columns cols={3}>
+  <Card title="Review a certification" icon="clipboard-check" href="/governance/reviewing">
+    Work the queue item by item; approve or revoke with a reason; items about yourself are
+    locked.
+  </Card>
+  <Card title="Approve a request" icon="check-check" href="/governance/access-requests">
+    Decide requests routed to your role or to you personally, in parallel with other approvers.
+  </Card>
+  <Card title="Work a remediation task" icon="wrench" href="/governance/remediation">
+    Remove the access in the target system, tick the checklist, mark the task done.
+  </Card>
+</Columns>
+
+<Columns cols={2}>
+  <Card title="Request access" icon="hand" href="/roles/requester">
+    Request an access profile for yourself or for someone else, with a justification.
+  </Card>
+  <Card title="Read an identity" icon="fingerprint" href="/identities">
+    Open an identity to see every account, every entitlement and where each attribute comes from.
+  </Card>
+</Columns>
+
+## Reviewing a certification
+
+1. Open **My Reviews** (or the campaign card on the dashboard). Each pending item shows the
+   identity, the entitlement, its source and the privileged badge when the catalog flags it.
+2. Decide **Approve** (access is still needed) or **Revoke** (it is not). A revoke asks for a
+   reason; the reason is recorded with the decision and appears in the CSV report.
+3. An item about **yourself** shows a locked banner instead of buttons. **Request override**
+   sends it to an administrator; **Reassign** hands it to someone else with a reason.
+4. When every item is decided, the campaign's completion screen shows the counts and the
+   revoked list for remediation.
+
+<Frame caption="My Reviews with pending items">
+  <img src="/images/57-my-reviews.png" alt="My Reviews page with a campaign card and pending items" />
+</Frame>
+
+## Approving a request
+
+**Approvals** lists the requests waiting for you — by role or by name — as cards with the
+recipient, the entitlements and the justification. Approve or reject with a note; when other
+approvers are still pending the request waits. If you are both the requester and an approver,
+the row locks and an administrator must approve the override.
+
+<Frame caption="The Approvals page">
+  <img src="/images/103-approvals-card.png" alt="Approvals page with pending approval cards" />
+</Frame>
+
+## Remediation tasks
+
+**My Tasks** lists what the router assigned to you. Open a task to see what to remove, in
+which system, and the reviewer's reason. Remove the access there, tick each account on the
+checklist, then **Mark removed**. A later sync that no longer sees the access marks the task
+*detected*, the terminal state.
+
+<Frame caption="A remediation task">
+  <img src="/images/93-remediation-task.png" alt="Remediation task with checklist and reason" />
+</Frame>
+
+<Info>
+  Reviewers cannot administer sources, users or settings. If a task needs a change there, ask an
+  [administrator](/roles/administrator).
+</Info>

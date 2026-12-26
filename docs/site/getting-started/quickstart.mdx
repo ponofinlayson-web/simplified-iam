@@ -1,0 +1,88 @@
+---
+title: Quickstart
+description: Ten minutes from an empty instance to a completed certification campaign, using the sample CSV that ships with the repo.
+icon: timer
+---
+
+This walkthrough runs the whole loop once — source, sync, correlation, campaign — on a local
+instance. Sign in as the bootstrap admin ([First boot](/getting-started/first-boot)).
+
+## 1. Create a file source
+
+**Sources → New source**. The wizard has five steps; **Continue** only unlocks once the step is valid.
+
+<Steps>
+  <Step title="Type">
+    Choose **Delimited file**. Name the source `Employees`.
+  </Step>
+  <Step title="Connection & file">
+    Leave the delimiter on auto-detect. Upload `sample-data/employees.csv` from the repository
+    (45 rows; `id,name,email,manager,department,title,location,groups`). Set the multi-value
+    separator to `;` so the `groups` column splits into entitlements.
+  </Step>
+  <Step title="Schema & mapping">
+    Map **Native ID** ← `id`, **Login** ← `email`, **Email** ← `email`, **Display name** ← `name`,
+    and mark `groups` as an entitlement column. The preview shows the parsed rows.
+  </Step>
+  <Step title="Correlation">
+    Add one rule: **Email** (account) equals **Email** (identity). The first sync will create the
+    identities because the source is authoritative.
+  </Step>
+  <Step title="Review & test">
+    Read the summary, then **Test configuration**. It reports how many rows the parser found.
+    **Save**.
+  </Step>
+</Steps>
+
+<Frame caption="Step 3: map file columns to account fields">
+  <img src="/images/08-wizard-step3-mapping.png" alt="Wizard step 3 with column mapping and entitlement columns" />
+</Frame>
+
+## 2. Sync
+
+Open the source → **Sync** tab → **Sync now**. The run aggregates the accounts and their groups,
+applies the deletion guard, and correlates each account to an identity (creating one where the
+source is authoritative). The **Overview** tab now shows accounts, entitlements and the linked
+count.
+
+<Frame caption="The Accounts tab after the first sync">
+  <img src="/images/12-source-detail-accounts.png" alt="Source accounts tab with identities and entitlement badges" />
+</Frame>
+
+Check **Sources → Uncorrelated Accounts**: it should be empty. If it is not, the correlation rule
+did not match — see [Correlation](/identities/correlation).
+
+## 3. Look at an identity
+
+**Identities** lists one row per person. Open one: the header shows lifecycle and attributes, the
+**Accounts by source** table lists the file account, **Access** lists the groups as entitlements.
+
+<Frame caption="Identity detail">
+  <img src="/images/16-identity-detail.png" alt="Identity detail with accounts by source and access" />
+</Frame>
+
+## 4. Create a reviewer and link an identity
+
+A reviewer needs a linked identity to receive campaign items. **Users → New user**: username
+`alice`, role **reviewer**, password of your choice; in the same modal, **link an identity** and
+pick Alice Anderson. Sign out.
+
+## 5. Start a campaign as the reviewer
+
+Sign in as `alice`. **Campaigns → New campaign**: name it `Q1 access review`, scope **All
+sources**, reviewer **Alice Anderson** (your own identity), due in two weeks. The wizard shows
+the estimated item count before you create it. **Generate** review items, then **Start**.
+
+<Frame caption="A campaign's review queue">
+  <img src="/images/53-campaign-detail-queue.png" alt="Campaign review queue with approve and revoke per item" />
+</Frame>
+
+Open **My Reviews**. Decide a few items — **Approve** keeps the access, **Revoke** asks for a
+reason and queues a remediation task. Items about yourself show a locked banner; see
+[Reviewing](/governance/reviewing). When the last item is decided the campaign completes.
+
+<Check>
+  You have run the loop: a source, a sync, identities, a certification. From here:
+  [connect a directory](/sources/ldap), [configure email](/email/settings), and
+  [set up access requests](/governance/access-requests).
+</Check>

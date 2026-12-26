@@ -1,0 +1,114 @@
+---
+title: Access requests
+description: A person requests an access profile; every role of the route approves in parallel; a grant task fulfils it — with self-approval locks, reassignment, comments and reminders.
+icon: hand
+---
+
+An access request asks for one **access profile** for one recipient. The route is resolved at
+submit time into one approval row per role, decided **in parallel**; when every row is approved a
+grant task fulfils it. Version 0.9.0 behaviour.
+
+## Submit a request
+
+Any signed-in user. **Access → Access Profiles → Request** opens the modal:
+
+<Steps>
+  <Step title="Pick the profile">
+    Only active, **requestable** profiles are listed.
+  </Step>
+  <Step title="Say who it is for">
+    *Me*, or *someone else* (an identity search) — on-behalf requests can be turned off in
+    Settings → Routing (`allow_on_behalf`). A recipient already at **Max open requests** is
+    refused (`400 too_many_open_requests`).
+  </Step>
+  <Step title="Justify it">
+    Required when the profile is **privileged** or when **Require justification** is on in
+    Settings → Routing. The justification travels with the request and is mailed to approvers.
+  </Step>
+  <Step title="Submit">
+    The route is resolved and the approval rows created. The request starts as `pending`, or
+    `pending_override` when an approver is the recipient or the requester.
+  </Step>
+</Steps>
+
+<Frame caption="The request access modal">
+  <img src="/images/100-request-modal.png" alt="Request access modal with profile picker, recipient and justification" />
+</Frame>
+
+## The route
+
+The profile's own approval route, else the default approval route (Settings → Routing,
+`manager → source owner` by default). Every role becomes an approval row; a role that resolves to
+the **recipient** or the **requester** is never skipped silently — the row is created `locked`
+and a self-approval override is opened for the administrators.
+
+<Frame caption="The per-profile route editor">
+  <img src="/images/110-profile-route-editor.png" alt="Access profile route editor with ordered roles" />
+</Frame>
+
+## Approve
+
+**Approvals** lists the requests waiting for you — by role or by name — as cards with the
+recipient, the entitlements and the justification. Approve or reject with a note. Rows are
+decided in parallel: the request waits until every row is decided.
+
+<Frame caption="The Approvals page with a pending request">
+  <img src="/images/103-approvals-card.png" alt="Approvals page with a pending access request card" />
+</Frame>
+
+<Frame caption="The Access Requests page with KPI chips and filters">
+  <img src="/images/107-requests-page.png" alt="Access Requests page with KPI chips, filters and the requests table" />
+</Frame>
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| `pending` | Waiting for approvals. |
+| `pending_override` | An approver is the recipient or the requester; an administrator must decide the override. |
+| `approved` | Every approval row approved; the grant task is open. |
+| `rejected` | Any approval row rejected. |
+| `fulfilled` | The grant task was done or detected by a sync. |
+| `cancelled` | Withdrawn by the recipient, the requester or an admin. |
+
+## Locked rows and the override table
+
+A **locked** approval row shows the self-approval lock. Two ways out:
+
+- **Request override** — an administrator approves the self-approval; the row unlocks and the
+  original approver decides.
+- **Reassign** the row to someone else with a reason; the pending override is closed because
+  nobody should decide a dead conflict.
+
+<Frame caption="The admin override table for self-approvals">
+  <img src="/images/106-admin-overrides.png" alt="Admin overrides table with requestor, reason and decision" />
+</Frame>
+
+<Frame caption="A locked approval row in the request drawer">
+  <img src="/images/105-locked-override-state.png" alt="Request drawer with a locked approval row and the override request" />
+</Frame>
+
+## Fulfilment
+
+When the last row is approved, a **grant task** opens for the fulfilment route (`technician →
+administrator`). The technician grants the profile's entitlements in the target system and marks
+it done, or the sync-end hook closes it when the recipient's accounts hold every entitlement.
+Then the request is `fulfilled`.
+
+<Frame caption="The grant task in My tasks">
+  <img src="/images/109-grant-task.png" alt="Grant task with the profile, the recipient and the entitlements to grant" />
+</Frame>
+
+## Comments, cancellation and reminders
+
+- Open the request drawer to read the timeline and add a comment (requester, approver, recipient
+  or admin).
+- The recipient, the requester or an admin can **cancel** while it is open; open approval rows and
+  pending overrides are closed.
+- Reminders follow the notification policies (`access_request_approval_pending` and
+  `access_request_fulfilment_pending`, every 2 days, up to 10, escalating after 3) and stop when
+  the request is acted on.
+
+<Frame caption="The request drawer with the timeline and comments">
+  <img src="/images/108-request-drawer.png" alt="Request drawer with approval rows, timeline and comment box" />
+</Frame>

@@ -1,0 +1,75 @@
+---
+title: Editing this site
+description: The page template, how to caption a screenshot, how to regenerate the reference pages, and how to run the site and the checker locally.
+icon: file-pen-line
+---
+
+This site lives in `docs/site/` and is built with [Mintlify](https://mintlify.com). Every page is
+MDX with frontmatter; the reference pages are generated and must not be edited by hand.
+
+## Run it locally
+
+```bash
+npm i -g mint
+cd docs/site
+mint dev --port 3000
+```
+
+Bind to `127.0.0.1` inside a container; publish no host port. `mint break` reports broken links.
+
+## The page template
+
+Every page that describes a UI flow follows this order:
+
+1. **Frontmatter** — `title`, `description` (drives search), `icon`.
+2. **One paragraph of purpose** — what this page lets the reader do.
+3. **Prerequisites** — when something must exist first (a source, an identity, a role).
+4. **`Steps`** with the **real UI labels in bold** — the label as it appears in the app.
+5. **A screenshot in a `Frame`** — with a caption that matches the picture.
+6. **Pitfalls** as `Note` / `Warning` — the things a user actually hits.
+7. **Related** — a `CardGroup` of the next pages.
+
+Landing pages open with "What you can do here" as a `CardGroup` of task cards.
+
+## Screenshots
+
+- The source files are `docs/screenshots/*.png` (captured by `scripts/*screenshots*.py` at
+  1440 × 900). The site copies them to `docs/site/images/` with their original names.
+- **Caption from the picture, not the filename.** Derive a file's meaning from the script that
+  produced it and the matching brief, and **view the image** before captioning it. A wrong
+  caption is worse than none.
+- Every file must have an entry in `reference/screenshots.captions.json`; the generator refuses
+  to run when one is missing.
+
+To add a screenshot: capture it into `docs/screenshots/`, copy it to `docs/site/images/`, add the
+caption to the JSON, run the generator, and commit both.
+
+## Regenerate the reference pages
+
+```bash
+cd backend && uv run python ../scripts/gen_docs_reference.py
+```
+
+Emits `reference/env-vars.mdx`, `reference/screenshots.mdx`, `reference/rbac.mdx` and
+`openapi.json`. `--check` exits non-zero on drift; `backend/tests/test_docs_reference.py` runs it
+in CI. **Add a new `Settings` field → describe it in the generator's `ENV_GROUPS` → run it →
+commit both.** The generator fails when a field has no description, so a setting cannot ship
+undocumented.
+
+## Components
+
+`Card` / `CardGroup` with icons, `Steps`, `Tabs` / `Tab`, `Accordion`, `CodeGroup`, `Frame` for
+screenshots, `Note` / `Warning` / `Info`, and `Tooltip` for glossary terms. Internal engineering
+documents (`docs/briefs/`, `docs/research/`, `docs/adr/`, `docs/SPEC.md`, `AGENTS.md`) live
+outside the content root and are listed in `.mintignore` (Mintlify's exclude mechanism, next to
+`docs.json`) — the checker asserts they 404.
+
+## The checker
+
+```bash
+/tmp/pw/bin/python scripts/check_docs_site.py http://127.0.0.1:3000
+```
+
+Crawls every page in navigation, checks every image loads, asserts the internal paths return
+404, screenshots every page to `/projects/scratch/docs-site-review/`, and exits non-zero on any
+broken page or image.

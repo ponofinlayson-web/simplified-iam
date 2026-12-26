@@ -1,0 +1,85 @@
+---
+title: Feature tour
+description: Every screen in Simplified-IAM, in the order a new administrator meets them, with the screenshot and the page that explains it.
+icon: compass
+---
+
+This tour follows the sidebar. Each stop links to the screenshot and to the guide that explains
+the decisions you make there. It is the fastest way to see what the product does before you
+install it.
+
+<Steps>
+  <Step title="Sign in">
+    Local accounts, a directory password through pass-through authentication, or **Sign in with
+    Microsoft** when Entra single sign-on is configured. Failed attempts lock the account after
+    the configured number of tries.
+    <Frame caption="Sign-in page">
+      <img src="/images/31-login-microsoft-button.png" alt="Sign-in page with the Sign in with Microsoft button" />
+    </Frame>
+    See [Sign-in methods](/admin/security).
+  </Step>
+  <Step title="Dashboard">
+    KPIs for sources, accounts, identities and entitlements; campaign health; the latest sync
+    runs; the top access profiles and entitlements. Click a card to open the filtered list.
+    <Frame caption="Dashboard after a few syncs">
+      <img src="/images/50-dashboard-governance.png" alt="Dashboard with populated KPIs" />
+    </Frame>
+  </Step>
+  <Step title="Sources">
+    The five-step wizard for a delimited file, LDAP / Active Directory, Microsoft Entra ID or a
+    JSON Web API, each ending with **Test configuration** before you save.
+    <Frame caption="New source, step 1">
+      <img src="/images/06-wizard-step1-type.png" alt="New source wizard, step 1: source type" />
+    </Frame>
+    See [Sources and connectors](/sources).
+  </Step>
+  <Step title="Identity detail">
+    Every account across sources on one page, the entitlements they carry, which authoritative
+    source supplies each attribute, and the identity's audit timeline.
+    <Frame caption="Identity detail">
+      <img src="/images/16-identity-detail.png" alt="Identity detail page with accounts by source" />
+    </Frame>
+    See [Identities](/identities).
+  </Step>
+  <Step title="Certification campaigns">
+    Generate review items from what is currently held, walk the queue, approve or revoke with a
+    reason, and let the completion screen tell you when the campaign is closed.
+    <Frame caption="A campaign's review queue">
+      <img src="/images/53-campaign-detail-queue.png" alt="Campaign review queue with approve and revoke buttons" />
+    </Frame>
+    See [Certification campaigns](/governance/campaigns).
+  </Step>
+  <Step title="Access requests and approvals">
+    A reviewer requests a profile; the route walks roles or people in order; approvals run in
+    parallel; fulfilment is a checklist; every step is audited and notified.
+    <Frame caption="Access request modal">
+      <img src="/images/100-request-modal.png" alt="Request access modal with profile picker and justification" />
+    </Frame>
+    See [Access requests](/governance/access-requests).
+  </Step>
+  <Step title="Role catalog">
+    Native roles from Datadog, GitHub, Google, Microsoft, Okta and Slack, a sensitive-action
+    rule that flags privileged roles, custom roles, and the link from an entitlement to a role.
+    <Frame caption="Role catalog vendors">
+      <img src="/images/160-catalog-vendors.png" alt="Role catalog with enabled vendor cards" />
+    </Frame>
+  </Step>
+  <Step title="Audit log">
+    Append-only, hash-chained entries for every write, with **Verify chain** and CSV export.
+    <Frame caption="Audit log">
+      <img src="/images/18-audit.png" alt="Audit log with hash-chained entries" />
+    </Frame>
+    See [Audit log](/admin/audit).
+  </Step>
+  <Step title="Settings">
+    General, authentication, single sign-on, aggregation, email, routing and notification
+    policies — each change audited.
+    <Frame caption="Settings page">
+      <img src="/images/58-settings.png" alt="Settings page with general, authentication and aggregation cards" />
+    </Frame>
+    See [Settings](/admin/settings).
+  </Step>
+</Steps>
+
+The complete list, with the state each capture shows, is the
+[screenshot index](/reference/screenshots).

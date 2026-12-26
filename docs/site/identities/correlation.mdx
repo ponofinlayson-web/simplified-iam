@@ -1,0 +1,54 @@
+---
+title: Correlation
+description: How accounts become identities — ordered attribute rules, first match wins, authoritative profiles that create identities, the uncorrelated worklist and manual links.
+icon: link
+---
+
+Correlation answers one question: *which person does this account belong to?* Each source has an
+ordered list of rules; each account is tested against them in order and the **first match wins**.
+An account that matches nothing is an **uncorrelated account**.
+
+## Rules
+
+A rule is `account attribute ↔ identity attribute`, matched case-insensitively by default. The
+usual ones:
+
+| Source | Rule |
+|---|---|
+| Delimited file (HR export) | `email` equals identity `email` |
+| LDAP / AD | `sAMAccountName` equals identity `username`, or mail equals email |
+| Entra ID | `userPrincipalName` equals identity `email` |
+| Web API | the login field equals identity `username` |
+
+Order matters when more than one rule can match: put the strongest identifier first.
+
+## Authoritative profiles create identities
+
+Correlation only *links*. An identity is **created** by an **identity profile** whose source is
+authoritative: the profile maps account attributes to identity attributes (with `lower` /
+`upper` / `trim` transforms) and, when no identity matches, creates one. Non-authoritative
+sources never create identities; their accounts link to existing ones or stay uncorrelated.
+
+See [Identity profiles](/identities/profiles).
+
+## The uncorrelated worklist
+
+**Sources → Uncorrelated Accounts** lists every account that matched nothing, with the values
+its rules looked at. Common causes:
+
+- the identifier differs in case or has a trailing space (matching is case-insensitive but
+  exact otherwise);
+- the source is authoritative for one profile but the account should belong to an identity that
+  another source created — check the rule's identity attribute;
+- the account genuinely has no person yet (a service account, a shared mailbox) — leave it, or
+  link it by hand.
+
+## Link or unlink by hand
+
+From an account row, the source's **Correlation** tab, or the identity detail: **Link** picks an
+identity; **Unlink** removes the link. Both are audited. A manual link survives later syncs of
+that source as long as the rule set does not re-match the account elsewhere.
+
+<Frame caption="A source's Correlation tab: rules and the unmatched list">
+  <img src="/images/13-source-detail-correlation.png" alt="Source correlation tab with rules and uncorrelated accounts" />
+</Frame>

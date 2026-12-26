@@ -1,0 +1,73 @@
+---
+title: Development setup
+description: Clone, create the backend venv with uv, install the frontend with npm, run the API and the SPA, and run the stack in Docker.
+icon: git-pull-request
+---
+
+Simplified-IAM is a FastAPI + SQLAlchemy async backend and a React 18 + TypeScript + Vite +
+Tailwind SPA, served as one production image. Everything you need is in the repository.
+
+## Prerequisites
+
+- Python 3.12 via [uv](https://docs.astral.sh/uv/)
+- Node 24 and npm 12
+- Docker and Docker Compose (for the full stack and the demo directory)
+
+## Backend
+
+```bash
+cd backend
+uv sync
+uv run uvicorn app.main:app --reload --port 8095
+```
+
+`uv sync` creates `backend/.venv` from `uv.lock`. The dev API answers on `http://localhost:8095`
+and serves the interactive OpenAPI docs at `/docs`.
+
+## Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite serves the SPA on `http://localhost:5173` and proxies `/api` to `http://localhost:8095`.
+
+## Full stack
+
+```bash
+docker compose up -d --build
+./scripts/smoke.sh
+```
+
+The app answers on `http://localhost:8095`; a fresh volume bootstraps `admin/admin` with a
+forced password change. Add the optional overlays for the demo directory, the mock Entra ID,
+the demo API or Mailpit:
+
+```bash
+docker compose --profile directory up -d
+docker compose -f docker-compose.yml -f compose.mailpit.yml up -d
+```
+
+<Warning title="Stay on your port">
+  The app is 8095 and the demo directory is 13890 / 1636. Do not change them, and do not run
+  `docker compose down -v` anywhere but this repository's directory.
+</Warning>
+
+## Project layout
+
+```
+backend/app/core/        settings, security, audit, workers
+backend/app/models/      SQLAlchemy, one aggregate per file
+backend/app/schemas/     Pydantic
+backend/app/routers/     ≤400 lines each
+backend/app/services/    connectors, sync, correlation, routing
+backend/alembic/         migrations
+backend/tests/           pytest
+frontend/src/api/        typed client
+frontend/src/components/ design system
+frontend/src/views/      pages
+docs/site/               the Mintlify documentation site
+scripts/                 smokes, walkthroughs, generators
+```

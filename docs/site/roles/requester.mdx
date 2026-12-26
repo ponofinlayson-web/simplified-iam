@@ -1,0 +1,56 @@
+---
+title: Requester
+description: Request an access profile for yourself or someone else, follow the approvals, comment, and see when it is fulfilled.
+icon: hand
+---
+
+Any signed-in user can request access. The request names an access profile, who it is for, a
+justification, and the route that decides who approves. Every step — request, approval,
+override, fulfilment, comment — is recorded on the request and in the audit log.
+
+## Request access
+
+<Steps>
+  <Step title="Open the request form">
+    **Access → Access Profiles → Request** (or **Request access** on the dashboard). The picker
+    lists the active, requestable profiles.
+  </Step>
+  <Step title="Say who it is for">
+    **For**: *me* or *someone else*. For someone else, search the identity. A request for
+    yourself that you would also approve is locked as a self-approval and goes to an
+    administrator as an override.
+  </Step>
+  <Step title="Write the justification">
+    Say why the access is needed. Approvers read this first; it is kept with the request and
+    mailed to them.
+  </Step>
+  <Step title="Submit and follow">
+    **My Requests** shows the status badges and the step bar: requested → approvals → fulfilment
+    → granted. Open the request to comment or to read the timeline.
+  </Step>
+</Steps>
+
+<Frame caption="The request access modal">
+  <img src="/images/100-request-modal.png" alt="Request access modal with profile picker, recipient and justification" />
+</Frame>
+
+<Frame caption="My Requests with status badges">
+  <img src="/images/101-my-requests.png" alt="My Requests page with status badges and step bar" />
+</Frame>
+
+## What the statuses mean
+
+| Status | Meaning |
+|---|---|
+| **Open** | Waiting for the first approval. |
+| **Waiting for override** | The requester is also an approver; an administrator must decide the override. |
+| **Awaiting grant** | Approved; a technician has a grant task to complete. |
+| **Fulfilled** | The grant task was marked done. |
+| **Rejected** | An approver rejected it; the note says why. |
+| **Cancelled** | You withdrew it before a decision. |
+
+<Info>
+  Requests are for access profiles only — a bundle of entitlements from one source that an
+  administrator has marked requestable. There is no ad-hoc "give me this group" request. See
+  [Access profiles](/role-catalog/access-profiles).
+</Info>

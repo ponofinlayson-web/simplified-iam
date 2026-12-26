@@ -1,0 +1,53 @@
+---
+title: Custom roles and overrides
+description: Define a role the vendor does not ship, with the same explainable privileged flag; override a shipped role's classification for your tenant without editing shipped data.
+icon: pencil
+---
+
+## Custom roles
+
+Inside an **enabled** vendor, administrators can define roles the vendor does not ship — an
+internal "Release Manager", a bundled access package — with the same attributes native roles
+have.
+
+**Add custom role** on a vendor card opens *Add custom role to {Vendor}*:
+
+| Field | Notes |
+|---|---|
+| Name | Display name; the **Key** is a slug generated from it, editable, unique per vendor. |
+| Description / Summary | What the role grants. |
+| Category | e.g. *Administration*. |
+| Tier | Tier 0 owner / Tier 1 admin / Tier 2 member / Other. |
+| **Privileged** | With a mandatory *Why is this privileged?* when on. |
+| Default role | Whether the vendor assigns it by default. |
+| Source URL | Optional link to documentation. |
+| Attributes | Key/value rows, for anything else you want recorded. |
+
+<Frame caption="The Add custom role modal">
+  <img src="/images/162-catalog-custom-role-modal.png" alt="Add custom role to vendor modal with name, key, tier and privileged reason" />
+</Frame>
+
+Custom roles carry a violet **Custom** badge in the list and the drawer, with **Edit** (the same
+modal) and **Delete** (a confirmation that shows how many entitlements are linked; links are
+removed, privileged flags kept). Shipped roles say "Shipped with the app — only the privileged
+override is editable" and refuse edits and deletes (HTTP 403 `native_role_read_only`). A catalog
+refresh never overwrites or retires a custom role; disabling the vendor keeps it dormant with the
+rest. Every change is audited (`catalog.custom_role_created / _updated / _deleted`).
+
+<Frame caption="A custom role in the drawer, with Edit and Delete">
+  <img src="/images/163-catalog-role-drawer-custom.png" alt="Catalog role drawer for a custom role" />
+</Frame>
+
+## Overriding a shipped role
+
+Open a role and use **Override** (admin) to mark it privileged or not privileged for this tenant,
+with a note. Overrides live in their own table — shipped data is never edited — and the UI shows
+both values ("shipped: privileged · overridden"). Clear the override to return to the shipped
+classification. An override changes how *future* links classify an entitlement; it never clears a
+flag already set on an entitlement.
+
+<Info>
+  The privileged flag on an entitlement is **raised, never lowered**: unlinking a role or
+  disabling its vendor keeps the stored flag (shown as a dormant badge) so a data refresh can
+  never silently un-flag access.
+</Info>

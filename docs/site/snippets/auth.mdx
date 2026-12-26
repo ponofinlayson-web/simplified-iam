@@ -1,0 +1,17 @@
+{/* Reusable: role legend for a page that shows role-gated UI. Import as RolesLegend. */}
+export const RolesLegend = (
+  <Info title="Who can do this">
+    The table below is the server-side rule. The sidebar hides links a role cannot use, but
+    every API route enforces the same rule — a hidden link is never the only protection. See
+    [API access by role](/reference/rbac) for the full matrix.
+  </Info>
+);
+
+{/* Reusable: which role signs in for a walkthrough. */}
+export const SignInAs = ({ role }) => (
+  <Note>
+    Sign in as a user with the **{role}** role for this walkthrough. On a fresh install the
+    bootstrap account (`admin`) is an administrator; [create other users](/admin/users-and-roles)
+    to try the reviewer and auditor journeys.
+  </Note>
+);

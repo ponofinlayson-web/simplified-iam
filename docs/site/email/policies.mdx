@@ -1,0 +1,72 @@
+---
+title: Reminder and escalation policies
+description: Who receives each follow-up, what it says, when it repeats and when it escalates — seeded with strong defaults, overridable per campaign and per profile.
+icon: bell-ring
+---
+
+Every governance email is driven by a **notification policy**: *who* receives it, *what* it says
+(a template), *when* it is first sent and how it repeats, and *why* (the event and the reference it
+points to). Strong defaults are seeded on first boot.
+
+## The policies tab
+
+**Settings → Email → Configure → Reminders & escalation** (admin). One row per event with:
+
+- **Enabled**
+- **Repeat every** — a number and a unit (minutes, hours, days, weeks, months)
+- **Max repeats** — empty = until acted upon
+- **Escalate after** — a number of repeats; empty = never. Escalation mails the administrators.
+- A per-row **Reset**, and **Reset all to defaults**.
+
+<Frame caption="The Reminders & escalation tab">
+  <img src="/images/86-policies-tab.png" alt="Email modal policies tab with enabled, repeat, max repeats and escalate columns" />
+</Frame>
+
+## The events
+
+| Event | Default schedule | Stop / escalate | Sent to |
+|---|---|---|---|
+| Certification review pending | every 7 days | — / — | each reviewer with pending items |
+| Certification overdue | every 1 day, once the due date passed | — / after 1 | reviewer, then the administrators |
+| Remediation task open | every 3 days | — / after 3 | the task assignee (technician / owner / admins) |
+| Review reassigned | one-shot | 1 / — | the new assignee |
+| Remediation: removal detected by sync | one-shot | 1 / — | the assignee |
+| Remediation: access still present | one-shot | 1 / — | the assignee |
+| Self-approval override pending | every 2 days | 10 / after 3 | the administrators |
+| Access request approval pending | every 2 days | 10 / after 3 | the approvers |
+| Access request fulfilment pending | every 2 days | 10 / after 3 | the fulfilment route |
+
+Access-request outcomes (approved / rejected / cancelled / fulfilled) and *override decided* are
+one-off notices, not reminder-tracked.
+
+## How the schedule works
+
+The first occurrence is sent when the event happens — a campaign starts, a task opens, an item is
+reassigned. The scheduler then scans the open references every 30 seconds and, in every scan, for
+each open reference and recipient, sends the next occurrence only when the repeat interval has
+elapsed since the previous one and `max_repeats` has not been reached. `POST /api/notifications/scan`
+runs a scan on demand; it is idempotent within the interval. Month arithmetic is calendar-based
+(Jan 31 + 1 month = Feb 28/29), never 30 days.
+
+Acting on the item — deciding, completing the task, approving the override — closes the schedule
+for that reference and recipient, so no further reminder leaves.
+
+<Frame caption="The notification bell with unread items">
+  <img src="/images/94-notification-bell.png" alt="Top bar notification bell with unread count and items" />
+</Frame>
+
+`GET /api/notifications/states` shows every reminder state with its occurrence count, next due
+time and close time (an administrator can read it; `open=true` lists only the open ones).
+
+## Overrides
+
+- **Per campaign**: a campaign can carry its own `reminder_policy` (`repeat_every`,
+  `repeat_unit`, `max_repeats`, `escalate_after_repeats`, `enabled`) which overrides the global
+  row for that campaign only.
+- **Per profile**: an access profile can carry its own approval route; the request reminders use
+  the global policy.
+
+<Info>
+  Minutes are an allowed unit for demonstrations and tests; the defaults are in days because a
+  certification is not urgent on the minute.
+</Info>

@@ -1,0 +1,44 @@
+---
+title: Scheduler
+description: The background loop behind syncs, mail delivery and reminders — what runs, how often, and how to tell whether it is alive.
+icon: clock
+---
+
+One asyncio task, started with the app, runs a tick every 30 seconds. Nothing else in the app
+needs a cron.
+
+## What a tick does
+
+| Job | Cadence | What it does |
+|---|---|---|
+| **Sync due sources** | every tick | Sources with a sync interval whose next run is due are queued. |
+| **Pump the email outbox** | every tick (`pump_with_lock`) | Claims due `queued` rows and retries whose backoff has elapsed, and sends them. |
+| **Scan notification policies** | every tick | For each open reference and recipient, sends the next reminder occurrence when the interval has elapsed and `max_repeats` has not been reached. |
+| **Detect remediation outcomes** | after each sync of a source | Open and done tasks for that source are compared with the accounts just loaded. |
+
+<Info>
+  Because the scheduler pumps the outbox every 30 seconds, it can claim a queued message before
+  a manual `POST /api/email/pump` does. The row is delivered exactly once (compare-and-set
+  claim), so this is a race you lose, not a bug — poll Mailpit instead of asserting on the
+  first read.
+</Info>
+
+## Is it running?
+
+- **Sync runs** (Sources → source → Sync, or **Sync runs**) shows the last run per source with
+  its status, duration and counts. A source whose last run grows old has a scheduling problem,
+  not a connector problem.
+- The **email delivery log** timestamps show when the pump last claimed a row.
+- `GET /api/notifications/states` (`open=true`) shows the next due time of every open reminder;
+  if every next-due is in the past and nothing arrives, the scan is not running.
+
+<Frame caption="A source's Sync tab with run history">
+  <img src="/images/14-source-detail-sync.png" alt="Source detail Sync tab with run history and counts" />
+</Frame>
+
+## One pump per process
+
+`pump_with_lock` holds a process-wide `asyncio.Lock`, so one app process never runs two pumps at
+once. With several app instances sharing one database the lock does not reach across processes —
+what keeps a message single-delivery is the **compare-and-set claim** on the row itself: the first
+pump to flip `pending → sending` owns it, and every other pump sees the row is no longer claimable.

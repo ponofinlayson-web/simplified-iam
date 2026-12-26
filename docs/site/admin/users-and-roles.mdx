@@ -1,0 +1,63 @@
+---
+title: Users and roles
+description: Create a login, give it a role, link it to an identity so it can review and be reviewed, and reset a password without seeing it.
+icon: users
+---
+
+A **user** is a login. An **identity** is a person on a source. Linking the two is what lets a
+reviewer find their queue, a technician find their tasks, and an administrator be refused on
+their own access.
+
+## Users
+
+**Admin → Users** (admin only).
+
+<Columns cols={2}>
+  <Card title="Create" icon="plus">
+    Username, display name, email, **role** and an optional **linked identity** (search). The
+    initial password is typed twice and never shown again.
+  </Card>
+  <Card title="Edit / disable" icon="pencil">
+    Change the role or the linked identity; **Disable** keeps the row and blocks login.
+    **Reset password** sets a new one and forces a change at next login.
+  </Card>
+</Columns>
+
+<Frame caption="The Users page">
+  <img src="/images/58-settings.png" alt="Users and settings administration" />
+</Frame>
+
+## Roles
+
+| Role | What it can do |
+|---|---|
+| **admin** | Everything, including users, settings, catalog writes, overrides and audit verify. |
+| **auditor** | Read everything (including every access request and the audit trail), export CSVs, verify the audit chain — but no writes. |
+| **reviewer** | Review campaigns assigned to them; request access; read the catalog. |
+| **requester** | Request access for themselves (and others when on-behalf is allowed); read their own requests. |
+
+<Info>
+  The full matrix — every API operation against every role — is on the
+  [RBAC](/reference/rbac) page, generated from the routers' dependencies.
+</Info>
+
+## Linking a user to an identity
+
+The **linked identity** on a user is what the governance features read:
+
+- a **reviewer** with no linked identity cannot be chosen for a campaign;
+- a **reviewer's own items** are found by that link, and locked or reassigned to the manager;
+- a **technician** is an identity (Sources → source → Settings → Technician), not a login — but
+  mail goes to the linked login's address when there is one;
+- the **bell** and **My tasks / My Reviews / My requests** all resolve through it.
+
+## Passwords and lockout
+
+Passwords are stored as bcrypt hashes (cost 12); nobody can read one back. **Reset password** (admin)
+sets a new one and flags `must_change_password`, so the user changes it at next login. After
+**Max login attempts** failures (Settings → Authentication; default 5) the account is locked for
+the **lockout window** (default 15 minutes), and both counters reset on a successful login.
+
+<Warning title="A locked-out admin cannot unlock themselves">
+  Unlocking needs the window to pass or another administrator. Keep at least two admin logins.
+</Warning>

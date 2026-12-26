@@ -1,0 +1,49 @@
+---
+title: Identities
+description: The person behind the accounts — how correlation links accounts across sources to one identity, how profiles make a source authoritative, and where to read an identity's access and provenance.
+icon: fingerprint
+---
+
+An **identity** is one person. Each account on every source is linked to exactly one identity
+(or stays uncorrelated), and the identity carries the attributes your authoritative sources
+supply. Everything governance does — certify, request, remediate — is about identities.
+
+<Columns cols={3}>
+  <Card title="Correlation" icon="link" href="/identities/correlation">
+    Ordered rules link accounts to identities; first match wins; unmatched → worklist.
+  </Card>
+  <Card title="Identity profiles" icon="id-card" href="/identities/profiles">
+    Which source is authoritative, how attributes map, how the user signs in.
+  </Card>
+  <Card title="Accounts and entitlements" icon="key" href="/identities/accounts-entitlements">
+    Reading an identity's access by source, and the global entitlements list.
+  </Card>
+</Columns>
+
+## The Identities page
+
+**Identities** lists one row per person with identity, username, email, department, lifecycle
+state and account count; search and filters narrow it. Open one to see the detail page: header
+with lifecycle and attributes, **Accounts by source**, **Access** (entitlements and profiles) and
+the audit timeline.
+
+<Frame caption="The Identities list">
+  <img src="/images/15-identities.png" alt="Identities list with department and lifecycle filters" />
+</Frame>
+
+## Manager and precedence
+
+- The **Manager** column shows who the person reports to. A manager set by hand is **locked**
+  against the recompute until you unlock it.
+- **Precedence** (admin) orders the authoritative sources: the top source that has an identity
+  supplies *all* of its attributes. The modal previews the impact before you apply it.
+
+<Frame caption="The precedence modal with its live impact preview">
+  <img src="/images/80-precedence-modal.png" alt="Authoritative precedence modal" />
+</Frame>
+
+<Info>
+  Accounts that match no correlation rule are listed under **Sources → Uncorrelated Accounts**,
+  never silently dropped. Link one by hand from the account row or from the source's
+  Correlation tab.
+</Info>

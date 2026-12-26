@@ -1,0 +1,42 @@
+---
+title: Access model
+description: How Simplified-IAM describes access — entitlements on a source, access profiles that bundle them, catalog roles that classify them, and the privileged flag with its reason.
+icon: key
+---
+
+Access in Simplified-IAM is described in three layers, each answering a different question.
+
+<Steps>
+  <Step title="Entitlements — what exists">
+    A permission on a source: an AD group, an Entra app role, a value from a file column. Each
+    entitlement has a name, a type, a source and the accounts that hold it.
+  </Step>
+  <Step title="Access profiles — what is requested">
+    A named bundle of entitlements from **one source**, requestable and approvable as a unit.
+    Profiles are how a person asks for access and how an administrator records that they should
+    have it.
+  </Step>
+  <Step title="Catalog roles — what it means">
+    The vendor's own role that an entitlement corresponds to: *Global Reader*, *Owner*,
+    *admin*. Linking an entitlement to a role gives it a description and, when the role is
+    privileged, the **privileged** flag with a visible reason.
+  </Step>
+</Steps>
+
+<Columns cols={3}>
+  <Card title="Entitlements" icon="key" href="/identities/accounts-entitlements">
+    The list, the drawer, holders and the linked role.
+  </Card>
+  <Card title="Access profiles" icon="package" href="/role-catalog/access-profiles">
+    Create a profile, mark it requestable, assign or remove holders.
+  </Card>
+  <Card title="Role catalog" icon="book-marked" href="/role-catalog/overview">
+    Ten vendors, 250 roles, the privileged flag explained, vendor enablement.
+  </Card>
+  <Card title="Custom roles and overrides" icon="pencil" href="/role-catalog/custom-roles">
+    Define a role the vendor does not ship; override a shipped role for your tenant.
+  </Card>
+  <Card title="Linking and naming patterns" icon="link" href="/role-catalog/linking">
+    By catalog key or exact name automatically; by pattern as a suggestion; by hand.
+  </Card>
+</Columns>

@@ -1,0 +1,52 @@
+---
+title: Access profiles
+description: A named bundle of entitlements from one source that can be requested, approved and assigned as a unit — with its own approval route when the default is wrong.
+icon: package
+---
+
+An **access profile** bundles entitlements from **one source** into a named unit. It is what a
+person requests, what an approver approves, and what an administrator assigns by hand.
+
+## Create a profile
+
+**Access → Access Profiles → New profile** (admin).
+
+| Field | What it does |
+|---|---|
+| Name / description | Shown in pickers, requests and notifications. |
+| Source | Every entitlement in the profile must come from this source. |
+| Entitlements | Pick from the source's entitlements; the list shows holders per entitlement. |
+| **Requestable** | When off, the profile cannot be requested, only assigned by an administrator. |
+| Approval route | Optional ordered roles for this profile; falls back to the default approval route in Settings → Routing. |
+| *Other* identity | The person behind the `other` role in the route, when used. |
+
+<Frame caption="An access profile with its entitlements and holders">
+  <img src="/images/55-access-profile-holders.png" alt="Access profile drawer with bundled entitlements and current holders" />
+</Frame>
+
+## Assign and remove
+
+Open a profile to see its entitlements and current holders. **Assign** grants the whole bundle to
+an identity (search by name, username or email); **Remove** takes it away. Both are audited
+(`access_profile.assign` / `.unassign`).
+
+<Warning title="Assignment does not provision">
+  Recording that someone should hold a profile does **not** change the connected system. Granting
+  access is a [remediation (grant) task](/governance/remediation) for a technician, and the next
+  sync verifies it. Simplified-IAM never writes back to a source.
+</Warning>
+
+## Profiles in the catalog
+
+An access profile can be linked to a catalog role so the privileged flag and description carry
+over. The list shows the linked role and the effective privilege.
+
+<Frame caption="The access profile list with catalog roles and privileged badges">
+  <img src="/images/65-access-profile-catalog.png" alt="Access profiles list with linked catalog role and privileged badge" />
+</Frame>
+
+<Info>
+  A request for a **privileged** profile always needs a justification, even when
+  **Require justification** is off in Settings → Routing. See
+  [Access requests](/governance/access-requests).
+</Info>

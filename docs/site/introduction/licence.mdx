@@ -1,0 +1,57 @@
+---
+title: Licence and project
+description: Simplified-IAM is MIT-licensed open source. What that means for self-hosting, embedding and contributing.
+icon: scale
+---
+
+Simplified-IAM is free, open-source software under the **MIT licence**. You can self-host it,
+modify it, embed it in a commercial offering, and keep your changes private. The only
+obligations are to keep the copyright notice and the licence text with copies of the software.
+
+<Columns cols={2}>
+  <Card title="Self-host" icon="server" href="/getting-started/install">
+    Run the container on your own infrastructure. Your identities, accounts and access data never
+    leave your network; the only outbound connections are the ones you configure (LDAP, Graph,
+    SMTP, a Web API).
+  </Card>
+  <Card title="Contribute" icon="git-pull-request" href="/contributing/development">
+    Patches are welcome under the same licence. The contributing pages list the development
+    setup, the quality gates every change must pass, and the definition of done.
+  </Card>
+</Columns>
+
+## The licence text
+
+```text theme={null}
+MIT License
+
+Copyright (c) 2026 Simplified-IAM contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## What is *not* covered
+
+- The screenshots in this documentation show demo data (Contoso-style users and groups) that
+  ships with the project's test fixtures. They contain no real personal data.
+- Third-party product names (Microsoft Entra ID, Active Directory, Datadog, GitHub, Google,
+  Okta, Slack) are trademarks of their owners and are used only to identify the systems the
+  connectors read from.
+- The role-catalog data files (native role names and descriptions per vendor) are compiled from
+  public documentation and are shipped as editable JSON under the same MIT licence.

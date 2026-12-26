@@ -1,0 +1,46 @@
+---
+title: Reporting issues
+description: How to file a useful bug report or feature request — what to include, and what never to include.
+icon: message-square-warning
+---
+
+Issues live on GitHub: [https://github.com/ponofinlayson-web/simplified-iam/issues](https://github.com/ponofinlayson-web/simplified-iam/issues).
+
+## A bug report
+
+Include:
+
+- **What you did** — the page or the API call, with the request body when it is not obvious.
+- **What happened** — the error text verbatim, and the HTTP status when it was an API call.
+- **What you expected.**
+- **The version** — the app shows it in the footer and at `GET /api/health`.
+- **The deployment** — Docker Compose or dev server, `SIA_ENV`, the database (SQLite/Postgres),
+  and which overlays were up.
+- **The relevant log lines** — `docker compose logs app` around the moment it happened.
+
+A minimal reproduction — the smallest CSV, the shortest sequence of clicks — is worth more than
+a long description.
+
+## A feature request
+
+Say **who** needs it and **what they are trying to accomplish**, not only the feature name.
+Simplified-IAM is deliberately small; a request that fits the existing model (a source, an
+identity, a campaign, a request) is much more likely to be accepted than one that needs a new
+concept.
+
+## Security
+
+Do **not** open a public issue for a vulnerability. Use GitHub's private vulnerability
+reporting on the repository (**Security → Report a vulnerability**) so the detail stays private
+until a fix is released.
+
+## Never include
+
+- A password, an API key, a client secret, a session cookie, or `SIA_SECRET_KEY`.
+- A customer's real identities, entitlements or audit rows — redact or use the sample data.
+- An internal hostname you do not want public.
+
+<Info>
+  The default `admin/admin` of a fresh dev volume is documented and safe to mention; anything
+  else is not.
+</Info>

@@ -1,0 +1,57 @@
+---
+title: Auditor
+description: The auditor role — read everything, verify the audit chain, export the evidence.
+icon: eye
+---
+
+An auditor can see every list and detail page, the audit log and the reports, and can change
+nothing: every write is refused by the server. That makes the role safe to hand to compliance
+without training, and the audit log is the one place to start.
+
+## What to read first
+
+<Columns cols={3}>
+  <Card title="Verify the audit chain" icon="link" href="/admin/audit">
+    Recompute every hash from the first entry; a tampered row breaks the chain.
+  </Card>
+  <Card title="Export the log" icon="download" href="/admin/audit">
+    Filter by actor, action or entity, then export CSV for the evidence pack.
+  </Card>
+  <Card title="Read a campaign report" icon="file-text" href="/governance/completion-overrides">
+    Decisions with reasons, revoked items and overrides, as CSV.
+  </Card>
+</Columns>
+
+## The audit log
+
+Every write — a login, a sync, a decision, a role change, a settings change, an override —
+adds one entry with the actor, the action, the entity, the IP address, a JSON detail blob and
+the hash of the previous entry. Entries are append-only; the API has no update or delete for
+them.
+
+<Frame caption="The audit log with Verify chain and Export CSV">
+  <img src="/images/18-audit.png" alt="Audit log with hash-chained entries" />
+</Frame>
+
+**Verify chain** walks the whole log recomputing `sha256(prev_hash + canonical_entry)` and
+reports the number of entries checked. **Export CSV** writes the current filter as a file you
+can hand to an external auditor.
+
+<Frame caption="The verify banner after a successful check">
+  <img src="/images/56-audit-verify-banner.png" alt="Audit log with the verify-chain success banner" />
+</Frame>
+
+## Evidence for a certification
+
+1. Open the campaign and read the overview: total, pending, approved, revoked, completion,
+   reviewer and due date.
+2. Export the items: each row carries the decision, the reviewer, the reason and the time.
+3. Open **Approvals → Overrides** for the self-review overrides that were requested and who
+   decided them.
+4. Check the audit log for the campaign's start, every decision and the completion.
+
+<Info>
+  Auditors see the same pages as administrators but every mutation answers **403**. The
+  [API access by role](/reference/rbac) page is generated from the code and lists every
+  operation with the roles it accepts.
+</Info>

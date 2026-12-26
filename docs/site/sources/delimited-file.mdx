@@ -1,0 +1,65 @@
+---
+title: Delimited file source
+description: Connect a CSV, TSV or XLSX export as a source — upload, column auto-detection, mapping, multi-value entitlement columns.
+icon: file-spreadsheet
+---
+
+The delimited-file connector turns an HR export, an access report or any tabular file into a
+source. The file is uploaded into the app (stored in the database), parsed with the options you
+choose, and can be re-uploaded or synced on a schedule.
+
+## Create the source
+
+<Steps>
+  <Step title="Type">
+    **Sources → New source → Delimited file**.
+  </Step>
+  <Step title="Connection & file">
+    Name the source, pick the sync interval, then upload the file. Delimiter, encoding and the
+    header row are auto-detected; override them if the preview looks wrong. Set the
+    **multi-value separator** (`;` by default) — a cell like `admins;engineering` becomes two
+    entitlements. **Continue** stays disabled until the file has been analysed.
+  </Step>
+  <Step title="Schema & mapping">
+    Map file columns to account fields. **Native ID** is required (and must be unique per row).
+    Tick every column that carries entitlements. The preview shows the parsed rows.
+    <Frame caption="Step 3: mapping">
+      <img src="/images/08-wizard-step3-mapping.png" alt="Wizard step 3 with column mapping" />
+    </Frame>
+  </Step>
+  <Step title="Correlation">
+    Add ordered rules `account attribute ↔ identity attribute`. The first rule that matches links
+    the account to an identity; matching is case-insensitive by default. A source whose profile
+    is authoritative creates the identity when no match is found.
+  </Step>
+  <Step title="Review & test">
+    Confirm the summary, **Test configuration** (it reports the parsed row count), set the
+    deletion guard, **Create source**. The first sync starts immediately.
+  </Step>
+</Steps>
+
+<Frame caption="Step 2: connection and file">
+  <img src="/images/07-wizard-step2-connection.png" alt="Wizard step 2 with file upload and separator options" />
+</Frame>
+
+## What becomes what
+
+| In the file | In Simplified-IAM |
+|---|---|
+| One row | One **account** on the source |
+| The native-ID column | `native_id` (unique per row) |
+| Login / email / display name columns | The account's attributes |
+| Each entitlement column, split on the separator | One **entitlement** per distinct value, with holders |
+| The `manager` column (if mapped) | The identity's manager when the source is authoritative |
+
+## Re-syncing
+
+A file source syncs when you **Sync now**, when you re-upload a file on the source page, or on
+its interval if the scheduler is enabled. Rows absent from the new file mark the account
+**inactive** — nothing is deleted automatically, and the [deletion guard](/sources/test-and-sync)
+aborts the run if too many disappear.
+
+<Info>
+  The repository ships `sample-data/employees.csv` (45 rows) for a first source. The
+  [quickstart](/getting-started/quickstart) walks through it.
+</Info>

@@ -1,0 +1,32 @@
+---
+title: Definition of done
+description: What "done" means for a phase or a pull request — tests green, build green, the stack healthy, acceptance items confirmed with evidence, and a changelog entry.
+icon: clipboard-check
+---
+
+A phase or pull request is done when **all** of the following are true, with real output pasted
+into the summary — never a claim without the command that proves it.
+
+1. **Tests.** `cd backend && uv run pytest` — all green, output pasted.
+2. **Lint and format.** `uv run ruff check . ../scripts` and `uv run ruff format --check . ../scripts`
+   — both clean.
+3. **Build.** `cd frontend && npm run build` — green, output pasted.
+4. **Stack.** `docker compose up -d --build` — healthy; login and the core pages reachable.
+5. **Acceptance.** Every item in the brief's acceptance list confirmed individually, saying *how*:
+   the command that was run or the screenshot that was taken.
+6. **Documentation.** `CHANGELOG.md` updated under `[Unreleased]`; `README.md` current; the
+   generated reference pages regenerated when a setting, a router or a screenshot changed.
+7. **Working tree.** `git status` clean; the log shows the work in logical commits.
+
+## Commit hygiene
+
+- Commit in logical chunks with clear messages; one feature or one fix per commit.
+- When a commit references a new field on a dataclass or a model, commit that change in the
+  **same** commit — a half-committed reference leaves `HEAD` broken.
+- Do not commit `node_modules/`, `.env`, build output, or large binaries.
+
+## For a documentation change
+
+- `mint break` (or the current equivalent) reports zero broken links.
+- Every screenshot used has a caption that matches the picture — one you have viewed.
+- The site checker passes: every page 200, every image loaded, internal documents 404.

@@ -1,0 +1,61 @@
+---
+title: First boot
+description: The first sign-in — the bootstrap admin, the forced password change, the one-time Setup screen, and the empty dashboard.
+icon: log-in
+---
+
+The first person to reach a fresh instance is an administrator. How that account comes to exist
+depends on two environment variables, and the choice matters for whether you see the one-time
+**Setup** screen.
+
+<Tabs>
+  <Tab title="Development default">
+    With `SIA_ENV=dev` and **no** `SIA_BOOTSTRAP_ADMIN_PASSWORD`, the app creates `admin` /
+    `admin` on first boot and flags the password for change. The first login opens the
+    forced-change screen before anything else.
+
+    <Frame caption="The forced password change">
+      <img src="/images/02-forced-password-change.png" alt="Forced password change screen" />
+    </Frame>
+
+    <Warning>
+      Only the built-in default is flagged. If you set `SIA_BOOTSTRAP_ADMIN_PASSWORD`, that
+      password is honoured as-is — convenient on a demo box, wrong in production.
+    </Warning>
+  </Tab>
+  <Tab title="Setup screen">
+    Leave `SIA_BOOTSTRAP_ADMIN_PASSWORD` empty in any environment: the app answers
+    `GET /api/setup/status` with `needs_setup: true`, and `/setup` is available exactly once,
+    while no user exists. Create the administrator there. The screen disappears afterwards.
+
+    ```bash
+    curl -s http://localhost:8095/api/setup/status
+    ```
+  </Tab>
+  <Tab title="Bootstrap from the environment">
+    Set `SIA_BOOTSTRAP_ADMIN_USERNAME` and `SIA_BOOTSTRAP_ADMIN_PASSWORD` before the first
+    start. The account is created at boot, never flagged for change, and the setup screen never
+    appears. This is the production path — put the password in your secret manager, not in the
+    compose file.
+  </Tab>
+</Tabs>
+
+## After the first login
+
+The dashboard is empty until a source syncs. From here the administrator's path is:
+
+<Columns cols={3}>
+  <Card title="Create a source" icon="database" href="/sources">
+    The five-step wizard, ending with **Test configuration**.
+  </Card>
+  <Card title="Run the first sync" icon="refresh-cw" href="/sources/test-and-sync">
+    Accounts, groups, correlation — and the uncorrelated list.
+  </Card>
+  <Card title="Start a campaign" icon="clipboard-check" href="/governance/campaigns">
+    Certify what the first sync found.
+  </Card>
+</Columns>
+
+<Frame caption="The dashboard on a fresh install">
+  <img src="/images/03-dashboard.png" alt="Dashboard with empty KPI cards and an empty sync chart" />
+</Frame>

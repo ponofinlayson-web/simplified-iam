@@ -1,0 +1,101 @@
+---
+title: LDAP / Active Directory source
+description: Connect a directory with a read-only service account over StartTLS or LDAPS; aggregate users as accounts and groups as entitlements; let users sign in with their directory password.
+icon: network
+---
+
+Simplified-IAM reads the directory with a **read-only service account** and never writes to it.
+Users become accounts; group memberships become entitlements. The same connection can also
+authenticate users by **pass-through authentication** (PTA).
+
+## Encryption first
+
+Pick the encryption before anything else:
+
+| Mode | Port | What happens |
+|---|---|---|
+| **None (plain)** | 389 | Everything, including the bind password, in clear. **Refused in production** unless `SIA_LDAP_ALLOW_PLAINTEXT=true`. |
+| **StartTLS** | 389 | The connection is upgraded with TLS before any credential is sent. |
+| **LDAPS** | 636 | TLS from the first byte. |
+
+For an internal CA paste the PEM (or point at the file). **Verify certificate** is on by default;
+turning it off shows a warning that is also written to the test result and the audit details.
+
+<Frame caption="The LDAP wizard with StartTLS selected">
+  <img src="/images/22-ldap-wizard-starttls.png" alt="LDAP wizard connection step with StartTLS selected" />
+</Frame>
+
+## The wizard
+
+<Steps>
+  <Step title="Connection">
+    Host, port, encryption, **service account DN** and **bind password** (required; anonymous
+    binds are never sent), the **base DN** to search under, the scope and the search filter.
+    *Directory flavour* switches the default filter: Active Directory uses
+    `(&(objectClass=person)(objectCategory=person))`, other directories `(objectClass=person)`.
+  </Step>
+  <Step title="Certificate">
+    PEM for a private CA. Leave verification on.
+  </Step>
+  <Step title="Accounts & entitlements">
+    The attribute that holds the login (`sAMAccountName` for AD, `uid` for OpenLDAP), the
+    membership attribute (`memberOf`), and optionally a **group base DN** so groups with no
+    members are still listed as entitlements. The service account itself is excluded from
+    aggregation.
+    <Frame caption="LDAP wizard: accounts and entitlements">
+      <img src="/images/23-ldap-wizard-accounts.png" alt="LDAP wizard accounts step" />
+    </Frame>
+  </Step>
+  <Step title="Correlation">
+    Usually *login equals identity username* or *email equals identity email*, ordered.
+  </Step>
+  <Step title="Review & test">
+    **Test configuration** binds with the service account and runs a one-entry search.
+    **Create source** starts the first sync.
+  </Step>
+</Steps>
+
+<Frame caption="The source overview after a sync">
+  <img src="/images/26-ldap-source-detail-overview.png" alt="LDAPS source overview with URL, bind DN and base DN" />
+</Frame>
+
+## Pass-through authentication
+
+With a directory source in place, an identity profile can let users sign in with their
+directory password. The app resolves the user's DN with the service account, then binds **as
+the user**. A wrong password gives the same generic error as an unknown user; the usual lockout
+applies.
+
+1. **Identities → Identity Profiles → New** (or edit one). Set **Auth mode** to *Directory* and
+   pick the LDAP source as the **auth source**.
+2. Optionally override the **username attribute** (defaults to the source's account attribute).
+3. On the first successful directory login the app creates its own user row with role
+   `SIA_PTA_DEFAULT_ROLE` (`reviewer`). Set `SIA_PTA_AUTO_PROVISION=false` to require an
+   existing user instead.
+
+<Frame caption="Identity profile with directory authentication">
+  <img src="/images/29-identity-profile-auth.png" alt="Identity profile edit with auth mode directory" />
+</Frame>
+
+<Warning title="The bootstrap admin always signs in locally">
+  Even when every profile uses the directory, the built-in `admin` account authenticates against
+  the app's own database — a misconfigured directory can never lock you out.
+</Warning>
+
+## Try it with the demo directory
+
+```bash
+docker compose --profile directory up -d --build   # glauth: LDAP on 13890, LDAPS on 1636
+./scripts/live_ldap_smoke.sh                       # plain + LDAPS sync, then a PTA login as jdoe
+```
+
+In the wizard, from inside the compose network: host `directory`, base DN
+`dc=corp,dc=example,dc=com`, filter `(objectClass=posixAccount)` (glauth is POSIX-flavoured —
+neither the AD nor the generic `person` default matches), account attribute `uid`, membership
+attribute `memberOf`, and for LDAPS the CA at `deploy/glauth/directory-ca.pem`. Service account
+`cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe`, `asmith`, … with
+password `jdoepass`.
+
+<Frame caption="The reviewer dashboard after a pass-through login as jdoe">
+  <img src="/images/30-pta-login-jdoe-dashboard.png" alt="Reviewer dashboard after directory login" />
+</Frame>

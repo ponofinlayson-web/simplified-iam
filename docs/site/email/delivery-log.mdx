@@ -1,0 +1,41 @@
+---
+title: The delivery log
+description: Every notification is a durable outbox row — queued, sent, skipped or failed — with a detail drawer, redacted context and resend.
+icon: list
+---
+
+Every notification is a row in `email_messages`, pumped by the scheduler with exponential backoff
+(`1, 5, 15, 60, 240` minutes; `failed` after 6 attempts). A compare-and-set claim means two
+workers never send the same row.
+
+## The log
+
+**Settings → Email → Delivery log** lists every message: recipient, subject, event, status, the
+attempt count and the timestamps. Filters narrow by status, event and recipient. Open a row with
+**View** to see the detail drawer: a sandboxed HTML preview, the plain-text alternative, the
+redacted context (no secrets) and the error, if any.
+
+<Frame caption="The delivery log">
+  <img src="/images/76-email-delivery-log.png" alt="Email delivery log with status filters and message rows" />
+</Frame>
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| `queued` | Waiting for the next pump (every 30 s) or a retry whose backoff has elapsed. |
+| `sent` | The relay accepted it; the Message-ID is recorded. |
+| `skipped` | Not sent on purpose — the dev sink, a dedupe key already delivered, or a recipient without an address. The skip reason is on the row. |
+| `failed` | Six attempts failed; the last error is on the row. |
+
+## Resend
+
+A failed (or skipped) row can be **resent** from the drawer: it is re-queued with the attempt
+count reset. A row that was already delivered cannot be resent — the outbox is exactly-once per
+dedupe key.
+
+<Info>
+  A **dedupe key** prevents the same logical message from being sent twice — the launch mail of
+  a campaign, for instance, is keyed on the campaign instance. With SQLite reusing numeric ids
+  after a delete, the key is built from the instance (`created_at`), not the id.
+</Info>

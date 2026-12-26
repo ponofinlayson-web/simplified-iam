@@ -1,0 +1,48 @@
+---
+title: Refreshing the catalog
+description: Reload the shipped role data, add a vendor by adding a JSON file, and retire roles without ever deleting a link or a custom role.
+icon: refresh-cw
+---
+
+The catalog data lives in `backend/app/data/role_catalog/` — one JSON file per vendor plus
+`sensitive-actions.json`. The loader discovers every `*.json` file, so **adding a vendor is adding
+a file** (set `enabled_by_default` to `false` for a vendor that should ship disabled). The schema,
+per-vendor source URLs with review dates, the licence rule and the full procedure are in that
+directory's `README.md`.
+
+## Reload after a data change
+
+1. Edit the JSON (or run the Entra builder, below), bump `reviewed_at`.
+2. `cd backend && uv run pytest tests/test_role_catalog.py`.
+3. **Reload catalog** on the catalog admin panel (or `POST /api/catalog/reload`) and read the
+   diff: `created / updated / retired / unchanged`.
+
+<Frame caption="The catalog admin panel with Reload catalog and Auto-link">
+  <img src="/images/60b-catalog-rules.png" alt="Catalog admin panel with the sensitive-action rule and reload control" />
+</Frame>
+
+A refresh never deletes a role that is linked; missing roles are marked *retired*. It never
+touches a tenant's enabled/disabled choice or a custom role, and it keeps upserting the shipped
+data of disabled vendors too, so enabling one is instant and its data stays current.
+
+## Updating the Entra roles
+
+Microsoft publishes its role permissions in a reference page; the builder turns it into the data
+file:
+
+```bash
+python3 scripts/build_entra_catalog.py /tmp/permissions-reference.html
+```
+
+The script writes `privileged: null`; the loader computes the flag from the rule set.
+
+## Other vendors
+
+Edit the JSON by hand from the vendor's documentation page and bump `reviewed_at`. Verbatim text
+is used only where CC BY 4.0 permits; otherwise a summary with the source link.
+
+## Export
+
+**Export CSV** downloads the effective view — vendor, product, role, key, origin, category, tier,
+privileged, effective privileged, basis, detail, default, retired, source URL. Admins and
+auditors; disabled vendors are excluded.

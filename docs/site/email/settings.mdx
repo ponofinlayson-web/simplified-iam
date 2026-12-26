@@ -1,0 +1,114 @@
+---
+title: SMTP settings
+description: Configure any SMTP relay in one modal — presets that pre-fill, STARTTLS or implicit TLS, password or OAuth2, a private CA, test connection and a test message.
+icon: server
+---
+
+**Settings → Email → Configure** opens one modal. A provider preset **pre-fills only**; nothing is
+locked and every field stays editable.
+
+## The modal
+
+<Steps>
+  <Step title="Provider">
+    Pick a preset. The note under the list explains the vendor's requirement with a link to its
+    current documentation.
+    <Frame caption="The provider presets">
+      <img src="/images/71-email-modal-presets.png" alt="Email modal with the provider preset list" />
+    </Frame>
+  </Step>
+  <Step title="Connection">
+    Host, port, connection security (**None**, **STARTTLS** or **implicit TLS**), authentication
+    (**None**, **username + password** or **OAuth2 client credentials**). The password is
+    **write-only**: the modal shows a "set" state, never the value.
+    <Frame caption="Connection with STARTTLS and password auth">
+      <img src="/images/72-email-modal-m365.png" alt="Email modal connection tab pre-filled for Microsoft 365" />
+    </Frame>
+  </Step>
+  <Step title="From / reply-to">
+    The address every notification is sent from and where replies go.
+  </Step>
+  <Step title="Advanced (collapsed)">
+    TLS verification with a visible warning, an optional CA certificate (PEM), the HELO hostname,
+    the timeout, extra headers and the **development sink** (queue without sending, marked
+    `skipped` in the log).
+    <Frame caption="Advanced: TLS, CA, HELO, timeout and the dev sink">
+      <img src="/images/73-email-modal-advanced.png" alt="Email modal advanced tab" />
+    </Frame>
+  </Step>
+  <Step title="Test and save">
+    **Test connection** runs step by step — DNS, connect, TLS/STARTTLS, authentication, close —
+    without sending anything. **Send test email** asks for a recipient, shows the Message-ID and
+    links to the delivery log. Then **Save**.
+    <Frame caption="A successful step-by-step test">
+      <img src="/images/75-email-test-connection.png" alt="Email test connection result with every step green" />
+    </Frame>
+  </Step>
+</Steps>
+
+<Frame caption="OAuth2 client credentials for Microsoft 365">
+  <img src="/images/74-email-modal-oauth.png" alt="Email modal with OAuth2 client credentials selected" />
+</Frame>
+
+## Presets
+
+| Provider | Host | Port | Security | Authentication |
+|---|---|---|---|---|
+| Microsoft 365 / Exchange Online | `smtp.office365.com` | 587 | STARTTLS | password or OAuth2 client |
+| Gmail | `smtp.gmail.com` | 587 | STARTTLS | password (app password) |
+| Google Workspace SMTP relay | `smtp-relay.gmail.com` | 587 | STARTTLS | none or password |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | 587 (or 465) | STARTTLS (or SSL) | password |
+| SendGrid | `smtp.sendgrid.net` | 587 | STARTTLS | password (`apikey` / API key) |
+| Mailgun | `smtp.mailgun.org` | 587 | STARTTLS | password |
+| Postmark | `smtp.postmarkapp.com` | 587 | STARTTLS | password |
+| Brevo | `smtp-relay.brevo.com` | 587 | STARTTLS | password |
+| Zoho Mail | `smtp.zoho.com` (.eu / .in) | 465 | SSL | password |
+| Yahoo / AOL | `smtp.mail.yahoo.com` | 465 | SSL | password (app password) |
+| Self-hosted relay (Postfix, Exchange, LAN) | your relay | 25 / 587 / 465 | none / STARTTLS / SSL | none or password |
+| Local development (Mailpit) | `mailpit` | 1025 | none | none |
+
+Internal relay names and private IP addresses are allowed by design — a self-hosted IAM is
+expected to talk to `mail.internal.corp`.
+
+## OAuth2 for Microsoft 365
+
+Microsoft is retiring basic authentication for SMTP, so a tenant that blocks it needs OAuth2. In
+**Entra ID → App registrations**, register an application and add an **application permission**
+for `smtp.send` under **Office 365 Exchange Online** (`https://outlook.office365.com/.default`),
+then grant admin consent. Create a **client secret** and note the **directory (tenant) ID** and
+the **application (client) ID**. In the modal pick the **Microsoft 365** preset, set
+**Authentication** to **OAuth2 client credentials**, and enter the three values. The token URL
+defaults to `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token` and the scope to
+`https://outlook.office365.com/.default`; change them only for a national cloud.
+
+## Environment mode
+
+The configuration can also come from `SIA_SMTP_HOST`, `SIA_SMTP_PORT`, `SIA_SMTP_SECURITY`,
+`SIA_SMTP_AUTH`, `SIA_SMTP_USERNAME`, `SIA_SMTP_PASSWORD`, `SIA_SMTP_FROM_EMAIL`,
+`SIA_SMTP_FROM_NAME`, `SIA_SMTP_VERIFY_TLS` and `SIA_SMTP_CA_PEM_FILE`. In that mode the modal is
+read-only with the note "Configured by the environment; change the deployment to edit", but
+**Test connection** and **Send test email** still work. Saving in the UI creates the database row
+and takes over. **Advanced → Reset to environment** (or `DELETE /api/email/settings`) deletes
+the row and hands control back.
+
+## A private CA
+
+A relay on the LAN usually presents a certificate signed by your own CA. Turn TLS verification
+**off** only as a last resort — the modal warns and asks for confirmation — and prefer pasting
+the CA certificate (PEM) into **Advanced → CA certificate**: verification then succeeds without
+disabling the check.
+
+## Try it with Mailpit
+
+```bash
+docker compose -f docker-compose.yml -f compose.mailpit.yml up -d --build
+```
+
+Mailpit listens on `mailpit:1025` (SMTP) and `mailpit:8025` (UI/API) inside the compose network
+only. Pick the **Local development (Mailpit)** preset and **Send test email**; the message appears
+in Mailpit's UI. The scheduler pumps the outbox every 30 seconds, so a message can be claimed
+before your own pump call — poll for it rather than asserting on the first read.
+
+<Frame caption="A campaign launch mail in the delivery log">
+  <img src="/images/77-email-campaign-mail.png" alt="Email delivery log with a campaign launch message" />
+</Frame>

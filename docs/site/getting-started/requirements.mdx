@@ -1,0 +1,41 @@
+---
+title: Requirements
+description: What Simplified-IAM needs to run — container runtime, ports, database, outbound access — and what it does not need.
+icon: list-checks
+---
+
+## Runtime
+
+| Need | Minimum | Notes |
+|---|---|---|
+| Container runtime | Docker 24 + Compose v2 | The image bundles the API, the built SPA and a virtualenv. |
+| Architecture | `linux/amd64` or `linux/arm64` | Multi-stage Dockerfile; no native extensions beyond what wheels provide. |
+| Memory | 512 MB | SQLite and the scheduler run in-process. |
+| Disk | 1 GB + data | Uploaded source files are stored in the database. |
+| Port | one (default `8095`) | Publish it behind a reverse proxy for TLS. |
+
+## Without Docker
+
+| Component | Version | Used for |
+|---|---|---|
+| Python | 3.12+ | The FastAPI backend; `uv sync` creates `backend/.venv`. |
+| [uv](https://docs.astral.sh/uv/) | any recent | Dependency sync and running tools. |
+| Node.js | 20+ | Building the React frontend (`npm run build`). |
+| SQLite | bundled | Default database; Postgres 15+ optional (`--profile postgres`). |
+
+## Network
+
+- **Inbound**: one HTTP port for users. TLS terminates on your reverse proxy; the app sets
+  `Secure` on the session cookie when it sees `https`.
+- **Outbound**: whatever your sources and mail need — LDAP 389/636 to the directory, HTTPS 443
+  to Microsoft Graph or a Web API, SMTP 25/465/587 to your relay. Nothing phones home; there is
+  no telemetry.
+- **Private addresses** are refused for user-supplied URLs by default (SSRF guard). On a LAN
+  deployment where sources live on private IPs, set `SIA_ALLOW_PRIVATE_URLS=true` knowingly —
+  see [Security](/admin/security).
+
+## What you do not need
+
+- No external database server, message queue or object storage.
+- No internet access once the image is pulled.
+- No SailPoint, Okta or other IAM product; Simplified-IAM is stand-alone.

@@ -1,0 +1,122 @@
+---
+title: Changelog
+description: What changed in each release of Simplified-IAM, condensed from CHANGELOG.md, newest first.
+icon: history
+---
+
+The full, unedited log lives in [`CHANGELOG.md`](https://github.com/ponofinlayson-web/simplified-iam/blob/main/CHANGELOG.md).
+This page condenses it; dates are ISO, versions follow semver.
+
+## Unreleased
+
+### Documentation site (Mintlify) and continuous integration
+
+- A public documentation site under `docs/site/` (Mintlify): introduction, role-based entry
+  points, getting started, every connector, identities, governance, the role catalog, email,
+  administration, generated reference pages and a contributing guide — 106 screenshots captioned
+  from the walkthrough scripts that produced them.
+- `scripts/gen_docs_reference.py` emits the environment-variable page, the screenshot index,
+  the RBAC matrix and `openapi.json` from the code; `backend/tests/test_docs_reference.py`
+  fails CI when they drift.
+- `scripts/check_docs_site.py` crawls the running site: every page 200, every image loaded,
+  internal documents 404, full-page screenshots for review.
+- `.github/workflows/ci.yml`: `backend`, `frontend` and `docs` jobs on push to `main` and on
+  pull requests.
+
+### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
+
+- Five more vendors in the shipped role catalog — Atlassian cloud administration (6 roles),
+  GitLab (8), Datadog (4), Zendesk Support (6) and AWS IAM job functions (11) — 250 roles in
+  all, each from the vendor's official documentation.
+- Per-vendor enablement: admins enable a vendor from **Available vendors** and can disable any
+  again; a disabled vendor is excluded from every active surface, nothing is deleted, and
+  privileged inheritance is computed at read time (`effective_privileged`, amber **dormant**
+  badge).
+- Custom roles inside an enabled vendor with the same explainable privileged flag; violet
+  **Custom** badge, **Edit** / **Delete**; the loader never overwrites them.
+- Tier labels **Tier 0 · owner / Tier 1 · admin / Tier 2 · member**; in-app confirmations for
+  the vendor toggles and the custom-role delete.
+
+## 0.8.1 — 2026-12-25
+
+Host-verification fixes for 0.8.0.
+
+- Identity attributes from multi-valued directory attributes are one clean scalar (the list
+  repr `['jdoe@corp.example.com']` no longer lands on an identity or in a correlation key).
+- `{recipient_name}` renders per recipient in every occurrence, including the first.
+- Notification policies are listed by their readable names (no raw `remediation_*` keys).
+
+## 0.8.0 — 2026-12-25
+
+Phase H run 1 — Governance.
+
+- **Authoritative precedence** for identity attributes: a strict, ordered list of sources, top
+  wins, with a provenance card per identity and a manager lock against sync.
+- **Routing of revokes**: every revoke opens a remediation task walked down
+  `technician → source owner → administrator`, with per-source technician/owner, a default
+  technician and `Max open per identity`.
+- **Reviewer independence**: self-review items are auto-reassigned to the manager or locked; an
+  override needs a reason and the approval of a *different* administrator.
+- **Notification policies** with strong seeded defaults, reminder states, a scheduler scan
+  every 30 seconds, and a delivery log.
+
+## 0.7.0 — 2026-12-25
+
+Phase G — Email.
+
+- SMTP in one modal: provider presets, STARTTLS / implicit TLS, password or OAuth2 client
+  credentials, a private CA, the dev sink, test connection and a test message.
+- Message templates with a live preview, placeholders and a text alternative.
+- The delivery log: queued / sent / skipped / failed, redacted context, resend.
+- Mailpit overlay for local testing.
+
+## 0.6.0 — 2026-12-25
+
+Phase F / F2 — Role catalog.
+
+- The shipped catalog: Entra ID, Google Workspace, Okta, GitHub, Slack — 215 roles, each from
+  the vendor's documentation, with the explainable privileged flag (rule / vendor / curated).
+- The catalog linker: catalog key, exact name, naming-pattern suggestions that are never
+  auto-linked; manual link and unlink.
+- Vendor enablement and custom roles (F2).
+
+## 0.5.0 — 2026-12-24
+
+Phase E — Certification campaigns.
+
+- Campaigns with scope, estimate, generate, start, complete, cancel, reopen; one item per
+  (identity, entitlement); a CSV report per campaign.
+- My Reviews with the decision dialog; reassign with a reason; the notification bell.
+
+## 0.4.0 — 2026-12-24
+
+Phase D — Web API connector.
+
+- A generic Web API connector: `api_key` header or `oauth2_client_credentials`, extra static
+  headers, record path, `limit_offset` or `cursor` paging; secrets encrypted at rest.
+- The wizard's five steps with a live preview; **Test configuration** reports the row count so a
+  truncating configuration is caught before save.
+
+## 0.3.0 — 2026-12-24
+
+Phase C — Entra ID, OIDC login and LDAP PTA.
+
+- Microsoft Entra ID connector (Graph, client credentials) and **Sign in with Microsoft**
+  (OIDC).
+- LDAP pass-through authentication; auto-provisioning on first login.
+- The SSRF guard (`app/core/net.py`) on every user-supplied URL.
+
+## 0.2.0 — 2026-12-24
+
+Phase B — LDAP / Active Directory.
+
+- The LDAP connector: filter, `account_attr`, StartTLS and implicit LDAPS, a service account;
+  the glauth demo directory (`--profile directory`) proving LDAPS on 1636.
+
+## 0.1.0 — 2026-12-23
+
+Phase A — Foundation.
+
+- FastAPI + SQLAlchemy async, Alembic migrations, React 18 + Vite + Tailwind SPA.
+- Local login with bcrypt and lockout; httpOnly session cookie; RBAC; hash-chained audit.
+- The delimited-file connector, correlation to identities, the first certification campaign.

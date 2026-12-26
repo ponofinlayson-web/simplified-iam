@@ -1,0 +1,88 @@
+---
+title: Administrator
+description: The admin role — first-day tasks in order, and where each administration screen lives.
+icon: shield
+---
+
+The administrator owns the instance: who may sign in, which systems are connected, how access
+is certified, and what the audit trail says. This page is the task-first map of everything an
+admin does, in the order a new instance needs it.
+
+## Your first day
+
+<Steps>
+  <Step title="Sign in and set a password">
+    Open the instance, sign in with the bootstrap account, change the forced password. The
+    dashboard is empty until a source syncs.
+    <Frame caption="The dashboard on a fresh install">
+      <img src="/images/03-dashboard.png" alt="Empty dashboard with KPI cards" />
+    </Frame>
+  </Step>
+  <Step title="Create a source">
+    **Sources → New source**. Pick the type, enter the connection details, map the columns,
+    write correlation rules, then **Test configuration** before you save. Every connector ends
+    with the same five steps.
+    <Frame caption="Step 5 of the wizard: review and test">
+      <img src="/images/10-wizard-step5-review.png" alt="Wizard review step with Test configuration" />
+    </Frame>
+    [Sources and connectors](/sources) has one page per connector type.
+  </Step>
+  <Step title="Run the first sync">
+    **Sources → (source) → Sync → Sync now**. The run reads accounts and groups, applies the
+    deletion guard, correlates accounts to identities and records what it saw. The
+    **Uncorrelated Accounts** page lists what did not match.
+  </Step>
+  <Step title="Create identity profiles (if you have directories)">
+    **Identities → Identity Profiles → New**. A profile says which source is authoritative for
+    an identity's attributes and how that identity authenticates (local, directory pass-through,
+    or Microsoft single sign-on).
+    <Frame caption="Identity profiles">
+      <img src="/images/28-identity-profiles.png" alt="Identity profiles list" />
+    </Frame>
+    [Identity profiles](/identities/profiles).
+  </Step>
+  <Step title="Set the authoritative order">
+    **Identities → Precedence**: drag the sources into the order that decides which one wins
+    an attribute. The modal previews the impact before you save.
+    <Frame caption="Precedence modal with impact preview">
+      <img src="/images/80-precedence-modal.png" alt="Authoritative precedence modal" />
+    </Frame>
+  </Step>
+  <Step title="Create users">
+    **Users**: create the reviewers and auditors who will use the instance, each with a role.
+    [Users and roles](/admin/users-and-roles).
+  </Step>
+  <Step title="Configure email (optional but recommended)">
+    **Settings → Email → Configure**: pick a preset, enter the relay, **Test connection**, send
+    a test message. Campaign launches, review reminders and request updates are mailed from
+    here. [Email settings](/email/settings).
+  </Step>
+  <Step title="Turn on the scheduler">
+    **Settings → Aggregation**: enable the background scheduler so sources sync on their
+    schedule and the mail outbox is pumped every 30 seconds.
+  </Step>
+  <Step title="Start a certification campaign">
+    **Campaigns → New campaign**: scope it to sources or profiles, generate review items, start
+    it, and watch the completion screen. [Campaigns](/governance/campaigns).
+  </Step>
+</Steps>
+
+## Administration screens
+
+| Screen | Path | What you do there |
+|---|---|---|
+| Users | `/users` | Create, edit role, reset password, deactivate |
+| Sources | `/sources` | Create, edit, test, sync, deactivate or delete |
+| Settings | `/settings` | General, authentication, SSO, aggregation, email, routing, policies |
+| Audit log | `/audit` | Filter, verify the chain, export CSV |
+| Remediation (all tasks) | `/remediation` | Reassign, mark done, read the route used |
+| Access Requests (all) | `/requests` | KPI chips, filters, the full requests table |
+| Role catalog | `/catalog` | Enable vendors, add custom roles, link entitlements |
+| Precedence | Identities → Precedence | Reorder authoritative sources |
+| Manager lock | Identity → Manager | Search and set, locked against sync |
+
+## Where decisions are recorded
+
+Every write lands in the audit log with the actor, the action, the entity, the IP and the
+previous hash. **Verify chain** recomputes the hashes end to end; **Export CSV** produces the
+evidence file. See [Audit log](/admin/audit).

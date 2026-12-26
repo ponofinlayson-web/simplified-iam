@@ -1,0 +1,52 @@
+---
+title: Roles overview
+description: The three roles in Simplified-IAM — admin, auditor, reviewer — what each one is for, and the pages each role starts from.
+icon: users
+---
+
+Every user has exactly one role. The role decides what the sidebar shows and what the API
+accepts; the server enforces it on every route, so a hidden link is never the only protection.
+
+| Role | Meant for | Sees | Cannot |
+|---|---|---|---|
+| **admin** | The identity administrator who owns the instance | Everything | — |
+| **auditor** | Compliance and internal audit | Every list and detail page, the audit log, reports | Change anything (every write is refused) |
+| **reviewer** | Managers and application owners who certify access, request access for others, or work remediation tasks | Dashboard, own identities, campaigns assigned to them, My Reviews, My Requests, Approvals, My Tasks | Administer sources, users or settings |
+
+<Columns cols={3}>
+  <Card title="Administrator" icon="shield" href="/roles/administrator">
+    Set up the instance, connect sources, run the first sync, manage users, read the audit log.
+  </Card>
+  <Card title="Reviewer / approver" icon="clipboard-check" href="/roles/reviewer-approver">
+    Review a certification, request access, approve a request, work a remediation task.
+  </Card>
+  <Card title="Auditor" icon="eye" href="/roles/auditor">
+    Read everything, verify the audit chain, export evidence.
+  </Card>
+</Columns>
+
+<Columns cols={2}>
+  <Card title="Requester" icon="hand" href="/roles/requester">
+    Ask for an access profile for yourself or someone else, follow it, comment on it.
+  </Card>
+  <Card title="Full API matrix" icon="lock" href="/reference/rbac">
+    Which role may call every API operation, generated from the code.
+  </Card>
+</Columns>
+
+## How a role is assigned
+
+- The first account is created by the **Setup** screen (or `SIA_BOOTSTRAP_ADMIN_PASSWORD`) and
+  is always an administrator.
+- An administrator creates users on **Users** and picks the role; the same page resets a
+  password and deactivates an account.
+- Pass-through authentication and Microsoft single sign-on create the app user on first login
+  with `SIA_PTA_DEFAULT_ROLE` / `SIA_ENTRA_OIDC_DEFAULT_ROLE` (default `reviewer`); an admin can
+  change the role afterwards.
+- A role change is written to the [audit log](/admin/audit).
+
+<Info>
+  A reviewer who is also an identity's manager sees that identity's items in the campaign
+  queue. Items about **themselves** are locked; they can request an override or reassign.
+  See [Reviewing a campaign](/governance/reviewing).
+</Info>

@@ -1,0 +1,34 @@
+---
+title: Email and notifications
+description: Configure SMTP once, test it without sending, and let notification policies follow up every campaign, task and request — with a delivery log you can audit.
+icon: mail
+---
+
+Certification notifications are delivered by mail, so email must be configured before the first
+campaign starts. Everything happens in **one modal**: **Settings → Email → Configure**. Policies
+with strong defaults are seeded on first boot; nothing has to be configured for a campaign to be
+followed up.
+
+<Columns cols={3}>
+  <Card title="SMTP settings and presets" icon="server" href="/email/settings">
+    One modal: provider presets, connection, security, OAuth2, test connection, send test email.
+  </Card>
+  <Card title="Templates and placeholders" icon="type" href="/email/templates">
+    Subject and intro per event, a live preview, the placeholder list.
+  </Card>
+  <Card title="Reminder and escalation policies" icon="bell-ring" href="/email/policies">
+    Who, what, when, why — with strong seeded defaults and per-campaign overrides.
+  </Card>
+  <Card title="The delivery log" icon="list" href="/email/delivery-log">
+    queued / sent / skipped / failed, the detail drawer, resend.
+  </Card>
+</Columns>
+
+<Frame caption="The Email card on the Settings page">
+  <img src="/images/70-email-card.png" alt="Settings page with the email card and Configure action" />
+</Frame>
+
+<Info>
+  Mail is optional for everything except notifications. A campaign, a task or a request works
+  without SMTP; the reminders simply have nowhere to go. The in-app **bell** still works.
+</Info>

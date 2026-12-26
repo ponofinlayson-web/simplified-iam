@@ -1,0 +1,77 @@
+---
+title: Settings
+description: General, authentication, single sign-on, aggregation, email, routing and notification policies — what each card changes and when a value is read-only because the deployment owns it.
+icon: sliders-horizontal
+---
+
+**Settings** (admin) groups the runtime configuration. Values that come from the environment are
+shown read-only with the note *Configured by the environment; change the deployment to edit*.
+
+## General
+
+| Field | Effect |
+|---|---|
+| App name | Used in mails and the page title. |
+| Base URL | The absolute base for links in notifications (`http://localhost:8095` by default). |
+| Session lifetime | How long a login lasts. |
+
+## Authentication
+
+| Field | Effect |
+|---|---|
+| Max login attempts | Failed attempts before lockout (default 5). |
+| Lockout window | Minutes the counter stays (default 15). |
+| Password policy | Minimum length and complexity. |
+| Allow OIDC login | Shows the **Sign in with Microsoft** button on the login page when Entra ID is configured in the environment. |
+
+## Single sign-on
+
+Microsoft Entra ID OIDC settings are read from the environment (`SIA_ENTRA_*`). The card shows
+whether it is configured and the client ID / tenant, never a secret.
+
+<Frame caption="The Settings page">
+  <img src="/images/58-settings.png" alt="Settings page with general, authentication, single sign-on and aggregation cards" />
+</Frame>
+
+## Aggregation
+
+| Field | Effect |
+|---|---|
+| Sync interval (minutes) | How often each source with a schedule is synced. |
+| Correlation | The active identity profile and the uncorrelated policy. |
+
+## Email
+
+Opens the [email modal](/email/settings): connection, templates, policies, test.
+
+## Routing
+
+The **Routing** card holds the ordered default routes per kind of action:
+
+- **Revoked access → remediation**: `technician → source owner → administrator`
+- **Approvals**: `manager → source owner`
+- **Fulfilment**: `technician → administrator`
+
+plus the **Default technician** used when a source has none, **Max open per identity** (default 5)
+and the independence toggles (**Allow self-review** is the default copied into new campaigns;
+**Allow deciding on behalf**, **Require justification** are the access-request defaults).
+
+A route is walked in order; a role is skipped when it resolves to nobody, to the person under
+review, or to somebody at the open-task limit, and the first role that resolves gives the
+assignee. When nothing resolves, the administrators are used and `route_used.is_admin_fallback`
+is `true`.
+
+<Frame caption="The Routing card on the Settings page">
+  <img src="/images/85-routing-settings.png" alt="Settings page routing card with ordered routes and the independence toggles" />
+</Frame>
+
+## Source settings that feed routing
+
+| Role | Where it is set |
+|---|---|
+| Manager | Identities → identity → **Manager** (modal), or supplied by the top authoritative source |
+| Source owner | Sources → source → **Settings** → Owner |
+| Technician | Sources → source → **Settings** → Technician, with a default in Routing |
+
+A manager set by hand is **locked** until unlocked — see
+[Authoritative precedence](/identities/profiles#precedence).
