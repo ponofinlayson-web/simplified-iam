@@ -280,9 +280,14 @@ async def _override_decided_body(db: AsyncSession, override: SelfApprovalOverrid
     elif override.reference_type == "campaign_item":
         item = await db.get(CampaignItem, override.reference_id)
         campaign = await db.get(Campaign, item.campaign_id) if item else None
-        subject = f"your self-review override in {campaign.name}" if campaign else "your self-review override"
+        subject = (
+            f"your self-review override in {campaign.name}"
+            if campaign
+            else "your self-review override"
+        )
     else:
-        subject = f"your self-approval override for {override.reference_type.replace('_', ' ')} #{override.reference_id}"
+        kind = override.reference_type.replace("_", " ")
+        subject = f"your self-approval override for {kind} #{override.reference_id}"
     sentence = f"Your request for {subject} was {override.status}."
     if override.decision_note:
         sentence += f" Note: {override.decision_note}"
