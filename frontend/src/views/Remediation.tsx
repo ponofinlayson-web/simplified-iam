@@ -110,7 +110,7 @@ export function Remediation() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Remediation</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Access that was revoked in a certification and must be removed.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Access that a certification revoked and a technician must remove, or that an approved access request granted.</p>
         </div>
         <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => void exportCsv()} loading={exporting} data-testid="remediation-export">
           Export CSV
@@ -149,10 +149,11 @@ export function Remediation() {
           <Select className="w-44 shrink-0" value={kind} onChange={(event) => setKind(event.target.value)} data-testid="remediation-kind-filter">
             <option value="">All kinds</option>
             <option value="revoke">Revoke</option>
+            <option value="grant">Grant</option>
           </Select>
           <span className="ml-auto text-xs text-slate-400">{data?.total ?? 0} task{(data?.total ?? 0) === 1 ? '' : 's'}</span>
         </div>
-        <DataTable columns={columns} rows={data?.items ?? []} rowKey={(row) => row.id} emptyTitle="No remediation tasks" emptyDescription="A task opens automatically when a reviewer revokes access." />
+        <DataTable columns={columns} rows={data?.items ?? []} rowKey={(row) => row.id} emptyTitle="No remediation tasks" emptyDescription="A task opens automatically when a reviewer revokes access or a request is approved." />
       </Card>
     </div>
   );

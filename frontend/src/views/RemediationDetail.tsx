@@ -43,10 +43,14 @@ export function RemediationDetail() {
   const [otherIdentityId, setOtherIdentityId] = useState('');
   const [reassignReason, setReassignReason] = useState('');
   const identities = useAsync(() => routingApi.identities(), [], { enabled: reassignOpen });
+  const [checked, setChecked] = useState<Record<number, boolean>>({});
 
   const isAdmin = user?.role === 'admin';
   const isAssignee = Boolean(user?.identity_id && task?.assignee_identity_id === user.identity_id);
   const canAct = isAdmin || isAssignee;
+  const isGrant = task?.kind === 'grant';
+  const grantItems = isGrant ? (task.entitlements ?? []) : [];
+  const grantDone = grantItems.length > 0 && grantItems.every((item) => checked[Number(item.id)]);
 
   async function run(key: string, call: () => Promise<unknown>, message: string) {
     setBusy(key);
@@ -66,7 +70,11 @@ export function RemediationDetail() {
 
   const markDone = async () => {
     if (!task) return;
-    const ok = await run('done', () => remediationApi.done(task.id, doneNote.trim()), 'The task is marked as done.');
+    const ok = await run(
+      'done',
+      () => remediationApi.done(task.id, doneNote.trim()),
+      isGrant ? 'The access is marked as granted.' : 'The task is marked as done.',
+    );
     if (ok) {
       setDoneOpen(false);
       setDoneNote('');
@@ -120,10 +128,21 @@ export function RemediationDetail() {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Remediation task #{task.id}</h2>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+            {isGrant ? 'Grant task' : 'Remediation task'} #{task.id}
+          </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {task.identity_name || task.identity_username} · {task.entitlement_name}
           </p>
+          {isGrant && task.access_request_id ? (
+            <Link
+              to={`/my-requests/${task.access_request_id}`}
+              className="text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+              data-testid="task-request-link"
+            >
+              Access request #{task.access_request_id} →
+            </Link>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={statusTone(task.status)} dot>
@@ -141,7 +160,7 @@ export function RemediationDetail() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          <Card title="What to remove">
+          <Card title={isGrant ? 'What to grant' : 'What to remove'}>
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-xs uppercase tracking-wider text-slate-400">Identity</dt>
@@ -157,6 +176,34 @@ export function RemediationDetail() {
                 </dd>
               </div>
             </dl>
+            {isGrant ? (
+              <div className="mt-4" data-testid="grant-checklist">
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Checklist</p>
+                <ul className="mt-2 space-y-1.5">
+                  {grantItems.map((item) => {
+                    const key = Number(item.id);
+                    return (
+                      <li key={key} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          checked={Boolean(checked[key])}
+                          disabled={!canAct || task.status !== 'open'}
+                          onChange={(event) => setChecked((previous) => ({ ...previous, [key]: event.target.checked }))}
+                          data-testid="grant-check"
+                        />
+                        <span className="text-slate-800 dark:text-slate-200">{String(item.display_name ?? item.name)}</span>
+                        {item.is_privileged ? <Badge tone="rose">Privileged</Badge> : null}
+                        <span className="text-xs text-slate-400">{String(item.entitlement_type ?? '')}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  Tick every entitlement once it is in place on the account, then mark the task granted.
+                </p>
+              </div>
+            ) : null}
 
             <div className="mt-4" data-testid="task-accounts">
               <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Accounts</p>
@@ -206,11 +253,13 @@ export function RemediationDetail() {
           <Card title="Why">
             <dl className="space-y-2 text-sm">
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">Reviewer's reason</dt>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                  {isGrant ? "Requester's justification" : "Reviewer's reason"}
+                </dt>
                 <dd className="mt-1 text-slate-700 dark:text-slate-300">{task.decided_comment || '—'}</dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">Decided by</dt>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">{isGrant ? 'Approved' : 'Decided by'}</dt>
                 <dd className="mt-1 text-slate-700 dark:text-slate-300">
                   {task.decided_by || '—'}
                   {task.decided_at ? ` · ${new Date(task.decided_at).toLocaleString()}` : ''}
@@ -289,8 +338,16 @@ export function RemediationDetail() {
             <Card title="Actions">
               <div className="space-y-2">
                 {canAct ? (
-                  <Button icon={<ShieldCheck className="h-4 w-4" />} onClick={() => setDoneOpen(true)} data-testid="task-mark-done">
-                    Mark access removed
+                  <Button
+                    icon={<ShieldCheck className="h-4 w-4" />}
+                    onClick={() => {
+                      setDoneNote('');
+                      setDoneOpen(true);
+                    }}
+                    disabled={isGrant && !grantDone}
+                    data-testid="task-mark-done"
+                  >
+                    {isGrant ? 'Mark access granted' : 'Mark access removed'}
                   </Button>
                 ) : null}
                 <Button variant="secondary" icon={<UserCog className="h-4 w-4" />} onClick={() => setReassignOpen(true)} data-testid="task-reassign">
@@ -310,20 +367,24 @@ export function RemediationDetail() {
       <Modal
         open={doneOpen}
         onClose={() => setDoneOpen(false)}
-        title="Mark access removed"
-        description="Confirm that the entitlement no longer exists on the account."
+        title={isGrant ? 'Mark access granted' : 'Mark access removed'}
+        description={
+          isGrant
+            ? 'Confirm that every entitlement of the approved request is now in place on the account.'
+            : 'Confirm that the entitlement no longer exists on the account.'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setDoneOpen(false)}>
               Cancel
             </Button>
             <Button onClick={() => void markDone()} loading={busy === 'done'} disabled={!doneNote.trim()} data-testid="task-done-submit">
-              Mark done
+              {isGrant ? 'Mark granted' : 'Mark done'}
             </Button>
           </>
         }
       >
-        <Field label="Note (required)" hint="What you removed, and where.">
+        <Field label="Note (required)" hint={isGrant ? 'What you granted, and where.' : 'What you removed, and where.'}>
           <Textarea value={doneNote} onChange={(event) => setDoneNote(event.target.value)} rows={3} autoFocus />
         </Field>
       </Modal>
