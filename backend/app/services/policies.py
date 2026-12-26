@@ -279,9 +279,11 @@ def action_link(reference_type: str, reference_id: int, *, campaign_id: int | No
     if reference_type == "self_approval_override":
         return f"{base}/approvals"
     if reference_type == "access_request":
-        return f"{base}/requests/{reference_id}"
+        # The recipient's / requester's view of their request.
+        return f"{base}/my-requests/{reference_id}"
     if reference_type == "access_request_approval":
-        return f"{base}/requests/{reference_id}"
+        # An approver acts on the Approvals page (the admin request page is admin/auditor only).
+        return f"{base}/approvals"
     if reference_type == "campaign":
         return f"{base}/reviews?campaign_id={reference_id}"
     return base
@@ -474,6 +476,36 @@ async def close_all_for_reference(
         closed += 1
     await db.flush()
     return closed
+
+
+async def close_for_recipient(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    reference_type: str,
+    reference_id: int,
+    user_id: int,
+) -> int:
+    """Stop the reminders addressed to one login for a reference (the approver decided)."""
+    rows = (
+        (
+            await db.execute(
+                select(ReminderState).where(
+                    ReminderState.event_key == event_key,
+                    ReminderState.reference_type == reference_type,
+                    ReminderState.reference_id == reference_id,
+                    ReminderState.recipient_user_id == user_id,
+                    ReminderState.closed_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        row.closed_at = utcnow()
+    await db.flush()
+    return len(rows)
 
 
 async def open_reminders(
@@ -680,10 +712,18 @@ async def notification_scan(db: AsyncSession, *, now: datetime | None = None) ->
     ``overrides`` (references examined).
     """
     moment = now or utcnow()
-    counter = {"sent": 0, "campaigns": 0, "tasks": 0, "overrides": 0, "escalations": 0}
+    counter = {
+        "sent": 0,
+        "campaigns": 0,
+        "tasks": 0,
+        "overrides": 0,
+        "escalations": 0,
+        "requests": 0,
+    }
     await ensure_seeded(db)
     await _scan_campaigns(db, moment, counter)
     await _scan_tasks(db, moment, counter)
+    await _scan_requests(db, moment, counter)
     await _scan_overrides(db, moment, counter)
     await db.flush()
     return counter
@@ -790,9 +830,17 @@ async def _campaign_context(
 
 
 async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
-    """Open remediation tasks: the assignee (or the admins when unassigned)."""
+    """Open remediation tasks: the assignee (or the admins when unassigned).
+
+    Grant tasks of access requests are covered by ``_scan_requests`` with their own policy."""
     tasks = (
-        (await db.execute(select(RemediationTask).where(RemediationTask.status == "open")))
+        (
+            await db.execute(
+                select(RemediationTask).where(
+                    RemediationTask.status == "open", RemediationTask.kind != "grant"
+                )
+            )
+        )
         .scalars()
         .all()
     )
@@ -853,6 +901,123 @@ async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) 
             escalation_recipients=escalation,
             counter=counter,
         )
+
+
+async def _scan_requests(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
+    """Open access requests: every approver with a pending row (``access_request_approval_pending``)
+    and the technician (or the admins) of an approved request's open grant task
+    (``access_request_fulfilment_pending``). Locked rows and administrator fallbacks are skipped
+    here: the override scan and the fallback's own first notice cover them."""
+    from app.models.requests import AccessRequest, AccessRequestApproval
+
+    requests = (
+        (
+            await db.execute(
+                select(AccessRequest).where(
+                    AccessRequest.status.in_(("pending", "pending_override", "approved"))
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not requests:
+        return
+    approval_policy = await policy_for(db, "access_request_approval_pending")
+    fulfilment_policy = await policy_for(db, "access_request_fulfilment_pending")
+    for request in requests:
+        counter["requests"] += 1
+        identity = await db.get(Identity, request.identity_id)
+        context = await _request_context(db, request, identity)
+        if request.status in ("pending", "pending_override") and approval_policy.enabled:
+            rows = (
+                (
+                    await db.execute(
+                        select(AccessRequestApproval).where(
+                            AccessRequestApproval.request_id == request.id,
+                            AccessRequestApproval.status == "pending",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            recipients: list[tuple[Identity | None, User | None]] = []
+            for row in rows:
+                if row.assignee_identity_id is None:
+                    continue
+                approver = await db.get(Identity, row.assignee_identity_id)
+                recipients.append((approver, await user_for_identity(db, row.assignee_identity_id)))
+            if recipients:
+                await _apply_policy(
+                    db,
+                    event_key="access_request_approval_pending",
+                    reference_type="access_request",
+                    reference_id=request.id,
+                    recipients=recipients,
+                    context=context,
+                    link=action_link("access_request_approval", request.id),
+                    policy=approval_policy,
+                    now=now,
+                    counter=counter,
+                )
+        if (
+            request.status == "approved"
+            and request.fulfilment_task_id
+            and fulfilment_policy.enabled
+        ):
+            task = await db.get(RemediationTask, request.fulfilment_task_id)
+            if task is None or task.status != "open":
+                continue
+            recipients = []
+            escalation: list[User] = []
+            if task.assignee_identity_id is None:
+                escalation = await admins(db)
+            else:
+                recipients.append(
+                    (
+                        await db.get(Identity, task.assignee_identity_id),
+                        await user_for_identity(db, task.assignee_identity_id),
+                    )
+                )
+            await _apply_policy(
+                db,
+                event_key="access_request_fulfilment_pending",
+                reference_type="remediation_task",
+                reference_id=task.id,
+                recipients=recipients,
+                context=context,
+                link=action_link("remediation_task", task.id),
+                policy=fulfilment_policy,
+                now=now,
+                escalation_recipients=escalation,
+                counter=counter,
+            )
+
+
+async def _request_context(
+    db: AsyncSession, request: Any, identity: Identity | None
+) -> dict[str, Any]:
+    from app.models.access_profile import AccessProfile
+
+    profile = await db.get(AccessProfile, request.access_profile_id)
+    source_name = ""
+    if request.source_id is not None:
+        from app.models.source import DataSource
+
+        source = await db.get(DataSource, request.source_id)
+        source_name = source.name if source else ""
+    return {
+        "app_name": get_settings().app_name or "Simplified-IAM",
+        "identity_name": (identity.display_name or identity.username) if identity else "",
+        "item_name": profile.name if profile else "",
+        "source_name": source_name,
+        "campaign_name": "",
+        "due_date": "—",
+        "pending_count": 1,
+        "event_label": EVENT_LABELS["access_request_approval_pending"],
+        "reason": request.justification or "",
+    }
 
 
 async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:

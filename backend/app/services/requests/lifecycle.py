@@ -22,7 +22,7 @@ from app.models.requests import (
 )
 from app.models.routing import SelfApprovalOverride
 from app.models.user import User
-from app.services.policies import close_all_for_reference
+from app.services.policies import close_all_for_reference, close_for_recipient
 from app.services.requests.common import (
     RequestError,
     actor_identity_id,
@@ -102,6 +102,13 @@ async def decide(
         ip_address=ip_address,
     )
     await close_all_for_reference(db, reference_type="access_request_approval", reference_id=row.id)
+    await close_for_recipient(
+        db,
+        event_key="access_request_approval_pending",
+        reference_type="access_request",
+        reference_id=request.id,
+        user_id=user.id,
+    )
     await recompute_status(db, request, actor=user.username, ip_address=ip_address)
     await db.flush()
     return request

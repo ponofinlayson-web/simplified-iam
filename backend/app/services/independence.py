@@ -239,6 +239,7 @@ async def request_override(
             reference_type="self_approval_override",
             reference_id=override.id,
             recipient_identity=None,
+            recipient_user=admin,
             context={
                 "app_name": "Simplified-IAM",
                 "identity_name": (identity.display_name or identity.username) if identity else "",

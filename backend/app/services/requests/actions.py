@@ -27,7 +27,7 @@ from app.services.requests.common import (
 from app.services.requests.lifecycle import close_open_overrides, recompute_status
 from app.services.requests.notifications import notify_outcome, notify_reassignment
 from app.services.requests.routing import resolve_request_route
-from app.services.routing import load_routing_settings
+from app.services.routing import identity_label, load_routing_settings
 
 # ------------------------------------------------------------------------------------------
 # Reassign / cancel / comments
@@ -108,6 +108,15 @@ async def reassign_approval(
         row.status = "pending"
         row.skip_reason = None
         row.override_id = None
+        # The conflict is gone: the pending override is closed so nobody decides a dead request.
+        await close_open_overrides(
+            db,
+            request,
+            note=(
+                "Superseded: the approval was reassigned to "
+                f"{await identity_label(db, step.assignee_identity_id) or 'someone else'}"
+            ),
+        )
     await db.flush()
     await append_audit(
         db,

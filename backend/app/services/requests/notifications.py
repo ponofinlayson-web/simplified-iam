@@ -60,7 +60,7 @@ async def notify_approvers(
     from app.services.policies import admins, notify_event, user_for_identity
 
     context = await _context(db, request)
-    link = action_link("access_request", request.id)
+    link = action_link("access_request_approval", request.id)
     for step in steps:
         if step.locked and skip_locked:
             continue
@@ -108,7 +108,7 @@ async def notify_reassignment(
         recipient_identity=await db.get(Identity, row.assignee_identity_id),
         recipient_user=await user_for_identity(db, row.assignee_identity_id),
         context=await _context(db, request, reason=reason),
-        link=action_link("access_request", request.id),
+        link=action_link("access_request_approval", request.id),
         dedupe_extra=f"reassign-{row.id}-{row.reassigned_at.isoformat()}",
         track=False,
     )
@@ -167,6 +167,7 @@ async def notify_outcome(db: AsyncSession, request: AccessRequest, *, event_key:
     if requester is not None:
         targets.append((None, requester))
     seen: set[int] = set()
+    notified_users: set[int] = set()
     for identity, user in targets:
         key = user.id if user is not None else -(identity.id if identity else 0)
         if key in seen:
@@ -208,10 +209,15 @@ async def notify_outcome(db: AsyncSession, request: AccessRequest, *, event_key:
                 dedupe_extra=f"{event_key}-{key}",
                 respect_settings=False,
             )
-        if user is not None:
+        # The bell entry follows the login, whoever was addressed (identity or user).
+        from app.services.policies import user_for_identity
+
+        inbox_user = user or (await user_for_identity(db, identity.id) if identity else None)
+        if inbox_user is not None and inbox_user.id not in notified_users:
+            notified_users.add(inbox_user.id)
             await _in_app(
                 db,
-                user=user,
+                user=inbox_user,
                 kind=event_key,
                 title=rendered.subject,
                 body=rendered.intro,
