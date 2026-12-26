@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Badge } from '../ui/Badge';
 import type { Campaign, Identity } from '../../api/types';
-import { campaignsApi, identitiesApi, reviewsApi } from '../../api';
+import { campaignsApi, identitiesApi, requestsApi, reviewsApi } from '../../api';
 import { NotificationBell } from './NotificationBell';
 
 function titleFromPath(pathname: string): { title: string; section?: string } {
@@ -32,6 +32,8 @@ function titleFromPath(pathname: string): { title: string; section?: string } {
     'my-tasks': 'My tasks',
     remediation: 'Remediation',
     approvals: 'Approvals',
+    'my-requests': 'My requests',
+    requests: 'Access requests',
     audit: 'Audit log',
     users: 'Users & roles',
     settings: 'Settings',
@@ -58,9 +60,9 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { title, section } = titleFromPath(location.pathname);
 
   useEffect(() => {
-    reviewsApi
-      .counts()
-      .then((counts) => setPending(counts.pending))
+    // Review items plus access-request approvals routed to this user.
+    Promise.all([reviewsApi.counts(), requestsApi.pendingApprovals({ count_only: true })])
+      .then(([counts, approvals]) => setPending(counts.pending + approvals.total))
       .catch(() => setPending(0));
   }, [location.pathname]);
 

@@ -1,16 +1,38 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Building2, Database, Layers, Lock, Mail, MapPin, UserRound, UserRoundCog } from 'lucide-react';
-import { identitiesApi, precedenceApi, sourcesApi } from '../api';
+import { identitiesApi, precedenceApi, requestsApi, sourcesApi } from '../api';
+import type { RequestListRow } from '../api/types';
 import type { Identity, IdentityAttributeSource } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, EmptyState, PageSkeleton, Skeleton, statusTone, Tabs, useToast } from '../components/ui';
+import { RequestStatusBadge } from '../components/requests/parts';
 import type { Column } from '../components/ui';
 import { Avatar } from './Identities';
 import { ManagerModal } from '../components/identities/ManagerModal';
 import { useAuth } from '../auth/AuthContext';
 
 type TabKey = 'accounts' | 'access' | 'timeline';
+
+const requestColumns: Column<RequestListRow>[] = [
+  {
+    key: 'profile',
+    header: 'Request',
+    render: (row) => (
+      <span className="font-medium text-slate-900 dark:text-slate-100">{row.profile_name ?? `Profile #${row.access_profile_id}`}</span>
+    ),
+  },
+  { key: 'status', header: 'Status', render: (row) => <RequestStatusBadge status={row.status} /> },
+  {
+    key: 'created',
+    header: 'Submitted',
+    render: (row) => (
+      <time className="whitespace-nowrap text-xs text-slate-500" dateTime={row.created_at}>
+        {new Date(row.created_at).toLocaleString()}
+      </time>
+    ),
+  },
+];
 
 export function IdentityDetail() {
   const { id } = useParams();
@@ -25,6 +47,11 @@ export function IdentityDetail() {
   const accounts = useAsync(() => identitiesApi.accounts(identityId), [identityId]);
   const entitlements = useAsync(() => identitiesApi.entitlements(identityId), [identityId]);
   const profiles = useAsync(() => identitiesApi.accessProfiles(identityId), [identityId]);
+  const accessRequests = useAsync(
+    () => requestsApi.list({ identity_id: identityId, limit: 50 }),
+    [identityId],
+    { enabled: user?.role === 'admin' || user?.role === 'auditor' },
+  );
   const timeline = useAsync(() => identitiesApi.timeline(identityId), [identityId]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
   const provenance = useAsync(() => precedenceApi.attributeSource(identityId), [identityId]);
@@ -220,6 +247,22 @@ export function IdentityDetail() {
               </ul>
             )}
           </Card>
+          {user?.role === 'admin' || user?.role === 'auditor' ? (
+            <Card title="Access requests" description="Requests for this identity" padded={false}>
+              {accessRequests.loading ? (
+                <div className="p-5"><Skeleton className="h-32" /></div>
+              ) : (accessRequests.data?.items ?? []).length === 0 ? (
+                <EmptyState icon={<Layers className="h-5 w-5" />} title="No access requests" description="Requests for this identity will appear here." />
+              ) : (
+                <DataTable
+                  columns={requestColumns}
+                  rows={accessRequests.data?.items ?? []}
+                  rowKey={(row) => row.id}
+                  onRowClick={(row) => navigate(`/requests/${row.id}`)}
+                />
+              )}
+            </Card>
+          ) : null}
         </div>
       ) : null}
 

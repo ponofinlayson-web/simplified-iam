@@ -1,14 +1,22 @@
+import { useState } from 'react';
+import { Hand } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { identitiesApi } from '../api';
+import { identitiesApi, requestsApi } from '../api';
+import type { RequestListRow } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
-import { Badge, Card, DataTable, PageSkeleton } from '../components/ui';
+import { Link } from 'react-router-dom';
+import { Badge, Button, Card, DataTable, PageSkeleton } from '../components/ui';
 import type { Column } from '../components/ui';
 import type { IdentityEntitlement } from '../api/types';
+import { RequestAccessModal } from '../components/requests/RequestAccessModal';
+import { RequestStatusBadge } from '../components/requests/parts';
 
 export function MyAccess() {
   const { user } = useAuth();
   const identityId = user?.identity_id;
+  const [requesting, setRequesting] = useState(false);
   const entitlements = useAsync(() => (identityId ? identitiesApi.entitlements(identityId) : Promise.resolve([])), [identityId]);
+  const requests = useAsync(() => requestsApi.mine({ limit: 50 }), [requesting]);
 
   const columns: Column<IdentityEntitlement>[] = [
     { key: 'name', header: 'Entitlement', render: (row) => <span className="font-medium">{row.display_name ?? row.name}</span> },
@@ -17,13 +25,42 @@ export function MyAccess() {
     { key: 'accounts', header: 'Via', render: (row) => row.accounts.map((account) => account.native_id).join(', ') },
   ];
 
+  const requestColumns: Column<RequestListRow>[] = [
+    {
+      key: 'profile',
+      header: 'Request',
+      render: (row) => (
+        <Link to={`/my-requests/${row.id}`} className="font-medium text-slate-900 hover:underline dark:text-slate-100">
+          {row.profile_name ?? `Profile #${row.access_profile_id}`}
+        </Link>
+      ),
+    },
+    { key: 'status', header: 'Status', render: (row) => <RequestStatusBadge status={row.status} testId="my-access-request-status" /> },
+    {
+      key: 'created',
+      header: 'Submitted',
+      render: (row) => (
+        <time className="whitespace-nowrap text-xs text-slate-500" dateTime={row.created_at}>
+          {new Date(row.created_at).toLocaleString()}
+        </time>
+      ),
+    },
+  ];
+
   if (entitlements.loading && !entitlements.data) return <PageSkeleton />;
+
+  const requestRows = (requests.data?.items ?? []).filter((row) => row.identity_id === identityId);
 
   return (
     <div className="max-w-4xl space-y-6 animate-fade-in">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">My access</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Entitlements held by your identity.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">My access</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Entitlements held by your identity, and the access you have asked for.</p>
+        </div>
+        <Button icon={<Hand className="h-4 w-4" />} onClick={() => setRequesting(true)} disabled={!identityId} data-testid="my-access-request">
+          Request access
+        </Button>
       </div>
       <Card title="Entitlements" padded={false}>
         <DataTable
@@ -35,6 +72,16 @@ export function MyAccess() {
           emptyDescription={identityId ? 'None of your accounts hold entitlements.' : 'Ask an administrator to link your user account to an identity.'}
         />
       </Card>
+      <Card title="My access requests" padded={false} description="Requests for your own identity. Approvals waiting for you live under Approvals.">
+        <DataTable
+          columns={requestColumns}
+          rows={requestRows}
+          rowKey={(row) => row.id}
+          emptyTitle="No access requests"
+          emptyDescription="Ask for an access profile and follow its approvals here."
+        />
+      </Card>
+      <RequestAccessModal open={requesting} profile={null} onClose={() => setRequesting(false)} />
     </div>
   );
 }

@@ -133,7 +133,7 @@ export function NotificationBell({ pending }: { pending: number }) {
                   <span className="block text-sm text-slate-800 dark:text-slate-200">
                     {pending} review{pending === 1 ? '' : 's'} pending
                   </span>
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">Open My reviews</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">Open My reviews and approvals</span>
                 </span>
               </button>
             ) : null}

@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Layers, Plus } from 'lucide-react';
-import { accessProfilesApi, entitlementsApi, sourcesApi } from '../api';
-import type { AccessProfile, Entitlement, Source } from '../api/types';
+import { Hand, Layers, Plus } from 'lucide-react';
+import { accessProfilesApi, entitlementsApi, identitiesApi, sourcesApi } from '../api';
+import type { AccessProfile, Entitlement, Identity, Source } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, PageSkeleton, Select, Textarea, useToast } from '../components/ui';
 import { ProfileDetailDrawer } from '../components/access-profiles/ProfileDetailDrawer';
+import { RequestAccessModal } from '../components/requests/RequestAccessModal';
+import { roleLabel } from '../components/requests/parts';
 import type { Column } from '../components/ui';
+
+const ROUTE_ROLES = ['manager', 'source_owner', 'technician', 'administrator', 'other'] as const;
+type RouteRole = (typeof ROUTE_ROLES)[number];
 
 export function AccessProfiles() {
   const { user } = useAuth();
@@ -15,6 +20,7 @@ export function AccessProfiles() {
   const isAdmin = user?.role === 'admin';
   const [editing, setEditing] = useState<AccessProfile | null | 'new'>(null);
   const [viewing, setViewing] = useState<AccessProfile | null>(null);
+  const [requesting, setRequesting] = useState<AccessProfile | null>(null);
   const list = useAsync(() => accessProfilesApi.list(), []);
 
   const remove = async (profile: AccessProfile) => {
@@ -45,11 +51,36 @@ export function AccessProfiles() {
     { key: 'holders', header: 'Holders', sortValue: (row) => row.holder_count, render: (row) => row.holder_count },
     { key: 'active', header: 'Status', render: (row) => (row.is_active ? <Badge tone="emerald">Active</Badge> : <Badge tone="slate">Inactive</Badge>) },
     {
+      key: 'requestable',
+      header: 'Requestable',
+      sortValue: (row) => (row.requestable === false ? 0 : 1),
+      render: (row) =>
+        row.requestable === false ? (
+          <Badge tone="slate">Not requestable</Badge>
+        ) : row.approval_route && row.approval_route.length === 0 ? (
+          <Badge tone="slate" title="No approver on this profile">Route empty</Badge>
+        ) : row.approval_route ? (
+          <Badge tone="indigo" title={row.approval_route.map(roleLabel).join(' → ')}>Custom route</Badge>
+        ) : (
+          <Badge tone="indigo">Default route</Badge>
+        ),
+    },
+    {
       key: 'actions',
       header: '',
       sortable: false,
       render: (row) => (
         <div className="flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            className="px-2 py-1 text-xs text-indigo-600 dark:text-indigo-400"
+            icon={<Hand className="h-3.5 w-3.5" />}
+            onClick={(event) => { event.stopPropagation(); setRequesting(row); }}
+            disabled={row.requestable === false || !row.is_active}
+            data-testid="profile-request"
+          >
+            Request
+          </Button>
           <Button variant="ghost" className="px-2 py-1 text-xs" onClick={(event) => { event.stopPropagation(); setEditing(row); }} disabled={!isAdmin}>Edit</Button>
           <Button variant="ghost" className="px-2 py-1 text-xs text-rose-600 dark:text-rose-400" onClick={(event) => { event.stopPropagation(); void remove(row); }} disabled={!isAdmin}>Delete</Button>
         </div>
@@ -90,6 +121,14 @@ export function AccessProfiles() {
         profile={viewing}
         onClose={() => setViewing(null)}
         onChanged={() => void list.reload()}
+        onRequest={setRequesting}
+      />
+
+      <RequestAccessModal
+        open={requesting !== null}
+        profile={requesting}
+        onClose={() => setRequesting(null)}
+        onSubmitted={() => void list.reload()}
       />
 
       <ProfileModal
@@ -122,10 +161,16 @@ function ProfileModal({
   const [sourceId, setSourceId] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
   const [isActive, setIsActive] = useState(true);
+  const [requestable, setRequestable] = useState(true);
+  // null = inherit the default approval route; [] = explicit empty route.
+  const [customRoute, setCustomRoute] = useState(false);
+  const [route, setRoute] = useState<RouteRole[]>([]);
+  const [otherId, setOtherId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
+  const identities = useAsync(() => identitiesApi.list({ limit: 200 }), []);
   const entitlements = useAsync(
     () => entitlementsApi.list({ source_id: sourceId ? Number(sourceId) : undefined, limit: 200 }),
     [sourceId],
@@ -138,8 +183,16 @@ function ProfileModal({
     setSourceId(profile ? String(profile.source_id) : '');
     setSelected(profile?.entitlements.map((item) => item.id) ?? []);
     setIsActive(profile?.is_active ?? true);
+    setRequestable(profile?.requestable ?? true);
+    setCustomRoute(profile?.approval_route != null);
+    setRoute((profile?.approval_route ?? []).filter((role): role is RouteRole => (ROUTE_ROLES as readonly string[]).includes(role)));
+    setOtherId(profile?.route_other_identity_id ?? null);
     setError(null);
   }, [open, profile]);
+
+  function toggleRoute(role: RouteRole, checked: boolean) {
+    setRoute((current) => (checked ? [...current.filter((item) => item !== role), role] : current.filter((item) => item !== role)));
+  }
 
   const submit = async () => {
     setSaving(true);
@@ -151,6 +204,9 @@ function ProfileModal({
           description: description || null,
           entitlement_ids: selected,
           is_active: isActive,
+          requestable,
+          approval_route: customRoute ? route : null,
+          route_other_identity_id: customRoute && route.includes('other') ? otherId : null,
         });
       } else {
         await accessProfilesApi.create({
@@ -159,6 +215,9 @@ function ProfileModal({
           source_id: Number(sourceId),
           entitlement_ids: selected,
           is_active: isActive,
+          requestable,
+          approval_route: customRoute ? route : null,
+          route_other_identity_id: customRoute && route.includes('other') ? otherId : null,
         });
       }
       onSaved();
@@ -171,6 +230,7 @@ function ProfileModal({
 
   const sourceItems: Source[] = sources.data?.items ?? [];
   const entitlementItems: Entitlement[] = entitlements.data?.items ?? [];
+  const identityItems: Identity[] = identities.data?.items ?? [];
 
   return (
     <Modal
@@ -252,6 +312,70 @@ function ProfileModal({
             </div>
           )}
         </div>
+        <fieldset className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+          <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-300">Request settings</legend>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                checked={requestable}
+                onChange={(event) => setRequestable(event.target.checked)}
+                data-testid="profile-requestable"
+              />
+              People can request this profile
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                checked={customRoute}
+                onChange={(event) => setCustomRoute(event.target.checked)}
+                data-testid="profile-custom-route"
+              />
+              Override the approval route for this profile
+            </label>
+            {customRoute ? (
+              <div className="space-y-2 pl-6">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {route.length === 0
+                    ? 'Empty route: only allowed when no entitlement is privileged — nobody is asked to approve.'
+                    : 'Every checked role gets its own approval; all of them must approve.'}
+                </p>
+                {ROUTE_ROLES.map((role) => (
+                  <label key={role} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      checked={route.includes(role)}
+                      onChange={(event) => toggleRoute(role, event.target.checked)}
+                      data-testid={`profile-route-${role}`}
+                    />
+                    {roleLabel(role)}
+                  </label>
+                ))}
+                {route.includes('other') ? (
+                  <Field label="Other approver" hint="Pick the identity that approves as “other”.">
+                    <Select
+                      value={otherId ?? ''}
+                      onChange={(event) => setOtherId(event.target.value ? Number(event.target.value) : null)}
+                      data-testid="profile-route-other"
+                    >
+                      <option value="">Select an identity…</option>
+                      {identityItems.map((identity) => (
+                        <option key={identity.id} value={identity.id}>
+                          {identity.display_name || identity.username}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : null}
+              </div>
+            ) : (
+              <p className="pl-6 text-xs text-slate-500 dark:text-slate-400">Uses the default approval route from the routing settings.</p>
+            )}
+          </div>
+        </fieldset>
         {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
       </div>
     </Modal>

@@ -5,9 +5,11 @@ import {
   ClipboardCheck,
   Database,
   BookOpen,
+  Hand,
   KeyRound,
   Layers,
   Link2,
+  ListChecks,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -118,6 +120,45 @@ export function Dashboard() {
           hint={`${kpi('privileged', 0)} privileged${(data.privileged_by_vendor?.length ?? 0) > 0 ? ` · ${data.privileged_by_vendor?.reduce((sum, item) => sum + item.privileged_count, 0) ?? 0} via catalog` : ''}`}
         />
         <Stat label="Uncorrelated" value={uncorrelatedCount || kpi('uncorrelated', 0)} icon={<Link2 className="h-5 w-5" />} tone={uncorrelatedCount > 0 ? 'rose' : 'emerald'} hint="Accounts without an identity" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Link to="/requests" className="rounded-xl transition hover:opacity-95" data-testid="kpi-open-requests">
+          <Stat
+            label="Open requests"
+            value={kpi('open_requests', 0)}
+            icon={<Hand className="h-5 w-5" />}
+            tone="indigo"
+            hint={data.kpis?.open_requests?.hint ?? 'access requests in flight'}
+          />
+        </Link>
+        <Link to="/requests?status=approved" className="rounded-xl transition hover:opacity-95" data-testid="kpi-awaiting-grant">
+          <Stat
+            label="Awaiting grant"
+            value={kpi('awaiting_fulfilment', 0)}
+            icon={<KeyRound className="h-5 w-5" />}
+            tone="sky"
+            hint={data.kpis?.awaiting_fulfilment?.hint ?? 'approved, grant task open'}
+          />
+        </Link>
+        <Link to="/remediation" className="rounded-xl transition hover:opacity-95" data-testid="kpi-open-remediation">
+          <Stat
+            label="Open remediation"
+            value={kpi('open_remediation', 0)}
+            icon={<ListChecks className="h-5 w-5" />}
+            tone="amber"
+            hint={data.kpis?.open_remediation?.hint ?? 'tasks for technicians'}
+          />
+        </Link>
+        <Link to="/campaigns" className="rounded-xl transition hover:opacity-95" data-testid="kpi-campaigns-due">
+          <Stat
+            label="Campaigns due"
+            value={kpi('campaigns_due', 0)}
+            icon={<ClipboardCheck className="h-5 w-5" />}
+            tone="violet"
+            hint={data.kpis?.campaigns_due?.hint ?? `${health.active} active`}
+          />
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { Hand, UserPlus } from 'lucide-react';
 import { accessProfilesApi, identitiesApi } from '../../api';
 import type { AccessProfile, Identity } from '../../api/types';
 import { errorMessage } from '../../hooks/useAsync';
 import { Badge, Button, Drawer, EmptyState, Field, Input, Modal, useToast } from '../ui';
+import { roleLabel } from '../requests/parts';
 
 interface Holder {
   id: number;
@@ -18,10 +19,13 @@ export function ProfileDetailDrawer({
   profile,
   onClose,
   onChanged,
+  onRequest,
 }: {
   profile: AccessProfile | null;
   onClose: () => void;
   onChanged: () => void;
+  /** Opens the request modal for this profile (hidden when it is not requestable). */
+  onRequest?: (profile: AccessProfile) => void;
 }) {
   const { toast } = useToast();
   const [holders, setHolders] = useState<Holder[]>([]);
@@ -74,6 +78,14 @@ export function ProfileDetailDrawer({
                   Privileged via catalog · {(profile.privileged_via_catalog ?? []).length} role{(profile.privileged_via_catalog ?? []).length === 1 ? '' : 's'}
                 </Badge>
               ) : null}
+              {profile.requestable === false ? <Badge tone="slate">Not requestable</Badge> : null}
+              {profile.approval_route ? (
+                <Badge tone="indigo" title={profile.approval_route.map(roleLabel).join(' → ')} testId="profile-route-badge">
+                  {profile.approval_route.length === 0 ? 'Empty route' : `Route: ${profile.approval_route.map(roleLabel).join(', ')}`}
+                </Badge>
+              ) : (
+                <Badge tone="indigo">Default route</Badge>
+              )}
               <Button
                 className="ml-auto"
                 icon={<UserPlus className="h-4 w-4" />}
@@ -81,6 +93,11 @@ export function ProfileDetailDrawer({
               >
                 Assign
               </Button>
+              {onRequest && profile.requestable !== false && profile.is_active ? (
+                <Button variant="secondary" icon={<Hand className="h-4 w-4" />} onClick={() => onRequest(profile)} data-testid="drawer-request">
+                  Request
+                </Button>
+              ) : null}
             </div>
 
             <section>

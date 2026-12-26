@@ -1,0 +1,213 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { CatalogRoleChip } from '../CatalogBadges';
+import { Badge } from '../ui';
+import type { BadgeTone } from '../ui';
+import type { AccessRequest, RequestApproval, RequestEntitlement, RequestStatus } from '../../api/types';
+
+export const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
+  pending: 'sky',
+  pending_override: 'amber',
+  approved: 'indigo',
+  rejected: 'rose',
+  cancelled: 'slate',
+  fulfilled: 'emerald',
+};
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  pending: 'Pending',
+  pending_override: 'Waiting for override',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+  fulfilled: 'Fulfilled',
+};
+
+export function RequestStatusBadge({ status, testId }: { status: RequestStatus; testId?: string }) {
+  return (
+    <Badge tone={REQUEST_STATUS_TONE[status]} dot testId={testId}>
+      {REQUEST_STATUS_LABEL[status]}
+    </Badge>
+  );
+}
+
+export const ROLE_LABEL: Record<string, string> = {
+  manager: 'Manager',
+  source_owner: 'Source owner',
+  technician: 'Technician',
+  administrator: 'Administrator',
+  other: 'Other',
+};
+
+export function roleLabel(role: string): string {
+  return ROLE_LABEL[role] ?? role.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+/** Submitted → Approvals → Approved → Granted, with the current step highlighted. */
+export function RequestStepBar({ request }: { request: AccessRequest }) {
+  const terminal = request.status === 'rejected' || request.status === 'cancelled';
+  const approved = Boolean(request.approved_at);
+  const granted = request.status === 'fulfilled';
+  const current = granted ? 3 : approved ? 2 : terminal ? 1 : 1;
+  const second = request.status === 'rejected' ? 'Rejected' : request.status === 'cancelled' ? 'Cancelled' : 'Approvals';
+  const steps = ['Submitted', second, 'Approved', 'Granted'];
+  return (
+    <ol className="flex flex-wrap items-center gap-2" data-testid="request-step-bar">
+      {steps.map((label, index) => {
+        const reached = index <= current && (index > 1 ? approved || granted : true);
+        const active = index === current && !terminal;
+        return (
+          <li key={label} className="flex items-center gap-2">
+            {index > 0 ? (
+              <span className={`h-px w-6 ${index <= current && !terminal ? 'bg-indigo-400' : 'bg-slate-200 dark:bg-slate-700'}`} />
+            ) : null}
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                active
+                  ? 'bg-indigo-600 text-white'
+                  : terminal && index === 1
+                    ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30'
+                    : reached
+                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300'
+                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+              }`}
+            >
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function EntitlementList({ entitlements }: { entitlements: RequestEntitlement[] }) {
+  if (entitlements.length === 0) return <p className="text-sm text-slate-500 dark:text-slate-400">No entitlements.</p>;
+  return (
+    <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      {entitlements.map((item) => (
+        <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm" data-testid="request-entitlement">
+          <div className="min-w-0">
+            <p className="truncate font-medium text-slate-800 dark:text-slate-200">{item.display_name ?? item.name}</p>
+            {item.display_name && item.display_name !== item.name ? (
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.name}</p>
+            ) : null}
+          </div>
+          <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <Badge tone="slate" className="capitalize">{item.entitlement_type.replace('_', ' ')}</Badge>
+            {item.is_privileged && !item.catalog ? <Badge tone="rose">Privileged</Badge> : null}
+            {item.catalog ? <CatalogRoleChip catalog={item.catalog} /> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PersonLink({ id, name, email }: { id: number | null; name: string | null; email: string | null }) {
+  const label = name || (id ? `Identity #${id}` : 'Somebody');
+  const content = (
+    <>
+      <span className="font-medium text-slate-800 dark:text-slate-200">{label}</span>
+      {email ? <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{email}</span> : null}
+    </>
+  );
+  return id ? (
+    <Link to={`/identities/${id}`} className="block min-w-0 hover:underline">
+      {content}
+    </Link>
+  ) : (
+    <span className="block min-w-0">{content}</span>
+  );
+}
+
+export function ApprovalStatusBadge({ status }: { status: RequestApproval['status'] }) {
+  const tone: BadgeTone =
+    status === 'approved' ? 'emerald' : status === 'rejected' ? 'rose' : status === 'locked' ? 'amber' : status === 'skipped' ? 'slate' : 'sky';
+  const label = status === 'locked' ? 'Locked' : status.charAt(0).toUpperCase() + status.slice(1);
+  return (
+    <Badge tone={tone} testId={`approval-status-${status}`}>
+      {label}
+    </Badge>
+  );
+}
+
+export function ApprovalRows({
+  approvals,
+  footer,
+}: {
+  approvals: RequestApproval[];
+  footer?: (row: RequestApproval) => ReactNode;
+}) {
+  return (
+    <ul
+      className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800"
+      data-testid="request-approvals"
+    >
+      {approvals.map((row) => (
+        <li key={row.id} className="px-3 py-2.5 text-sm" data-testid="request-approval-row" data-status={row.status}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Badge tone="indigo">{roleLabel(row.role)}</Badge>
+              <span className="min-w-0">
+                {row.assignee_identity_id === null ? (
+                  <span className="text-slate-700 dark:text-slate-300">Any administrator</span>
+                ) : row.assignee_name ? (
+                  <Link
+                    to={`/identities/${row.assignee_identity_id}`}
+                    className="font-medium text-slate-800 hover:underline dark:text-slate-200"
+                  >
+                    {row.assignee_name}
+                  </Link>
+                ) : (
+                  <span className="text-slate-500">Unassigned</span>
+                )}
+              </span>
+            </div>
+            <span className="flex flex-wrap items-center gap-1.5">
+              {row.reassigned ? (
+                <Badge
+                  tone="violet"
+                  title={`Reassigned by ${row.reassigned_by ?? 'somebody'}${row.reassignment_reason ? `: ${row.reassignment_reason}` : ''}`}
+                  testId="approval-reassigned"
+                >
+                  Reassigned
+                </Badge>
+              ) : null}
+              {row.override_id ? (
+                <Badge tone="amber" title="Decided after an approved self-approval override" testId="approval-override-chip">
+                  Override
+                </Badge>
+              ) : null}
+              <ApprovalStatusBadge status={row.status} />
+            </span>
+          </div>
+          {row.status === 'locked' ? (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="approval-locked-note">
+              {row.skip_reason ?? 'Self-approval: an administrator must approve an override first.'}
+            </p>
+          ) : row.skip_reason ? (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{row.skip_reason}</p>
+          ) : null}
+          {row.comment ? <p className="mt-1 text-xs italic text-slate-600 dark:text-slate-400">“{row.comment}”</p> : null}
+          {row.decided_at ? (
+            <p className="mt-1 text-xs text-slate-400">
+              {row.status === 'approved' ? 'Approved' : row.status === 'rejected' ? 'Rejected' : 'Decided'} by{' '}
+              {row.decided_by} on {new Date(row.decided_at).toLocaleString()}
+            </p>
+          ) : null}
+          {row.reassigned && row.reassigned_at ? (
+            <p className="mt-1 text-xs text-slate-400">
+              Reassigned by {row.reassigned_by} on {new Date(row.reassigned_at).toLocaleString()}
+            </p>
+          ) : null}
+          {footer ? <div className="mt-2">{footer(row)}</div> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function formatWhen(value: string | null | undefined): string {
+  return value ? new Date(value).toLocaleString() : '—';
+}

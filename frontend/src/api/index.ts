@@ -2,6 +2,7 @@ import { api } from './client';
 import type { Query } from './client';
 import type {
   AccessProfile,
+  AccessRequest,
   Account,
   AppSettings,
   AuditList,
@@ -57,11 +58,16 @@ import type {
   NotificationTemplate,
   OverrideList,
   OverrideRequest,
+  PendingApprovals,
   PrecedenceApplied,
   PrecedenceImpact,
   PrecedenceOut,
   PrecedenceRecompute,
   ReassignResult,
+  RequestCreatePayload,
+  RequestList,
+  RequestRouting,
+  RequestStats,
   RemediationTask,
   ReminderStateList,
   ReassignTarget,
@@ -495,4 +501,49 @@ export const notificationsApi = {
   unreadCount: () => api.get<{ unread: number }>('/api/notifications/unread-count'),
   markRead: (ids?: number[]) =>
     api.post<{ unread: number }>('/api/notifications/read', ids ? { ids } : {}),
+};
+
+export const requestsApi = {
+  list: (params?: {
+    status?: string;
+    access_profile_id?: number;
+    identity_id?: number;
+    needs_override?: boolean;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => api.get<RequestList>('/api/requests', params),
+  stats: (identity_id?: number) => api.get<RequestStats>('/api/requests/stats', { identity_id }),
+  mine: (params?: { limit?: number; offset?: number }) =>
+    api.get<RequestList>('/api/requests/mine', params),
+  get: (id: number) => api.get<AccessRequest>(`/api/requests/${id}`),
+  create: (body: RequestCreatePayload) =>
+    api.post<AccessRequest>('/api/requests', body as unknown as Record<string, unknown>),
+  routing: (access_profile_id: number, identity_id: number) =>
+    api.get<RequestRouting>('/api/requests/routing', { access_profile_id, identity_id }),
+  pendingApprovals: (params?: { count_only?: boolean; limit?: number; offset?: number }) =>
+    api.get<PendingApprovals>('/api/requests/approvals/pending', params),
+  decide: (id: number, body: { approval_id: number; decision: 'approved' | 'rejected'; comment?: string | null }) =>
+    api.post<AccessRequest>(`/api/requests/${id}/decide`, body as unknown as Record<string, unknown>),
+  reassign: (
+    id: number,
+    body: {
+      approval_id: number;
+      target_role: ReassignTarget;
+      target_identity_id?: number | null;
+      reason: string;
+    },
+  ) => api.post<AccessRequest>(`/api/requests/${id}/reassign`, body as unknown as Record<string, unknown>),
+  cancel: (id: number, comment?: string | null) =>
+    api.post<AccessRequest>(`/api/requests/${id}/cancel`, { comment: comment ?? null }),
+  comment: (id: number, body: string) =>
+    api.post<AccessRequest>(`/api/requests/${id}/comments`, { body }),
+  exportCsvUrl: (params?: { status?: string; access_profile_id?: number; identity_id?: number; q?: string }) => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+    }
+    const query = search.toString();
+    return `/api/requests/export.csv${query ? `?${query}` : ''}`;
+  },
 };

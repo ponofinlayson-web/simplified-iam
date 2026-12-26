@@ -397,6 +397,10 @@ export interface AccessProfile {
   entitlements: { id: number; name: string; is_privileged: boolean; entitlement_type: string }[];
   holder_count: number;
   privileged_via_catalog?: CatalogLinkSummary[];
+  requestable?: boolean;
+  approval_route?: string[] | null;
+  route_other_identity_id?: number | null;
+  reminder_policy?: Record<string, unknown> | null;
 }
 
 export interface SyncRun {
@@ -1069,6 +1073,8 @@ export interface RemediationTask {
   last_verified_at: string | null;
   created_at: string;
   accounts: RemediationTaskAccount[];
+  access_request_id?: number | null;
+  entitlements?: Record<string, unknown>[];
 }
 
 export interface RemediationTaskAccount {
@@ -1188,4 +1194,195 @@ export interface NotificationInbox {
   items: NotificationItem[];
   total: number;
   unread: number;
+}
+
+// ------------------------------------------------------------------------------------------
+// Access requests (Phase H run 2)
+// -----------------------------------------------------------------------------------------
+
+export type RequestStatus = 'pending' | 'pending_override' | 'approved' | 'rejected' | 'cancelled' | 'fulfilled';
+
+export type RequestApprovalStatus = 'pending' | 'locked' | 'approved' | 'rejected' | 'skipped';
+
+export interface RequestEntitlement {
+  id: number;
+  name: string;
+  display_name: string | null;
+  is_privileged: boolean;
+  entitlement_type: string;
+  catalog?: CatalogLinkSummary | null;
+}
+
+export interface RequestApproval {
+  id: number;
+  role: string;
+  assignee_identity_id: number | null;
+  assignee_name: string | null;
+  assignee_email: string | null;
+  status: RequestApprovalStatus;
+  skip_reason: string | null;
+  comment: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  override_id: number | null;
+  reassigned: boolean;
+  reassigned_from_identity_id: number | null;
+  reassigned_by: string | null;
+  reassigned_at: string | null;
+  reassignment_reason: string | null;
+}
+
+export interface RequestComment {
+  id: number;
+  author: string;
+  author_user_id: number;
+  body: string;
+  created_at: string;
+}
+
+export interface RequestTimelineEvent {
+  at: string;
+  event: string;
+  by: string | null;
+}
+
+export interface RequestChecklistItem {
+  id: number;
+  name: string;
+  display_name: string | null;
+  is_privileged: boolean;
+  entitlement_type: string;
+  held: boolean;
+  identity_name: string | null;
+}
+
+export interface AccessRequest {
+  id: number;
+  status: RequestStatus;
+  identity_id: number;
+  identity: { id: number; username: string; display_name: string | null; email: string | null } | null;
+  requested_by_user_id: number;
+  requested_by: string | null;
+  requested_by_identity_id: number | null;
+  on_behalf: boolean;
+  access_profile_id: number;
+  access_profile: {
+    id: number;
+    name: string;
+    description: string | null;
+    source_id: number;
+    is_active: boolean;
+    requestable: boolean;
+    approval_route: string[] | null;
+    route_other_identity_id: number | null;
+    entitlements: RequestEntitlement[];
+  } | null;
+  source_id: number;
+  source_name: string | null;
+  justification: string | null;
+  approved_at: string | null;
+  decided_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  fulfilment_task_id: number | null;
+  fulfilment_task: RemediationTask | null;
+  fulfilment_checklist: RequestChecklistItem[];
+  cancelled_by_user_id: number | null;
+  approvals: RequestApproval[];
+  overrides: SelfReviewOverride[];
+  comments: RequestComment[];
+  timeline: RequestTimelineEvent[];
+}
+
+export interface RequestListRow {
+  id: number;
+  status: RequestStatus;
+  identity_id: number;
+  identity_username: string | null;
+  identity_name: string | null;
+  identity_email: string | null;
+  requested_by_user_id: number;
+  requested_by: string | null;
+  on_behalf: boolean;
+  access_profile_id: number;
+  profile_name: string | null;
+  source_id: number;
+  source_name: string | null;
+  justification: string | null;
+  approved_at: string | null;
+  decided_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  fulfilment_task_id: number | null;
+  needs_override: boolean;
+  pending_approvals: number;
+  my_approval_id: number | null;
+  my_approval_status: RequestApprovalStatus | null;
+  my_role: string | null;
+}
+
+export interface RequestList {
+  items: RequestListRow[];
+  total: number;
+}
+
+export interface RequestStats {
+  open: number;
+  pending_override: number;
+  awaiting_fulfilment: number;
+  fulfilled_30d: number;
+  rejected_30d: number;
+}
+
+export interface PendingApprovalCard {
+  approval_id: number;
+  role: string;
+  status: RequestApprovalStatus;
+  locked: boolean;
+  lock_reason: string | null;
+  request_id: number;
+  request_status: RequestStatus;
+  identity_id: number;
+  identity_name: string | null;
+  identity_email: string | null;
+  requested_by: string | null;
+  on_behalf: boolean;
+  profile_id: number;
+  profile_name: string | null;
+  source_id: number;
+  source_name: string | null;
+  justification: string | null;
+  created_at: string;
+  entitlements: RequestEntitlement[];
+}
+
+export interface PendingApprovals {
+  items: PendingApprovalCard[];
+  total: number;
+}
+
+export interface RequestRouteStep {
+  role: string;
+  assignee_identity_id: number | null;
+  assignee_name: string | null;
+  locked: boolean;
+  lock_reason: string | null;
+}
+
+export interface RequestRouting {
+  access_profile_id: number;
+  identity_id: number;
+  roles: string[];
+  steps: RequestRouteStep[];
+  skipped: { role: string; reason: string }[];
+  admin_fallback: boolean;
+  needs_override: boolean;
+  sentence: string;
+}
+
+export interface RequestCreatePayload {
+  access_profile_id: number;
+  identity_id?: number | null;
+  justification?: string | null;
+  comment?: string | null;
 }

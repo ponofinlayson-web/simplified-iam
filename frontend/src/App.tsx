@@ -5,6 +5,7 @@ import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageSkeleton } from './components/ui';
 import { useAuth } from './auth/AuthContext';
+import type { Role } from './api/types';
 import { Login } from './views/Login';
 import { Setup } from './views/Setup';
 import { ForcedPasswordChange } from './views/ForcedPasswordChange';
@@ -22,6 +23,8 @@ import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
 import { MyReviews } from './views/MyReviews';
 import { Approvals } from './views/Approvals';
+import { AccessRequests } from './views/AccessRequests';
+import { MyRequests } from './views/MyRequests';
 import { Remediation } from './views/Remediation';
 import { RemediationDetail } from './views/RemediationDetail';
 import { MyTasksPage } from './views/MyTasks';
@@ -37,16 +40,20 @@ import { NotFound } from './views/NotFound';
 function RequireAuth({
   children,
   adminOnly = false,
+  roles,
   allowPasswordChange = false,
 }: {
   children: ReactNode;
   adminOnly?: boolean;
+  /** Restrict the route to these roles (admin and auditor for read-only admin pages). */
+  roles?: Role[];
   allowPasswordChange?: boolean;
 }) {
   const { user, loading } = useAuth();
   if (loading) return <PageSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
+  if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   if (user.must_change_password && !allowPasswordChange) {
     return <Navigate to="/change-password" replace />;
   }
@@ -89,6 +96,8 @@ export function App() {
           <Route path="identities/:id" element={<IdentityDetail />} />
           <Route path="entitlements" element={<Entitlements />} />
           <Route path="access-profiles" element={<AccessProfiles />} />
+          <Route path="my-requests" element={<MyRequests />} />
+          <Route path="my-requests/:id" element={<MyRequests />} />
           <Route path="catalog" element={<RoleCatalog />} />
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
@@ -96,11 +105,20 @@ export function App() {
           <Route path="my-tasks" element={<MyTasksPage />} />
           <Route path="remediation" element={<Remediation />} />
           <Route path="remediation/:id" element={<RemediationDetail />} />
+          <Route path="approvals" element={<Approvals />} />
           <Route
-            path="approvals"
+            path="requests"
             element={
-              <RequireAuth adminOnly>
-                <Approvals />
+              <RequireAuth roles={['admin', 'auditor']}>
+                <AccessRequests />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="requests/:id"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <AccessRequests />
               </RequireAuth>
             }
           />
