@@ -33,6 +33,15 @@ All notable changes to Simplified-IAM are documented here. Format follows
   Pages settings and how to add a page or a screenshot. Docs links point at the MDX files in
   the repository until `docs.iam-simplified.com` is live (`docsHref()` is the one place to
   change).
+- **Accessibility and performance (Phase W verification)** — the `ink-muted` / `ink-faint`
+  tokens clear WCAG AA 4.5:1 on every surface in both themes; `CodeBlock.astro` makes every
+  code block keyboard-scrollable (`tabindex="0"`); the latin Inter subset is declared in
+  `global.css` and preloaded from `Base.astro` (nine font files → two, hero no longer re-wraps
+  on font swap). axe-core: 0 violations on all 12 pages × light/dark × 360/1440, including the
+  open mobile menu and every gallery filter. Lighthouse 12: 100 / 100 / 100 / 100 on every
+  page, desktop and mobile, CLS 0 (the 404 scores SEO 66 by design — it is `noindex`). Copy
+  fixes traced to the repository: thirteen SMTP presets (`PRESETS`), v0.9.0 described as "on
+  main, last tagged v0.8.1", competitor names only in the FAQ.
 
 ### Documentation site (Mintlify) and continuous integration
 

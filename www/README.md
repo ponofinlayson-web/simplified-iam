@@ -118,12 +118,28 @@ changing the brand tokens or the tagline.
 ## Crawl check
 
 ```bash
-/tmp/pw/bin/python scripts/check_www.py http://127.0.0.1:4321
+npm run build
+npm run preview                            # serves dist/ on :4322 — crawl the production build
+/tmp/pw/bin/python scripts/check_www.py http://127.0.0.1:4322
 ```
 
 Discovers every same-origin page from the home page, asserts 200 on each and on every internal
-link, checks every `<img>` decoded, checks horizontal overflow at 1440 and 360 in light and
-dark, and writes full-page screenshots to `/projects/scratch/www-review/`.
+link, checks every `<img>` decoded (it scrolls each page and waits for `decode()` before
+judging — a lazy image that has not been asked for yet is not a broken image), checks
+horizontal overflow at 1440 and 360 in light and dark, and writes full-page screenshots to
+`/projects/scratch/www-review/`.
+
+## Accessibility and Lighthouse
+
+Lighthouse (`npx lighthouse http://127.0.0.1:4322 --preset=desktop`; omit the preset for the
+default mobile run) must stay at 100 / 100 / 100 / 100 on every page. The 404 page scores
+SEO 66 because it is `noindex` on purpose. axe-core in both themes and at both widths, plus
+the open mobile menu and every gallery filter, must report 0 violations — Lighthouse only
+runs the light theme, and the dark `ink-*` tokens are a separate contrast calculation.
+
+Every `text-fg-muted` / `text-fg-faint` must clear 4.5:1 on `surface`, `surface-subtle`,
+`surface-sunken` **and** `brand-50` (the filter chips): change the token in `global.css`,
+never the class on one element.
 
 ## What this site does not do
 

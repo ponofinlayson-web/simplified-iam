@@ -63,6 +63,7 @@ const format = src.src.endsWith('.png') ? 'png' : 'webp';
         format={format}
         quality={format === 'webp' ? 90 : undefined}
         loading={priority ? 'eager' : 'lazy'}
+        fetchpriority={priority ? 'high' : 'auto'}
         decoding="async"
         class="block h-auto w-full"
       />
