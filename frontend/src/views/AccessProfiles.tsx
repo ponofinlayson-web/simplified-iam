@@ -340,7 +340,9 @@ function ProfileModal({
                     <span className="flex-1 text-slate-800 dark:text-slate-200">{item.display_name ?? item.name}</span>
                     <Badge tone="slate" className="capitalize">{item.entitlement_type.replace('_', ' ')}</Badge>
                     {item.is_privileged ? <Badge tone="rose" title={item.catalog ? `${item.catalog.role_name} (${item.catalog.vendor ?? item.catalog.vendor_code})` : 'Set manually'}>Privileged{item.catalog ? ' · catalog' : ''}</Badge> : null}
-                    <span className="text-xs text-slate-400">{item.holder_count}</span>
+                    <span className="text-xs text-slate-400" title={`${item.holder_count} ${item.holder_count === 1 ? 'identity holds' : 'identities hold'} this entitlement`}>
+                      {item.holder_count} {item.holder_count === 1 ? 'holder' : 'holders'}
+                    </span>
                   </label>
                 );
               })}

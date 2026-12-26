@@ -99,6 +99,7 @@ export function Stat({
   icon,
   tone = 'indigo',
   testId,
+  reserveLabelLines = 1,
 }: {
   label: string;
   value: string | number;
@@ -106,6 +107,8 @@ export function Stat({
   icon?: ReactNode;
   tone?: 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet';
   testId?: string;
+  /** Lines of label to reserve, so a row of stats keeps their values on one baseline. */
+  reserveLabelLines?: number;
 }) {
   const tones: Record<string, string> = {
     indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
@@ -115,10 +118,11 @@ export function Stat({
     sky: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
     violet: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400',
   };
+  const labelHeight = { 1: 'min-h-5', 2: 'min-h-10', 3: 'min-h-[60px]' }[reserveLabelLines] ?? 'min-h-5';
   return (
     <div className="card flex items-start justify-between gap-4 p-5" data-testid={testId}>
-      <div>
-        <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
+      <div className="min-w-0">
+        <p className={`${labelHeight} text-sm font-medium leading-5 text-slate-500 dark:text-slate-400`}>{label}</p>
         <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{value}</p>
         {hint ? <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
       </div>

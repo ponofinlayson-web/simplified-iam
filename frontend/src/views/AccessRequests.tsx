@@ -120,11 +120,11 @@ export function AccessRequests() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat label="Open" value={s.open} icon={<ClipboardCheck className="h-5 w-5" />} />
-        <Stat label="Waiting for override" value={s.pending_override} tone="amber" icon={<ShieldCheck className="h-5 w-5" />} />
-        <Stat label="Awaiting grant" value={s.awaiting_fulfilment} tone="sky" icon={<Hourglass className="h-5 w-5" />} />
-        <Stat label="Fulfilled 30 d" value={s.fulfilled_30d} tone="emerald" icon={<ClipboardCheck className="h-5 w-5" />} />
-        <Stat label="Rejected 30 d" value={s.rejected_30d} tone="rose" icon={<XCircle className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Open" value={s.open} icon={<ClipboardCheck className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Waiting for override" value={s.pending_override} tone="amber" icon={<ShieldCheck className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Awaiting grant" value={s.awaiting_fulfilment} tone="sky" icon={<Hourglass className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Fulfilled 30 d" value={s.fulfilled_30d} tone="emerald" icon={<ClipboardCheck className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Rejected 30 d" value={s.rejected_30d} tone="rose" icon={<XCircle className="h-5 w-5" />} />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
