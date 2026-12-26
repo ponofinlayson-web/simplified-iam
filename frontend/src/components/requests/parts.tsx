@@ -83,6 +83,31 @@ function IdentityName({ id }: { id: number | null | undefined }) {
   return <>{name ?? `identity #${id}`}</>;
 }
 
+/** "Alice Manager" for the login an approval row names as the actor; the login itself is the fallback. */
+function LoginName({ login }: { login: string | null | undefined }) {
+  const { user } = useAuth();
+  // Only an administrator can map a login to its identity (`/api/users`); others see logins.
+  const admin = user?.role === 'admin';
+  const [resolved, setResolved] = useState<{ login: string | null | undefined; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!login || !admin) return;
+    let alive = true;
+    identitiesApi
+      .displayNameForLogin(login)
+      .then((name) => {
+        if (alive) setResolved({ login, name });
+      })
+      .catch(() => {
+        if (alive) setResolved({ login, name: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [login, admin]);
+  // Never show the previous row's name while the next login is still loading.
+  return <>{admin && resolved && resolved.login === login ? resolved.name ?? login : login}</>;
+}
+
 /** Submitted → Approvals → Approved → Granted, with the current step highlighted. */
 export function RequestStepBar({ request }: { request: AccessRequest }) {
   const terminal = request.status === 'rejected' || request.status === 'cancelled';
@@ -233,12 +258,12 @@ export function ApprovalRows({
           {row.decided_at ? (
             <p className="mt-1 text-xs text-slate-400">
               {row.status === 'approved' ? 'Approved' : row.status === 'rejected' ? 'Rejected' : 'Decided'} by{' '}
-              {row.decided_by} on {new Date(row.decided_at).toLocaleString()}
+              <LoginName login={row.decided_by} /> on {new Date(row.decided_at).toLocaleString()}
             </p>
           ) : null}
           {row.reassigned && row.reassigned_at ? (
             <p className="mt-1 text-xs text-slate-400" data-testid="approval-reassigned-note">
-              Reassigned by {row.reassigned_by} from <IdentityName id={row.reassigned_from_identity_id} /> on{' '}
+              Reassigned by <LoginName login={row.reassigned_by} /> from <IdentityName id={row.reassigned_from_identity_id} /> on{' '}
               {new Date(row.reassigned_at).toLocaleString()}
               {row.reassignment_reason ? <> — “{row.reassignment_reason}”</> : null}
             </p>

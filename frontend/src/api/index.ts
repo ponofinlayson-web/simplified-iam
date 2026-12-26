@@ -189,6 +189,7 @@ export const accountsApi = {
 };
 
 const identityNames = new Map<number, string | null>();
+let userRows: Promise<User[]> | null = null;
 
 export const identitiesApi = {
   list: (params?: ListParams & { lifecycle_state?: string; source_id?: number }) =>
@@ -218,6 +219,28 @@ export const identitiesApi = {
     }
     identityNames.set(id, name);
     return name;
+  },
+  /**
+   * Display name of the identity behind a login (`decided_by`, `reassigned_by` carry the
+   * username), or null when the login has no identity. The login → identity link lives on the
+   * user record, which only administrators can list — callers on other roles do not ask. The
+   * users are read once per session.
+   */
+  displayNameForLogin: async (login: string | null | undefined) => {
+    if (!login) return null;
+    try {
+      if (!userRows) {
+        // The list endpoint returns a bare array (Phase A shape), not `{items, total}`.
+        userRows = api
+          .get<User[] | { items: User[]; total: number }>('/api/users', { limit: 500 })
+          .then((page) => (Array.isArray(page) ? page : page.items))
+          .catch(() => [] as User[]);
+      }
+      const identityId = (await userRows).find((user) => user.username === login)?.identity_id ?? null;
+      return identityId === null ? null : identitiesApi.displayName(identityId);
+    } catch {
+      return null;
+    }
   },
   create: (body: Record<string, unknown>) => api.post<Identity>('/api/identities', body),
   update: (id: number, body: Record<string, unknown>) =>
