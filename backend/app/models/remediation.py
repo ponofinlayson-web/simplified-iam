@@ -21,8 +21,9 @@ class RemediationTask(Base, TimestampMixin):
 
     ``route_used`` records the roles tried and why each was skipped, so an auditor can see
     *why* this person was asked. ``verification`` is set by the next sync of the source:
-    ``removed`` for an open task whose entitlement disappeared, ``still_present`` for a task
-    marked done while the access is still held.
+    ``removed`` for an open revoke whose entitlement disappeared, ``still_present`` for a revoke
+    marked done while the access is still held, ``granted`` for an open grant whose entitlements
+    the recipient now holds.
     """
 
     __tablename__ = "remediation_tasks"

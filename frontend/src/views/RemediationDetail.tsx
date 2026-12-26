@@ -148,7 +148,9 @@ export function RemediationDetail() {
           <Badge tone={statusTone(task.status)} dot>
             {task.status}
           </Badge>
-          {task.verification !== 'pending' ? <Badge tone={task.verification === 'removed' ? 'emerald' : 'amber'}>{task.verification.replace('_', ' ')}</Badge> : null}
+          {task.verification !== 'pending' ? (
+            <Badge tone={task.verification === 'still_present' ? 'amber' : 'emerald'}>{task.verification.replace('_', ' ')}</Badge>
+          ) : null}
         </div>
       </div>
 

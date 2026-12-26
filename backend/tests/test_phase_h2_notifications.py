@@ -401,6 +401,40 @@ async def test_partial_hold_is_not_detected_until_every_entitlement_is_held(clie
     assert (await client.get(f"/api/requests/{request['id']}")).json()["status"] == "fulfilled"
 
 
+async def test_detected_grant_is_verified_as_granted_not_removed(client: AsyncClient):
+    seed = await _seed(client)
+    await _owner_source(client, seed["source"]["id"], "Cara")
+    await _logout(client)
+    await _login(client, "bob", PASSWORD)
+    request = (await _submit(client, seed["sales"]["id"])).json()
+    body = await _approve_all(client, request, {"manager": "alice", "source_owner": "cara"})
+    assert body["status"] == "approved"
+    # Bob does not hold sales: the same upload leaves the grant task open.
+    await _as_admin(client)
+    reupload = await client.post(
+        f"/api/sources/{seed['source']['id']}/upload",
+        files={"file": ("employees.csv", EMPLOYEES.encode(), "text/csv")},
+    )
+    assert reupload.status_code == 202, reupload.text
+    detail = (await client.get(f"/api/requests/{request['id']}")).json()
+    assert detail["status"] == "approved", detail
+    assert detail["fulfilment_task"]["status"] == "open"
+    assert detail["fulfilment_task"]["verification"] == "pending"
+    # Give Bob the group and re-sync: the task is detected and verified as *granted*.
+    header, *rows = EMPLOYEES.splitlines()
+    for index, row in enumerate(rows):
+        if "bob@example.com" in row:
+            rows[index] = row.rstrip() + ";sales"
+    await client.post(
+        f"/api/sources/{seed['source']['id']}/upload",
+        files={"file": ("employees.csv", ("\n".join([header, *rows]) + "\n").encode(), "text/csv")},
+    )
+    detail = (await client.get(f"/api/requests/{request['id']}")).json()
+    assert detail["status"] == "fulfilled", detail
+    assert detail["fulfilment_task"]["status"] == "detected"
+    assert detail["fulfilment_task"]["verification"] == "granted", detail["fulfilment_task"]
+
+
 async def test_duplicate_submit_is_refused_and_audit_chain_verifies(client: AsyncClient):
     seed = await _seed(client)
     await _logout(client)

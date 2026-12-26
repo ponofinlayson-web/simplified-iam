@@ -73,7 +73,7 @@ Phase H run 2: access requests & approvals with grant tasks.
 - **Overrides link to the request** — `OverrideOut.access_request_id` (resolved through the
   approval row) lets the admin Overrides table link to `/my-requests/{id}` instead of an opaque
   "Approval #199".
-- `scripts/live_requests_smoke.py` — 140 live checks against the compose stack with the
+- `scripts/live_requests_smoke.py` — 144 live checks against the compose stack with the
   `mailpit` overlay (8 sections: seed, submit rules, routing rules, grant, reassign,
   self-approval + overrides, reminders with real one-minute waits, reject/cancel/audit/evidence).
 

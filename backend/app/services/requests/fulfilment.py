@@ -176,7 +176,7 @@ async def detect_fulfilment_after_sync(
             continue
         task.status = "detected"
         task.detected_at = utcnow()
-        task.verification = "removed"
+        task.verification = "granted"
         request = await db.get(AccessRequest, task.access_request_id or 0)
         if request is None:
             continue

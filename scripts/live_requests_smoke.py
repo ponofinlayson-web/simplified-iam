@@ -295,6 +295,7 @@ SCENARIO_GROUPS = [
     "scn-route",
     "scn-decided",
     "scn-rem-task",
+    "scn-detect",
 ]
 SECOND_GROUPS = ["scn-self", "scn-b-rel", "scn-b-selfsvc", "scn-b-rem", "scn-b-deny"]
 
@@ -551,6 +552,7 @@ P_ROUTE = profile("route", "scn-route", None)
 P_DECIDED = profile("decided", "scn-decided", ["manager"])
 P_REM_TASK = profile("rem-task", "scn-rem-task", ["manager"])
 P_SELF = profile("self", "scn-self", ["manager", "source_owner"])
+P_DETECT = profile("detect", "scn-detect", ["manager"])
 P_B_REL = profile("b-rel", "scn-b-rel", ["manager"])
 P_B_SELF = profile("b-self", "scn-b-selfsvc", ["manager"])
 P_B_DENY = profile("b-deny", "scn-b-deny", ["manager", "source_owner"])
@@ -897,6 +899,47 @@ status, stats = admin.request("GET", "/api/requests/stats")
 check.ok(
     "stats: fulfilled_30d counts the closed request", stats.get("fulfilled_30d", 0) >= 1, str(stats)
 )
+
+# The same profile, detected by the sync instead of closed by hand.
+status, det_req = submit(sessions["bob"], P_DETECT["id"], justification="smoke: detect me")
+check.ok(
+    "Bob requests the detect profile (201)",
+    status == 201 and det_req.get("status") in ("pending", "pending_override"),
+    f"HTTP {status} {_detail(det_req)}",
+)
+det_req = approve_all(admin, det_req)
+det_task_id = det_req.get("fulfilment_task_id")
+check.ok(
+    "approved → a grant task is open (nobody marked it done)",
+    det_req.get("status") == "approved" and det_task_id is not None,
+    f"status={det_req.get('status')} task={det_task_id}",
+)
+rows = EMPLOYEES_CSV.replace(
+    f"2,Bob Worker,bob@{DOMAIN},Engineering,alice@{DOMAIN},engineering",
+    f"2,Bob Worker,bob@{DOMAIN},Engineering,alice@{DOMAIN},engineering;scn-detect",
+).splitlines()
+rows[-1] = rows[-1] + f";{groups_csv}"
+upload_csv(admin, source_a["id"], "employees.csv", "\n".join(rows) + "\n")
+status, det_req = admin.request("GET", f"/api/requests/{det_req['id']}")
+det_req = det_req or {}
+check.ok(
+    "the sync sees the grant: task detected, request fulfilled",
+    status == 200
+    and det_req.get("status") == "fulfilled"
+    and (det_req.get("fulfilment_task") or {}).get("status") == "detected"
+    and (det_req.get("fulfilment_task") or {}).get("verification") == "granted",
+    f"HTTP {status} status={det_req.get('status')}"
+    f" task={(det_req.get('fulfilment_task') or {}).get('status')}"
+    f" verification={(det_req.get('fulfilment_task') or {}).get('verification')}",
+)
+check.ok(
+    "the timeline records 'verified by sync' then fulfilled",
+    [e["event"] for e in det_req.get("timeline", [])][-2:] == ["verified by sync", "fulfilled"],
+    str([e["event"] for e in det_req.get("timeline", [])]),
+)
+rows = EMPLOYEES_CSV.splitlines()
+rows[-1] = rows[-1] + f";{groups_csv}"
+upload_csv(admin, source_a["id"], "employees.csv", "\n".join(rows) + "\n")
 
 # --- 5. reassign ---------------------------------------------------------------------------------
 print("\n4. reassign")
