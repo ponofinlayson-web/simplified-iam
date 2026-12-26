@@ -131,7 +131,7 @@ All notable changes to Simplified-IAM are documented here. Format follows
   `live_scim_smoke.py` 74 checks; `live_hr_feed_smoke.py` 53 checks; `live_google_smoke.py`
   69 checks; `phase_o_screenshots.py` 170–179 (plus 171b / 173b / 178b variants) with per-shot
   MUST lists, geometry assertions and 0 page errors; `responsive_check.py` no horizontal
-  overflow at 1024 / 1440; `GET /api/audit/verify` `{"ok": true}` (464 entries);
+  overflow at 1024 / 1440; `GET /api/audit/verify` `{"ok": true, "first_bad_id": null}`;
   `admin/admin` logs in with `must_change_password=false`; `docker port` on both mock
   containers prints nothing.
 
