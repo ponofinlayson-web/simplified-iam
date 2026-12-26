@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { KeyRound, Send } from 'lucide-react';
-import { requestsApi } from '../../api';
+import { identitiesApi, requestsApi } from '../../api';
 import type { AccessRequest } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { errorMessage } from '../../hooks/useAsync';
@@ -75,6 +75,7 @@ export function RequestDetailDrawer({
   const [busy, setBusy] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelNote, setCancelNote] = useState('');
+  const [requesterName, setRequesterName] = useState<string | null>(null);
 
   useEffect(() => {
     if (requestId === null) return;
@@ -86,6 +87,28 @@ export function RequestDetailDrawer({
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, [requestId]);
+
+  // The API names the requester by login; the drawer leads with the identity's display
+  // name (like the "For" box) and keeps the login as secondary text.
+  const requesterIdentityId = request?.requested_by_identity_id ?? null;
+  useEffect(() => {
+    if (requesterIdentityId === null) {
+      setRequesterName(null);
+      return;
+    }
+    let alive = true;
+    identitiesApi
+      .get(requesterIdentityId)
+      .then((identity) => {
+        if (alive) setRequesterName(identity.display_name || identity.username);
+      })
+      .catch(() => {
+        if (alive) setRequesterName(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [requesterIdentityId]);
 
   async function addComment() {
     if (!request || !comment.trim()) return;
@@ -154,10 +177,19 @@ export function RequestDetailDrawer({
             </div>
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Requested by</p>
-              <p className="text-sm text-slate-800 dark:text-slate-200">
-                {request.requested_by ?? `User #${request.requested_by_user_id}`}
-                {request.on_behalf ? <span className="ml-1 text-xs text-slate-500">on behalf</span> : null}
+              <p className="text-sm text-slate-800 dark:text-slate-200" data-testid="request-requested-by">
+                {requesterName ?? request.requested_by ?? `User #${request.requested_by_user_id}`}
               </p>
+              {requesterName && request.requested_by ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="request-requested-by-login">
+                  {request.requested_by}
+                </p>
+              ) : null}
+              {request.on_behalf ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="request-on-behalf">
+                  on behalf of {request.identity?.display_name ?? request.identity?.username ?? `identity #${request.identity_id}`}
+                </p>
+              ) : null}
               {request.requested_by_identity_id ? (
                 <Link to={`/identities/${request.requested_by_identity_id}`} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
                   View identity
@@ -200,19 +232,37 @@ export function RequestDetailDrawer({
             <section>
               <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">Self-approval overrides</h3>
               <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                {request.overrides.map((override) => (
-                  <li key={override.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-testid="request-override-row">
-                    <span className="text-slate-700 dark:text-slate-300">
-                      {roleLabel(override.reason.replace(/^self-approval as /, ''))} · {override.reason}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <Badge tone={override.status === 'pending' ? 'amber' : override.status === 'approved' ? 'emerald' : 'rose'} testId={`request-override-${override.status}`}>
-                        {override.status}
-                      </Badge>
-                      {override.decided_by ? <span className="text-xs text-slate-500">{override.decided_by}{override.decision_note ? ` · ${override.decision_note}` : ''}</span> : null}
-                    </span>
-                  </li>
-                ))}
+                {request.overrides.map((override) => {
+                  const row = request.approvals.find((approval) => approval.id === override.reference_id);
+                  const who = override.requested_for_name ?? 'This person';
+                  const tone = override.status === 'pending' ? 'amber' : override.status === 'approved' ? 'emerald' : 'rose';
+                  return (
+                    <li key={override.id} className="px-3 py-2.5 text-sm" data-testid="request-override-row" data-status={override.status}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="min-w-0 text-slate-700 dark:text-slate-300">
+                          <span className="font-medium text-slate-800 dark:text-slate-200">{who}</span>
+                          {row ? <> as {roleLabel(row.role).toLowerCase()}</> : null} may not approve their own access.
+                          {override.status === 'pending' ? ' An administrator must approve this override first.' : null}
+                        </p>
+                        <Badge tone={tone} testId={`request-override-${override.status}`}>
+                          {override.status === 'pending' ? 'Waiting' : override.status === 'approved' ? 'Approved' : override.status === 'rejected' ? 'Rejected' : override.status}
+                        </Badge>
+                      </div>
+                      {override.reason && override.reason !== who ? (
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-400" data-testid="request-override-reason">
+                          “{override.reason}”
+                        </p>
+                      ) : null}
+                      {override.decided_by ? (
+                        <p className="mt-1 text-xs text-slate-400" data-testid="request-override-decision">
+                          {override.status === 'approved' ? 'Approved' : 'Rejected'} by {override.decided_by}
+                          {override.decided_at ? ` on ${formatWhen(override.decided_at)}` : ''}
+                          {override.decision_note ? ` — “${override.decision_note}”` : ''}
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}

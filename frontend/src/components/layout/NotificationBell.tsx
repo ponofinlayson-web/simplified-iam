@@ -152,9 +152,9 @@ export function NotificationBell({ pending }: { pending: number }) {
                 <span
                   className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.read_at ? 'bg-transparent' : 'bg-indigo-500'}`}
                 />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm text-slate-800 dark:text-slate-200">{item.title}</span>
-                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{item.body}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm leading-5 text-slate-800 dark:text-slate-200">{item.title}</span>
+                  <span className="line-clamp-2 text-xs leading-4 text-slate-500 dark:text-slate-400">{item.body}</span>
                   <span className="block text-[11px] text-slate-400">{relativeTime(item.created_at)}</span>
                 </span>
               </button>

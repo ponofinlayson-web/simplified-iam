@@ -43,6 +43,14 @@ export function roleLabel(role: string): string {
   return ROLE_LABEL[role] ?? role.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
+/** The storage reason ``self-approval: needs an override`` reads as a sentence in the UI. */
+export function lockedNote(row: RequestApproval): string {
+  const who = row.assignee_name ? `${row.assignee_name} is` : 'This person is';
+  return row.skip_reason === 'self-approval: needs an override'
+    ? `${who} the person this access is for, or asked for it — an administrator must approve an override before they can decide.`
+    : (row.skip_reason ?? 'An administrator must approve an override before this can be decided.');
+}
+
 /** Submitted → Approvals → Approved → Granted, with the current step highlighted. */
 export function RequestStepBar({ request }: { request: AccessRequest }) {
   const terminal = request.status === 'rejected' || request.status === 'cancelled';
@@ -184,7 +192,7 @@ export function ApprovalRows({
           </div>
           {row.status === 'locked' ? (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="approval-locked-note">
-              {row.skip_reason ?? 'Self-approval: an administrator must approve an override first.'}
+              {lockedNote(row)}
             </p>
           ) : row.skip_reason ? (
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{row.skip_reason}</p>

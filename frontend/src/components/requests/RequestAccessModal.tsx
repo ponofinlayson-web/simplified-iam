@@ -182,7 +182,7 @@ export function RequestAccessModal({
           <div className="space-y-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800" data-testid="request-selected-profile">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-medium text-slate-900 dark:text-slate-100">{selected.name}</p>
-              <Badge tone="slate">Source #{selected.source_id}</Badge>
+              <Badge tone="slate">{selected.source_name ?? `Source #${selected.source_id}`}</Badge>
               <Badge tone="slate">{selected.entitlements.length} entitlement{selected.entitlements.length === 1 ? '' : 's'}</Badge>
               {privileged ? (
                 <Badge

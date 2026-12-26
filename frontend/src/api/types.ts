@@ -427,6 +427,7 @@ export interface AccessProfile {
   name: string;
   description: string | null;
   source_id: number;
+  source_name?: string | null;
   owner_identity_id: number | null;
   is_active: boolean;
   entitlements: { id: number; name: string; is_privileged: boolean; entitlement_type: string }[];

@@ -66,17 +66,17 @@ export function PendingApprovalItem({
     <li className="card p-5" data-testid="approval-card" data-request-id={card.request_id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{card.role.replace(/_/g, ' ')}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{roleLabel(card.role)}</p>
           <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
             {card.profile_name ?? `Profile #${card.profile_id}`}{' '}
             <span className="text-xs font-normal text-slate-500">· {card.source_name ?? `Source #${card.source_id}`}</span>
           </p>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             for <span className="font-medium text-slate-800 dark:text-slate-200">{card.identity_name ?? `Identity #${card.identity_id}`}</span>
             {card.identity_email ? <span className="text-xs text-slate-500"> · {card.identity_email}</span> : null}
             <span className="block text-xs text-slate-500">
-              requested by {card.requested_by}
-              {card.on_behalf ? ' on behalf' : ''} · {formatWhen(card.created_at)}
+              requested by {card.requested_by ?? 'somebody'}
+              {card.on_behalf ? ' on their behalf' : ''} · {formatWhen(card.created_at)}
             </span>
           </p>
         </div>
@@ -95,7 +95,9 @@ export function PendingApprovalItem({
 
       {card.locked ? (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-testid="approval-locked-banner">
-          This approval is locked{card.lock_reason ? ` — ${card.lock_reason}` : ': the requester or recipient is the approver here'}. An administrator decides it under Overrides.
+          {card.lock_reason === 'self-approval: needs an override'
+            ? 'The approver here is the person this access is for, or asked for it — an administrator must approve an override before they can decide.'
+            : `This approval is locked${card.lock_reason ? ` — ${card.lock_reason}` : ': the requester or recipient is the approver here'}. An administrator decides it under Overrides.`}
         </p>
       ) : (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
