@@ -342,7 +342,7 @@ class EntraConfig(BaseModel):
 
 
 WEB_API_AUTH_TYPES = ("none", "basic", "bearer", "api_key", "oauth2_client_credentials")
-WEB_API_PAGINATION_TYPES = ("none", "limit_offset", "cursor", "next_link")
+WEB_API_PAGINATION_TYPES = ("none", "limit_offset", "cursor", "next_link", "odata_next_link")
 WEB_API_ENTITLEMENT_MODES = ("account_field", "endpoint")
 WEB_API_METHODS = ("GET", "POST")
 # Account fields a Web API response path can be mapped onto. ``is_active`` is accepted too:
@@ -511,7 +511,9 @@ class WebApiPagination(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    type: str = Field(default="none", pattern=r"^(none|limit_offset|cursor|next_link)$")
+    type: str = Field(
+        default="none", pattern=r"^(none|limit_offset|cursor|next_link|odata_next_link)$"
+    )
     page_size: int = Field(default=100, ge=1, le=10_000)
     limit_param: str | None = Field(default=None, max_length=128)
     offset_param: str | None = Field(default=None, max_length=128)
@@ -530,6 +532,15 @@ class WebApiPagination(BaseModel):
         if self.type == "next_link" and not self.next_link_path:
             raise ValueError("next_link pagination needs next_link_path")
         return self
+
+    @property
+    def odata_next_link_paths(self) -> tuple[str, ...]:
+        """The OData next-link paths tried in order for ``odata_next_link`` paging.
+
+        SAP SuccessFactors (OData v2) publishes ``d.__next``; OData v4 APIs publish
+        ``@odata.nextLink``. Both are read from the same page so one preset serves both.
+        """
+        return ("d.__next", "@odata.nextLink", "__next")
 
     def offset_value(self, index: int) -> int:
         """The offset parameter value for the zero-based page ``index``."""
@@ -591,13 +602,168 @@ class WebApiConfig(BaseModel):
         return {host for host in hosts if host}
 
 
+# --------------------------------------------------------------------------------------
+# Phase O: SCIM 2.0 and Google Workspace
+# --------------------------------------------------------------------------------------
+
+SCIM_AUTH_TYPES = ("bearer", "basic", "oauth2_client_credentials")
+SCIM_MEMBERSHIP_MODES = ("user_groups", "group_members")
+SCIM_ENTERPRISE_SCHEMA = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
+
+
+def _require_https_or_allow_private(value: str, field: str) -> str:
+    """Static https rule for connector URLs (the runtime SSRF guard in ``app.core.net`` adds
+    the address checks and honours ``SIA_ALLOW_PRIVATE_URLS``; this keeps a bad scheme from
+    being persisted at all)."""
+    text = value.strip().rstrip("/")
+    if not text.lower().startswith(("http://", "https://")):
+        raise ValueError(f"{field} must start with http:// or https://")
+    return text
+
+
+class ScimConfig(BaseModel):
+    """Connector configuration for a SCIM 2.0 source (RFC 7644).
+
+    Only non-secret values live here. The single secret (bearer token, basic password or
+    OAuth2 client secret) is stored in ``DataSource.connector_secret`` and never echoed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_url: str = Field(min_length=1, max_length=2048)
+    auth: WebApiAuth = Field(default_factory=lambda: WebApiAuth(type="bearer"))
+    page_size: int = Field(default=100, ge=1, le=1000)
+    user_filter: str | None = Field(default=None, max_length=1024)
+    group_membership: str = Field(default="user_groups", pattern=r"^(user_groups|group_members)$")
+    entitlement_prefix: str = Field(default="scim:group:", max_length=64)
+    include_inactive: bool = True
+    timeout_seconds: float = Field(default=20, ge=1, le=120)
+    allowed_hosts: list[str] = Field(default_factory=list)
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        return _require_https_or_allow_private(value, "base_url")
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def _allowed_hosts(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            text = str(item).strip().lower().strip("/")
+            if text and text not in cleaned:
+                cleaned.append(text)
+        return cleaned
+
+    @field_validator("auth")
+    @classmethod
+    def _auth(cls, value: WebApiAuth) -> WebApiAuth:
+        if value.type not in SCIM_AUTH_TYPES:
+            raise ValueError(f"auth.type must be one of {SCIM_AUTH_TYPES}")
+        return value
+
+    @property
+    def resolved_allowed_hosts(self) -> set[str]:
+        """Hosts a followed link may point at: the base host plus any configured extras."""
+        hosts = {urlparse(self.base_url).hostname or ""}
+        hosts.update(self.allowed_hosts)
+        return {host for host in hosts if host}
+
+    def users_url(self) -> str:
+        """``{base}/Users`` — SCIM resources live directly under the service root."""
+        return f"{self.base_url}/Users"
+
+    def groups_url(self) -> str:
+        return f"{self.base_url}/Groups"
+
+
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_DIRECTORY_BASE = "https://admin.googleapis.com/admin/directory/v1"
+# Read-only directory scopes (fixed; a source cannot widen them).
+GOOGLE_SCOPES = (
+    "https://www.googleapis.com/auth/admin.directory.user.readonly",
+    "https://www.googleapis.com/auth/admin.directory.group.readonly",
+    "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
+)
+GOOGLE_SCOPE = " ".join(GOOGLE_SCOPES)
+
+
+class GoogleWorkspaceConfig(BaseModel):
+    """Connector configuration for Google Workspace (Directory API, read-only).
+
+    ``service_account_json`` is the whole key file (including ``private_key``). It is a
+    write-only secret: it lives in ``DataSource.connector_secret`` and is never part of
+    this config, which is why it is ``extra="forbid"`` here.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject_email: str = Field(min_length=1, max_length=320)
+    domain: str | None = Field(default=None, max_length=255)
+    customer_id: str = Field(default="my_customer", max_length=64)
+    include_suspended: bool = True
+    include_archived: bool = True
+    fetch_roles: bool = True
+    page_size: int = Field(default=500, ge=1, le=1000)
+    timeout_seconds: float = Field(default=20, ge=1, le=120)
+    token_url: str = Field(default=GOOGLE_TOKEN_URL, max_length=512)
+    directory_base: str = Field(default=GOOGLE_DIRECTORY_BASE, max_length=512)
+
+    @field_validator("subject_email")
+    @classmethod
+    def _subject(cls, value: str) -> str:
+        text = value.strip()
+        if not text or "@" not in text:
+            raise ValueError("subject_email must be the admin address the key impersonates")
+        return text
+
+    @field_validator("domain", "customer_id")
+    @classmethod
+    def _no_whitespace(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if any(character.isspace() for character in text):
+            raise ValueError("must not contain whitespace")
+        return text
+
+    @field_validator("token_url", "directory_base")
+    @classmethod
+    def _http_url(cls, value: str) -> str:
+        return _require_https_or_allow_private(value, "url")
+
+    @property
+    def scopes(self) -> tuple[str, ...]:
+        """The fixed read-only directory scopes (never configurable)."""
+        return GOOGLE_SCOPES
+
+
+CONNECTOR_CONFIG_MODELS: dict[str, type[BaseModel]] = {
+    "delimited_file": DelimitedFileConfig,
+    "ldap": LDAPConfig,
+    "entra": EntraConfig,
+    "web_api": WebApiConfig,
+    "scim": ScimConfig,
+    "google_workspace": GoogleWorkspaceConfig,
+}
+
+
+def validate_connector_config(source_type: str, connector_config: dict[str, Any]) -> None:
+    """Validate a connector config against its type's model (pydantic ``ValidationError``)."""
+    model = CONNECTOR_CONFIG_MODELS.get(source_type)
+    if model is None:
+        raise ValueError(f"Unknown source type '{source_type}'")
+    model.model_validate(connector_config)
+
+
 class SourceBase(BaseModel):
     """Fields shared by source create and update."""
 
     name: str = Field(min_length=1, max_length=255)
     description: str | None = None
     source_type: str = Field(
-        default="delimited_file", pattern=r"^(delimited_file|ldap|entra|web_api)$"
+        default="delimited_file",
+        pattern=r"^(delimited_file|ldap|entra|web_api|scim|google_workspace)$",
     )
     owner_identity_id: int | None = None
     # Phase H: the technical contact responsible for access changes on this source.
@@ -605,7 +771,7 @@ class SourceBase(BaseModel):
     is_authoritative: bool = False
     is_active: bool = True
     connector_config: dict[str, Any] = Field(default_factory=dict)
-    connector_secret: str | None = Field(default=None, max_length=4096)
+    connector_secret: str | None = Field(default=None, max_length=64 * 1024)
     account_schema: list[SchemaAttribute] = Field(default_factory=list)
     correlation_config: list[CorrelationCriterion] = Field(default_factory=list)
     sync_interval_minutes: int | None = Field(default=None, ge=5, le=60 * 24 * 30)
@@ -620,14 +786,7 @@ class SourceBase(BaseModel):
 
     @model_validator(mode="after")
     def _validate_connector(self) -> SourceBase:
-        if self.source_type == "delimited_file":
-            DelimitedFileConfig.model_validate(self.connector_config)
-        elif self.source_type == "ldap":
-            LDAPConfig.model_validate(self.connector_config)
-        elif self.source_type == "entra":
-            EntraConfig.model_validate(self.connector_config)
-        elif self.source_type == "web_api":
-            WebApiConfig.model_validate(self.connector_config)
+        validate_connector_config(self.source_type, self.connector_config)
         return self
 
 
@@ -645,7 +804,7 @@ class SourceUpdate(BaseModel):
     is_authoritative: bool | None = None
     is_active: bool | None = None
     connector_config: dict[str, Any] | None = None
-    connector_secret: str | None = Field(default=None, max_length=4096)
+    connector_secret: str | None = Field(default=None, max_length=64 * 1024)
     account_schema: list[SchemaAttribute] | None = None
     correlation_config: list[CorrelationCriterion] | None = None
     sync_interval_minutes: int | None = Field(default=None, ge=5, le=60 * 24 * 30)
@@ -655,14 +814,7 @@ class SourceUpdate(BaseModel):
     @model_validator(mode="after")
     def _validate_connector(self) -> SourceUpdate:
         if self.connector_config is not None:
-            if self.source_type in (None, "delimited_file"):
-                DelimitedFileConfig.model_validate(self.connector_config)
-            elif self.source_type == "ldap":
-                LDAPConfig.model_validate(self.connector_config)
-            elif self.source_type == "entra":
-                EntraConfig.model_validate(self.connector_config)
-            elif self.source_type == "web_api":
-                WebApiConfig.model_validate(self.connector_config)
+            validate_connector_config(self.source_type or "delimited_file", self.connector_config)
         return self
 
 

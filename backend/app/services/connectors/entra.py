@@ -36,14 +36,14 @@ from typing import Any
 import httpx
 
 from app.core.net import assert_outbound_url
-from app.core.settings import get_settings
 from app.schemas.source import EntraConfig
+from app.services.connectors import http_common
 from app.services.connectors.delimited_file import MappedRecord
 
 logger = logging.getLogger("simplified-iam.entra")
 
 GRAPH_SCOPE = "https://graph.microsoft.com/.default"
-TOKEN_EXPIRY_MARGIN_SECONDS = 60
+TOKEN_EXPIRY_MARGIN_SECONDS = http_common.TOKEN_EXPIRY_MARGIN_SECONDS
 MAX_PAGES = 5000
 APP_ROLE_TYPE = "app_role"
 DIRECTORY_ROLE_TYPE = "role"
@@ -69,10 +69,7 @@ class EntraSnapshot:
     membership_mode: str = "group_members"
 
 
-@dataclass
-class _CachedToken:
-    access_token: str
-    expires_at: float
+_CachedToken = http_common.CachedToken
 
 
 # (token_url, client_id) → token. Tokens are process-local and never persisted.
@@ -86,23 +83,11 @@ def clear_token_cache() -> None:
     _TOKEN_CACHE.clear()
 
 
-def _redact(message: str, *secrets: str | None) -> str:
-    """Remove secret material from a message that may be surfaced to a user or a log."""
-    text = message
-    for secret in secrets:
-        if secret and len(secret) >= 4:
-            text = text.replace(secret, "***")
-    return text
+_redact = http_common.redact
 
 
 def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
-    settings = get_settings()
-    return httpx.AsyncClient(
-        transport=transport or TRANSPORT_OVERRIDE,
-        timeout=httpx.Timeout(settings.http_timeout_seconds),
-        follow_redirects=False,
-        headers={"Accept": "application/json"},
-    )
+    return http_common.new_client(transport or TRANSPORT_OVERRIDE)
 
 
 def assert_outbound_allowed(config: EntraConfig) -> None:

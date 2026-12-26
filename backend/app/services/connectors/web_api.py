@@ -28,7 +28,6 @@ Security notes
 from __future__ import annotations
 
 import logging
-import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -37,21 +36,21 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from app.core.net import OutboundURLBlocked, assert_outbound_url
-from app.core.settings import get_settings
 from app.schemas.source import (
     WEB_API_MAX_RESPONSE_MB,
     WEB_API_PREVIEW_ROWS,
     WebApiConfig,
 )
+from app.services.connectors import http_common
 from app.services.connectors.delimited_file import MappedRecord
 
 logger = logging.getLogger("simplified-iam.web_api")
 
-TOKEN_EXPIRY_MARGIN_SECONDS = 60
-REDIRECT_STATUSES = (301, 302, 303, 307, 308)
-MAX_REDIRECTS = 5
+TOKEN_EXPIRY_MARGIN_SECONDS = http_common.TOKEN_EXPIRY_MARGIN_SECONDS
+REDIRECT_STATUSES = http_common.REDIRECT_STATUSES
+MAX_REDIRECTS = http_common.MAX_REDIRECTS
 _MAX_PAGES_HARD_CEILING = 10_000
-_BRACKET_INDEX = re.compile(r"\[(\d+)\]")
+_BRACKET_INDEX = http_common._BRACKET_INDEX
 
 
 class WebApiConnectorError(ValueError):
@@ -85,10 +84,7 @@ class WebApiPreview:
     skipped_reasons: list[str] = field(default_factory=list)
 
 
-@dataclass
-class _CachedToken:
-    access_token: str
-    expires_at: float
+_CachedToken = http_common.CachedToken
 
 
 # (token_url, client_id, scope) → token. Process-local, never persisted, never logged.
@@ -102,13 +98,7 @@ def clear_token_cache() -> None:
     _TOKEN_CACHE.clear()
 
 
-def _redact(message: str, *secrets: str | None) -> str:
-    """Remove secret material from a message that may reach a user or a log."""
-    text = message
-    for secret in secrets:
-        if secret and len(secret) >= 4:
-            text = text.replace(secret, "***")
-    return text
+_redact = http_common.redact
 
 
 # --------------------------------------------------------------------------------------
@@ -116,29 +106,7 @@ def _redact(message: str, *secrets: str | None) -> str:
 # --------------------------------------------------------------------------------------
 
 
-def _split_path(path: str) -> list[str | int]:
-    """Turn ``$.data.items[0].user`` into ``['data', 'items', 0, 'user']``."""
-    cleaned = path.strip()
-    if cleaned.startswith("$"):
-        cleaned = cleaned[1:]
-    if not cleaned:
-        return []
-    parts: list[str | int] = []
-    for segment in cleaned.split("."):
-        segment = segment.strip()
-        if not segment:
-            continue
-        match = re.fullmatch(r"([^\[\]]*)((?:\[\d+\])*)", segment)
-        if not match:  # pragma: no cover - defensive, the regex matches any segment
-            parts.append(segment)
-            continue
-        name, brackets = match.group(1), match.group(2)
-        if name:
-            # A purely numeric segment is a list index (`result.0.users`).
-            parts.append(int(name) if name.isdigit() else name)
-        for index in _BRACKET_INDEX.findall(brackets):
-            parts.append(int(index))
-    return parts
+_split_path = http_common.split_path
 
 
 def extract_path(payload: Any, path: str) -> Any:
@@ -182,70 +150,14 @@ def extract_path(payload: Any, path: str) -> Any:
     return current
 
 
-def _lookup(record: dict[str, Any], path: str) -> Any:
-    """Resolve a field-map path against one record; ``None`` when absent or empty."""
-    parts = _split_path(path)
-    if not parts:
-        return None
-    current: Any = record
-    for part in parts:
-        if isinstance(part, int):
-            if not isinstance(current, list) or part >= len(current):
-                return None
-            current = current[part]
-        else:
-            if not isinstance(current, dict) or part not in current:
-                return None
-            current = current[part]
-    return current
-
-
-def _text(value: Any) -> str | None:
-    """Normalise a scalar to a stripped string (numbers and booleans included)."""
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (dict, list)):
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def _truthy(value: Any) -> bool | None:
-    """Interpret an ``is_active`` value: boolean, 0/1 or the usual strings."""
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    text = str(value).strip().lower()
-    if text in ("true", "1", "yes", "y", "active", "enabled", "1.0"):
-        return True
-    if text in ("false", "0", "no", "n", "inactive", "disabled", "0.0", ""):
-        return False
-    return None
+_lookup = http_common.lookup_path
+_text = http_common.text
+_truthy = http_common.truthy
 
 
 def _split_names(value: Any, separator: str) -> list[str]:
     """Accept a list, a delimited string or a single value and return clean unique names."""
-    if value is None:
-        return []
-    raw: list[Any]
-    if isinstance(value, list):
-        raw = value
-    else:
-        text = _text(value)
-        if text is None:
-            return []
-        raw = text.split(separator) if separator and separator in text else [text]
-    names: list[str] = []
-    for item in raw:
-        text = _text(item)
-        if text and text not in names:
-            names.append(text)
-    return names
+    return http_common.split_names(value, separator)
 
 
 # --------------------------------------------------------------------------------------
@@ -310,12 +222,7 @@ def map_record(
 
 
 def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
-        transport=transport or TRANSPORT_OVERRIDE,
-        timeout=httpx.Timeout(get_settings().http_timeout_seconds),
-        follow_redirects=False,
-        headers={"Accept": "application/json"},
-    )
+    return http_common.new_client(transport or TRANSPORT_OVERRIDE)
 
 
 def assert_base_url_allowed(config: WebApiConfig) -> None:
@@ -346,16 +253,16 @@ def _endpoint_url(config: WebApiConfig, endpoint: str) -> str:
 
 async def _check_response_size(response: httpx.Response) -> None:
     """Refuse absurdly large bodies before they are parsed (memory-bomb guard)."""
-    length = response.headers.get("content-length")
-    if length and length.isdigit() and int(length) > WEB_API_MAX_RESPONSE_MB * 1024 * 1024:
-        raise WebApiConnectorError(f"Response exceeded the {WEB_API_MAX_RESPONSE_MB} MB limit")
+    try:
+        http_common.check_response_size(response, WEB_API_MAX_RESPONSE_MB)
+    except ValueError as exc:
+        raise WebApiConnectorError(
+            f"Response exceeded the {WEB_API_MAX_RESPONSE_MB} MB limit"
+        ) from exc
 
 
 def _redirect_target(response: httpx.Response, current_url: str) -> str | None:
-    location = response.headers.get("location")
-    if not location:
-        return None
-    return urljoin(current_url, location)
+    return http_common.redirect_target(response, current_url)
 
 
 def _parse_json(response: httpx.Response, url: str) -> Any:
@@ -693,9 +600,7 @@ def _records_from_page(payload: Any, record_path: str, url: str) -> list[dict[st
 
 def _next_link_url(response: httpx.Response, next_link: str) -> str:
     """Normalise a next link: absolute URLs win, relative ones resolve against the request."""
-    if next_link.lower().startswith(("http://", "https://")):
-        return next_link
-    return urljoin(str(response.url), next_link)
+    return http_common.next_link_url(response, next_link)
 
 
 # --------------------------------------------------------------------------------------

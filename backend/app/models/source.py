@@ -20,7 +20,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.models.mixins import TimestampMixin, utcnow
 
-SOURCE_TYPES = ("delimited_file", "ldap", "entra", "web_api")
+SOURCE_TYPES = (
+    "delimited_file",
+    "ldap",
+    "entra",
+    "web_api",
+    "scim",
+    "google_workspace",
+)
 
 
 class DataSource(Base, TimestampMixin):
