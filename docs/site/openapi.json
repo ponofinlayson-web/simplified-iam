@@ -307,6 +307,28 @@
         }
       }
     },
+    "/api/sources/presets": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "List Presets",
+        "description": "List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors).\n\nAdmin only: presets exist to pre-fill the wizard, which only admins may use. They carry no\nsecrets (every credential is left for the operator to enter) and the list is read-only, so\nno audit entry is written.",
+        "operationId": "list_presets_api_sources_presets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sources": {
       "get": {
         "tags": [
@@ -5446,7 +5468,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PresetOut"
+                    "$ref": "#/components/schemas/app__schemas__email__PresetOut"
                   },
                   "type": "array",
                   "title": "Response List Presets Api Email Presets Get"
@@ -13969,91 +13991,26 @@
         "title": "PrecedenceUpdate",
         "description": "Ordered authoritative source ids (every authoritative source appears exactly once)."
       },
-      "PresetOut": {
+      "PresetList": {
         "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__routers__source_presets__PresetOut"
+            },
+            "type": "array",
+            "title": "Items"
           },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Host"
-          },
-          "port": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Port"
-          },
-          "security": {
-            "type": "string",
-            "title": "Security"
-          },
-          "auth": {
-            "type": "string",
-            "title": "Auth"
-          },
-          "note": {
-            "type": "string",
-            "title": "Note"
-          },
-          "docs_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Docs Url"
-          },
-          "username_hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username Hint"
-          },
-          "sort_order": {
+          "total": {
             "type": "integer",
-            "title": "Sort Order",
-            "default": 0
+            "title": "Total"
           }
         },
         "type": "object",
         "required": [
-          "code",
-          "label",
-          "host",
-          "port",
-          "security",
-          "auth",
-          "note",
-          "docs_url"
+          "items",
+          "total"
         ],
-        "title": "PresetOut",
-        "description": "One provider preset: pre-filled fields plus the vendor note and doc link."
+        "title": "PresetList"
       },
       "PreviewOut": {
         "properties": {
@@ -16263,7 +16220,7 @@
           },
           "source_type": {
             "type": "string",
-            "pattern": "^(delimited_file|ldap|entra|web_api)$",
+            "pattern": "^(delimited_file|ldap|entra|web_api|scim|google_workspace)$",
             "title": "Source Type",
             "default": "delimited_file"
           },
@@ -16308,7 +16265,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 4096
+                "maxLength": 65536
               },
               {
                 "type": "null"
@@ -16692,7 +16649,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 4096
+                "maxLength": 65536
               },
               {
                 "type": "null"
@@ -18097,6 +18054,190 @@
         "type": "object",
         "title": "WebApiPreviewRequest",
         "description": "Pre-creation preview payload: config + optional secret, nothing is persisted."
+      },
+      "app__routers__source_presets__PresetOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "correlation_config": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Config"
+          },
+          "identity_profile": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Profile"
+          },
+          "is_authoritative": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Authoritative"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "source_type",
+          "config"
+        ],
+        "title": "PresetOut",
+        "description": "One preset: metadata plus the config the wizard pre-fills."
+      },
+      "app__schemas__email__PresetOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "security": {
+            "type": "string",
+            "title": "Security"
+          },
+          "auth": {
+            "type": "string",
+            "title": "Auth"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "docs_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docs Url"
+          },
+          "username_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username Hint"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "host",
+          "port",
+          "security",
+          "auth",
+          "note",
+          "docs_url"
+        ],
+        "title": "PresetOut",
+        "description": "One provider preset: pre-filled fields plus the vendor note and doc link."
       }
     }
   },

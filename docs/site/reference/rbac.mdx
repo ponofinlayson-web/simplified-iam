@@ -293,6 +293,7 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | `/api/sources` | List sources with account/entitlement counts. | Admin, Auditor |
 | `POST` | `/api/sources` | Create a source after validating its connector configuration. | Admin |
 | `POST` | `/api/sources/detect-columns` | Detect columns from an uploaded file before a mapping exists (wizard step 2). | Admin, Auditor |
+| `GET` | `/api/sources/presets` | List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors). | Admin |
 | `POST` | `/api/sources/validate-config` | Validate a connector configuration without saving it (wizard test step). | Admin, Auditor |
 | `POST` | `/api/sources/web-api/preview` | Fetch page 1 of a Web API source and return the mapped sample rows. | Admin |
 | `DELETE` | `/api/sources/{source_id}` | Delete a source and all of its aggregated data. | Admin |
