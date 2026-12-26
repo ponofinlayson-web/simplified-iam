@@ -49,6 +49,28 @@ MAPPED_IDENTITY_FIELDS = (
     "location",
 )
 
+# Employment statuses that keep an identity working but are not the plain ``active``.
+ACTIVE_EMPLOYMENT_STATUSES = frozenset({"active", "sabbatical", "secondment", "probation"})
+LEAVER_STATES = {"terminated": "terminated", "fired": "terminated", "dismissed": "terminated"}
+
+
+def lifecycle_from_status(status: str | None) -> tuple[str, bool]:
+    """``(lifecycle_state, is_active)`` for an HR employment status.
+
+    ``active``, the leave variants (``leave``, ``on_leave``, ``parental leave``, …) and the
+    other employed statuses stay active employees; anything else (``terminated``,
+    ``inactive``, ``retired``, …) is a leaver. An empty status leaves the identity untouched
+    so a source that does not carry the column cannot deactivate everybody.
+    """
+    text = (status or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if not text:
+        return "", True
+    if "leave" in text:
+        return "leave", True
+    if text in ACTIVE_EMPLOYMENT_STATUSES:
+        return "active", True
+    return LEAVER_STATES.get(text, "inactive"), False
+
 
 @dataclass
 class RecomputeResult:
@@ -260,13 +282,26 @@ def apply_profile(
     identity.identity_profile_id = profile.id
     for mapping in profile.attribute_mappings or []:
         attribute = mapping.get("identity_attr")
-        if not attribute or attribute == "username" or attribute not in MAPPED_IDENTITY_FIELDS:
+        if not attribute or attribute == "username":
+            continue
+        if attribute == "lifecycle_state":
+            _apply_lifecycle(identity, record, mapping, changes)
+            continue
+        if attribute not in MAPPED_IDENTITY_FIELDS:
             continue
         value = mapped_value(record, mapping)
         normalized = value if value else None
         if getattr(identity, attribute, None) != normalized:
             changes[attribute] = {"before": getattr(identity, attribute, None), "after": normalized}
             setattr(identity, attribute, normalized)
+    mapped_attrs = {str(m.get("identity_attr")) for m in profile.attribute_mappings or []}
+    if "display_name" not in mapped_attrs and {"first_name", "last_name"} <= mapped_attrs:
+        composed = (
+            " ".join(part for part in (identity.first_name, identity.last_name) if part) or None
+        )
+        if identity.display_name != composed:
+            changes["display_name"] = {"before": identity.display_name, "after": composed}
+            identity.display_name = composed
     if not identity.manager_locked:
         manager_value = scalar(getattr(record, "manager", None))
         if not manager_value:
@@ -295,6 +330,26 @@ def apply_profile(
             changes["manager_identity_id"] = {"before": identity.manager_identity_id, "after": None}
             identity.manager_identity_id = None
     return changes
+
+
+def _apply_lifecycle(
+    identity: Identity, record: Any, mapping: dict[str, Any], changes: dict[str, Any]
+) -> None:
+    """Write ``lifecycle_state`` / ``is_active`` from an HR employment status column.
+
+    The mapping is ``{"identity_attr": "lifecycle_state", "source_attr": <column>}``; the
+    transform is ignored (the status vocabulary is fixed by :func:`lifecycle_from_status`).
+    """
+    status = mapped_value(record, {**mapping, "transform": "none"})
+    state, is_active = lifecycle_from_status(status)
+    if not state:
+        return
+    if identity.lifecycle_state != state:
+        changes["lifecycle_state"] = {"before": identity.lifecycle_state, "after": state}
+        identity.lifecycle_state = state
+    if identity.is_active != is_active:
+        changes["is_active"] = {"before": identity.is_active, "after": is_active}
+        identity.is_active = is_active
 
 
 async def upsert_identities(

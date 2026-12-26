@@ -48,6 +48,7 @@ from app.routers import (
     routing,
     setup,
     source_files,
+    source_presets,
     sources,
     syncs,
     users,
@@ -171,6 +172,8 @@ app.include_router(auth.router)
 app.include_router(entra_auth.router)
 app.include_router(setup.router)
 app.include_router(dashboard.router)
+# Registered before ``sources`` so /api/sources/presets is not shadowed by /{source_id}.
+app.include_router(source_presets.router)
 app.include_router(sources.router)
 app.include_router(source_files.router)
 app.include_router(accounts.router)

@@ -1,0 +1,219 @@
+"""Phase O: shipped connector presets (HR template, Workday RaaS, SAP SuccessFactors).
+
+Every preset must validate into the backend's own config model, and the recorded-shape
+fixtures below prove the preset's paging settings actually walk a paged HR API response.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+import app.services.connectors.web_api as web_api
+from app.schemas.source import DelimitedFileConfig, WebApiConfig
+from app.services.connector_presets import PRESET_DIR, all_presets, preset_by_code
+from app.services.connectors import fetch_snapshot, validate_config
+from app.services.connectors.web_api import clear_token_cache
+
+PRESET_CODES = ("hr_feed", "sap_success_factors", "workday_raas")
+
+
+def test_preset_dir_holds_the_two_web_api_presets() -> None:
+    files = sorted(path.name for path in PRESET_DIR.glob("*.json"))
+    assert files == ["sap_success_factors.json", "workday_raas.json"]
+
+
+def test_every_preset_validates_into_its_source_type_config() -> None:
+    presets = {preset["code"]: preset for preset in all_presets()}
+    assert set(presets) == set(PRESET_CODES)
+    DelimitedFileConfig.model_validate(presets["hr_feed"]["config"])
+    for code in ("sap_success_factors", "workday_raas"):
+        config = presets[code]["config"]
+        WebApiConfig.model_validate(config)
+        validate_config("web_api", config)
+        # Presets never ship a secret; the operator supplies every credential.
+        assert set(config["auth"]) <= {"type", "username"}, config["auth"]
+        assert "password" not in json.dumps(config).lower()
+
+
+def test_preset_payload_shape() -> None:
+    for preset in all_presets():
+        assert {"code", "label", "source_type", "config"} <= set(preset)
+        assert preset["label"] and preset["description"]
+        assert preset["notes"], preset["code"]
+    assert preset_by_code("hr_feed")["source_type"] == "delimited_file"
+    assert preset_by_code("nope") is None
+
+
+def test_hr_preset_carries_correlation_and_profile() -> None:
+    preset = preset_by_code("hr_feed")
+    assert preset["is_authoritative"] is True
+    criteria = preset["correlation_config"]
+    assert [c["account_attr"] for c in criteria] == ["email", "native_id"]
+    assert [c["identity_attr"] for c in criteria] == ["email", "username"]
+    profile = preset["identity_profile"]
+    assert "source_id" not in profile  # bound to the saved source at creation time
+    attrs = {m["identity_attr"]: m["source_attr"] for m in profile["attribute_mappings"]}
+    assert attrs["username"] == "work_email"
+    assert attrs["lifecycle_state"] == "employment_status"
+    assert attrs["manager"] == "manager_email"
+
+
+def test_workday_preset_pages_with_page_and_limit_and_basic_auth() -> None:
+    preset = preset_by_code("workday_raas")
+    config = WebApiConfig.model_validate(preset["config"])
+    assert config.auth.type == "basic"
+    assert config.pagination.type == "limit_offset"
+    assert config.pagination.limit_param == "limit"
+    assert config.pagination.offset_param == "page"
+    assert config.pagination.offset_unit == "pages"
+    assert config.pagination.offset_start == 1
+    assert config.accounts.record_path == ""
+
+
+def test_success_factors_preset_uses_odata_next_link() -> None:
+    preset = preset_by_code("sap_success_factors")
+    config = WebApiConfig.model_validate(preset["config"])
+    assert config.pagination.type == "odata_next_link"
+    assert config.accounts.record_path == "d.results"
+    assert config.accounts.field_map["native_id"] == "userId"
+
+
+def workday_rows(start: int, count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "employee_ID": f"E{number}",
+            "user_ID": f"user{number}",
+            "work_email": f"user{number}@example.com",
+            "display_Name": f"User {number}",
+            "department": "Engineering",
+            "manager_ID": "E1001",
+            "business_Title": "Software Engineer",
+        }
+        for number in range(start, start + count)
+    ]
+
+
+async def test_workday_preset_walks_page_limit_responses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Workday preset's page/limit paging stops on the report's short last page."""
+    seen: list[dict[str, str]] = []
+    page_size = 2
+    report = workday_rows(1, 5)
+
+    class Transport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            params = dict(request.url.params)
+            seen.append(params)
+            page = int(params.get("page", "1"))
+            assert request.url.params.get("limit") == str(page_size)
+            assert request.headers["Authorization"].startswith("Basic ")
+            start = (page - 1) * page_size
+            response = httpx.Response(200, json=report[start : start + page_size])
+            response.request = request
+            return response
+
+    preset = preset_by_code("workday_raas")
+    config = preset["config"] | {"base_url": "https://wd.example.com/ccx/service/customreport2/t/u"}
+    config["accounts"] = config["accounts"] | {"endpoint": "/Get_Workers?format=json"}
+    config["pagination"] = config["pagination"] | {"page_size": page_size}
+    monkeypatch.setattr(web_api, "TRANSPORT_OVERRIDE", Transport())
+    payload = await fetch_snapshot("web_api", config, "pw")
+    # Pages 1 and 2 are full, page 3 is short (1 row) and ends the walk.
+    assert [params["page"] for params in seen] == ["1", "2", "3"]
+    assert len(payload["accounts"]) == 5
+    assert payload["entitlement_pages"] == 0
+    assert payload["accounts"][0].department == "Engineering"
+
+
+def success_factors_page(
+    start: int, count: int, total: int, next_link: str | None
+) -> dict[str, Any]:
+    rows = [
+        {
+            "userId": f"SF{number}",
+            "username": f"sfuser{number}",
+            "email": f"sf{number}@example.com",
+            "defaultFullName": f"SF User {number}",
+            "department": "Sales",
+            "title": "Rep",
+            "manager/hr/managerId": "SF1",
+            "modules": "LMS|REC",
+        }
+        for number in range(start, start + count)
+    ]
+    body: dict[str, Any] = {"d": {"results": rows}}
+    if next_link:
+        body["d"]["__next"] = next_link
+    return body
+
+
+async def test_success_factors_preset_follows_d_under_next(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SuccessFactors preset's odata_next_link paging follows ``d.__next``."""
+    pages: dict[str, dict[str, Any]] = {
+        "/odata/v2/User": success_factors_page(
+            1, 2, 3, "https://sf.example.com/odata/v2/User?$skip=2"
+        ),
+        "/odata/v2/User?$skip=2": success_factors_page(3, 1, 3, None),
+    }
+    seen: list[str] = []
+
+    class Transport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            key = request.url.path + ("?" + request.url.query.decode() if request.url.query else "")
+            seen.append(key)
+            body = pages.get(key)
+            response = (
+                httpx.Response(404, json={"error": "not found"})
+                if body is None
+                else httpx.Response(200, json=body)
+            )
+            response.request = request
+            return response
+
+    preset = preset_by_code("sap_success_factors")
+    config = preset["config"] | {"base_url": "https://sf.example.com/odata/v2"}
+    config["pagination"] = config["pagination"] | {"page_size": 2}
+    clear_token_cache()
+    monkeypatch.setattr(web_api, "TRANSPORT_OVERRIDE", Transport())
+    payload = await fetch_snapshot("web_api", config, "pw")
+    assert seen == ["/odata/v2/User", "/odata/v2/User?$skip=2"]
+    assert payload["pages"] == 2
+    assert len(payload["accounts"]) == 3
+    assert {a.native_id for a in payload["accounts"]} == {"SF1", "SF2", "SF3"}
+
+
+async def test_presets_endpoint_lists_every_preset_in_order(admin_client) -> None:
+    response = await admin_client.get("/api/sources/presets")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert [item["code"] for item in body["items"]] == list(PRESET_CODES)
+    hr = body["items"][0]
+    assert hr["source_type"] == "delimited_file"
+    assert hr["identity_profile"]["attribute_mappings"]
+    assert hr["correlation_config"]
+    assert "password" not in response.text.lower()
+
+
+async def test_presets_require_authentication(client) -> None:
+    response = await client.get("/api/sources/presets")
+    assert response.status_code == 401
+
+
+async def test_presets_follow_the_sources_rbac(reviewer_client, auditor_client) -> None:
+    """``ReadUser`` (any authenticated role) may list presets; only admins apply them."""
+    assert (await reviewer_client.get("/api/sources/presets")).status_code == 200
+    response = await auditor_client.get("/api/sources/presets")
+    assert response.status_code == 200
+    assert response.json()["total"] == 3
+
+
+def test_preset_files_match_shipped_sample_column_names() -> None:
+    """The HR preset's column list is the shipped sample's header (docs/samples/hr-feed.csv)."""
+    sample = Path(__file__).resolve().parents[2] / "docs" / "samples" / "hr-feed.csv"
+    header = sample.read_text(encoding="utf-8").splitlines()[0].split(",")
+    assert header == preset_by_code("hr_feed")["config"]["columns"]

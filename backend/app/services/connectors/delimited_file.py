@@ -171,6 +171,8 @@ def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecor
         department=value(mapping.department),
         title=value(mapping.title),
         location=value(mapping.location),
+        first_name=value(getattr(mapping, "first_name", None)),
+        last_name=value(getattr(mapping, "last_name", None)),
     )
     if not record.account_name:
         record.account_name = record.display_name or native_id
@@ -186,6 +188,8 @@ def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecor
         ("title", record.title),
         ("location", record.location),
         ("email", record.email),
+        ("first_name", record.first_name),
+        ("last_name", record.last_name),
     ):
         if mapped is not None:
             record.attributes[key] = mapped

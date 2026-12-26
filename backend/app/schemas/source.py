@@ -70,6 +70,8 @@ class FileMapping(BaseModel):
     department: str | None = None
     title: str | None = None
     location: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
     entitlements: list[str] = Field(default_factory=list)
 
 
