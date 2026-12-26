@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import sys
 from collections import deque
 from pathlib import Path
@@ -26,6 +27,22 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 ALLOW_404 = {"/404", "/404.html"}
+CAPTIONS = Path(__file__).resolve().parent.parent / "src" / "content" / "screenshot-captions.json"
+
+
+def gallery_problems(page: Page, base: str) -> list[str]:
+    """Every captioned screenshot must be on /screenshots; a range miss drops it silently."""
+    expected = len(json.loads(CAPTIONS.read_text()))
+    url = urljoin(base, "/screenshots")
+    if page.goto(url, wait_until="networkidle") is None:
+        return [f"screenshots: could not load {url}"]
+    shown = page.evaluate("document.querySelectorAll('figure[data-area]').length")
+    if shown != expected:
+        return [
+            f"screenshots: gallery shows {shown} of {expected} captioned images"
+            " (a screenshot outside every group range is dropped silently)"
+        ]
+    return []
 
 
 def same_origin(url: str, base: str) -> bool:
@@ -159,6 +176,12 @@ def main() -> int:
                 if r.status >= 400:
                     print(f"  FAIL link {r.status} {href} (on {url})")
                     failed = True
+
+        # 1b. the gallery must show every captioned screenshot
+        if normalise(urljoin(base, "/screenshots")) in pages:
+            for problem in gallery_problems(page, base):
+                print(f"  FAIL {problem}")
+                failed = True
 
         # 2. images + overflow, light and dark, 1440 and 360
         viewports = ({"width": 1440, "height": 900}, {"width": 360, "height": 800})

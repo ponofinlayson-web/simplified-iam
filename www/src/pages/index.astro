@@ -21,6 +21,7 @@ import {
 } from '../data/site';
 import { PILLARS } from '../lib/content';
 import dashboard from '../assets/screenshots/50-dashboard-governance.png';
+import screenshotCaptions from '../content/screenshot-captions.json';
 import tour from '../assets/screenshots/15-identities.png';
 import wizard from '../assets/screenshots/08-wizard-step3-mapping.png';
 import identity from '../assets/screenshots/16-identity-detail.png';
@@ -36,6 +37,7 @@ import approvals from '../assets/screenshots/90-approvals-tab.png';
 import email from '../assets/screenshots/76-email-delivery-log.png';
 import audit from '../assets/screenshots/18-audit.png';
 
+const screenshotCount = Object.keys(screenshotCaptions).length;
 const features = (await getCollection('features')).sort(
   (a, b) => a.data.area.localeCompare(b.data.area) || a.data.name.localeCompare(b.data.name),
 );
@@ -309,7 +311,7 @@ const tourShots = [
     </div>
     <div class="mt-6 text-center">
       <Button href="/screenshots" variant="secondary">
-        See all 106 screenshots
+        See all {screenshotCount} screenshots
         <Icon name="arrow" class="h-4 w-4" />
       </Button>
     </div>

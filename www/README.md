@@ -16,7 +16,7 @@ www/
     content/              faq/, features/, roadmap/ (Markdown collections) and the two
                           generated files: changelog.json, screenshot-captions.json
     assets/brand/         logo-light.svg, logo-dark.svg, favicon.svg (copied from docs/site/)
-    assets/screenshots/   the 106 docs screenshots (copied, never edited)
+    assets/screenshots/   the docs screenshots (copied, never edited; count = docs/screenshots)
     data/site.ts          SITE_URL, REPO_URL, VERSION, DESCRIPTION — change these in one place
     lib/content.ts        PILLARS, docsHref(), groupBy()
     styles/global.css     Tailwind theme tokens + the semantic surface variables
@@ -50,7 +50,7 @@ npm run lint         # prettier --check .
 
 | Committed in `www/`                    | Source of truth                                 | Regenerate                          |
 | -------------------------------------- | ----------------------------------------------- | ----------------------------------- |
-| `src/assets/screenshots/*` (106)       | `docs/screenshots/*`                            | `node scripts/sync-screenshots.mjs` |
+| `src/assets/screenshots/*` (all)       | `docs/screenshots/*`                            | `node scripts/sync-screenshots.mjs` |
 | `src/content/screenshot-captions.json` | `docs/site/reference/screenshots.captions.json` | `node scripts/sync-screenshots.mjs` |
 | `src/content/changelog.json`           | `CHANGELOG.md`                                  | `node scripts/gen-changelog.mjs`    |
 

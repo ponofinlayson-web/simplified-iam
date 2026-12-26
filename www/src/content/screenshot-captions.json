@@ -104,5 +104,6 @@
   "162-catalog-custom-role-modal.png": "The Add custom role modal: name, key, description, category, tier, privileged with a mandatory reason, default role, source URL and attributes.",
   "163-catalog-role-drawer-custom.png": "A custom catalog role drawer: the Custom badge, Edit, why privileged, attributes, tenant override and linked entitlements.",
   "164-catalog-custom-role-delete-confirm.png": "The Delete custom role confirmation: linked entitlements lose the link but keep their privileged flag.",
-  "165-catalog-vendors-dark.png": "The Role Catalog vendor cards in dark mode."
+  "165-catalog-vendors-dark.png": "The Role Catalog vendor cards in dark mode.",
+  "190-admin-users.png": "The Users page: every login with its role, status, must-change-password flag, last sign-in and creation date, and the New user button."
 }
