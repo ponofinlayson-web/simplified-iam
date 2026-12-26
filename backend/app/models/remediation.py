@@ -40,12 +40,19 @@ class RemediationTask(Base, TimestampMixin):
     campaign_item_id: Mapped[int | None] = mapped_column(
         ForeignKey("campaign_items.id", ondelete="SET NULL"), nullable=True
     )
+    # Phase H run 2: a ``grant`` task fulfils one access request (unique: one task per request).
+    access_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("access_requests.id", ondelete="SET NULL"), nullable=True, unique=True
+    )
     identity_id: Mapped[int] = mapped_column(
         ForeignKey("identities.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    entitlement_id: Mapped[int] = mapped_column(
-        ForeignKey("entitlements.id", ondelete="CASCADE"), nullable=False
+    # ``remove`` tasks name the one entitlement to take away; a ``grant`` task carries the
+    # profile's whole checklist in ``entitlements_json`` (the request's profile can have many).
+    entitlement_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entitlements.id", ondelete="CASCADE"), nullable=True
     )
+    entitlements_json: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
     source_id: Mapped[int | None] = mapped_column(
         ForeignKey("data_sources.id", ondelete="SET NULL"), nullable=True
     )

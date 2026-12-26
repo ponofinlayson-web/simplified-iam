@@ -24,6 +24,7 @@ from app.models.notifications import (
     ReminderState,
 )
 from app.models.remediation import RemediationTask
+from app.models.requests import AccessRequest, AccessRequestApproval, AccessRequestComment
 from app.models.routing import RoutingSettings, SelfApprovalOverride
 from app.models.source import DataSource, SourceFile
 from app.models.sync import SyncRun

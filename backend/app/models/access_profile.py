@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     ForeignKey,
@@ -60,6 +61,14 @@ class AccessProfile(Base, TimestampMixin):
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Phase H run 2: request settings. ``approval_route = None`` inherits the default approval
+    # route; ``[]`` is an explicit empty route (refused for a privileged profile).
+    requestable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    approval_route: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    route_other_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
+    reminder_policy: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     entitlements: Mapped[list[Entitlement]] = relationship(  # noqa: RUF012
         "Entitlement", secondary=access_profile_entitlements, lazy="selectin"
