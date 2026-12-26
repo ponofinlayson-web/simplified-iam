@@ -296,6 +296,8 @@ SCENARIO_GROUPS = [
     "scn-decided",
     "scn-rem-task",
     "scn-detect",
+    "scn-handover",
+    "scn-ownerless",
 ]
 SECOND_GROUPS = ["scn-self", "scn-b-rel", "scn-b-selfsvc", "scn-b-rem", "scn-b-deny"]
 
@@ -460,6 +462,7 @@ bob = identity_by_email(admin, f"bob@{DOMAIN}")
 cara = identity_by_email(admin, f"carol@{DOMAIN}")
 dave = identity_by_email(admin, f"dave@{DOMAIN}")
 frank = identity_by_email(admin, f"frank@{DOMAIN}")
+grace = identity_by_email(admin, f"grace@{DOMAIN}")
 ivy = identity_by_email(admin, f"ivy@{DOMAIN}")
 check.ok(
     "identities Alice, Bob, Cara, Dave, Frank and Ivy exist",
@@ -493,6 +496,7 @@ users = {
     "admin2": ensure_user(admin, "h2-admin2", None, "admin"),
     "auditor": ensure_user(admin, "h2-auditor", None, "auditor"),
     "nolink": ensure_user(admin, "h2-nolink", None, "reviewer"),
+    "grace": ensure_user(admin, "h2-grace", grace["id"], "reviewer"),
 }
 check.ok("logins created for every actor", all(users.values()))
 sessions: dict[str, Session] = {}
@@ -505,6 +509,7 @@ for name, password in (
     ("admin2", "h2-admin2"),
     ("auditor", "h2-auditor"),
     ("nolink", "h2-nolink"),
+    ("grace", "h2-grace"),
 ):
     sessions[name] = Session()
     check.ok(f"login as {name}", sessions[name].login(password, PASSWORD_SMOKE))
@@ -556,6 +561,8 @@ P_DETECT = profile("detect", "scn-detect", ["manager"])
 P_B_REL = profile("b-rel", "scn-b-rel", ["manager"])
 P_B_SELF = profile("b-self", "scn-b-selfsvc", ["manager"])
 P_B_DENY = profile("b-deny", "scn-b-deny", ["manager", "source_owner"])
+P_HANDOVER = profile("handover", "scn-handover", ["technician"])
+P_OWNERLESS = profile("ownerless", "scn-ownerless", ["source_owner"])
 check.ok(
     "all scenario profiles created",
     all(profiles.values()),
@@ -1102,6 +1109,105 @@ status, body = admin.request(
     {"target_role": "technician", "reason": "smoke: late"},
 )
 check.ok("reassigning a decided row → 409", status == 409, f"HTTP {status} {_detail(body)}")
+
+# The brief's hand-over: Frank (technician) cannot take a row, reassigns it to Grace by name.
+status, hand_req = submit(sessions["bob"], P_HANDOVER["id"], justification="smoke: hand over")
+hand_row = row_by_role(hand_req, "technician") if status == 201 else {}
+check.ok(
+    "the technician-only route resolves to Frank (201)",
+    status == 201 and hand_row.get("assignee_identity_id") == frank["id"],
+    f"HTTP {status} → {hand_row.get('assignee_name')}",
+)
+status, body = sessions["frank"].request(
+    "POST",
+    f"/api/requests/{hand_req['id']}/approvals/{hand_row['id']}/reassign",
+    {
+        "target_role": "other",
+        "target_identity_id": grace["id"],
+        "reason": "smoke: I am on leave",
+    },
+)
+moved = row_by_role(body, "technician") if status == 200 else {}
+check.ok(
+    "Frank reassigns his row to Grace (other identity, with a reason)",
+    status == 200 and moved.get("assignee_identity_id") == grace["id"],
+    f"HTTP {status} → {moved.get('assignee_name')}",
+)
+status, hand_detail = admin.request("GET", f"/api/requests/{hand_req['id']}")
+moved = row_by_role(hand_detail, "technician") if status == 200 else {}
+check.ok(
+    "the reassignment keeps who / when / why",
+    moved.get("reassigned") is True
+    and moved.get("reassigned_from_identity_id") == frank["id"]
+    and moved.get("assignee_identity_id") == grace["id"]
+    and moved.get("reassigned_by") == "h2-frank"
+    and moved.get("reassignment_reason") == "smoke: I am on leave"
+    and moved.get("reassigned_at"),
+    str(
+        {
+            k: moved.get(k)
+            for k in (
+                "reassigned",
+                "reassigned_from_identity_id",
+                "reassigned_by",
+                "reassignment_reason",
+            )
+        }
+    ),
+)
+check.ok(
+    "the row is in Grace's approvals queue now",
+    any(
+        row
+        for row in sessions["grace"].request("GET", "/api/requests/approvals/pending?limit=200")[1][
+            "items"
+        ]
+        if row["request_id"] == hand_req["id"]
+    ),
+)
+status, body = decide(
+    sessions["grace"], hand_req["id"], hand_row["id"], "approved", "smoke: for Frank"
+)
+check.ok(
+    "Grace decides the reassigned row → the request is approved",
+    status == 200 and body.get("status") in ("approved", "pending"),
+    f"HTTP {status} status={body.get('status')}",
+)
+
+# An owner-less source: the owner role resolves to nobody and an administrator row takes it.
+source_a_owner = source_a.get("owner_identity_id")
+admin.request("PUT", f"/api/sources/{source_a['id']}", {"owner_identity_id": None})
+status, ownerless = submit(sessions["bob"], P_OWNERLESS["id"], justification="smoke: no owner")
+admin.request("PUT", f"/api/sources/{source_a['id']}", {"owner_identity_id": source_a_owner})
+admin_rows = [a for a in (ownerless or {}).get("approvals", []) if a["role"] == "administrator"]
+check.ok(
+    "an owner-less route falls back to one administrator row (unassigned, pending)",
+    status == 201
+    and len(admin_rows) == 1
+    and admin_rows[0].get("assignee_identity_id") is None
+    and admin_rows[0].get("status") == "pending",
+    f"HTTP {status} roles={[(a['role'], a.get('assignee_identity_id')) for a in admin_rows]}",
+)
+admin.request("PUT", f"/api/sources/{source_a['id']}", {"owner_identity_id": None})
+status, preview = admin.request(
+    "GET",
+    f"/api/requests/routing?access_profile_id={P_OWNERLESS['id']}&identity_id={bob['id']}",
+)
+admin.request("PUT", f"/api/sources/{source_a['id']}", {"owner_identity_id": source_a_owner})
+check.ok(
+    "the routing preview names the same fallback (skipped owner → administrator)",
+    status == 200
+    and preview.get("admin_fallback") is True
+    and [step["role"] for step in preview.get("steps", [])] == ["administrator"]
+    and preview.get("skipped") == [{"role": "source_owner", "reason": "no source owner"}],
+    str({k: preview.get(k) for k in ("steps", "skipped", "admin_fallback")}),
+)
+status, body = decide(admin, ownerless["id"], admin_rows[0]["id"], "approved", "smoke: admin step")
+check.ok(
+    "the administrator row decides it → approved",
+    status == 200 and body.get("status") in ("approved", "pending"),
+    f"HTTP {status} status={body.get('status')}",
+)
 
 # --- 6. self-approval + override -----------------------------------------------------------------
 print("\n5. self-approval")

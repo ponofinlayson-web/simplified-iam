@@ -662,7 +662,10 @@ profile's source), `technician`, `administrator` (any administrator), `other` (o
 in the form). A profile with no route uses the **default approval route** in Settings → Routing
 (`manager → source owner`). One approval row is created per role **in parallel**, so a three-role
 route needs three decisions and nobody waits on somebody else's step. Privileged profiles never
-accept the empty route — privileged access always needs an approver (400).
+accept the empty route — privileged access always needs an approver (400). A role that resolves
+to **nobody** (no manager, or a source whose *Owner* / *Technician* is set to **None** in Source →
+settings) is skipped and the routing preview says why; when *no* role resolved, one
+**administrator** row is created instead.
 
 **Who is excluded.** The **recipient** and the **requester** are removed from every role before
 the rows are created: a manager who requests access for their own report is not silently skipped

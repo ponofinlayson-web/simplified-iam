@@ -287,13 +287,17 @@ async def update_source(
     for field in (
         "name",
         "description",
-        "owner_identity_id",
-        "technician_identity_id",
         "is_active",
         "sync_interval_minutes",
         "delete_guard_percent",
     ):
         if field in data and data[field] is not None:
+            setattr(source, field, data[field])
+            changes[field] = data[field]
+    # These two are nullable on purpose: an explicit ``null`` removes the owner / technician
+    # (the route then falls through to the next role). ``exclude_unset`` keeps "not sent" apart.
+    for field in ("owner_identity_id", "technician_identity_id"):
+        if field in data:
             setattr(source, field, data[field])
             changes[field] = data[field]
     if "connector_config" in data and data["connector_config"] is not None:

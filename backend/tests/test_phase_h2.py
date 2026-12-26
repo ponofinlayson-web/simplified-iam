@@ -859,6 +859,49 @@ async def test_empty_route_refused_for_privileged_profile(client: AsyncClient):
     assert "needs an approver" in refused.json()["detail"]
 
 
+async def test_source_owner_and_technician_can_be_cleared_and_route_falls_back(client: AsyncClient):
+    seed = await _seed(client)
+    source_id = seed["source"]["id"]
+    cara = await _identity(client, "Cara")
+    # Set, then clear with an explicit null: the UI's "None" option sends exactly this.
+    set_both = await client.put(
+        f"/api/sources/{source_id}",
+        json={"owner_identity_id": cara["id"], "technician_identity_id": cara["id"]},
+    )
+    assert set_both.status_code == 200
+    assert set_both.json()["owner_identity_id"] == cara["id"]
+    cleared = await client.put(
+        f"/api/sources/{source_id}",
+        json={"owner_identity_id": None, "technician_identity_id": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["owner_identity_id"] is None, cleared.text
+    assert cleared.json()["technician_identity_id"] is None, cleared.text
+    # A payload that leaves the fields out keeps the stored value (partial update semantics).
+    await client.put(f"/api/sources/{source_id}", json={"owner_identity_id": cara["id"]})
+    renamed = await client.put(f"/api/sources/{source_id}", json={"name": "Renamed again"})
+    assert renamed.status_code == 200 and renamed.json()["owner_identity_id"] == cara["id"]
+    # The owner role now resolves to nobody → the administrator fallback row.
+    await client.put(f"/api/sources/{source_id}", json={"owner_identity_id": None})
+    owner_only = await _profile(
+        client,
+        source_id,
+        "Owner only",
+        entitlement_ids=[seed["sales"]["id"]],
+        approval_route=["source_owner"],
+    )
+    bob = await _identity(client, "Bob")
+    preview = await client.get(
+        "/api/requests/routing",
+        params={"access_profile_id": owner_only["id"], "identity_id": bob["id"]},
+    )
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["admin_fallback"] is True, body
+    assert [step["role"] for step in body["steps"]] == ["administrator"], body
+    assert body["skipped"] == [{"role": "source_owner", "reason": "no source owner"}], body
+
+
 async def test_fulfilment_done_and_detected_by_sync(client: AsyncClient):
     seed = await _seed(client)
     # Cara owns the source so the owner row is distinct from the manager (Alice).

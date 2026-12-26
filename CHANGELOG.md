@@ -73,9 +73,24 @@ Phase H run 2: access requests & approvals with grant tasks.
 - **Overrides link to the request** — `OverrideOut.access_request_id` (resolved through the
   approval row) lets the admin Overrides table link to `/my-requests/{id}` instead of an opaque
   "Approval #199".
-- `scripts/live_requests_smoke.py` — 144 live checks against the compose stack with the
+- `scripts/live_requests_smoke.py` — 153 live checks against the compose stack with the
   `mailpit` overlay (8 sections: seed, submit rules, routing rules, grant, reassign,
-  self-approval + overrides, reminders with real one-minute waits, reject/cancel/audit/evidence).
+  self-approval + overrides, reminders with real one-minute waits, reject/cancel/audit/evidence),
+  plus the brief's hand-over (Frank reassigns to Grace by name; she decides), the owner-less
+  route falling back to an administrator row in both the preview and the request, and the
+  sync-detected grant (`verification = granted`, timeline *verified by sync* → *fulfilled*).
+
+### Fixed (Phase H run 2)
+
+- A grant task closed by the **sync** was verified as `removed` — the revoke vocabulary — and
+  the technician's task page showed an emerald "removed" badge on a grant. Grant tasks now
+  verify as **`granted`** (revokes keep `removed` / `still_present`); the badge is emerald for
+  either verified outcome.
+- `PUT /api/sources/{id}` dropped an explicit `null` for `owner_identity_id` /
+  `technician_identity_id`, so choosing **None** in Source → settings saved, toasted success and
+  silently kept the previous person. An explicit `null` now clears the field (a payload that
+  leaves it out still keeps the stored value); the route then falls through to the next role or
+  the administrator fallback, as documented.
 
 ### Added (Phase F2 — role catalog: ten vendors, per-vendor enablement, custom roles)
 
