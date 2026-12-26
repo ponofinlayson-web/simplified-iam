@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import CurrentUser, ReadUser
+from app.core.auth import CurrentUser, ReadUser, WriteUser
 from app.db import get_db
 from app.models.access_profile import AccessProfile
 from app.models.identity import Identity
@@ -157,7 +157,7 @@ async def create_request(
     payload: RequestCreateIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
+    user: WriteUser,
 ) -> RequestDetailOut:
     """Submit an access request (for oneself, for a report, or for anybody as admin)."""
     try:

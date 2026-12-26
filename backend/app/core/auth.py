@@ -63,6 +63,9 @@ def require_roles(*roles: str):
 
 require_admin = require_roles("admin")
 require_auditor = require_roles("admin", "auditor")
+require_writer = require_roles("admin", "reviewer")
 
 AdminUser = Annotated[User, Depends(require_admin)]
 ReadUser = Annotated[User, Depends(require_auditor)]
+# Auditors are read-only (SPEC roles table): they may watch a request but never act on one.
+WriteUser = Annotated[User, Depends(require_writer)]

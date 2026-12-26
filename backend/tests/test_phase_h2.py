@@ -224,6 +224,88 @@ async def test_submit_requires_identity_link(client: AsyncClient):
     assert "not linked to an identity" in response.json()["detail"]
 
 
+async def test_auditor_is_read_only_on_requests(client: AsyncClient):
+    """SPEC roles table: an auditor watches requests but never submits or decides one."""
+    seed = await _seed(client)
+    await _make_user(client, "watcher", "auditor", identity_id=1)
+    await _logout(client)
+    await _login(client, "bob", PASSWORD)
+    created = await _submit(client, seed["sales"]["id"])
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+    await _logout(client)
+    await _login(client, "watcher", PASSWORD)
+    assert (await _submit(client, seed["sales"]["id"])).status_code == 403
+    assert (
+        await client.post(f"/api/requests/{request_id}/comments", json={"body": "x"})
+    ).status_code == 403
+    assert (await client.post(f"/api/requests/{request_id}/cancel", json={})).status_code == 403
+    assert (
+        await client.post(
+            f"/api/requests/{request_id}/decide",
+            json={"approval_id": 1, "decision": "approved"},
+        )
+    ).status_code == 403
+    # …while the read surface stays open to the auditor.
+    assert (await client.get("/api/requests")).status_code == 200
+    assert (await client.get(f"/api/requests/{request_id}")).status_code == 200
+    assert (await client.get("/api/requests/export.csv")).status_code == 200
+
+
+async def test_nested_decide_and_reassign_paths_and_nobody_target(client: AsyncClient):
+    """The brief's nested ``/approvals/{approval_id}/decide|reassign`` paths, and a role nobody
+    matches → 400."""
+    seed = await _seed(client)
+    await client.put(
+        f"/api/sources/{seed['source']['id']}",
+        json={"owner_identity_id": seed["ids"]["cara"]["id"]},
+    )
+    await _logout(client)
+    await _login(client, "bob", PASSWORD)
+    created = await _submit(client, seed["sales"]["id"])
+    assert created.status_code == 201, created.text
+    detail = created.json()
+    request_id = detail["id"]
+    manager_row = _row(detail, "manager")
+    await _logout(client)
+    await _login(client, "alice", PASSWORD)
+    # Nested reassign path: Alice (manager, assignee) moves her row to the source owner Cara.
+    moved = await client.post(
+        f"/api/requests/{request_id}/approvals/{manager_row['id']}/reassign",
+        json={"target_role": "source_owner", "reason": "please"},
+    )
+    assert moved.status_code == 200, moved.text
+    owner_row = _row(moved.json(), "source_owner")
+    assert owner_row["assignee_name"] == "Cara"
+    # With no source owner, no source technician and no default technician, 'technician'
+    # resolves to nobody, and the admin fallback is not a valid reassign target.
+    await _logout(client)
+    await _login(client)  # admin
+    await client.put(
+        f"/api/sources/{seed['source']['id']}",
+        json={"owner_identity_id": None, "technician_identity_id": None},
+    )
+    await client.put("/api/settings/routing", json={"default_technician_identity_id": None})
+    nobody = await client.post(
+        f"/api/requests/{request_id}/approvals/{owner_row['id']}/reassign",
+        json={"target_role": "technician", "reason": "nobody"},
+    )
+    assert nobody.status_code == 400, nobody.text
+    assert "Nobody matches" in nobody.json()["detail"]
+    # Nested decide path: admin approves every pending row; the request completes.
+    for pending in [
+        a
+        for a in (await client.get(f"/api/requests/{request_id}")).json()["approvals"]
+        if a["status"] == "pending"
+    ]:
+        decided = await client.post(
+            f"/api/requests/{request_id}/approvals/{pending['id']}/decide",
+            json={"decision": "approved", "comment": "ok"},
+        )
+        assert decided.status_code == 200, decided.text
+    assert decided.json()["status"] == "approved"
+
+
 async def test_submit_refuses_inactive_or_unrequestable_profile(client: AsyncClient):
     seed = await _seed(client)
     response = await client.put(

@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import CurrentUser
+from app.core.auth import CurrentUser, WriteUser
 from app.db import get_db
 from app.models.requests import AccessRequest
 from app.routers.request_serializers import pending_card_out
@@ -82,22 +82,25 @@ async def pending_approvals(
     )
 
 
-@router.post("/{request_id}/decide", response_model=None)
-async def decide_approval(
-    request_id: int,
-    payload: RequestDecideIn,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
+def _flat_approval_id(payload: RequestDecideIn | RequestReassignIn) -> int:
+    if payload.approval_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail=[{"loc": ["body", "approval_id"], "msg": "Field required", "type": "missing"}],
+        )
+    return payload.approval_id
+
+
+async def _decide(
+    db: AsyncSession, user: WriteUser, request: Request, request_id: int, approval_id: int, payload
 ) -> dict:
-    """Decide one approval row (the actor's own, or any row as admin)."""
     row = await _load(db, user, request_id)
     try:
         updated = await service.decide(
             db,
             user,
             row,
-            payload.approval_id,
+            approval_id,
             decision=payload.decision,
             comment=payload.comment,
             ip_address=client_ip(request),
@@ -109,22 +112,41 @@ async def decide_approval(
     return await request_out(db, updated)
 
 
-@router.post("/{request_id}/reassign", response_model=None)
-async def reassign_approval(
+@router.post("/{request_id}/approvals/{approval_id}/decide", response_model=None)
+async def decide_approval(
     request_id: int,
-    payload: RequestReassignIn,
+    approval_id: int,
+    payload: RequestDecideIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
+    user: WriteUser,
 ) -> dict:
-    """Move an approval row (never to the recipient or the requester). request_id is the path."""
+    """Decide one approval row (the actor's own, or any row as admin)."""
+    return await _decide(db, user, request, request_id, approval_id, payload)
+
+
+@router.post("/{request_id}/decide", response_model=None, include_in_schema=False)
+async def decide_approval_flat(
+    request_id: int,
+    payload: RequestDecideIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: WriteUser,
+) -> dict:
+    """Older shape (``approval_id`` in the body); the UI still posts here."""
+    return await _decide(db, user, request, request_id, _flat_approval_id(payload), payload)
+
+
+async def _reassign(
+    db: AsyncSession, user: WriteUser, request: Request, request_id: int, approval_id: int, payload
+) -> dict:
     row = await _load(db, user, request_id)
     try:
         await service.reassign_approval(
             db,
             user,
             row,
-            payload.approval_id,
+            approval_id,
             target_role=payload.target_role,
             target_identity_id=payload.target_identity_id,
             reason=payload.reason,
@@ -137,12 +159,37 @@ async def reassign_approval(
     return await request_out(db, row)
 
 
+@router.post("/{request_id}/approvals/{approval_id}/reassign", response_model=None)
+async def reassign_approval(
+    request_id: int,
+    approval_id: int,
+    payload: RequestReassignIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: WriteUser,
+) -> dict:
+    """Move an approval row (never to the recipient or the requester)."""
+    return await _reassign(db, user, request, request_id, approval_id, payload)
+
+
+@router.post("/{request_id}/reassign", response_model=None, include_in_schema=False)
+async def reassign_approval_flat(
+    request_id: int,
+    payload: RequestReassignIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: WriteUser,
+) -> dict:
+    """Older shape (``approval_id`` in the body); the UI still posts here."""
+    return await _reassign(db, user, request, request_id, _flat_approval_id(payload), payload)
+
+
 @router.post("/{request_id}/cancel", response_model=None)
 async def cancel_request(
     request_id: int,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
+    user: WriteUser,
     payload: RequestCancelIn | None = None,
 ) -> dict:
     """Cancel the request (recipient / requester while open; admin before fulfilled)."""
@@ -168,7 +215,7 @@ async def add_comment(
     payload: RequestCommentIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
+    user: WriteUser,
 ) -> dict:
     """Add a note to the request."""
     row = await _load(db, user, request_id)

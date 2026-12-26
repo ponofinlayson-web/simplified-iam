@@ -23,17 +23,25 @@ class RequestCreateIn(BaseModel):
 
 
 class RequestDecideIn(BaseModel):
-    """One approver decides their row; a rejection needs a comment."""
+    """One approver decides their row; a rejection needs a comment.
 
-    approval_id: int
+    ``approval_id`` belongs in the path (``/approvals/{approval_id}/decide``); the older flat
+    route ``/decide`` takes it in the body.
+    """
+
+    approval_id: int | None = None
     decision: Literal["approved", "rejected"]
     comment: str | None = Field(default=None, max_length=4000)
 
 
 class RequestReassignIn(BaseModel):
-    """Move an approval row to manager / source owner / technician / other."""
+    """Move an approval row to manager / source owner / technician / other.
 
-    approval_id: int
+    ``approval_id`` belongs in the path (``/approvals/{approval_id}/reassign``); the older flat
+    route ``/reassign`` takes it in the body.
+    """
+
+    approval_id: int | None = None
     target_role: Literal["manager", "source_owner", "technician", "other"]
     target_identity_id: int | None = None
     reason: str = Field(min_length=1, max_length=4000)
