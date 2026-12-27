@@ -656,3 +656,219 @@ async def test_callback_does_not_provision_when_disabled(
     )
     assert "code=unknown_user" in response.headers["location"]
     assert "sia_session" not in response.cookies
+
+
+async def test_callback_names_an_identity_synced_without_a_display_name(
+    sso_client: Any, signing_key: dict[str, Any], db: Any
+) -> None:
+    """A directory sync creates the identity with only a username; SSO must not drop the name.
+
+    The ID token is the one place that carries the person's name for an SSO user, so a login
+    fills the empty ``display_name`` / first / last name on the existing identity (the top bar
+    and the reviewer lists show ``display_name`` and fall back to the login otherwise).
+    """
+    from sqlalchemy import select
+
+    from app.models.identity import Identity
+
+    synced = Identity(
+        username="alice@contoso.example",
+        email="alice@contoso.example",
+        lifecycle_state="active",
+        is_active=True,
+    )
+    db.add(synced)
+    await db.commit()
+    login = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
+    attempt = oidc.decode_attempt_cookie(login.cookies["sia_entra_state"])
+    assert attempt is not None
+    oidc.TRANSPORT_OVERRIDE = mock_idp(
+        signing_key, id_token=issue_id_token(signing_key, nonce=attempt.nonce)
+    )
+    response = await sso_client.get(
+        f"/api/auth/entra/callback?code=good-code&state={attempt.state}", follow_redirects=False
+    )
+    assert response.status_code == 302
+    # The app commits through its own session; this one still holds the pre-SSO instance, so
+    # expire it before re-reading or the identity map would hand back the stale columns.
+    db.expire_all()
+    identity = await db.scalar(select(Identity).where(Identity.username == "alice@contoso.example"))
+    assert identity is not None
+    assert identity.display_name == "Alice Doe"
+    assert identity.first_name == "Alice"
+    assert identity.last_name == "Doe"
+    assert (await db.scalar(select(Identity))).id == identity.id  # no second identity
+
+
+async def test_callback_keeps_a_display_name_the_identity_already_has(
+    sso_client: Any, signing_key: dict[str, Any], db: Any
+) -> None:
+    """A name already on the identity (an HR profile, an admin edit) is never overwritten."""
+    from sqlalchemy import select
+
+    from app.models.identity import Identity
+
+    db.add(
+        Identity(
+            username="alice@contoso.example",
+            email="alice@contoso.example",
+            display_name="Alice R. Doe",
+            lifecycle_state="active",
+            is_active=True,
+        )
+    )
+    await db.commit()
+    login = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
+    attempt = oidc.decode_attempt_cookie(login.cookies["sia_entra_state"])
+    assert attempt is not None
+    oidc.TRANSPORT_OVERRIDE = mock_idp(
+        signing_key, id_token=issue_id_token(signing_key, nonce=attempt.nonce)
+    )
+    await sso_client.get(
+        f"/api/auth/entra/callback?code=good-code&state={attempt.state}", follow_redirects=False
+    )
+    db.expire_all()
+    identity = await db.scalar(select(Identity).where(Identity.username == "alice@contoso.example"))
+    assert identity is not None
+    assert identity.display_name == "Alice R. Doe"
+
+
+async def test_callback_leaves_an_identity_the_user_does_not_link_alone(
+    sso_client: Any, signing_key: dict[str, Any], db: Any
+) -> None:
+    """The lookup can find an identity the user row does not link; it is not renamed."""
+    from sqlalchemy import select
+
+    from app.models.identity import Identity
+    from app.models.user import User
+
+    # The user row links "Alice R. Doe" (username alice.anderson); the token's UPN is the other
+    # identity's username, so the username lookup finds an identity this user does not link.
+    linked = Identity(
+        username="alice.anderson",
+        email="alice.r@contoso.example",
+        display_name="Alice R. Doe",
+        lifecycle_state="active",
+        is_active=True,
+    )
+    db.add(linked)
+    await db.flush()
+    db.add(
+        Identity(
+            username="alice@contoso.example",
+            email="alice@contoso.example",
+            lifecycle_state="active",
+            is_active=True,
+        )
+    )
+    db.add(
+        User(
+            username="alice@contoso.example",
+            email="alice@contoso.example",
+            password_hash="!",
+            role="reviewer",
+            is_active=True,
+            identity_id=linked.id,
+            must_change_password=False,
+        )
+    )
+    await db.commit()
+    login = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
+    attempt = oidc.decode_attempt_cookie(login.cookies["sia_entra_state"])
+    assert attempt is not None
+    oidc.TRANSPORT_OVERRIDE = mock_idp(
+        signing_key, id_token=issue_id_token(signing_key, nonce=attempt.nonce)
+    )
+    await sso_client.get(
+        f"/api/auth/entra/callback?code=good-code&state={attempt.state}", follow_redirects=False
+    )
+    db.expire_all()
+    other = await db.scalar(select(Identity).where(Identity.username == "alice@contoso.example"))
+    assert other is not None
+    assert other.display_name is None  # found by username, but not this user's identity
+    mine = await db.scalar(select(Identity).where(Identity.username == "alice.anderson"))
+    assert mine is not None
+    assert mine.display_name == "Alice R. Doe"
+
+
+async def test_callback_leaves_the_name_empty_when_the_token_has_none(
+    sso_client: Any, signing_key: dict[str, Any], db: Any
+) -> None:
+    """No name claim: the login is not stored as a display name; the directory can supply it."""
+    from sqlalchemy import select
+
+    from app.models.identity import Identity
+
+    db.add(
+        Identity(
+            username="alice@contoso.example",
+            email="alice@contoso.example",
+            lifecycle_state="active",
+            is_active=True,
+        )
+    )
+    await db.commit()
+    login = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
+    attempt = oidc.decode_attempt_cookie(login.cookies["sia_entra_state"])
+    assert attempt is not None
+    token = issue_id_token(
+        signing_key,
+        nonce=attempt.nonce,
+        claims={"name": None, "given_name": None, "family_name": None},
+    )
+    oidc.TRANSPORT_OVERRIDE = mock_idp(signing_key, id_token=token)
+    response = await sso_client.get(
+        f"/api/auth/entra/callback?code=good-code&state={attempt.state}", follow_redirects=False
+    )
+    assert response.status_code == 302
+    db.expire_all()
+    identity = await db.scalar(select(Identity).where(Identity.username == "alice@contoso.example"))
+    assert identity is not None
+    assert identity.display_name is None
+    assert identity.first_name is None
+    assert identity.last_name is None
+    me = (await sso_client.get("/api/auth/me")).json()
+    assert me["username"] == "alice@contoso.example"
+
+
+async def test_callback_clamps_a_token_name_to_the_column_length(
+    sso_client: Any, signing_key: dict[str, Any], db: Any
+) -> None:
+    """A 255-column never receives a longer value (SQLite would take it; Postgres would not)."""
+    from sqlalchemy import select
+
+    from app.models.identity import Identity
+
+    db.add(
+        Identity(
+            username="alice@contoso.example",
+            email="alice@contoso.example",
+            lifecycle_state="active",
+            is_active=True,
+        )
+    )
+    await db.commit()
+    login = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
+    attempt = oidc.decode_attempt_cookie(login.cookies["sia_entra_state"])
+    assert attempt is not None
+    long_name = "A" * 300
+    token = issue_id_token(
+        signing_key,
+        nonce=attempt.nonce,
+        claims={"name": long_name, "given_name": long_name, "family_name": long_name},
+    )
+    oidc.TRANSPORT_OVERRIDE = mock_idp(signing_key, id_token=token)
+    await sso_client.get(
+        f"/api/auth/entra/callback?code=good-code&state={attempt.state}", follow_redirects=False
+    )
+    db.expire_all()
+    identity = await db.scalar(select(Identity).where(Identity.username == "alice@contoso.example"))
+    assert identity is not None
+    assert identity.display_name == "A" * 255
+    assert identity.first_name == "A" * 255
+    assert identity.last_name == "A" * 255
+
+
+def test_map_identity_does_not_use_the_login_as_a_display_name() -> None:
+    mapped = oidc.map_identity({"preferred_username": "alice@contoso.example"})
+    assert mapped["display_name"] is None

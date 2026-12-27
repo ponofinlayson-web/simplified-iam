@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export function Drawer({
@@ -28,7 +29,9 @@ export function Drawer({
 
   if (!open) return null;
 
-  return (
+  // Portalled to <body> like Modal: a `space-y-*` ancestor's margin-top on a fixed `inset: 0`
+  // box would start the dim layer below the top bar.
+  return createPortal(
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <aside
@@ -53,6 +56,7 @@ export function Drawer({
         </header>
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -208,6 +208,7 @@ export function MyTasksPage() {
                 <Link
                   to={`/campaigns/${review.campaign_id}`}
                   className="text-sm text-indigo-600 hover:underline dark:text-indigo-400"
+                  data-testid="reassigned-review-link"
                 >
                   Review
                 </Link>

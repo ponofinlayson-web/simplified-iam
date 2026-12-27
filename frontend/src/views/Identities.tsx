@@ -34,6 +34,19 @@ export function Avatar({ identity, size = 'md' }: { identity: Identity; size?: '
   return <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${tone} ${sizing}`}>{initials(identity)}</span>;
 }
 
+/** An e-mail or login with one break opportunity - before the @ - so a long address wraps whole. */
+function Address({ value }: { value: string }) {
+  const at = value.indexOf('@');
+  if (at < 0) return <>{value}</>;
+  return (
+    <>
+      {value.slice(0, at)}
+      <wbr />
+      {value.slice(at)}
+    </>
+  );
+}
+
 export function Identities() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -70,8 +83,12 @@ export function Identities() {
         render: (row) => (
           <div className="flex items-center gap-3">
             <Avatar identity={row} />
-            <div className="min-w-0">
-              <Link to={`/identities/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400">
+            <div className="min-w-0 max-w-[220px]">
+              <Link
+                to={`/identities/${row.id}`}
+                className="block break-words font-medium text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
+                title={row.display_name ?? row.username}
+              >
                 {row.display_name ?? row.username}
               </Link>
               <p className="truncate text-xs text-slate-500 dark:text-slate-400">{row.title ?? row.department ?? '—'}</p>
@@ -83,11 +100,13 @@ export function Identities() {
         key: 'username',
         header: 'Username',
         sortValue: (row) => row.username,
-        // A long login never wraps mid-address: one line, ellipsis, full value on hover.
-        className: 'max-w-[180px]',
+        // An address stays on one line while it fits; a longer one wraps before the @ (whole,
+        // never ellipsised); a local part longer than the cell breaks inside as a last resort.
+        // The full value is on hover.
+        className: 'max-w-[200px]',
         render: (row) => (
-          <span className="block truncate font-mono text-xs" title={row.username}>
-            {row.username}
+          <span className="block font-mono text-xs [overflow-wrap:anywhere]" title={row.username}>
+            <Address value={row.username} />
           </span>
         ),
       },
@@ -95,11 +114,13 @@ export function Identities() {
         key: 'email',
         header: 'Email',
         sortValue: (row) => row.email ?? '',
-        className: 'max-w-[240px]',
+        // Wide enough for a corporate address (name@company.example.com) to stay whole; a
+        // longer one wraps before the @ instead of being ellipsised.
+        className: 'max-w-[210px]',
         render: (row) =>
           row.email ? (
-            <span className="block truncate" title={row.email}>
-              {row.email}
+            <span className="block [overflow-wrap:anywhere]" title={row.email}>
+              <Address value={row.email} />
             </span>
           ) : (
             '—'
@@ -119,7 +140,7 @@ export function Identities() {
                 setManagerTarget(row);
               }}
               disabled={!isAdmin}
-              className="group inline-flex max-w-[220px] items-center gap-1.5 rounded text-left text-sm text-slate-700 hover:text-indigo-600 disabled:hover:text-slate-700 dark:text-slate-300 dark:hover:text-indigo-400"
+              className="group inline-flex max-w-[150px] items-center gap-1.5 rounded text-left text-sm text-slate-700 hover:text-indigo-600 disabled:hover:text-slate-700 dark:text-slate-300 dark:hover:text-indigo-400"
               title={isAdmin ? 'Set or lock the manager' : 'Managers can be set by administrators'}
               data-testid="manager-cell"
             >
@@ -139,7 +160,13 @@ export function Identities() {
           );
         },
       },
-      { key: 'department', header: 'Department', sortValue: (row) => row.department ?? '', render: (row) => row.department ?? '—' },
+      {
+        key: 'department',
+        header: 'Department',
+        sortValue: (row) => row.department ?? '',
+        className: 'max-w-[120px]',
+        render: (row) => <span className="block truncate" title={row.department ?? undefined}>{row.department ?? '—'}</span>,
+      },
       {
         key: 'source',
         header: 'Attributes from',

@@ -367,15 +367,17 @@ def map_identity(claims: dict[str, Any]) -> dict[str, str | None]:
         or claims.get("mail")
     )
     email = claims.get("email") or claims.get("preferred_username") or claims.get("upn")
-    display_name = (
-        claims.get("name") or claims.get("given_name") or claims.get("family_name") or username
-    )
+    # No fallback to the username: an identity's display name is a name. Without one the top
+    # bar shows the login itself, and the directory / HR sync can supply the name later.
+    given_name = claims.get("given_name")
+    family_name = claims.get("family_name")
+    display_name = claims.get("name") or given_name or family_name
     return {
         "username": str(username).strip() if username else None,
         "email": str(email).strip() if email else None,
         "display_name": str(display_name).strip() if display_name else None,
-        "first_name": claims.get("given_name"),
-        "last_name": claims.get("family_name"),
+        "first_name": str(given_name).strip() if given_name else None,
+        "last_name": str(family_name).strip() if family_name else None,
     }
 
 

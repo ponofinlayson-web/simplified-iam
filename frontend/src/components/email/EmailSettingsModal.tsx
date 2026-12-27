@@ -374,16 +374,23 @@ export function EmailSettingsModal({
       }
     >
       <div className="space-y-5">
-        <Tabs
-          tabs={[
-            { key: 'connection', label: 'Connection' },
-            { key: 'notifications', label: 'Notifications' },
-            { key: 'reminders', label: 'Reminders & escalation' },
-            { key: 'templates', label: 'Message templates' },
-          ]}
-          defaultTab={tab}
-          onChange={(key) => setTab(key)}
-        />
+        {/* The modal body is the scroller and the Connection tab is taller than it: a sticky
+            tab strip keeps the tab in view while the fields scroll under it. A sticky box
+            sticks at the scroller's padding edge, 20 px below its top: `top-0` leaves that
+            band showing the fields that scrolled past. `-top-5` pins the strip's box at the
+            scroller's top edge and `pt-5` keeps the tabs where they were. */}
+        <div className="sticky -top-5 z-10 -mt-5 bg-white pt-5 dark:bg-slate-900">
+          <Tabs
+            tabs={[
+              { key: 'connection', label: 'Connection' },
+              { key: 'notifications', label: 'Notifications' },
+              { key: 'reminders', label: 'Reminders & escalation' },
+              { key: 'templates', label: 'Message templates' },
+            ]}
+            defaultTab={tab}
+            onChange={(key) => setTab(key)}
+          />
+        </div>
         {tab === 'reminders' ? (
           <ReminderPolicyPanel />
         ) : null}

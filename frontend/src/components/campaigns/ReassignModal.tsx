@@ -121,7 +121,7 @@ export function ReassignModal({ campaignId, campaignName, items, onClose, onDone
             </Select>
           </Field>
         ) : null}
-        <Field label="Reason (optional)" hint="Recorded in the audit log and shown to the new assignee.">
+        <Field label="Reason" hint="Required. Recorded in the audit log and shown to the new assignee.">
           <Textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why is this item being reassigned?" rows={2} />
         </Field>
       </div>

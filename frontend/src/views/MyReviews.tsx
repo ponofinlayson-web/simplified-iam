@@ -18,11 +18,13 @@ import {
 } from '../components/ui';
 import { StatusBadge, formatDue } from '../components/campaigns/CampaignBits';
 import { ReassignModal } from '../components/campaigns/ReassignModal';
+import { useAuth } from '../auth/AuthContext';
 
 const SELF_REVIEW_CODE = 'self_review_requires_override';
 
 export function MyReviews() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [entries, setEntries] = useState<ReviewQueueEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -231,24 +233,44 @@ export function MyReviews() {
                       >
                         Reassign
                       </Button>
-                      <Button
-                        variant="secondary"
-                        icon={<CheckCircle2 className="h-4 w-4" />}
-                        loading={busy === `approved-${entry.item.id}`}
-                        onClick={() => void decide(entry.item, 'approved')}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        variant="danger"
-                        icon={<XCircle className="h-4 w-4" />}
-                        onClick={() => {
-                          setRevokeTarget(entry.item);
-                          setComment('');
-                        }}
-                      >
-                        Revoke
-                      </Button>
+                      {entry.item.self_review_locked &&
+                      entry.item.identity_id === user?.identity_id ? (
+                        // The viewer's own access: no decision buttons (the API refuses them),
+                        // the override request is the one action.
+                        <Button
+                          variant="secondary"
+                          icon={<Lock className="h-4 w-4" />}
+                          onClick={() => {
+                            setOverrideReason('');
+                            setOverrideError(null);
+                            setOverrideTarget(entry.item);
+                          }}
+                          data-testid="item-request-override"
+                        >
+                          Request override
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            variant="secondary"
+                            icon={<CheckCircle2 className="h-4 w-4" />}
+                            loading={busy === `approved-${entry.item.id}`}
+                            onClick={() => void decide(entry.item, 'approved')}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            variant="danger"
+                            icon={<XCircle className="h-4 w-4" />}
+                            onClick={() => {
+                              setRevokeTarget(entry.item);
+                              setComment('');
+                            }}
+                          >
+                            Revoke
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </li>
                 ))}

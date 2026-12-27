@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 
@@ -70,7 +71,9 @@ export function Modal({ open, title, description, onClose, children, footer, siz
 
   if (!open) return null;
 
-  return (
+  // Portalled to <body>: rendered in place, a `space-y-*` page container gives this fixed box a
+  // margin-top, and `inset: 0` plus a margin starts the dim layer below the top bar.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
@@ -96,6 +99,7 @@ export function Modal({ open, title, description, onClose, children, footer, siz
           </footer>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

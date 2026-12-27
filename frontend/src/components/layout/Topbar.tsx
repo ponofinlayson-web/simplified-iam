@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Badge } from '../ui/Badge';
 import type { Campaign, Identity } from '../../api/types';
-import { campaignsApi, identitiesApi, requestsApi, reviewsApi } from '../../api';
+import { campaignsApi, identitiesApi } from '../../api';
 import { NotificationBell } from './NotificationBell';
 
 function titleFromPath(pathname: string): { title: string; section?: string } {
@@ -58,20 +58,12 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [pending, setPending] = useState(0);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ identities: Identity[]; campaigns: Campaign[] } | null>(null);
   const [searching, setSearching] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const { title, section } = titleFromPath(location.pathname);
-
-  useEffect(() => {
-    // Review items plus access-request approvals routed to this user.
-    Promise.all([reviewsApi.counts(), requestsApi.pendingApprovals({ count_only: true })])
-      .then(([counts, approvals]) => setPending(counts.pending + approvals.total))
-      .catch(() => setPending(0));
-  }, [location.pathname]);
 
   useEffect(() => {
     if (query.trim().length < 2) {
@@ -147,6 +139,9 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   }, [menuOpen]);
 
   const role = user?.role ?? 'auditor';
+  // The role key is lower-case storage ("reviewer"); only it is title-cased, never user data
+  // (a login such as "jdoe" or "alice@contoso.example" must stay exactly as typed).
+  const roleLabel = role.replace(/^./, (c) => c.toUpperCase());
 
   return (
     <header className="flex h-16 shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
@@ -213,7 +208,7 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           </div>
         ) : null}
       </div>
-      <NotificationBell pending={pending} />
+      <NotificationBell />
       <button
         type="button"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -236,8 +231,8 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           </span>
           <span className="hidden text-left sm:block">
             <span className="block text-sm font-medium text-slate-900 dark:text-slate-100" data-testid="topbar-user-name">{shownName}</span>
-            <span className="block text-[11px] capitalize text-slate-500 dark:text-slate-400">
-              {displayName ? `${role} · ${user?.username}` : role}
+            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              {displayName ? `${roleLabel} · ${user?.username}` : roleLabel}
             </span>
           </span>
           <ChevronDown className="h-4 w-4 text-slate-400" />

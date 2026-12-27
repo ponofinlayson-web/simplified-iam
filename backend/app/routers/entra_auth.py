@@ -202,6 +202,26 @@ async def entra_callback(
     return response
 
 
+_NAME_COLUMNS = ("display_name", "first_name", "last_name")
+_NAME_MAX_LENGTH = 255
+
+
+def _fill_missing_name(identity: Identity | None, mapped: dict[str, Any]) -> None:
+    """Fill an SSO identity's empty name fields from the ID token; never overwrite one.
+
+    A directory sync creates identities with a username only (an identity profile that maps no
+    display name leaves it empty), and the top bar / reviewer lists show ``display_name`` with
+    the login as fallback. The token is the one place the person's name is known at sign-in.
+    A token without a name claim leaves the fields empty for the directory / sync to supply.
+    """
+    if identity is None:
+        return
+    for column in _NAME_COLUMNS:
+        value = mapped.get(column)
+        if value and not getattr(identity, column):
+            setattr(identity, column, value[:_NAME_MAX_LENGTH])
+
+
 async def _resolve_user(
     db: AsyncSession, username: str, mapped: dict[str, Any]
 ) -> tuple[User | None, Identity | None]:
@@ -220,7 +240,11 @@ async def _resolve_user(
     if user is not None:
         if identity is not None and user.identity_id is None:
             user.identity_id = identity.id
-            await db.flush()
+        # Name only the identity this user is linked to: an identity found by e-mail while the
+        # user row links another one is not this user's identity, so it is left alone.
+        if identity is not None and user.identity_id == identity.id:
+            _fill_missing_name(identity, mapped)
+        await db.flush()
         return user, identity
     if not settings.entra_oidc_auto_provision:
         return None, identity
@@ -229,14 +253,16 @@ async def _resolve_user(
         identity = Identity(
             username=normalized,
             email=mapped.get("email"),
-            display_name=mapped.get("display_name"),
-            first_name=mapped.get("first_name"),
-            last_name=mapped.get("last_name"),
+            display_name=(mapped.get("display_name") or "")[:_NAME_MAX_LENGTH] or None,
+            first_name=(mapped.get("first_name") or "")[:_NAME_MAX_LENGTH] or None,
+            last_name=(mapped.get("last_name") or "")[:_NAME_MAX_LENGTH] or None,
             lifecycle_state="active",
             is_active=True,
         )
         db.add(identity)
         await db.flush()
+    else:
+        _fill_missing_name(identity, mapped)
     user = User(
         username=normalized,
         email=mapped.get("email"),

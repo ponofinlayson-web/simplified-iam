@@ -267,26 +267,43 @@ export function CampaignDetail() {
               Reassign
             </Button>
           ) : null}
-          <Button
-            
-            variant="secondary"
-            loading={busy === `approved-${item.id}`}
-            icon={<CheckCircle2 className="h-4 w-4" />}
-            onClick={() => void decide(item, 'approved')}
-          >
-            Approve
-          </Button>
-          <Button
-            
-            variant="danger"
-            icon={<XCircle className="h-4 w-4" />}
-            onClick={() => {
-              setRevokeTarget(item);
-              setComment('');
-            }}
-          >
-            Revoke
-          </Button>
+          {item.self_review_locked && item.identity_id === user?.identity_id && canDecide ? (
+            // The viewer's own access: no decision buttons (the API refuses them), the override
+            // request is the one action — an administrator other than the viewer decides.
+            <Button
+              variant="secondary"
+              icon={<Lock className="h-4 w-4" />}
+              onClick={() => {
+                setOverrideReason('');
+                setOverrideError(null);
+                setOverrideTarget(item);
+              }}
+              data-testid="item-request-override"
+            >
+              Request override
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                loading={busy === `approved-${item.id}`}
+                icon={<CheckCircle2 className="h-4 w-4" />}
+                onClick={() => void decide(item, 'approved')}
+              >
+                Approve
+              </Button>
+              <Button
+                variant="danger"
+                icon={<XCircle className="h-4 w-4" />}
+                onClick={() => {
+                  setRevokeTarget(item);
+                  setComment('');
+                }}
+              >
+                Revoke
+              </Button>
+            </>
+          )}
         </div>
       ) : null,
   };
@@ -433,7 +450,7 @@ export function CampaignDetail() {
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500 dark:text-slate-400">Self-review</dt>
+              <dt className="shrink-0 text-slate-500 dark:text-slate-400">Self-review</dt>
               <dd className="font-medium text-slate-800 dark:text-slate-200">
                 {campaign.allow_self_review ? (
                   'Allowed in this campaign'
