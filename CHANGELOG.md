@@ -216,7 +216,7 @@ change, no new dependency.
   the bar, grow the viewport (≤ 1400 px) for a target taller than the frame, end a table frame on
   a row boundary, and assert that no line or control is cut by either frame edge; shot 172
   asserts the preview wrapper's `scrollWidth <= clientWidth` and every column in view at 1440
-  and 1280. All 14 shots (170–179 incl. 171b / 173b / 178b) recaptured on the final build; captions
+  and 1280. All 13 shots (170–179 incl. 171b / 173b / 178b) recaptured on the final build; captions
   of the frames whose content changed updated; `docs/site/images` and the `www` copies are the same
   files.
 
