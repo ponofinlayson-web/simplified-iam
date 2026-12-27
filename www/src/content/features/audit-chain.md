@@ -10,11 +10,11 @@ what: 'Every mutation appends an audit entry in the same transaction — actor, 
 why: 'A governance tool is only useful if you can prove what it did. The chain means a tampered log is detectable, and RBAC means the proof is not editable by whoever it incriminates.'
 docs:
   - label: 'Audit log'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/admin/audit.mdx'
+    href: 'https://docs.simplified-iam.com/admin/audit'
   - label: 'Users & roles'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/admin/users-and-roles.mdx'
+    href: 'https://docs.simplified-iam.com/admin/users-and-roles'
   - label: 'Security hardening'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/admin/security.mdx'
+    href: 'https://docs.simplified-iam.com/admin/security'
 ---
 
 The chain head is claimed with a compare-and-swap before insert, so concurrent writers cannot fork it (tested with 25 parallel writers). Secrets are write-only in the API. The **Security** page covers the rest of the posture: httpOnly cookies, SSRF guard, lockout, TLS verification.

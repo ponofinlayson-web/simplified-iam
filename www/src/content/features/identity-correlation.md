@@ -10,11 +10,11 @@ what: 'Accounts from every source are linked to a **single identity** by ordered
 why: 'One person, six accounts. Without correlation you certify the same access five times and still miss the service account nobody owns. Correlation is what turns a list of accounts into a list of people.'
 docs:
   - label: 'Correlation'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/identities/correlation.mdx'
+    href: 'https://docs.simplified-iam.com/identities/correlation'
   - label: 'Authoritative profiles'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/identities/profiles.mdx'
+    href: 'https://docs.simplified-iam.com/identities/profiles'
   - label: 'Accounts & entitlements'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/identities/accounts-entitlements.mdx'
+    href: 'https://docs.simplified-iam.com/identities/accounts-entitlements'
 ---
 
 Rules run in order on every sync; uncorrelated accounts land in a worklist instead of being guessed at, and an admin can link or unlink by hand. **Authoritative precedence** is a drag-and-drop list of sources with a live impact preview: the top source supplies all attributes, and Apply order recomputes every affected identity in one step. Each attribute shows its **provenance** — which source supplied it.

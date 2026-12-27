@@ -10,11 +10,11 @@ what: 'A campaign scopes the review (all sources or a subset), picks a reviewer 
 why: 'A certification is the control an auditor asks for: named reviewer, dated decisions, reasons for every removal. It has to be easy enough that people actually finish it.'
 docs:
   - label: 'Campaigns'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/governance/campaigns.mdx'
+    href: 'https://docs.simplified-iam.com/governance/campaigns'
   - label: 'Reviewing'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/governance/reviewing.mdx'
+    href: 'https://docs.simplified-iam.com/governance/reviewing'
   - label: 'Completion & overrides'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/governance/completion-overrides.mdx'
+    href: 'https://docs.simplified-iam.com/governance/completion-overrides'
 ---
 
 Items are **locked** when they are about the reviewer themselves — an administrator can approve an override instead, and every override sits in its own table with a reason. Reviewers can **reassign** items to a manager, technician, source owner or another identity. **Routing** decides who receives a revoke: manager, source owner, technician or admin, with per-instance defaults. Campaign health and completion appear on the dashboard.

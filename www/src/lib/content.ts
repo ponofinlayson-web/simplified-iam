@@ -1,4 +1,4 @@
-import { REPO_URL } from '../data/site';
+import { DOCS_DOMAIN } from '../data/site';
 
 export interface Pillar {
   title: string;
@@ -31,13 +31,11 @@ export const PILLARS: Pillar[] = [
 ];
 
 /**
- * Link to a documentation page. The docs are Mintlify sources in docs/site/; until they are
- * hosted on their own domain the stable public URL is the file in the repository, so every link
- * resolves today and keeps resolving when the docs move.
+ * Link to a documentation page on the hosted Mintlify docs site.
  */
 export function docsHref(...segments: string[]): string {
   const route = segments.join('/');
-  return `${REPO_URL}/blob/main/docs/site/${route}.mdx`;
+  return `${DOCS_DOMAIN}/${route}`;
 }
 
 /**

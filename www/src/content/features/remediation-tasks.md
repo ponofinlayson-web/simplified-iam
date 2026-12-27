@@ -10,7 +10,7 @@ what: "When a reviewer revokes access, Simplified-IAM opens a **remediation task
 why: 'Read-only means somebody has to do the removal. The task makes that somebody explicit and makes the outcome verifiable instead of hoped for.'
 docs:
   - label: 'Remediation'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/governance/remediation.mdx'
+    href: 'https://docs.simplified-iam.com/governance/remediation'
 ---
 
 The assignee marks a removal done by hand, or the next **sync detects** it — the access is no longer in the source, so the task closes as `detected` (a terminal state). Notification policies repeat reminders at a configurable frequency and can escalate. My Tasks lists the open work per person.

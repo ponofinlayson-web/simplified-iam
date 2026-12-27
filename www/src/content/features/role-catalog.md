@@ -10,11 +10,11 @@ what: 'A shipped, versioned catalog of the built-in roles of **ten vendors** —
 why: "The word admin means something different in every tenant. The catalog gives every entitlement a description and a defensible privileged flag without a consultant's spreadsheet."
 docs:
   - label: 'Vendors & enablement'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/role-catalog/overview.mdx'
+    href: 'https://docs.simplified-iam.com/role-catalog/overview'
   - label: 'Linking'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/role-catalog/linking.mdx'
+    href: 'https://docs.simplified-iam.com/role-catalog/linking'
   - label: 'Custom roles'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/role-catalog/custom-roles.mdx'
+    href: 'https://docs.simplified-iam.com/role-catalog/custom-roles'
 ---
 
 Privilege is **explainable**: a visible include / exclude sensitive-action rule set (Microsoft `isPrivileged` semantics), a vendor-marked basis, or a small curated set with rationales — never a black box. Entitlements link to catalog roles by key, exact name, tenant naming patterns (suggestions only: preview → pending → accept) or by hand; a linked entitlement inherits the privileged flag (never lowered) and a description. Admins add **custom roles** with the same attributes.

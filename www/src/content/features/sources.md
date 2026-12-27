@@ -10,11 +10,11 @@ what: 'Six connector types ship: **delimited files** you upload (CSV, TSV, XLSX)
 why: 'Identity governance starts with inventory. A tool that cannot reach your systems is a spreadsheet with opinions, so the connectors come first, and each one is tested in the wizard before a single row is written.'
 docs:
   - label: 'Delimited file'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/sources/delimited-file.mdx'
+    href: 'https://docs.simplified-iam.com/sources/delimited-file'
   - label: 'LDAP / AD'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/sources/ldap.mdx'
+    href: 'https://docs.simplified-iam.com/sources/ldap'
   - label: 'Web API'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/sources/web-api.mdx'
+    href: 'https://docs.simplified-iam.com/sources/web-api'
 ---
 
 A five-step wizard — type → connection → schema and mapping → correlation → review and test — previews the parsed rows, runs correlation against existing identities and tests the connection with the credentials you typed. Sync is manual or scheduled, every run is recorded with its stats, and a **deletion guard** aborts a run before any write when too many accounts disappear.

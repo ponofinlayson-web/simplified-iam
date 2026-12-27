@@ -10,9 +10,9 @@ what: 'Users request an **access profile** (a named bundle of entitlements from 
 why: 'Access should be asked for and approved, not added by whoever has the keys. The approval route and the reason are the evidence.'
 docs:
   - label: 'Access requests'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/governance/access-requests.mdx'
+    href: 'https://docs.simplified-iam.com/governance/access-requests'
   - label: 'Access profiles'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/role-catalog/access-profiles.mdx'
+    href: 'https://docs.simplified-iam.com/role-catalog/access-profiles'
 ---
 
 When the approver is also the requester, the row is **locked**: an administrator decides it through the override table, with a reason, and the decision is audited. Approvers can **reassign** with a reason. Each access profile can override the instance's default approval route and its reminder policy.

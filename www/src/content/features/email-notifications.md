@@ -10,11 +10,11 @@ what: 'One email modal for any provider — **thirteen presets** (Microsoft 365,
 why: 'A certification nobody knows about is a certification that does not happen. Reminders are the difference between a campaign that closes and one that sits at 60 % for a month.'
 docs:
   - label: 'SMTP settings'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/email/settings.mdx'
+    href: 'https://docs.simplified-iam.com/email/settings'
   - label: 'Reminders & escalation'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/email/policies.mdx'
+    href: 'https://docs.simplified-iam.com/email/policies'
   - label: 'Delivery log'
-    href: 'https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/site/email/delivery-log.mdx'
+    href: 'https://docs.simplified-iam.com/email/delivery-log'
 ---
 
 Policies are per event — repeat every N minutes, hours, days, weeks or months, escalate to another role, choose a template — with strong seeded defaults and a per-campaign or per-profile override. The outbox is pumped by the scheduler, delivery is exactly-once via a compare-and-swap claim, and the in-app bell shows the same notifications with deep links. **Test connection** checks DNS, connect, authenticate and close before you save.
