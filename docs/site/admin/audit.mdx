@@ -20,10 +20,11 @@ the who, the what, the entity, the IP and the timestamp. Open a row for the full
 ## Verify the chain
 
 **Verify chain** (or `GET /api/audit/verify`) recomputes every hash and reports the first broken
-row, if any. A green banner means the trail from the first row to the last is intact.
+row, if any. A green banner above the log — *Chain verified · N entries checked* — means the
+trail from the first row to the last is intact; a red one names the first entry that fails.
 
-<Frame caption="The verified banner">
-  <img src="/images/56-audit-verify-banner.png" alt="Audit page with the chain verified banner" />
+<Frame caption="The verification result: a green banner above the log">
+  <img src="/images/56-audit-verify-banner.png" alt="Audit page with the green Chain verified banner above the log" />
 </Frame>
 
 <Warning title="Verification is read-only">

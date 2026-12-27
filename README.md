@@ -277,7 +277,7 @@ Then try governance end to end:
 
 ```bash
 ./scripts/smoke.sh                                   # 39 checks incl. a full campaign lifecycle
-/tmp/pw/bin/python scripts/phase_e_screenshots.py    # UI walkthrough, fails on console errors
+python scripts/phase_e_screenshots.py http://localhost:8095  # UI walkthrough (needs Playwright)
 ```
 
 Open **http://localhost:8095**. On first boot with `SIA_ENV=dev` and no

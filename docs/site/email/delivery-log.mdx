@@ -10,13 +10,20 @@ workers never send the same row.
 
 ## The log
 
-**Settings → Email → Delivery log** lists every message: recipient, subject, event, status, the
-attempt count and the timestamps. Filters narrow by status, event and recipient. Open a row with
-**View** to see the detail drawer: a sandboxed HTML preview, the plain-text alternative, the
-redacted context (no secrets) and the error, if any.
+**Settings → Email → Delivery log** lists every message: recipient, subject, template, status,
+the attempt count, the last error and the time it was sent. Filters narrow by status and by
+template.
 
-<Frame caption="The delivery log">
-  <img src="/images/76-email-delivery-log.png" alt="Email delivery log with status filters and message rows" />
+<Frame caption="The delivery log: the status and template filters, the delivered test message first">
+  <img src="/images/76-email-delivery-log.png" alt="Email delivery log with status and template filters and message rows" />
+</Frame>
+
+Open a row with **View** to see the detail drawer: the message's header fields (recipient,
+status, attempt count, Message-ID and the last error, if any), the rendered HTML, the plain-text
+alternative when the template has one, the redacted context (no secrets) and **Resend**.
+
+<Frame caption="The message drawer">
+  <img src="/images/76b-email-message-drawer.png" alt="Email message drawer with recipient, status, attempt count, Message-ID, HTML preview, text version and redacted context" />
 </Frame>
 
 ## Statuses

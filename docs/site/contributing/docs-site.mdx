@@ -33,9 +33,9 @@ Landing pages open with "What you can do here" as a `CardGroup` of task cards.
 
 ## Screenshots
 
-- The source files are `docs/screenshots/*.png` (captured by `scripts/*screenshots*.py` at
-  1440 px wide; 900 px tall unless a step is taller, when the frame grows to hold it whole). The
-  site copies them to `docs/site/images/` with their original names.
+- The source files are `docs/screenshots/*.png` (captured by `scripts/*screenshots*.py`, 1440 px
+  wide; the height fits the page, from 900 px up for a whole modal or drawer). The site copies
+  them to `docs/site/images/` with their original names.
 - **Caption from the picture, not the filename.** Derive a file's meaning from the script that
   produced it and the matching brief, and **view the image** before captioning it. A wrong
   caption is worse than none.
@@ -68,9 +68,10 @@ outside the content root and are listed in `.mintignore` (Mintlify's exclude mec
 ## The checker
 
 ```bash
-/tmp/pw/bin/python scripts/check_docs_site.py http://127.0.0.1:3000
+python scripts/check_docs_site.py http://127.0.0.1:3000 --output-dir <a directory outside the repository>
 ```
 
-Crawls every page in navigation, checks every image loads, asserts the internal paths return
-404, screenshots every page to `/projects/scratch/docs-site-review/`, and exits non-zero on any
-broken page or image.
+Needs a Python environment with Playwright and Chromium. Crawls every page in navigation, checks
+every image loads, asserts the internal paths return 404, and exits non-zero on any broken page
+or image. With `--output-dir` it also writes a full-page screenshot of every page there
+(`--dark` adds the landing pages in dark mode); without it nothing is written.

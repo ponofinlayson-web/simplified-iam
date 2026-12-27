@@ -1,0 +1,21 @@
+/* Inline code never breaks inside a word that fits. Mintlify's default (word-break: break-word)
+   let a flex column or a table cell shrink narrower than SIA_BOOTSTRAP_ADMIN_PASSWORD or
+   /api/access-profiles/{profile_id}/holders, and the token split at the column edge. With
+   word-break normal and overflow-wrap break-word the token's width is the minimum the layout
+   must give it — it moves to the next line whole at 1440 — and only a token wider than a 360 px
+   page breaks, as a last resort, instead of widening the page. The generated tables mark the
+   sensible break points with <wbr/> (after /, _ and -): the browser takes one only when the token
+   does not fit the cell, so a token that fits never breaks and no token ever breaks mid-word;
+   a table that must holds its width and scrolls. */
+code {
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+table code {
+  white-space: normal !important;
+  overflow-wrap: normal !important;
+}
+table td,
+table th {
+  min-width: 0 !important;
+}

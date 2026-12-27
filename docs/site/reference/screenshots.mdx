@@ -11,9 +11,8 @@ icon: images
   file.
 </Info>
 
-All 124 screenshots were captured with Playwright at 1440 px wide from the
-running demo stack (`scripts/*screenshots*.py`); the height is 900 px unless a step is
-taller than that, in which case the frame grew to hold it whole. The site copies them to
+All 128 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
+running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
 | # | Screenshot | Shows |
@@ -66,22 +65,25 @@ taller than that, in which case the frame grew to hold it whole. The site copies
 | 47 | `47-webapi-source-accounts.png` | The Web API source's Accounts tab: twenty accounts with identities and role entitlements. |
 | 48 | `48-webapi-source-entitlements.png` | The Web API source's Entitlements tab: admins, auditors, developers, ops as roles with holder counts. |
 | 50 | `50-dashboard-governance.png` | The dashboard after a few syncs: populated KPIs, Campaign health, Top access profiles, Sync activity and Top entitlements. |
-| 51 | `51-campaigns-list.png` | The Campaigns list: one active campaign with decided counts, completion percentage, approver and due date. |
+| 51 | `51-campaigns-list.png` | The Campaigns list with its status filter and **New campaign**: one card per campaign, newest first — the active campaign's card with its decided count, completion percentage, reviewer, due date and approved / revoked split, and the cancelled campaigns below it. |
+| 51b | `51b-campaign-wizard-estimate.png` | The **New certification campaign** modal with its scope set to selected sources (the first source ticked): name, description, the reviewer, the due date, the live **Estimated items** count for the selected sources, with **Cancel** and **Create campaign**. |
 | 52 | `52-campaign-detail-overview.png` | A campaign's Overview tab: total / pending / approved / revoked, completion, reviewer, due date and scope. |
 | 53 | `53-campaign-detail-queue.png` | A campaign's Review queue tab: pending items with Approve and Revoke buttons per row. |
 | 54 | `54-decision-modal.png` | The Revoke access dialog: the reason is required and is recorded with the decision and the CSV report. |
 | 55 | `55-access-profile-holders.png` | An access profile drawer: entitlements in the bundle and the identities holding it, with Remove. |
 | 56 | `56-audit-verify-banner.png` | The Audit Log after **Verify chain**: the green banner reports how many entries were checked. |
 | 57 | `57-my-reviews.png` | My Reviews for a reviewer: the campaign card with pending items and the items awaiting a decision. |
-| 58 | `58-settings.png` | The Settings page: General, Authentication, Single sign-on, Aggregation and the Instance card. |
+| 58 | `58-settings.png` | The Settings page: the General card (application name, session lifetime), Authentication (max login attempts, lockout duration), the Single sign-on card (the Entra ID OIDC status rows) and the top of the Email card (status, from, preset, **Configure** and **Delivery log**). |
 | 59 | `59-dashboard-dark.png` | The populated governance dashboard in dark mode. |
-| 60 | `60-catalog-vendors.png` | The Role Catalog: enabled vendor cards with role and privileged counts, the sensitive-action rule, and the role table with filters. |
+| 60 | `60-catalog-vendors.png` | The Role Catalog, Vendors tab: the collapsed sensitive-action rule summary on top, the enabled vendor cards with role and privileged counts, and the Available vendors list below with an **Enable** button per row. |
 | 60b | `60b-catalog-rules.png` | The catalog's Sensitive-action rule: the include and exclude patterns that make an Entra role privileged. |
-| 61 | `61-catalog-privileged.png` | The role table filtered to privileged roles with the exclude patterns of the sensitive-action rule above. |
+| 60c | `60c-catalog-admin-panel.png` | The Role Catalog's **Linking & suggestions** tab: the linking behaviour switches (**Auto-link on sync**, **Sync the privileged flag**), the **Reload catalog** control, the **Auto-link a source** card (Preview / Apply), the naming patterns (none configured) and the **Pending suggestions** heading (none pending). |
+| 61 | `61-catalog-privileged.png` | The role table under **Privileged only**, searched for one role: the **Rule** badge marks it privileged by the sensitive-action rule, and the open drawer shows the matched `microsoft.directory/` action, its description and source link. |
 | 62 | `62-catalog-role-drawer.png` | A catalog role drawer: why the role is privileged, the vendor description, the matched sensitive actions and the source link. |
 | 63 | `63-entitlement-catalog-card.png` | An entitlement drawer with its linked catalog role, the privileged flag raised by the role, and the holders list. |
 | 64 | `64-campaign-item-badge.png` | Campaign items with the privileged badge next to each entitlement, derived from the catalog. |
 | 65 | `65-access-profile-catalog.png` | An access profile whose entitlement is privileged via a linked catalog role. |
+| 65b | `65b-access-profiles-list.png` | The Access profiles list: one row per profile with its entitlement and holder counts, its status and its default route; none of these demo profiles is flagged privileged. |
 | 66 | `66-dashboard-privileged-kpi.png` | The dashboard with the privileged KPI split — flagged by hand and via the catalog — and the campaign health card. |
 | 70 | `70-email-card.png` | The Settings page's **Email** card: status, from address, preset and the links to configure it and to open the delivery log, between the **Single sign-on** and **Routing** cards. |
 | 71 | `71-email-modal-presets.png` | The Email settings modal with the preset chosen (Microsoft 365 / Exchange Online) and the connection pre-filled: host, port and security, authentication, the from address and the enabled switch. Presets only pre-fill; every field stays editable. |
@@ -89,23 +91,24 @@ taller than that, in which case the frame grew to hold it whole. The site copies
 | 73 | `73-email-modal-advanced.png` | The Email modal's Advanced section: CA certificate, HELO, timeout, envelope from, extra headers and the development sink. |
 | 74 | `74-email-modal-oauth.png` | The Email modal with OAuth2 client credentials for Microsoft 365: tenant, client id, secret, token URL and scope. |
 | 75 | `75-email-test-connection.png` | The Email modal after **Test connection**: DNS, connect, authenticate and close steps with a passed result. |
-| 76 | `76-email-delivery-log.png` | The delivery log drawer for a delivered test message: recipient, date, text and HTML bodies, and the redacted context. |
+| 76 | `76-email-delivery-log.png` | The delivery log page: the status and template filters above the rows (recipient, subject, template, status, attempts, last error, sent at) and the delivered test message first. |
+| 76b | `76b-email-message-drawer.png` | The message drawer for a delivered test message: the recipient, status and attempt count, the Message-ID, the rendered HTML preview, the text version and the redacted context, with **Resend**. |
 | 77 | `77-email-campaign-mail.png` | The certification campaign started email as rendered in the delivery log's message drawer, with its scope and the number of items to review, the **Open my review queue** button and the text version. |
-| 80 | `80-precedence-modal.png` | The Authoritative precedence modal: drag to reorder sources with a live impact preview of attribute and manager changes. |
+| 80 | `80-precedence-modal.png` | The Authoritative precedence modal: drag to reorder sources with a live impact preview of attribute and manager changes. The sample row reads from → to (`Shots second feed → Shots employees`): once the draft order is saved, Bob's attributes come from `Shots employees` instead of the second feed. |
 | 81 | `81-identity-provenance.png` | An identity's Provenance card: which authoritative source supplies each attribute, the rank, and a manager locked by hand. |
-| 82 | `82-identities-manager.png` | The Identities list with the Manager and Attributes-from columns, and the authoritative order line at the top. |
+| 82 | `82-identities-manager.png` | The Identities list with the Manager and Attributes-from columns; usernames and addresses wrap instead of truncating. The line at the top is the authoritative order, highest first (the first three names, `Shots employees` then `Shots second feed` then `H2 shots employees`, with the rest behind **+3 more**): under strict top-wins every attribute comes from the first source that has an account. |
 | 83 | `83-manager-modal.png` | The Manager modal: search identities, pick a manager and lock it so sync keeps it. |
 | 84 | `84-source-owner-technician.png` | A source's Settings tab: owner and technician pickers, sync interval, delete guard, authoritative flag and active toggle. |
 | 85 | `85-routing-settings.png` | The Routing card on Settings: remediation, approvals and fulfilment routes, default technician, max open per identity and independence toggles. |
-| 86 | `86-policies-tab.png` | The Email modal's Reminders & escalation tab: one row per event with enabled, repeat every, max repeats, escalate after and actions. |
-| 87 | `87-templates-tab.png` | The Email modal's **Message templates** tab: the subject and intro text of each template with placeholders, here scrolled to a template's editor. |
-| 88 | `88-campaign-locked-banner.png` | A campaign item about the reviewer themselves: the locked banner with Request override and Reassign instead of decision buttons. |
-| 89 | `89-reassign-modal.png` | The **Reassign item(s)** dialog from a campaign queue: the item under review, the role it moves to (resolved per item; the person under review is refused), and an optional reason that is recorded in the audit log and shown to the new assignee. |
+| 86 | `86-policies-tab.png` | The Email modal's **Reminders & escalation** tab: one row per event with enabled, repeat every, stop after and escalate (to the manager or an administrator), and the actions. |
+| 87 | `87-templates-tab.png` | The Email modal's **Message templates** tab at the top of its list: the placeholder badges, the rule that an unknown placeholder becomes empty, and the first event's editor with its subject, intro, **Save** and **Undo**. |
+| 88 | `88-campaign-locked-rows.png` | The campaign's Review queue as the reviewer whose own access is in scope: the two rows about the reviewer carry a **Locked** badge with **Reassign** and **Request override** instead of Approve / Revoke; the other rows keep their decision buttons. |
+| 89 | `89-reassign-modal.png` | The **Reassign item(s)** dialog from a campaign queue: the item under review, the role it moves to (resolved per item; the person under review is refused), and a reason (required) that is recorded in the audit log and shown to the new assignee. |
 | 90 | `90-approvals-tab.png` | The Approvals page's Overrides tab: pending self-review overrides with about, reason, requested and status. |
-| 91 | `91-my-tasks.png` | My Tasks for Frank Tech, a technician with the reviewer role: the remediation tasks assigned to him with **Mark removed** and **Reassign**, and the review items reassigned to him. |
+| 91 | `91-my-tasks.png` | My Tasks for Frank Tech (signed in with the reviewer role here): the open and cancelled remediation tasks assigned to him (the open ones with **Mark removed** and **Reassign**), and the review item the reviewer reassigned to him under **Review items reassigned to you**. |
 | 92 | `92-remediation-page.png` | The Remediation page (admin): tasks by state with identity, what to remove, source, assignee and status. |
 | 93 | `93-remediation-task.png` | A remediation task page: what to remove (the identity, the entitlement and the account with its native ID), why (the reviewer's reason, who decided, the campaign), the assignee and the route used, and the actions **Mark access removed**, **Reassign** and **Cancel task**. |
-| 94 | `94-notification-bell.png` | The notification bell dropdown over My Tasks: unread notifications with deep links and Mark all read. |
+| 94 | `94-notification-bell.png` | The notification bell over My Tasks: unread notifications with their deep links, the next row cut by the panel's bottom edge (the list scrolls), and **Mark all read**. The badge counts every unread row in the list, not only the ones in view. |
 | 100 | `100-request-modal.png` | The Request access modal: searchable profile picker, who approves, For (me / someone else), justification and note. |
 | 101 | `101-my-requests.png` | My Requests: the user's own requests, for themselves or on behalf of someone, with status badges, the number of open approvals and the submitted time. |
 | 102 | `102-my-request-detail.png` | A request detail: profile entitlements, approvals with parallel roles, fulfilment status and comments. |
@@ -118,7 +121,7 @@ taller than that, in which case the frame grew to hold it whole. The site copies
 | 108 | `108-request-drawer.png` | The request drawer: the status steps, who the request is for and who asked, the justification, the entitlements, the approvals where every role of the route decides in parallel (reassignments and decisions with their reasons), fulfilment and comments. |
 | 109 | `109-grant-task.png` | A grant task page: the entitlement checklist to tick once each is in place, then mark the task granted. |
 | 110 | `110-profile-route-editor.png` | The Edit access profile form: entitlements, Requestable, Override the approval route with role chips, and reminder override. |
-| 111 | `111-notification-bell.png` | The notification bell dropdown over My Requests: review reminders, override decisions and request updates. |
+| 111 | `111-notification-bell.png` | The notification bell over My Requests: a pending-approvals row with **Open Approvals**, the unread notifications about Alice's own and others' requests (an approval needed, a request cancelled, an override approved) with their deep links, and **Mark all read**; the badge counts exactly the listed rows, and the list scrolls. |
 | 160 | `160-catalog-vendors.png` | The Role Catalog with the second batch of vendors enabled: Datadog, GitHub, Google, Microsoft, Okta and Slack as enabled cards. |
 | 161 | `161-catalog-enable-confirm.png` | The Enable vendor confirmation: how many native roles are imported and flagged privileged, with the audit note. |
 | 162 | `162-catalog-custom-role-modal.png` | The Add custom role modal: name, key, description, category, tier, privileged with a mandatory reason, default role, source URL and attributes. |

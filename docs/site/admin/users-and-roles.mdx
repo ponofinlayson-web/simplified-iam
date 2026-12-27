@@ -13,13 +13,18 @@ their own access.
 **Admin → Users** (admin only).
 
 <Columns cols={2}>
-  <Card title="Create" icon="plus">
-    Username, display name, email, **role** and an optional **linked identity** (search). The
-    initial password is typed twice and never shown again.
+  <Card title="New user" icon="plus">
+    **Username** (letters, digits, `.`, `_`, `@`, `-`; 2–255 characters), an optional **email**,
+    **one password field** (at least 8 characters — the user is prompted to change it at the
+    first sign-in unless **Must change password at next sign-in** is switched off), the **role**
+    (admin, auditor or reviewer) and an optional **linked identity** (a drop-down of identities). The password
+    is never shown again.
   </Card>
-  <Card title="Edit / disable" icon="pencil">
-    Change the role or the linked identity; **Disable** keeps the row and blocks login.
-    **Reset password** sets a new one and forces a change at next login.
+  <Card title="Edit" icon="pencil">
+    Change the email, the **role** or the **linked identity**; switch **Account status** between
+    Active and Disabled (a disabled user keeps the row and cannot sign in). **New password** is
+    blank by default — enter one to reset it, and set **Must change password** so the user
+    changes it at the next sign-in.
   </Card>
 </Columns>
 
@@ -33,8 +38,10 @@ their own access.
 |---|---|
 | **admin** | Everything, including users, settings, catalog writes, overrides and audit verify. |
 | **auditor** | Read everything (including every access request and the audit trail), export CSVs, verify the audit chain — but no writes. |
-| **reviewer** | Review campaigns assigned to them; request access; read the catalog. |
-| **requester** | Request access for themselves (and others when on-behalf is allowed); read their own requests. |
+| **reviewer** | Review campaigns assigned to them; request access for themselves and (when allowed) for others; approve requests routed to them; work remediation tasks; read the catalog. |
+
+The **requester** and **approver** pages under *Roles* describe what a reviewer does in each
+situation; they are not separate login roles.
 
 <Info>
   The full matrix — every API operation against every role — is on the
@@ -53,8 +60,9 @@ The **linked identity** on a user is what the governance features read:
 
 ## Passwords and lockout
 
-Passwords are stored as bcrypt hashes (cost 12); nobody can read one back. **Reset password** (admin)
-sets a new one and flags `must_change_password`, so the user changes it at next login. After
+Passwords are stored as bcrypt hashes (cost 12); nobody can read one back. **Edit → New password**
+(admin) sets a new one; leave **Must change password** on so the user changes it at the next
+sign-in. After
 **Max login attempts** failures (Settings → Authentication; default 5) the account is locked for
 the **lockout window** (default 15 minutes), and both counters reset on a successful login.
 

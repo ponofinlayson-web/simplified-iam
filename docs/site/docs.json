@@ -13,6 +13,7 @@
     "dark": "/logo-dark.svg"
   },
   "favicon": "/favicon.svg",
+  "css": ["/css/custom.css"],
   "appearance": {
     "default": "light",
     "strict": false

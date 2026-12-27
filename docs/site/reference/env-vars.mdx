@@ -19,96 +19,96 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_APP_NAME` | str · default `Simplified-IAM` · `.env.example` (unset). Application name in the top bar, emails and the browser title. |
-| `SIA_ENV` | str · default `dev` · `.env.example` `dev`. `dev`, `test` or anything else for production. Production requires `SIA_SECRET_KEY` and refuses insecure defaults. |
-| `SIA_DATABASE_URL` | str · default `sqlite+aiosqlite:///./data/simplified-iam.db` · `.env.example` `sqlite+aiosqlite:////app/data/simplified-iam.db`. SQLAlchemy async URL. SQLite needs no service; Postgres uses `postgresql+asyncpg://…` (compose `--profile postgres`). |
-| `SIA_SECRET_KEY` | str · default `dev-only-insecure-secret-change-me` · `.env.example` (unset). Session signing secret. **Required outside dev/test**; `openssl rand -base64 48`. |
-| `SIA_APP_BASE_URL` | str · default `http://localhost:8095` · `.env.example` (unset). External base URL of this instance; builds the default OIDC redirect URI and the links in emails. |
-| `SIA_FRONTEND_DIST` | str · default `../frontend/dist` · `.env.example` (unset). Where the production image finds the built SPA (override only for a custom layout). |
+| <code>SIA_<wbr/>APP_<wbr/>NAME</code> | str · default <code>Simplified-<wbr/>IAM</code> · `.env.example` (unset). Application name in the top bar, emails and the browser title. |
+| <code>SIA_<wbr/>ENV</code> | str · default <code>dev</code> · `.env.example` <code>dev</code>. `dev`, `test` or anything else for production. Production requires `SIA_SECRET_KEY` and refuses insecure defaults. |
+| <code>SIA_<wbr/>DATABASE_<wbr/>URL</code> | str · default <code>sqlite+aiosqlite:///./<wbr/>data/<wbr/>simplified-<wbr/>iam.db</code> · `.env.example` <code>sqlite+aiosqlite:////app/<wbr/>data/<wbr/>simplified-<wbr/>iam.db</code>. SQLAlchemy async URL. SQLite needs no service; Postgres uses `postgresql+asyncpg://…` (compose `--profile postgres`). |
+| <code>SIA_<wbr/>SECRET_<wbr/>KEY</code> | str · default <code>dev-<wbr/>only-<wbr/>insecure-<wbr/>secret-<wbr/>change-<wbr/>me</code> · `.env.example` (unset). Session signing secret. **Required outside dev/test**; `openssl rand -base64 48`. |
+| <code>SIA_<wbr/>APP_<wbr/>BASE_<wbr/>URL</code> | str · default <code>http://localhost:8095</code> · `.env.example` (unset). External base URL of this instance; builds the default OIDC redirect URI and the links in emails. |
+| <code>SIA_<wbr/>FRONTEND_<wbr/>DIST</code> | str · default <code>../<wbr/>frontend/<wbr/>dist</code> · `.env.example` (unset). Where the production image finds the built SPA (override only for a custom layout). |
 
 ## First administrator
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_BOOTSTRAP_ADMIN_USERNAME` | str · default `admin` · `.env.example` `admin`. Admin created on first boot while no user exists. |
-| `SIA_BOOTSTRAP_ADMIN_PASSWORD` | str or empty · default — · `.env.example` —. First-run admin password. Empty → the one-time **Setup** screen (`/setup`). A set password is never flagged for change. |
+| <code>SIA_<wbr/>BOOTSTRAP_<wbr/>ADMIN_<wbr/>USERNAME</code> | str · default <code>admin</code> · `.env.example` <code>admin</code>. Admin created on first boot while no user exists. |
+| <code>SIA_<wbr/>BOOTSTRAP_<wbr/>ADMIN_<wbr/>PASSWORD</code> | str or empty · default — · `.env.example` —. First-run admin password. Empty → the one-time **Setup** screen (`/setup`). A set password is never flagged for change. |
 
 ## Sessions and login policy
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_SESSION_COOKIE` | str · default `sia_session` · `.env.example` (unset). Name of the httpOnly session cookie. |
-| `SIA_SESSION_LIFETIME_MINUTES` | int · default `720` · `.env.example` `720`. How long a sign-in lasts (12 h). Also editable on **Settings**. |
-| `SIA_MAX_LOGIN_ATTEMPTS` | int · default `5` · `.env.example` `5`. Failed attempts before lockout. Also editable on **Settings**. |
-| `SIA_LOCKOUT_DURATION_MINUTES` | int · default `15` · `.env.example` `15`. Lockout length. Also editable on **Settings**. |
+| <code>SIA_<wbr/>SESSION_<wbr/>COOKIE</code> | str · default <code>sia_<wbr/>session</code> · `.env.example` (unset). Name of the httpOnly session cookie. |
+| <code>SIA_<wbr/>SESSION_<wbr/>LIFETIME_<wbr/>MINUTES</code> | int · default <code>720</code> · `.env.example` <code>720</code>. How long a sign-in lasts (12 h). Also editable on **Settings**. |
+| <code>SIA_<wbr/>MAX_<wbr/>LOGIN_<wbr/>ATTEMPTS</code> | int · default <code>5</code> · `.env.example` <code>5</code>. Failed attempts before lockout. Also editable on **Settings**. |
+| <code>SIA_<wbr/>LOCKOUT_<wbr/>DURATION_<wbr/>MINUTES</code> | int · default <code>15</code> · `.env.example` <code>15</code>. Lockout length. Also editable on **Settings**. |
 
 ## Aggregation
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_SCHEDULER_ENABLED` | bool · default `true` · `.env.example` `true`. Background scheduler: syncs sources that are due and pumps the mail outbox every tick. |
-| `SIA_SCHEDULER_TICK_SECONDS` | int · default `30` · `.env.example` `30`. Interval between scheduler runs (30 s). |
-| `SIA_DELETE_GUARD_PERCENT` | int · default `10` · `.env.example` `10`. Default deletion guard for new sources: abort a run when more than this share of accounts disappears. Per-source override on the source settings. |
-| `SIA_MAX_UPLOAD_MB` | int · default `50` · `.env.example` (unset). Largest delimited-file upload a source accepts (MB). |
+| <code>SIA_<wbr/>SCHEDULER_<wbr/>ENABLED</code> | bool · default `true` · `.env.example` <code>true</code>. Background scheduler: syncs sources that are due and pumps the mail outbox every tick. |
+| <code>SIA_<wbr/>SCHEDULER_<wbr/>TICK_<wbr/>SECONDS</code> | int · default <code>30</code> · `.env.example` <code>30</code>. Interval between scheduler runs (30 s). |
+| <code>SIA_<wbr/>DELETE_<wbr/>GUARD_<wbr/>PERCENT</code> | int · default <code>10</code> · `.env.example` <code>10</code>. Default deletion guard for new sources: abort a run when more than this share of accounts disappears. Per-source override on the source settings. |
+| <code>SIA_<wbr/>MAX_<wbr/>UPLOAD_<wbr/>MB</code> | int · default <code>50</code> · `.env.example` (unset). Largest delimited-file upload a source accepts (MB). |
 
 ## LDAP / Active Directory
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_LDAP_TIMEOUT_SECONDS` | int · default `10` · `.env.example` (unset). LDAP operation timeout. |
-| `SIA_LDAP_CONNECT_TIMEOUT_SECONDS` | int · default `5` · `.env.example` (unset). TCP connect timeout for the directory. |
-| `SIA_LDAP_MAX_PAGES` | int · default `1000` · `.env.example` (unset). Maximum pages read from one paged search. |
-| `SIA_LDAP_ALLOW_PLAINTEXT` | bool · default `false` · `.env.example` `false`. Allow plain `ldap://`. **Never in production** — use StartTLS or LDAPS. |
+| <code>SIA_<wbr/>LDAP_<wbr/>TIMEOUT_<wbr/>SECONDS</code> | int · default <code>10</code> · `.env.example` (unset). LDAP operation timeout. |
+| <code>SIA_<wbr/>LDAP_<wbr/>CONNECT_<wbr/>TIMEOUT_<wbr/>SECONDS</code> | int · default <code>5</code> · `.env.example` (unset). TCP connect timeout for the directory. |
+| <code>SIA_<wbr/>LDAP_<wbr/>MAX_<wbr/>PAGES</code> | int · default <code>1000</code> · `.env.example` (unset). Maximum pages read from one paged search. |
+| <code>SIA_<wbr/>LDAP_<wbr/>ALLOW_<wbr/>PLAINTEXT</code> | bool · default `false` · `.env.example` <code>false</code>. Allow plain `ldap://`. **Never in production** — use StartTLS or LDAPS. |
 
 ## Pass-through authentication
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_PTA_AUTO_PROVISION` | bool · default `true` · `.env.example` `true`. Create the app user row on a user's first successful directory login. |
-| `SIA_PTA_DEFAULT_ROLE` | str · default `reviewer` · `.env.example` `reviewer`. Role for a pass-through user created on first login (`reviewer`). |
+| <code>SIA_<wbr/>PTA_<wbr/>AUTO_<wbr/>PROVISION</code> | bool · default `true` · `.env.example` <code>true</code>. Create the app user row on a user's first successful directory login. |
+| <code>SIA_<wbr/>PTA_<wbr/>DEFAULT_<wbr/>ROLE</code> | str · default <code>reviewer</code> · `.env.example` <code>reviewer</code>. Role for a pass-through user created on first login (`reviewer`). |
 
 ## HTTP connectors and OIDC
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_HTTP_TIMEOUT_SECONDS` | float · default `20.0` · `.env.example` (unset). Timeout for Entra / Graph, Web API and OIDC token requests. |
-| `SIA_ALLOW_PRIVATE_URLS` | bool · default `false` · `.env.example` (unset). Escape hatch for local demos: turns the outbound URL (SSRF) guard off. **Must stay `false` in production.** |
+| <code>SIA_<wbr/>HTTP_<wbr/>TIMEOUT_<wbr/>SECONDS</code> | float · default <code>20.0</code> · `.env.example` (unset). Timeout for Entra / Graph, Web API and OIDC token requests. |
+| <code>SIA_<wbr/>ALLOW_<wbr/>PRIVATE_<wbr/>URLS</code> | bool · default `false` · `.env.example` (unset). Escape hatch for local demos: turns the outbound URL (SSRF) guard off. **Must stay `false` in production.** |
 
 ## Outbound email (environment mode)
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_SMTP_ENABLED` | bool or empty · default — · `.env.example` —. `true` to send from the environment configuration. With no email settings row and a host set, the UI shows it read-only. |
-| `SIA_SMTP_HOST` | str or empty · default — · `.env.example` —. SMTP relay hostname (internal relay names are allowed). |
-| `SIA_SMTP_PORT` | int or empty · default — · `.env.example` —. SMTP port (25, 465, 587…). |
-| `SIA_SMTP_SECURITY` | str · default `none` · `.env.example` (unset). `none`, `starttls` or `ssl` (implicit TLS). |
-| `SIA_SMTP_AUTH` | str · default `none` · `.env.example` (unset). `none` or `password`. |
-| `SIA_SMTP_USERNAME` | str or empty · default — · `.env.example` —. SMTP login. |
-| `SIA_SMTP_PASSWORD` | str or empty · default — · `.env.example` —. SMTP password (write-only; never returned by the API). |
-| `SIA_SMTP_FROM_EMAIL` | str or empty · default — · `.env.example` —. From address on every notification. |
-| `SIA_SMTP_FROM_NAME` | str or empty · default — · `.env.example` —. From name on every notification. |
-| `SIA_SMTP_VERIFY_TLS` | bool · default `true` · `.env.example` (unset). Verify the relay's certificate. Off only for a trusted self-signed relay — prefer `SIA_SMTP_CA_PEM_FILE`. |
-| `SIA_SMTP_CA_PEM_FILE` | str or empty · default — · `.env.example` —. Path to a PEM with a private CA so a LAN relay verifies with TLS checking on. |
+| <code>SIA_<wbr/>SMTP_<wbr/>ENABLED</code> | bool or empty · default — · `.env.example` —. `true` to send from the environment configuration. With no email settings row and a host set, the UI shows it read-only. |
+| <code>SIA_<wbr/>SMTP_<wbr/>HOST</code> | str or empty · default — · `.env.example` —. SMTP relay hostname (internal relay names are allowed). |
+| <code>SIA_<wbr/>SMTP_<wbr/>PORT</code> | int or empty · default — · `.env.example` —. SMTP port (25, 465, 587…). |
+| <code>SIA_<wbr/>SMTP_<wbr/>SECURITY</code> | str · default <code>none</code> · `.env.example` (unset). `none`, `starttls` or `ssl` (implicit TLS). |
+| <code>SIA_<wbr/>SMTP_<wbr/>AUTH</code> | str · default <code>none</code> · `.env.example` (unset). `none` or `password`. |
+| <code>SIA_<wbr/>SMTP_<wbr/>USERNAME</code> | str or empty · default — · `.env.example` —. SMTP login. |
+| <code>SIA_<wbr/>SMTP_<wbr/>PASSWORD</code> | str or empty · default — · `.env.example` —. SMTP password (write-only; never returned by the API). |
+| <code>SIA_<wbr/>SMTP_<wbr/>FROM_<wbr/>EMAIL</code> | str or empty · default — · `.env.example` —. From address on every notification. |
+| <code>SIA_<wbr/>SMTP_<wbr/>FROM_<wbr/>NAME</code> | str or empty · default — · `.env.example` —. From name on every notification. |
+| <code>SIA_<wbr/>SMTP_<wbr/>VERIFY_<wbr/>TLS</code> | bool · default `true` · `.env.example` (unset). Verify the relay's certificate. Off only for a trusted self-signed relay — prefer `SIA_SMTP_CA_PEM_FILE`. |
+| <code>SIA_<wbr/>SMTP_<wbr/>CA_<wbr/>PEM_<wbr/>FILE</code> | str or empty · default — · `.env.example` —. Path to a PEM with a private CA so a LAN relay verifies with TLS checking on. |
 
 ## Microsoft Entra ID single sign-on
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_ENTRA_OIDC_ENABLED` | bool or empty · default — · `.env.example` —. `true` shows **Sign in with Microsoft**; `false` is a kill switch that keeps the credentials; empty = on when tenant, client id and secret are present. |
-| `SIA_ENTRA_OIDC_TENANT_ID` | str or empty · default — · `.env.example` —. Tenant id or verified domain of the Entra tenant. |
-| `SIA_ENTRA_OIDC_CLIENT_ID` | str or empty · default — · `.env.example` —. Application (client) id of the app registration. |
-| `SIA_ENTRA_OIDC_CLIENT_SECRET` | str or empty · default — · `.env.example` —. Client secret (write-only). |
-| `SIA_ENTRA_OIDC_AUTHORITY` | str or empty · default — · `.env.example` —. Optional authority override for a test double or national cloud. Default `https://login.microsoftonline.com/{tenant}/v2.0`. |
-| `SIA_ENTRA_OIDC_REDIRECT_URL` | str or empty · default — · `.env.example` —. Optional redirect URI override. Default `{app_base_url}/api/auth/entra/callback`. |
-| `SIA_ENTRA_OIDC_AUTO_PROVISION` | bool · default `true` · `.env.example` (unset). Create the app user on first Microsoft sign-in (`true`). |
-| `SIA_ENTRA_OIDC_DEFAULT_ROLE` | str · default `reviewer` · `.env.example` (unset). Role for an auto-provisioned Microsoft user (`reviewer`). |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>ENABLED</code> | bool or empty · default — · `.env.example` —. `true` shows **Sign in with Microsoft**; `false` is a kill switch that keeps the credentials; empty = on when tenant, client id and secret are present. |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>TENANT_<wbr/>ID</code> | str or empty · default — · `.env.example` —. Tenant id or verified domain of the Entra tenant. |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>CLIENT_<wbr/>ID</code> | str or empty · default — · `.env.example` —. Application (client) id of the app registration. |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>CLIENT_<wbr/>SECRET</code> | str or empty · default — · `.env.example` —. Client secret (write-only). |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>AUTHORITY</code> | str or empty · default — · `.env.example` —. Optional authority override for a test double or national cloud. Default `https://login.microsoftonline.com/{tenant}/v2.0`. |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>REDIRECT_<wbr/>URL</code> | str or empty · default — · `.env.example` —. Optional redirect URI override. Default `{app_base_url}/api/auth/entra/callback`. |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>AUTO_<wbr/>PROVISION</code> | bool · default `true` · `.env.example` (unset). Create the app user on first Microsoft sign-in (`true`). |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>DEFAULT_<wbr/>ROLE</code> | str · default <code>reviewer</code> · `.env.example` (unset). Role for an auto-provisioned Microsoft user (`reviewer`). |
 
 ## HTTP server
 
 | Variable | Type · default · `.env.example` — purpose |
 |---|---|
-| `SIA_CORS_ORIGINS` | list · default `[]` · `.env.example` (unset). Comma-separated allowed origins; empty = no CORS (fine behind a reverse proxy). |
-| `SIA_TRUSTED_HOSTS` | list · default `[]` · `.env.example` (unset). Comma-separated allowed Host headers; empty = allow all. |
+| <code>SIA_<wbr/>CORS_<wbr/>ORIGINS</code> | list · default `[]` · `.env.example` (unset). Comma-separated allowed origins; empty = no CORS (fine behind a reverse proxy). |
+| <code>SIA_<wbr/>TRUSTED_<wbr/>HOSTS</code> | list · default `[]` · `.env.example` (unset). Comma-separated allowed Host headers; empty = allow all. |
 
 ## Settings that are not environment variables
 

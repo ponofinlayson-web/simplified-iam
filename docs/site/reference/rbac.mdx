@@ -29,297 +29,297 @@ refuses anyone who is not the assignee or an admin. |
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/access-profiles` | List access profiles. | Any signed-in user |
-| `POST` | `/api/access-profiles` | Create an access profile bundling entitlements from one source. | Admin |
-| `DELETE` | `/api/access-profiles/{profile_id}` | Delete an access profile. | Admin |
-| `GET` | `/api/access-profiles/{profile_id}` | Return one access profile (reviewers: active and requestable ones only). | Any signed-in user |
-| `PUT` | `/api/access-profiles/{profile_id}` | Update an access profile. | Admin |
-| `POST` | `/api/access-profiles/{profile_id}/assign` | Assign an access profile to an identity (manual in v1; no provisioning). | Admin |
-| `GET` | `/api/access-profiles/{profile_id}/holders` | Identities currently holding the profile. | Admin, Auditor |
-| `POST` | `/api/access-profiles/{profile_id}/unassign` | Remove an access profile assignment from an identity. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles</code> | List access profiles. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles</code> | Create an access profile bundling entitlements from one source. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Delete an access profile. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Return one access profile (reviewers: active and requestable ones only). | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Update an access profile. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;/<wbr/>assign</code> | Assign an access profile to an identity (manual in v1; no provisioning). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;/<wbr/>holders</code> | Identities currently holding the profile. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>access-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;/<wbr/>unassign</code> | Remove an access profile assignment from an identity. | Admin |
 
 ## `accounts`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/accounts` | List accounts with optional source/orphan filters. | Admin, Auditor |
-| `GET` | `/api/accounts/count` | Return account counts for pagination footers. | Admin, Auditor |
-| `GET` | `/api/accounts/{account_id}` | Return one account. | Admin, Auditor |
-| `POST` | `/api/accounts/{account_id}/link` | Manually link an account to an identity. | Admin |
-| `POST` | `/api/accounts/{account_id}/unlink` | Manually unlink an account from its identity. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>accounts</code> | List accounts with optional source/orphan filters. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>count</code> | Return account counts for pagination footers. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>&#123;account_<wbr/>id&#125;</code> | Return one account. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>&#123;account_<wbr/>id&#125;/<wbr/>link</code> | Manually link an account to an identity. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>&#123;account_<wbr/>id&#125;/<wbr/>unlink</code> | Manually unlink an account from its identity. | Admin |
 
 ## `audit`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/audit` | Filter the append-only audit log. | Admin, Auditor |
-| `GET` | `/api/audit/export` | Stream the audit log as CSV. | Admin, Auditor |
-| `GET` | `/api/audit/verify` | Walk the hash chain and report the first tampered row, if any. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>audit</code> | Filter the append-only audit log. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>audit/<wbr/>export</code> | Stream the audit log as CSV. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>audit/<wbr/>verify</code> | Walk the hash chain and report the first tampered row, if any. | Admin, Auditor |
 
 ## `auth`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `POST` | `/api/auth/change-password` | Change the current user's password (verifies the current one). | Any signed-in user |
-| `GET` | `/api/auth/entra/callback` | Complete the Microsoft sign-in flow and issue the application session. | Public |
-| `GET` | `/api/auth/entra/login` | Start the Microsoft sign-in flow: state + nonce + PKCE, then redirect to the IdP. | Public |
-| `POST` | `/api/auth/login` | Authenticate with username + password; issues an httpOnly session cookie. | Public |
-| `POST` | `/api/auth/logout` | Clear the session cookie and record the logout. | Any signed-in user |
-| `GET` | `/api/auth/me` | Return the current authenticated user. | Any signed-in user |
-| `GET` | `/api/auth/options` | Public auth capabilities for the login screen (kept for older clients). | Public |
-| `GET` | `/api/auth/providers` | Public: which sign-in methods this instance offers (drives the login page). | Public |
+| `POST` | <code>/<wbr/>api/<wbr/>auth/<wbr/>change-<wbr/>password</code> | Change the current user's password (verifies the current one). | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>entra/<wbr/>callback</code> | Complete the Microsoft sign-in flow and issue the application session. | Public |
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>entra/<wbr/>login</code> | Start the Microsoft sign-in flow: state + nonce + PKCE, then redirect to the IdP. | Public |
+| `POST` | <code>/<wbr/>api/<wbr/>auth/<wbr/>login</code> | Authenticate with username + password; issues an httpOnly session cookie. | Public |
+| `POST` | <code>/<wbr/>api/<wbr/>auth/<wbr/>logout</code> | Clear the session cookie and record the logout. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>me</code> | Return the current authenticated user. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>options</code> | Public auth capabilities for the login screen (kept for older clients). | Public |
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>providers</code> | Public: which sign-in methods this instance offers (drives the login page). | Public |
 
 ## `campaigns`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/campaigns` | List campaigns, optionally filtered by status and name. | Any signed-in user |
-| `POST` | `/api/campaigns` | Create a draft campaign. | Admin |
-| `POST` | `/api/campaigns/estimate` | Preview how many review items a scope would produce (read-only, admin). | Admin |
-| `DELETE` | `/api/campaigns/{campaign_id}` | Delete a campaign; its items go with it. | Admin |
-| `GET` | `/api/campaigns/{campaign_id}` | Return one campaign with its metrics. | Any signed-in user |
-| `PUT` | `/api/campaigns/{campaign_id}` | Edit a draft campaign. | Admin |
-| `POST` | `/api/campaigns/{campaign_id}/cancel` | Cancel an open campaign; the record is kept for its report. | Admin |
-| `POST` | `/api/campaigns/{campaign_id}/complete` | Close a campaign manually. | Admin |
-| `GET` | `/api/campaigns/{campaign_id}/export` | Stream the campaign report as CSV. | Any signed-in user |
-| `POST` | `/api/campaigns/{campaign_id}/generate` | Create one review item per (identity, entitlement) pair currently held in scope. | Admin |
-| `GET` | `/api/campaigns/{campaign_id}/items` | List a campaign's items, optionally filtered by decision. | Any signed-in user |
-| `POST` | `/api/campaigns/{campaign_id}/items/reassign` | Reassign pending items (brief path); same semantics as ``POST /api/reviews/reassign``. | Any signed-in user |
-| `POST` | `/api/campaigns/{campaign_id}/items/{item_id}/decide` | Approve or revoke one item; revocation requires a comment. | Any signed-in user |
-| `POST` | `/api/campaigns/{campaign_id}/reopen` | Return a cancelled campaign to draft. | Admin |
-| `POST` | `/api/campaigns/{campaign_id}/start` | Activate a draft campaign that has review items. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns</code> | List campaigns, optionally filtered by status and name. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns</code> | Create a draft campaign. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>estimate</code> | Preview how many review items a scope would produce (read-only, admin). | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;</code> | Delete a campaign; its items go with it. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;</code> | Return one campaign with its metrics. | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;</code> | Edit a draft campaign. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>cancel</code> | Cancel an open campaign; the record is kept for its report. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>complete</code> | Close a campaign manually. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>export</code> | Stream the campaign report as CSV. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>generate</code> | Create one review item per (identity, entitlement) pair currently held in scope. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items</code> | List a campaign's items, optionally filtered by decision. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items/<wbr/>reassign</code> | Reassign pending items (brief path); same semantics as ``POST /api/reviews/reassign``. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items/<wbr/>&#123;item_<wbr/>id&#125;/<wbr/>decide</code> | Approve or revoke one item; revocation requires a comment. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>reopen</code> | Return a cancelled campaign to draft. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>start</code> | Activate a draft campaign that has review items. | Admin |
 
 ## `catalog`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `POST` | `/api/catalog/auto-link` | Preview (``dry_run``) or apply auto-links for one source (or all when 0). | Admin |
-| `GET` | `/api/catalog/export.csv` | CSV of the catalog (admin and auditor): active roles of enabled vendors only. | Admin, Auditor |
-| `POST` | `/api/catalog/links` | Manually link an entitlement to a catalog role (applies the effects). | Admin |
-| `DELETE` | `/api/catalog/links/{entitlement_id}` | Unlink; a pattern suggestion is remembered as dismissed instead of deleted. | Admin |
-| `POST` | `/api/catalog/links/{entitlement_id}/accept` | Accept a pending pattern suggestion (promotes it to a real link). | Admin |
-| `GET` | `/api/catalog/meta` | Which catalog build is loaded. | Any signed-in user |
-| `POST` | `/api/catalog/reload` | Re-run the loader from the shipped files and return the diff summary. | Admin |
-| `GET` | `/api/catalog/roles` | Paginated, filtered catalog roles (privileged is the *effective* flag). | Any signed-in user |
-| `DELETE` | `/api/catalog/roles/{role_id}` | Delete a custom role (its links cascade); a native role answers 403. | Admin |
-| `GET` | `/api/catalog/roles/{role_id}` | Full role record: actions, override, linked entitlements. | Any signed-in user |
-| `PUT` | `/api/catalog/roles/{role_id}` | Replace a custom role (native roles are read-only apart from the privileged override). | Admin |
-| `GET` | `/api/catalog/roles/{role_id}/entitlements` | Entitlements linked to one catalog role. | Any signed-in user |
-| `PUT` | `/api/catalog/roles/{role_id}/override` | Set (``privileged`` true/false) or clear (``null``) the tenant override of a role. | Admin |
-| `GET` | `/api/catalog/rules` | The visible sensitive-action rule set behind the Entra privileged flag. | Any signed-in user |
-| `GET` | `/api/catalog/settings` | Catalog settings (auditors may read; only admins write). | Admin, Auditor |
-| `PUT` | `/api/catalog/settings` | Update catalog settings (naming patterns are per connector type). | Admin |
-| `GET` | `/api/catalog/suggest` | Ranked catalog-role candidates for one entitlement. | Any signed-in user |
-| `GET` | `/api/catalog/suggestions` | Pending pattern suggestions (preview before apply). | Any signed-in user |
-| `GET` | `/api/catalog/vendors` | Vendor cards with role and privileged counts. | Any signed-in user |
-| `PATCH` | `/api/catalog/vendors/{code}` | Enable (imports the vendor's native roles and auto-links them) or disable a vendor. | Admin |
-| `POST` | `/api/catalog/vendors/{code}/roles` | Create a custom role inside an enabled vendor (same attributes as a native role). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>auto-<wbr/>link</code> | Preview (``dry_run``) or apply auto-links for one source (or all when 0). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>export.csv</code> | CSV of the catalog (admin and auditor): active roles of enabled vendors only. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>links</code> | Manually link an entitlement to a catalog role (applies the effects). | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>links/<wbr/>&#123;entitlement_<wbr/>id&#125;</code> | Unlink; a pattern suggestion is remembered as dismissed instead of deleted. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>links/<wbr/>&#123;entitlement_<wbr/>id&#125;/<wbr/>accept</code> | Accept a pending pattern suggestion (promotes it to a real link). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>meta</code> | Which catalog build is loaded. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>reload</code> | Re-run the loader from the shipped files and return the diff summary. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles</code> | Paginated, filtered catalog roles (privileged is the *effective* flag). | Any signed-in user |
+| `DELETE` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Delete a custom role (its links cascade); a native role answers 403. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Full role record: actions, override, linked entitlements. | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Replace a custom role (native roles are read-only apart from the privileged override). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;/<wbr/>entitlements</code> | Entitlements linked to one catalog role. | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;/<wbr/>override</code> | Set (``privileged`` true/false) or clear (``null``) the tenant override of a role. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>rules</code> | The visible sensitive-action rule set behind the Entra privileged flag. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>settings</code> | Catalog settings (auditors may read; only admins write). | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>settings</code> | Update catalog settings (naming patterns are per connector type). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>suggest</code> | Ranked catalog-role candidates for one entitlement. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>suggestions</code> | Pending pattern suggestions (preview before apply). | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>vendors</code> | Vendor cards with role and privileged counts. | Any signed-in user |
+| `PATCH` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>vendors/<wbr/>&#123;code&#125;</code> | Enable (imports the vendor's native roles and auto-links them) or disable a vendor. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>catalog/<wbr/>vendors/<wbr/>&#123;code&#125;/<wbr/>roles</code> | Create a custom role inside an enabled vendor (same attributes as a native role). | Admin |
 
 ## `dashboard`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/dashboard` | Aggregated dashboard payload. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>dashboard</code> | Aggregated dashboard payload. | Admin, Auditor |
 
 ## `email`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/email/messages` | The delivery log, newest first, filtered by status and template. | Admin, Auditor |
-| `GET` | `/api/email/messages/{message_id}` | One message with its rendered bodies and the redacted context. | Admin, Auditor |
-| `POST` | `/api/email/messages/{message_id}/resend` | Re-queue a message for delivery (attempts and error state are reset). | Admin |
-| `GET` | `/api/email/notification-settings` | Per-event mail toggles and the reminder schedule. | Admin, Auditor |
-| `PUT` | `/api/email/notification-settings` | Update the notification toggles (audited). | Admin |
-| `GET` | `/api/email/presets` | Provider presets: pre-fill values plus the vendor note and documentation link. | Admin, Auditor |
-| `POST` | `/api/email/pump` | Deliver due messages now (operators and smoke tests use this instead of waiting). | Admin |
-| `DELETE` | `/api/email/settings` | Hand email configuration back to the environment (deletes the DB singleton). | Admin |
-| `GET` | `/api/email/settings` | Effective configuration (DB row, else environment). Secrets are never returned. | Admin, Auditor |
-| `PUT` | `/api/email/settings` | Persist the singleton. A save always creates the DB row (``source = db``). | Admin |
-| `POST` | `/api/email/test-connection` | Walk resolve → connect → starttls/tls → auth → quit without sending anything. | Admin |
-| `POST` | `/api/email/test-message` | Queue the admin test message and deliver it immediately, so the result is visible. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>email/<wbr/>messages</code> | The delivery log, newest first, filtered by status and template. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>email/<wbr/>messages/<wbr/>&#123;message_<wbr/>id&#125;</code> | One message with its rendered bodies and the redacted context. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>email/<wbr/>messages/<wbr/>&#123;message_<wbr/>id&#125;/<wbr/>resend</code> | Re-queue a message for delivery (attempts and error state are reset). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>email/<wbr/>notification-<wbr/>settings</code> | Per-event mail toggles and the reminder schedule. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>email/<wbr/>notification-<wbr/>settings</code> | Update the notification toggles (audited). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>email/<wbr/>presets</code> | Provider presets: pre-fill values plus the vendor note and documentation link. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>email/<wbr/>pump</code> | Deliver due messages now (operators and smoke tests use this instead of waiting). | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>email/<wbr/>settings</code> | Hand email configuration back to the environment (deletes the DB singleton). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>email/<wbr/>settings</code> | Effective configuration (DB row, else environment). Secrets are never returned. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>email/<wbr/>settings</code> | Persist the singleton. A save always creates the DB row (``source = db``). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>email/<wbr/>test-<wbr/>connection</code> | Walk resolve → connect → starttls/tls → auth → quit without sending anything. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>email/<wbr/>test-<wbr/>message</code> | Queue the admin test message and deliver it immediately, so the result is visible. | Admin |
 
 ## `entitlements`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/entitlements` | List entitlements with filters (``vendor_role`` = linked catalog vendor code). | Admin, Auditor |
-| `GET` | `/api/entitlements/stats` | Aggregate entitlement statistics (privileged = effective, dormant catalog links excluded). | Admin, Auditor |
-| `GET` | `/api/entitlements/{entitlement_id}` | Return one entitlement. | Admin, Auditor |
-| `PUT` | `/api/entitlements/{entitlement_id}` | Update an entitlement (including the privileged flag). | Admin |
-| `GET` | `/api/entitlements/{entitlement_id}/holders` | List accounts (and their identities) holding an entitlement. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>entitlements</code> | List entitlements with filters (``vendor_role`` = linked catalog vendor code). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>stats</code> | Aggregate entitlement statistics (privileged = effective, dormant catalog links excluded). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;</code> | Return one entitlement. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;</code> | Update an entitlement (including the privileged flag). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;/<wbr/>holders</code> | List accounts (and their identities) holding an entitlement. | Admin, Auditor |
 
 ## `health`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/health` | Liveness / readiness probe. | Public |
+| `GET` | <code>/<wbr/>api/<wbr/>health</code> | Liveness / readiness probe. | Public |
 
 ## `identities`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/identities` | Search identities with optional state/source filters. | Any signed-in user |
-| `POST` | `/api/identities` | Create an identity manually. | Admin |
-| `DELETE` | `/api/identities/{identity_id}` | Delete an identity (accounts become uncorrelated). | Admin |
-| `GET` | `/api/identities/{identity_id}` | Return one identity. | Admin, Auditor |
-| `PUT` | `/api/identities/{identity_id}` | Update an identity. | Admin |
-| `GET` | `/api/identities/{identity_id}/access-profiles` | List access profiles assigned to an identity. | Admin, Auditor |
-| `GET` | `/api/identities/{identity_id}/accounts` | List the accounts linked to an identity. | Admin, Auditor |
-| `GET` | `/api/identities/{identity_id}/entitlements` | List the entitlements held by an identity (via its accounts). | Any signed-in user |
-| `GET` | `/api/identities/{identity_id}/timeline` | Audit entries mentioning this identity. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>identities</code> | Search identities with optional state/source filters. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>identities</code> | Create an identity manually. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Delete an identity (accounts become uncorrelated). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Return one identity. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Update an identity. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>access-<wbr/>profiles</code> | List access profiles assigned to an identity. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>accounts</code> | List the accounts linked to an identity. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>entitlements</code> | List the entitlements held by an identity (via its accounts). | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>timeline</code> | Audit entries mentioning this identity. | Admin, Auditor |
 
 ## `identity-precedence`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/identities/precedence` | get precedence | Any signed-in user |
-| `PUT` | `/api/identities/precedence` | update order | Admin |
-| `POST` | `/api/identities/precedence/preview` | preview order | Any signed-in user |
-| `GET` | `/api/identities/precedence/source/{identity_id}` | Which source currently supplies an identity's attributes (the identities page badge). | Any signed-in user |
-| `POST` | `/api/identities/recompute` | recompute | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>precedence</code> | get precedence | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>identities/<wbr/>precedence</code> | update order | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>identities/<wbr/>precedence/<wbr/>preview</code> | preview order | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>precedence/<wbr/>source/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Which source currently supplies an identity's attributes (the identities page badge). | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>identities/<wbr/>recompute</code> | recompute | Admin |
 
 ## `identity-profiles`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/identity-profiles` | List identity profiles with identity counts. | Admin, Auditor |
-| `POST` | `/api/identity-profiles` | Create an identity profile for an authoritative source. | Admin |
-| `PUT` | `/api/identity-profiles/{profile_id}` | Update an identity profile. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles</code> | List identity profiles with identity counts. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles</code> | Create an identity profile for an authoritative source. | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Update an identity profile. | Admin |
 
 ## `notification-policies`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/notifications/placeholders` | The placeholder catalogue the templates render with, so the UI never hard-codes it. | Any signed-in user |
-| `GET` | `/api/notifications/policies` | list policies | Any signed-in user |
-| `POST` | `/api/notifications/policies/reset` | reset all policies | Admin |
-| `PUT` | `/api/notifications/policies/{event_key}` | update policy | Admin |
-| `POST` | `/api/notifications/policies/{event_key}/reset` | reset policy | Admin |
-| `POST` | `/api/notifications/preview` | Render a subject/intro with sample data so the admin sees the result before saving. | Any signed-in user |
-| `POST` | `/api/notifications/scan` | Run one notification scan now (smokes/tests); audit the trigger. | Admin |
-| `GET` | `/api/notifications/states` | Reminder states (admin/auditor): what is scheduled, for whom, and how often it has fired. | Admin, Auditor |
-| `GET` | `/api/notifications/templates` | list templates | Any signed-in user |
-| `POST` | `/api/notifications/templates/reset` | reset templates | Admin |
-| `PUT` | `/api/notifications/templates/{event_key}` | update template | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>placeholders</code> | The placeholder catalogue the templates render with, so the UI never hard-codes it. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies</code> | list policies | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies/<wbr/>reset</code> | reset all policies | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies/<wbr/>&#123;event_<wbr/>key&#125;</code> | update policy | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies/<wbr/>&#123;event_<wbr/>key&#125;/<wbr/>reset</code> | reset policy | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>preview</code> | Render a subject/intro with sample data so the admin sees the result before saving. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>scan</code> | Run one notification scan now (smokes/tests); audit the trigger. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>states</code> | Reminder states (admin/auditor): what is scheduled, for whom, and how often it has fired. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates</code> | list templates | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates/<wbr/>reset</code> | reset templates | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates/<wbr/>&#123;event_<wbr/>key&#125;</code> | update template | Admin |
 
 ## `notifications`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/notifications/inbox` | inbox | Any signed-in user |
-| `POST` | `/api/notifications/read` | mark read | Any signed-in user |
-| `GET` | `/api/notifications/unread-count` | unread count | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>inbox</code> | inbox | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>read</code> | mark read | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>unread-<wbr/>count</code> | unread count | Any signed-in user |
 
 ## `overrides`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/overrides` | list overrides | Any signed-in user |
-| `POST` | `/api/overrides` | request override | Any signed-in user |
-| `POST` | `/api/overrides/{override_id}/decide` | decide override | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>overrides</code> | list overrides | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>overrides</code> | request override | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>overrides/<wbr/>&#123;override_<wbr/>id&#125;/<wbr/>decide</code> | decide override | Admin |
 
 ## `remediation`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/remediation` | list tasks | Any signed-in user |
-| `POST` | `/api/remediation/backfill` | backfill | Admin |
-| `GET` | `/api/remediation/export.csv` | export tasks | Any signed-in user |
-| `GET` | `/api/remediation/my` | my tasks | Any signed-in user |
-| `GET` | `/api/remediation/{task_id}` | get task | Any signed-in user |
-| `POST` | `/api/remediation/{task_id}/cancel` | cancel task | Admin |
-| `POST` | `/api/remediation/{task_id}/done` | mark done | Any signed-in user |
-| `POST` | `/api/remediation/{task_id}/reassign` | reassign task | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>remediation</code> | list tasks | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>backfill</code> | backfill | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>export.csv</code> | export tasks | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>my</code> | my tasks | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;</code> | get task | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>cancel</code> | cancel task | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>done</code> | mark done | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>reassign</code> | reassign task | Any signed-in user |
 
 ## `request-approvals`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/requests/approvals/pending` | The caller's pending approvals (admin: every open row, or the administrator rows). | Any signed-in user |
-| `POST` | `/api/requests/{request_id}/approvals/{approval_id}/decide` | Decide one approval row (the actor's own, or any row as admin). | Admin, Reviewer |
-| `POST` | `/api/requests/{request_id}/approvals/{approval_id}/reassign` | Move an approval row (never to the recipient or the requester). | Admin, Reviewer |
-| `POST` | `/api/requests/{request_id}/cancel` | Cancel the request (recipient / requester while open; admin before fulfilled). | Admin, Reviewer |
-| `POST` | `/api/requests/{request_id}/comments` | Add a note to the request. | Admin, Reviewer |
-| `POST` | `/api/requests/{request_id}/decide` | Older shape (``approval_id`` in the body); the UI still posts here. | Admin, Reviewer |
-| `POST` | `/api/requests/{request_id}/reassign` | Older shape (``approval_id`` in the body); the UI still posts here. | Admin, Reviewer |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>approvals/<wbr/>pending</code> | The caller's pending approvals (admin: every open row, or the administrator rows). | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>approvals/<wbr/>&#123;approval_<wbr/>id&#125;/<wbr/>decide</code> | Decide one approval row (the actor's own, or any row as admin). | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>approvals/<wbr/>&#123;approval_<wbr/>id&#125;/<wbr/>reassign</code> | Move an approval row (never to the recipient or the requester). | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>cancel</code> | Cancel the request (recipient / requester while open; admin before fulfilled). | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>comments</code> | Add a note to the request. | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>decide</code> | Older shape (``approval_id`` in the body); the UI still posts here. | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;/<wbr/>reassign</code> | Older shape (``approval_id`` in the body); the UI still posts here. | Admin, Reviewer |
 
 ## `requests`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/requests` | Admin / auditor: every request (optionally filtered); others: their own requests. | Any signed-in user |
-| `POST` | `/api/requests` | Submit an access request (for oneself, for a report, or for anybody as admin). | Admin, Reviewer |
-| `GET` | `/api/requests/export.csv` | CSV evidence: one row per request with its route and decision evidence. | Admin, Auditor |
-| `GET` | `/api/requests/mine` | The caller's own requests (as recipient or requester), newest first. | Any signed-in user |
-| `GET` | `/api/requests/routing` | Who approves this profile for this recipient — every role, locked rows flagged. | Any signed-in user |
-| `GET` | `/api/requests/stats` | KPI chips; non-privileged viewers get the counts of their own requests. | Any signed-in user |
-| `GET` | `/api/requests/{request_id}` | The request with its approvals, overrides, comments, task and timeline. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>requests</code> | Admin / auditor: every request (optionally filtered); others: their own requests. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>requests</code> | Submit an access request (for oneself, for a report, or for anybody as admin). | Admin, Reviewer |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>export.csv</code> | CSV evidence: one row per request with its route and decision evidence. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>mine</code> | The caller's own requests (as recipient or requester), newest first. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>routing</code> | Who approves this profile for this recipient — every role, locked rows flagged. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>stats</code> | KPI chips; non-privileged viewers get the counts of their own requests. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>&#123;request_<wbr/>id&#125;</code> | The request with its approvals, overrides, comments, task and timeline. | Any signed-in user |
 
 ## `reviews`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/reviews/counts` | Badge counts for the current user's review queue. | Any signed-in user |
-| `GET` | `/api/reviews/queue` | Pending items the current user may decide, across active campaigns. | Any signed-in user |
-| `POST` | `/api/reviews/reassign` | Reassign pending items to the manager / source owner / technician / another identity. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>reviews/<wbr/>counts</code> | Badge counts for the current user's review queue. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>reviews/<wbr/>queue</code> | Pending items the current user may decide, across active campaigns. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>reviews/<wbr/>reassign</code> | Reassign pending items to the manager / source owner / technician / another identity. | Any signed-in user |
 
 ## `routing`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/settings/routing` | get routing | Any signed-in user |
-| `PUT` | `/api/settings/routing` | update routing | Admin |
-| `GET` | `/api/settings/routing/identities` | Search identities for the technician / 'other' pickers. | Any signed-in user |
-| `POST` | `/api/settings/routing/preview` | preview route | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>routing</code> | get routing | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>settings/<wbr/>routing</code> | update routing | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>routing/<wbr/>identities</code> | Search identities for the technician / 'other' pickers. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>settings/<wbr/>routing/<wbr/>preview</code> | preview route | Any signed-in user |
 
 ## `settings`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/settings` | Return the effective application settings. | Admin, Auditor |
-| `PUT` | `/api/settings` | Update runtime settings (applies to the running process and is audited). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>settings</code> | Return the effective application settings. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>settings</code> | Update runtime settings (applies to the running process and is audited). | Admin |
 
 ## `setup`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `POST` | `/api/setup` | One-time admin creation; refused once any user exists. | Public |
-| `GET` | `/api/setup/status` | Report whether the instance still needs its first admin user. | Public |
+| `POST` | <code>/<wbr/>api/<wbr/>setup</code> | One-time admin creation; refused once any user exists. | Public |
+| `GET` | <code>/<wbr/>api/<wbr/>setup/<wbr/>status</code> | Report whether the instance still needs its first admin user. | Public |
 
 ## `sources`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/sources` | List sources with account/entitlement counts. | Admin, Auditor |
-| `POST` | `/api/sources` | Create a source after validating its connector configuration. | Admin |
-| `POST` | `/api/sources/detect-columns` | Detect columns from an uploaded file before a mapping exists (wizard step 2). | Admin, Auditor |
-| `GET` | `/api/sources/presets` | List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors). | Admin |
-| `POST` | `/api/sources/validate-config` | Validate a connector configuration without saving it (wizard test step). | Admin, Auditor |
-| `POST` | `/api/sources/web-api/preview` | Fetch page 1 of a Web API source and return the mapped sample rows. | Admin |
-| `DELETE` | `/api/sources/{source_id}` | Delete a source and all of its aggregated data. | Admin |
-| `GET` | `/api/sources/{source_id}` | Return one source. | Admin, Auditor |
-| `PUT` | `/api/sources/{source_id}` | Update a source; connector config is re-validated when present. | Admin |
-| `GET` | `/api/sources/{source_id}/accounts` | List accounts aggregated from a source. | Admin, Auditor |
-| `GET` | `/api/sources/{source_id}/correlation-preview` | Estimate how many accounts would link with the current criteria. | Admin, Auditor |
-| `POST` | `/api/sources/{source_id}/preview` | Parse an uploaded file against the source mapping and return a sample. | Admin, Auditor |
-| `POST` | `/api/sources/{source_id}/sync` | Re-run aggregation from the stored file. | Admin |
-| `POST` | `/api/sources/{source_id}/test` | Validate the stored configuration for a source (uses the stored secret). | Admin, Auditor |
-| `GET` | `/api/sources/{source_id}/uncorrelated` | List accounts on a source that have no linked identity. | Admin, Auditor |
-| `POST` | `/api/sources/{source_id}/upload` | Store the uploaded snapshot (replacing the previous one) and start a sync. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>sources</code> | List sources with account/entitlement counts. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources</code> | Create a source after validating its connector configuration. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>detect-<wbr/>columns</code> | Detect columns from an uploaded file before a mapping exists (wizard step 2). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>presets</code> | List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>validate-<wbr/>config</code> | Validate a connector configuration without saving it (wizard test step). | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>web-<wbr/>api/<wbr/>preview</code> | Fetch page 1 of a Web API source and return the mapped sample rows. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;</code> | Delete a source and all of its aggregated data. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;</code> | Return one source. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;</code> | Update a source; connector config is re-validated when present. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>accounts</code> | List accounts aggregated from a source. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>correlation-<wbr/>preview</code> | Estimate how many accounts would link with the current criteria. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>preview</code> | Parse an uploaded file against the source mapping and return a sample. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>sync</code> | Re-run aggregation from the stored file. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>test</code> | Validate the stored configuration for a source (uses the stored secret). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>uncorrelated</code> | List accounts on a source that have no linked identity. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>upload</code> | Store the uploaded snapshot (replacing the previous one) and start a sync. | Admin |
 
 ## `syncs`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/syncs` | List sync runs, newest first. | Admin, Auditor |
-| `GET` | `/api/syncs/{run_id}` | Return one sync run, including logs. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>syncs</code> | List sync runs, newest first. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>syncs/<wbr/>&#123;run_<wbr/>id&#125;</code> | Return one sync run, including logs. | Admin, Auditor |
 
 ## `users`
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | `/api/users` | List application users. | Admin |
-| `POST` | `/api/users` | Create a user (admin only). | Admin |
-| `GET` | `/api/users/count` | Return the total user count. | Admin |
-| `DELETE` | `/api/users/{user_id}` | Delete a user (admin only); the last admin cannot be removed. | Admin |
-| `PUT` | `/api/users/{user_id}` | Update a user (admin only). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>users</code> | List application users. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>users</code> | Create a user (admin only). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>users/<wbr/>count</code> | Return the total user count. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>users/<wbr/>&#123;user_<wbr/>id&#125;</code> | Delete a user (admin only); the last admin cannot be removed. | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>users/<wbr/>&#123;user_<wbr/>id&#125;</code> | Update a user (admin only). | Admin |

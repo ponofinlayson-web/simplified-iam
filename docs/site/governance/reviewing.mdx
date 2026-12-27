@@ -28,7 +28,7 @@ pending. The bell in the top bar carries the pending count.
     **Approve** — the access is still needed. **Revoke** — it is not; a **reason is mandatory**
     and the dialog will not let it through without one.
     <Frame caption="The decision dialog for a revoke">
-      <img src="/images/54-decision-modal.png" alt="Decision modal with Approve and Revoke and a required comment" />
+      <img src="/images/54-decision-modal.png" alt="Revoke access decision modal with its reason field and the Cancel and Revoke access buttons" />
     </Frame>
   </Step>
   <Step title="Follow the consequence">
@@ -43,16 +43,16 @@ A reviewer never certifies their own access — and the rule applies to administ
 
 - At **generation**, an item about the reviewer themselves is **auto-reassigned to their line
   manager**. The manager finds it in their own My Reviews.
-- When the reviewer has **no manager**, the item is generated **locked**. The campaign page shows
-  a **locked** banner instead of the decision buttons; deciding is refused (`403
-  self_review_requires_override`) for the reviewer and for an administrator who is the person
-  under review.
+- When the reviewer has **no manager**, the item is generated **locked**. In the reviewer's queue the row
+  carries a **Locked** badge and offers **Request override** and **Reassign** instead of **Approve**
+  / **Revoke** (an administrator's queue keeps **Approve** and **Revoke** on it); a decision on it is refused (`403 self_review_requires_override`) for the reviewer
+  and for an administrator who is the person under review.
 - **Request override** sends a reasoned request to the **Approvals** tab. A *different*
   administrator approves or rejects it. An approved override unlocks the item; the decision that
   follows carries `override_id` so the report shows the exception.
 
-<Frame caption="A locked item with the override request">
-  <img src="/images/88-campaign-locked-banner.png" alt="Campaign item with the self-review locked banner" />
+<Frame caption="The queue as the reviewer: rows about the reviewer are locked, with Request override">
+  <img src="/images/88-campaign-locked-rows.png" alt="Campaign review queue with Locked badges on the reviewer's own rows and Request override and Reassign instead of Approve and Revoke" />
 </Frame>
 
 ## Reassign an item
@@ -67,8 +67,8 @@ text) — give a **reason** (required), confirm.
 - The new assignee gets an in-app notification and an email; the item keeps who it came from and
   the reason; the audit row is `review.reassign`.
 
-<Frame caption="The reassign modal">
-  <img src="/images/89-reassign-modal.png" alt="Reassign modal with role picker and required reason" />
+<Frame caption="The **Reassign item(s)** dialog: the item, the role it moves to, the reason">
+  <img src="/images/89-reassign-modal.png" alt="Reassign dialog with the item under review, the target role and person, and the reason recorded in the audit log" />
 </Frame>
 
 ## Bulk reassignment

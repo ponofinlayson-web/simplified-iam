@@ -30,8 +30,9 @@ than the documented default `admin/admin`, and never internal agent instructions
 
 ## Screenshots
 
-- Sources are `docs/screenshots/*.png`, captured by `scripts/*screenshots*.py` at 1440 × 900.
-  They are copied into `docs/site/images/` **with their original names**.
+- Sources are `docs/screenshots/*.png`, captured by `scripts/*screenshots*.py` at 1440 px wide
+  (the height fits the page). They are copied into `docs/site/images/` **with their original
+  names**.
 - **Caption from the picture, not the file name.** Derive a file's meaning from the script that
   produced it and the matching brief, and **view the image** before captioning it. A wrong
   caption is worse than none.
@@ -63,11 +64,12 @@ The generator fails when a field has no description, so a new setting cannot shi
 
 ```bash
 cd docs/site && mint validate && mint broken-links && mint a11y
-/tmp/pw/bin/python scripts/check_docs_site.py http://localhost:3000 --dark
+python scripts/check_docs_site.py http://localhost:3000 --dark
 ```
 
 `mint validate` runs the content checks, the OpenAPI validation and a strict build. The crawler
-proves every page is 200, every image loads and the internal documents are not served.
+(needs Playwright) proves every page is 200, every image loads and the internal documents are not
+served; `--output-dir <dir>` additionally writes a full-page screenshot of every page there.
 
 ## Internal documents never publish
 

@@ -46,7 +46,7 @@ the maximum open tasks*, *no technician*…). When nothing resolves, the adminis
   </Card>
 </Columns>
 
-<Frame caption="My tasks: open remediation tasks with the reviewer's reason">
+<Frame caption="My tasks: the open and cancelled remediation tasks assigned to the user">
   <img src="/images/91-my-tasks.png" alt="My tasks page listing open remediation tasks" />
 </Frame>
 
@@ -54,8 +54,8 @@ A `done` task whose access is **still present** is flagged `verification = still
 assignee gets **Still present: …** so the account can be checked again. `detected` is terminal: it
 cannot be cancelled or marked done through the API, but it counts toward `max_open_per_identity`.
 
-<Frame caption="A remediation task with the checklist and the evidence">
-  <img src="/images/93-remediation-task.png" alt="Remediation task with checklist, reason and history" />
+<Frame caption="A revoke task: what to remove, why, who holds it and the actions">
+  <img src="/images/93-remediation-task.png" alt="Remediation task page with the identity, entitlement and account to remove, the reviewer's reason and campaign, the assignee and route, and the Mark access removed, Reassign and Cancel task actions" />
 </Frame>
 
 The task carries the review evidence: the reviewer's comment, who decided and when, the accounts

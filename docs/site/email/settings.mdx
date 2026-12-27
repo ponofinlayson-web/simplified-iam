@@ -13,8 +13,8 @@ locked and every field stays editable.
   <Step title="Provider">
     Pick a preset. The note under the list explains the vendor's requirement with a link to its
     current documentation.
-    <Frame caption="The provider presets">
-      <img src="/images/71-email-modal-presets.png" alt="Email modal with the provider preset list" />
+    <Frame caption="The Connection tab with a preset chosen: host, port and security pre-filled">
+      <img src="/images/71-email-modal-presets.png" alt="Email modal Connection tab with Microsoft 365 selected as the provider and the host, port, security, authentication and from fields filled in" />
     </Frame>
   </Step>
   <Step title="Connection">
@@ -46,10 +46,6 @@ locked and every field stays editable.
   </Step>
 </Steps>
 
-<Frame caption="OAuth2 client credentials for Microsoft 365">
-  <img src="/images/74-email-modal-oauth.png" alt="Email modal with OAuth2 client credentials selected" />
-</Frame>
-
 ## Presets
 
 | Provider | Server — host · port · security | Authentication |
@@ -78,8 +74,14 @@ for `smtp.send` under **Office 365 Exchange Online** (`https://outlook.office365
 then grant admin consent. Create a **client secret** and note the **directory (tenant) ID** and
 the **application (client) ID**. In the modal pick the **Microsoft 365** preset, set
 **Authentication** to **OAuth2 client credentials**, and enter the three values. The token URL
-defaults to `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token` and the scope to
-`https://outlook.office365.com/.default`; change them only for a national cloud.
+defaults to
+<code>https://login.microsoftonline.com/&#123;tenant&#125;/<wbr/>oauth2/<wbr/>v2.0/<wbr/>token</code>
+and the scope to `https://outlook.office365.com/.default`; change them only for a national
+cloud.
+
+<Frame caption="OAuth2 client credentials for Microsoft 365">
+  <img src="/images/74-email-modal-oauth.png" alt="Email modal with the Microsoft 365 preset and OAuth2 client credentials selected" />
+</Frame>
 
 ## Environment mode
 

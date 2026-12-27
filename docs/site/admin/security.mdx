@@ -41,6 +41,36 @@ what an auditor will ask about, and the few settings that change them.
   the account; a success clears the counter.
 </Accordion>
 
+## Sign-in methods
+
+The login page offers what the configuration enables, and nothing else:
+
+| Method | Shown on the login page when | Proves |
+|---|---|---|
+| Local account | Always | A bcrypt password stored in the app (`POST /api/auth/login`). |
+| Directory (pass-through) | An active identity profile uses directory authentication | An LDAP bind **as the user** with the directory's service account resolving the DN. |
+| Microsoft single sign-on | Not explicitly disabled (`SIA_ENTRA_OIDC_ENABLED` unset or `true`) **and** `SIA_ENTRA_OIDC_CLIENT_ID`, `_CLIENT_SECRET` and `_TENANT_ID` are all set | The ID token's signature (Microsoft's JWKS), issuer, audience, nonce and the `code` exchange (PKCE). |
+
+The directory hint tells a synced user their password is the directory's; a failed bind
+counts toward the lockout exactly like a local failure.
+
+<Frame caption="The login page with the directory hint (no Microsoft button until SSO is enabled)">
+  <img src="/images/20-login-directory-hint.png" alt="Login page with the directory hint under the password field" />
+</Frame>
+
+### Microsoft single sign-on
+
+<Frame caption="The login page with the Sign in with Microsoft button">
+  <img src="/images/31-login-microsoft-button.png" alt="Login page with the Sign in with Microsoft button above the local account form" />
+</Frame>
+
+An SSO user has no local password (`password_hash="!"`): the row is created on first
+sign-in with `SIA_ENTRA_OIDC_DEFAULT_ROLE` (default `reviewer`), the identity's name is
+filled from the ID token when the sync left it empty, and the session is the same httpOnly
+cookie. The redirect URI registered on the app registration defaults to
+<code>&#123;SIA_APP_BASE_URL&#125;/<wbr/>api/<wbr/>auth/<wbr/>entra/<wbr/>callback</code>
+(`SIA_ENTRA_OIDC_REDIRECT_URL` overrides it). See [Microsoft Entra ID source](/sources/entra-id).
+
 ## Deployment checklist
 
 | Choice | Why |
@@ -50,10 +80,6 @@ what an auditor will ask about, and the few settings that change them.
 | Keep `SIA_ALLOW_PRIVATE_URLS` unset | A user who can configure a source could otherwise reach internal addresses. |
 | Back up the data volume | The audit chain and the secrets are both in `simplified-iam_sia-data`. |
 | Restrict who can reach port 8095 | The UI is the whole administrative surface. |
-
-<Frame caption="The login page with the directory hint and the Microsoft button">
-  <img src="/images/20-login-directory-hint.png" alt="Login page with the directory hint and Sign in with Microsoft" />
-</Frame>
 
 ## Credentials in scripts
 

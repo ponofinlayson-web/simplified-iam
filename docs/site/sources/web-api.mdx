@@ -18,7 +18,7 @@ Pick one type. The credential you type is write-only and never returned by the A
 | `basic` | `Authorization: Basic base64(user:password)` | username, password |
 | `bearer` | `Authorization: Bearer <token>` | token |
 | `api_key` | the header you name, e.g. `X-API-Key: <key>` | header name, key |
-| `oauth2_client_credentials` | `POST <token_url>` as a form, then `Authorization: Bearer <token>` until it expires | token URL, client id, client secret, scope |
+| <code>oauth2_<wbr/>client_<wbr/>credentials</code> | `POST <token_url>` as a form, then `Authorization: Bearer <token>` until it expires | token URL, client id, client secret, scope |
 
 Extra static headers (one `Name: value` per line) go with every request. Never put the
 credential there — use the auth fields so the secret stays encrypted.

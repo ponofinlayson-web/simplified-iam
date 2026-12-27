@@ -24,11 +24,12 @@ mint a11y              # alt text on every image, theme colour contrast (WCAG AA
 ```
 
 A crawler proves the served site is whole (every page 200, every image loads, internal
-engineering documents 404) and screenshots every page for review, outside the repository:
+engineering documents 404). It needs Playwright; `--output-dir` adds a full-page screenshot of
+every page, outside the repository:
 
 ```bash
-/tmp/pw/bin/python scripts/check_docs_site.py http://localhost:3000 --dark
-# -> pages=64 images=359 broken=0 ; /projects/scratch/docs-site-review/*.png
+python scripts/check_docs_site.py http://localhost:3000 --dark --output-dir /tmp/docs-site-review
+# -> pages=64 images=359 broken=0 ; /tmp/docs-site-review/*.png
 ```
 
 ## How pages map to features
@@ -72,8 +73,8 @@ screenshot has no caption, so a new setting or screenshot cannot ship undocument
 
 ## Adding a screenshot
 
-1. Capture it with the walkthrough scripts (`scripts/*screenshots*.py`, Playwright at 1440 × 900)
-   into `docs/screenshots/`.
+1. Capture it with the walkthrough scripts (`scripts/*screenshots*.py`, Playwright, 1440 px wide
+   and as tall as the page needs) into `docs/screenshots/`.
 2. Copy it here with its **original name**: `cp docs/screenshots/NN-name.png docs/site/images/`.
 3. **View the image**, then add a caption that describes what is *on* it to
    `reference/screenshots.captions.json` (keyed by file name). The generator refuses to run when

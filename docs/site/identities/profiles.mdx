@@ -36,16 +36,20 @@ decides how those users **authenticate**.
     The app resolves the user's DN with the directory's service account and binds **as the
     user**. First successful login creates the app user with `SIA_PTA_DEFAULT_ROLE`.
     See [LDAP / Active Directory source](/sources/ldap#pass-through-authentication).
+
+    <Frame caption="Editing a profile: auth mode set to directory (pass-through)">
+      <img src="/images/29-identity-profile-auth.png" alt="Identity profile edit with auth mode set to directory and the auth source selected" />
+    </Frame>
   </Tab>
   <Tab title="Microsoft Entra ID">
     The user clicks **Sign in with Microsoft**; the identity is resolved from the verified ID
     token's claims. See [Sign-in methods](/admin/security#microsoft-single-sign-on).
+
+    <Frame caption="Editing a profile: auth mode set to Microsoft Entra ID single sign-on">
+      <img src="/images/39-identity-profile-entra-mode.png" alt="Identity profile edit with auth mode set to Microsoft Entra ID and the claim mapping explained" />
+    </Frame>
   </Tab>
 </Tabs>
-
-<Frame caption="Editing a profile: directory auth mode">
-  <img src="/images/29-identity-profile-auth.png" alt="Identity profile edit with auth mode set to directory" />
-</Frame>
 
 ## What a profile does at sync time
 

@@ -21,13 +21,13 @@ edited on the **Settings** page, and audited.
 
 | Variable | Why |
 |---|---|
-| `SIA_SECRET_KEY` | Session signing. Required outside dev/test. `openssl rand -base64 48` |
-| `SIA_BOOTSTRAP_ADMIN_PASSWORD` | First-run admin password (or leave empty → setup screen). |
-| `SIA_DATABASE_URL` | SQLite default; `postgresql+asyncpg://…` for Postgres. |
-| `SIA_DELETE_GUARD_PERCENT` | Default deletion guard for new sources (per-source override available). |
-| `SIA_SCHEDULER_ENABLED` | Background sync for sources with an interval, and the mail outbox. |
-| `SIA_APP_BASE_URL` | External URL; builds the OIDC redirect and the links in emails. |
-| `SIA_ALLOW_PRIVATE_URLS` | Leave `false` unless sources live on private addresses. |
+| <code>SIA_<wbr/>SECRET_<wbr/>KEY</code> | Session signing. Required outside dev/test. `openssl rand -base64 48` |
+| <code>SIA_<wbr/>BOOTSTRAP_<wbr/>ADMIN_<wbr/>PASSWORD</code> | First-run admin password (or leave empty → setup screen). |
+| <code>SIA_<wbr/>DATABASE_<wbr/>URL</code> | SQLite default; `postgresql+asyncpg://…` for Postgres. |
+| <code>SIA_<wbr/>DELETE_<wbr/>GUARD_<wbr/>PERCENT</code> | Default deletion guard for new sources (per-source override available). |
+| <code>SIA_<wbr/>SCHEDULER_<wbr/>ENABLED</code> | Background sync for sources with an interval, and the mail outbox. |
+| <code>SIA_<wbr/>APP_<wbr/>BASE_<wbr/>URL</code> | External URL; builds the OIDC redirect and the links in emails. |
+| <code>SIA_<wbr/>ALLOW_<wbr/>PRIVATE_<wbr/>URLS</code> | Leave `false` unless sources live on private addresses. |
 
 ## The `.env` file
 
