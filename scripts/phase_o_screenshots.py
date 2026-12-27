@@ -24,10 +24,12 @@ per-shot MUST lists and geometry rather than only the absence of console errors:
     176-scim-entitlements       SCIM Entitlements tab with the privileged badge on the one
                                 group an admin marked privileged
     177-google-detail-overview   Google source detail: groups, admin roles, super admins
+    42-webapi-wizard-type       Step 1 with the Web API tile selected and no preset chosen
     178-webapi-preset-picker    Web API tile: the preset picker with Workday RaaS and SAP
                                 SuccessFactors
-    178b/178c                   the preset chosen (step 1), then step 2 with the pre-filled
-                                endpoint, paging and field map
+    178b/178c/178d              the preset chosen (step 1), step 2 with the pre-filled
+                                endpoint, auth, paging and page size, step 3 with the record
+                                path and field map
     179-scim-accounts-dark      SCIM Accounts tab in dark mode
 
 Prerequisites: a **fresh** stack with the ``mock-scim`` and ``mock-google`` overlays up and the
@@ -486,6 +488,7 @@ LEAF_JS = """(node) => {
 }"""
 VIEWPORT = {"width": 1440, "height": 900}
 MAX_VIEWPORT_HEIGHT = 1400
+MIN_FRAME_HEIGHT = 300  # a one-card frame (175b: the tab bar and the explanation) may be short
 
 _GEOMETRY_JS = """
 (el, [clearTop, clearBottom, minTop]) => {
@@ -514,12 +517,13 @@ _GEOMETRY_JS = """
 """
 
 
-def assert_inside(page: Page, selector: str, label: str) -> None:
+def assert_inside(page: Page, selector: str, label: str, clear_bottom: int = EDGE_CLEAR) -> None:
     """Fail unless the element sits wholly inside the page scroller's visible box *and* every
-    inner scroller it belongs to, with clear space under the top bar and above the bottom."""
+    inner scroller it belongs to, with clear space under the top bar and above the bottom
+    (``clear_bottom``: less when the gap to the next element is all the room there is)."""
     handle = page.locator(selector).first.element_handle(timeout=10_000)
     assert handle is not None, f"{label}: no element for {selector}"
-    box = handle.evaluate(_GEOMETRY_JS, [TOPBAR_CLEAR, EDGE_CLEAR, MIN_TOPBAR_CLEAR])
+    box = handle.evaluate(_GEOMETRY_JS, [TOPBAR_CLEAR, clear_bottom, MIN_TOPBAR_CLEAR])
     assert box and box["fits"], f"{label} not fully in view for its screenshot: {box}"
     print(
         f"  asserted {label} fully in view: y={box['el']['top']}..{box['el']['bottom']}"
@@ -598,7 +602,7 @@ def fit_viewport(page: Page, selector: str, edge: str = "bottom") -> None:
         edge,
     )
     # a frame may end just above its target (175b is the tab bar and one card: ~420 px)
-    floor = 400 if edge == "top" else VIEWPORT["height"]
+    floor = MIN_FRAME_HEIGHT if edge == "top" else VIEWPORT["height"]
     height = max(floor, min(MAX_VIEWPORT_HEIGHT, int(need)))
     page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
     page.wait_for_timeout(250)
@@ -611,8 +615,9 @@ def restore_viewport(page: Page) -> None:
         page.wait_for_timeout(250)
 
 
-def frame_above(page: Page, selector: str, top_selector: str) -> None:
-    """End the frame where ``selector`` begins and start it at ``top_selector``. The size is
+def frame_above(page: Page, selector: str, top_selector: str, pad: int = 0) -> None:
+    """End the frame where ``selector`` begins (``pad`` px *before* it, so the gap under the
+    card above is inside the frame) and start it at ``top_selector``. The size is
     fitted, the page scrolled, and then the frame is re-sized from the *final* scroll position:
     ``scroll_into_view`` reveals a line under the top bar by scrolling up after the fit, so a
     single pass left the heading dangling a few pixels above the edge."""
@@ -621,14 +626,58 @@ def frame_above(page: Page, selector: str, top_selector: str) -> None:
     for _ in range(2):
         top = page.locator(selector).first.evaluate("(el) => el.getBoundingClientRect().top")
         edge = page.evaluate("() => document.querySelector('main').getBoundingClientRect().bottom")
-        if top >= edge:
+        if top - pad >= edge:
             break
-        height = max(400, int(page.viewport_size["height"] - math.ceil(edge - top)))
+        height = max(
+            MIN_FRAME_HEIGHT, int(page.viewport_size["height"] - math.ceil(edge - top)) - pad
+        )
         page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
         page.wait_for_timeout(250)
-        print(f"  viewport 1440x{height}: the frame ends where {selector} begins")
-    assert top >= edge, f"{selector} starts at {top:.0f}, above the frame's bottom edge {edge:.0f}"
-    print(f"  framed above {selector}: it starts at {top:.0f}, the frame ends at {edge:.0f}")
+        print(f"  viewport 1440x{height}: the frame ends {pad}px before {selector} begins")
+    assert top - pad >= edge, (
+        f"{selector} starts at {top:.0f}, less than {pad}px above the frame's bottom edge"
+        f" {edge:.0f}"
+    )
+    print(
+        f"  framed above {selector}: it starts at {top:.0f}, the frame ends at {edge:.0f}"
+        f" ({top - edge:.0f}px of gap inside the frame)"
+    )
+
+
+def frame_between(
+    page: Page,
+    top_selector: str,
+    bottom_selector: str,
+    pad: int = 16,
+    bottom_edge: str = "bottom",
+) -> None:
+    """Start the frame at ``top_selector`` (``TOPBAR_CLEAR`` under the top bar) and end it
+    ``pad`` px below ``bottom_selector``'s bottom border (``bottom_edge="top"``: ``pad`` px
+    *below where it begins*, for a sticky footer that sits at every frame's bottom), growing
+    the viewport (≤ the cap) by what the bottom exceeds the current frame. ``fit_viewport``
+    measures from the page top, so it cannot size a frame that starts half-way down a long
+    step."""
+    scroll_into_view(page, top_selector)
+    for _ in range(2):
+        over = page.locator(bottom_selector).first.evaluate(
+            """(el, [pad, fromTop]) => {
+              const edge = document.querySelector('main').getBoundingClientRect().bottom;
+              const r = el.getBoundingClientRect();
+              return Math.ceil((fromTop ? r.top : r.bottom) + pad - edge);
+            }""",
+            [pad, bottom_edge == "top"],
+        )
+        if over <= 0:
+            break
+        height = page.viewport_size["height"] + over
+        assert height <= MAX_VIEWPORT_HEIGHT, (
+            f"{bottom_selector} would need 1440x{height} from {top_selector}: over the cap"
+        )
+        page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
+        page.wait_for_timeout(250)
+        scroll_into_view(page, top_selector)
+        print(f"  viewport 1440x{height}: {top_selector} under the bar, {bottom_selector} whole")
+    assert_inside(page, bottom_selector, bottom_selector)
 
 
 _SCROLL_JS = (
@@ -951,7 +1000,16 @@ def main() -> None:
         )
         page.set_viewport_size(VIEWPORT)
         page.wait_for_timeout(300)
+        # Frame the review step from the last summary card (Correlation) down to the preview's
+        # bottom border, with a taller viewport: at 900 px the Test configuration row sat 2 px
+        # under the top bar and the preview heading was scrolled out of the frame.
+        # (the Correlation card to the preview's bottom is 1431 px: over the cap, so the frame
+        # starts at the Test configuration row and holds the whole preview card and the footer)
+        frame_between(page, "text=Test configuration", "button:has-text('Create source')", pad=16)
+        assert_inside(page, "button:has-text('Create source')", "wizard footer")
+        assert_inside(page, '[data-testid="scim-preview"]', "preview card")
         shot(page, "172-scim-preview-rows", ["Preview rows from page 1", "user-001", "scim:group:"])
+        restore_viewport(page)
 
         # ---- 173. Google connection (service account) --------------------------------------
         page.goto(f"{BASE}/sources/new")
@@ -1086,9 +1144,13 @@ def main() -> None:
             page,
             '[data-testid="uncorrelated-explanation"] ~ *',
             "[role=tablist]",
+            pad=7,  # of the card's 16 px margin: its border stays 9 px above the edge
         )
         assert_inside(page, "[role=tablist]", "source tabs")
-        assert_inside(page, '[data-testid="uncorrelated-explanation"]', "explanation")
+        # the card's 16 px margin is the whole gap to the table card: 9 px of it under the border
+        assert_inside(
+            page, '[data-testid="uncorrelated-explanation"]', "explanation", clear_bottom=4
+        )
         assert_must_in_view(page, must_175b)
         shot(page, "175b-scim-correlation-uncorrelated", must_175b)
         restore_viewport(page)
@@ -1167,6 +1229,25 @@ def main() -> None:
         page.wait_for_selector("text=Step 1 of 5")
         page.click('[data-testid="source-type-web_api"]')
         page.wait_for_selector('[data-testid="preset-select"]')
+        # ---- 42. Web API tile selected, no preset yet (the Phase D shot, whose frame
+        # predates the SCIM / Google tiles and the preset picker: recaptured here, whole).
+        page.wait_for_timeout(300)
+        must_42 = [
+            "Delimited file",
+            "LDAP / Active Directory",
+            "Microsoft Entra ID",
+            "SCIM 2.0",
+            "Google Workspace",
+            "Web API",
+            "Start from a preset",
+            "Pre-fills the endpoint",
+        ]
+        fit_viewport(page, "button:has-text('Continue')")
+        scroll_into_view(page, "text=Step 1 of 5")
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        assert_must_in_view(page, must_42)
+        shot(page, "42-webapi-wizard-type", must_42)
+        restore_viewport(page)
         page.select_option('[data-testid="preset-select"]', "workday_raas")
         page.wait_for_selector('[data-testid="preset-applied"]')
         page.wait_for_selector("text=customreport2")
@@ -1200,12 +1281,26 @@ def main() -> None:
         print("  asserted preset options:", option_labels)
 
         # ---- 178c/178d. steps 2 and 3 with the preset applied -----------------------------
+        # A fresh wizard: ``applyPreset`` fills the name only when it is empty, so after the
+        # Workday preset above the source would still be called "Workday RaaS" with the
+        # SuccessFactors config. Here the name is what the preset gives it.
+        page.goto(f"{BASE}/sources/new")
+        page.wait_for_selector("text=Step 1 of 5")
+        page.click('[data-testid="source-type-web_api"]')
+        page.wait_for_selector('[data-testid="preset-select"]')
+        page.select_option('[data-testid="preset-select"]', "sap_success_factors")
+        page.wait_for_selector("text=d.results")
         # The preset's values are input values and select labels, not text nodes, so they are
         # asserted from the DOM (``text=`` does not see an input's value); the MUST lists stay
         # with the visible labels and hints.
         page.get_by_role("button", name="Continue").click()
         page.wait_for_selector("text=Step 2 of 5")
         page.wait_for_timeout(500)
+        # The name field is on this step: the preset named the source while the field was empty.
+        assert field_input(page, "Source name").input_value() == "SAP SuccessFactors", field_input(
+            page, "Source name"
+        ).input_value()
+        print("  asserted the preset-named source: SAP SuccessFactors")
 
         def input_value(label: str) -> str:
             return field_input(page, label).input_value()
