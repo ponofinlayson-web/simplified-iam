@@ -193,6 +193,53 @@ All notable changes to Simplified-IAM are documented here. Format follows
   Web API 25, catalog 48, audit verify `ok`, 0 × 5xx, `iag-*` untouched. Fast-forward merged to
   `main` and pushed.
 
+### Phase O - connector pack (run 2)
+
+Polish pass on the connector pack and its documentation-site pages. No migration, no API shape
+change, no new dependency.
+
+#### Fixed
+
+- The wizard's **SCIM preview table** clipped its *Entitlements* column off the right edge of the
+  `max-w-3xl` wizard and broke native ids mid-word (`user-` / `001`): a fixed layout with a
+  `colgroup` now fits all six columns at 1440 and 1280 without horizontal scrolling — Email
+  truncates with a title, *Active* is a compact badge, group names wrap onto further lines.
+- The source detail's **Correlation → Uncorrelated accounts** card now says, when the count is
+  above zero, *why* the accounts stay uncorrelated — whether the source is authoritative (creates
+  identities) or only links to existing ones, how many rules it has and what each compares
+  (`account attribute → identity attribute`), that the first match wins — and links the two
+  fixes: **Edit the rules** (admin) and the **Uncorrelated** page. Data-driven from
+  `Source.correlation_config` / `is_authoritative`; no API change.
+- `scripts/phase_o_screenshots.py` framed shots 170 / 174 / 175 / 178b / 179 against the nearest
+  inner scroller with a fixed 8 px offset, so a target landed flush under the 64 px top bar or
+  was cut by the bottom edge: the helpers now scroll `main#main-content` with clear space under
+  the bar, grow the viewport (≤ 1400 px) for a target taller than the frame, end a table frame on
+  a row boundary, and assert that no line or control is cut by either frame edge; shot 172
+  asserts the preview wrapper's `scrollWidth <= clientWidth` and every column in view at 1440
+  and 1280. All 14 shots (170–179 incl. 171b / 173b / 178b) recaptured on the final build; captions
+  of the frames whose content changed updated; `docs/site/images` and the `www` copies are the same
+  files.
+
+#### Documentation
+
+- New *Sources and connectors* pages: **SCIM 2.0 source**, **Google Workspace source** and **HR
+  feeds and presets** (the standard template, leavers, the Workday RaaS / SAP SuccessFactors
+  presets), each with what the connector reads, how to obtain the credential, the wizard steps
+  with shots 170–179, the presets' limits and a *Try it with the mock* section.
+- The **Sources and connectors** landing page (and the concept card, the feature tour and the
+  roadmap) list six connector types with cards for the new pages — no page says "four connector
+  types" any more.
+- **Generated `reference/connector-presets.mdx`**: `scripts/gen_docs_reference.py` renders every
+  shipped preset from the loader behind `GET /api/sources/presets` (code, label, source type,
+  vendor, URL pattern, auth, paging, record path, notes); `--check` fails on drift and
+  `test_docs_reference.py` asserts every shipped preset file appears on the page.
+- **Correlation** gained the section *Authoritative sources, correlation and the Uncorrelated
+  tab*: who exists comes from an authoritative source's profile, which account is whose comes
+  from the ordered rules or a manual link, what the tab explains and how to fix it; precedence
+  governs attributes, not linking.
+- *Test and sync* says what the source overview's **Pages** stat counts: the pages fetched from
+  the connector (for SCIM, Users pages + Groups pages), not table pages.
+
 
 ## [0.9.1] - 2026-12-26
 
