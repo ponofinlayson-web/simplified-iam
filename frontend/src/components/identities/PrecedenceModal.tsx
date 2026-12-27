@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, GripVertical, RefreshCw } from 'lucide-react';
 import { precedenceApi } from '../../api';
-import type { PrecedenceImpact, PrecedenceOut, PrecedenceSource } from '../../api/types';
+import type {
+  PrecedenceImpact,
+  PrecedenceManagerChange,
+  PrecedenceOut,
+  PrecedenceSource,
+} from '../../api/types';
 import { errorMessage } from '../../hooks/useAsync';
 import { Badge, Button, Modal, Skeleton, useToast } from '../ui';
 
@@ -298,7 +303,7 @@ export function PrecedenceModal({ open, onClose, onApplied }: Props) {
                           <p className="text-slate-500 dark:text-slate-400">
                             {names.get(row.from_source_id ?? -1) ?? '—'} → {names.get(row.to_source_id ?? -1) ?? '—'}
                             {row.fields && row.fields.length > 0 ? ` · ${row.fields.join(', ')}` : ''}
-                            {row.manager ? ` · manager → ${String((row.manager as { to?: string }).to ?? '')}` : ''}
+                            {row.manager ? ` · manager → ${managerLabel(row.manager)}` : ''}
                           </p>
                         </li>
                       ))}
@@ -312,6 +317,12 @@ export function PrecedenceModal({ open, onClose, onApplied }: Props) {
       )}
     </Modal>
   );
+}
+
+/** The manager an identity moves to; "none" when the new order clears the manager. */
+function managerLabel(change: PrecedenceManagerChange): string {
+  if (change.after === null) return 'none';
+  return change.after_name ?? `identity #${change.after}`;
 }
 
 function Stat({ label, value }: { label: string; value: number }) {

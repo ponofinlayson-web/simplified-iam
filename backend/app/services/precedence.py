@@ -580,7 +580,8 @@ async def affected_by_new_order(
 
     Compares each identity's current attribute source with the winner under the new order,
     and counts the identities whose manager or values would change. Only a sample of the
-    affected identities is returned.
+    affected identities is returned. A manager change carries the ids and the names behind
+    them (``before_name`` / ``after_name``, None when the manager is cleared).
     """
     current = await current_order(db)
     profiles = await _profiles_by_source(db, new_order)
@@ -600,6 +601,11 @@ async def affected_by_new_order(
     )
     top_old = await _top_source_with_account(db, [identity.id for identity in identities], current)
     manager_index = await _identity_index(db)
+    # Several index keys can point at one identity; this map has one entry per identity.
+    manager_names = {
+        identity.id: identity.display_name or identity.username
+        for identity in manager_index.values()
+    }
     source_changed = 0
     manager_changed = 0
     value_changes = 0
@@ -636,7 +642,12 @@ async def affected_by_new_order(
                 changes = apply_profile(probe, profile, record, manager_index=manager_index)
                 if "manager_identity_id" in changes:
                     manager_changed += 1
-                    row["manager"] = changes["manager_identity_id"]
+                    change = changes["manager_identity_id"]
+                    row["manager"] = {
+                        **change,
+                        "before_name": manager_names.get(change["before"]),
+                        "after_name": manager_names.get(change["after"]),
+                    }
                 fields = {
                     key: value for key, value in changes.items() if key != "manager_identity_id"
                 }

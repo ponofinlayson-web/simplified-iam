@@ -135,6 +135,13 @@ async def test_precedence_top_source_supplies_all_attributes(client: AsyncClient
     assert impact["identities_affected"] >= 1
     assert impact["sample"], impact
     assert impact["sample"][0]["username"] == "bob@example.com"
+    # The sample names the managers behind the ids: the modal prints "manager → Carol".
+    assert impact["sample"][0]["manager"] == {
+        "before": (await _identity(client, "Alice"))["id"],
+        "after": (await _identity(client, "Carol"))["id"],
+        "before_name": "Alice",
+        "after_name": "Carol",
+    }
 
     # Apply: the recompute runs in the same request.
     applied = await client.put(
@@ -193,6 +200,31 @@ async def test_precedence_requires_confirm_and_validates(client: AsyncClient):
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["source_ids"] == [hr["id"], employees["id"]]
+
+
+async def test_precedence_preview_says_when_the_manager_is_cleared(client: AsyncClient):
+    """A winner without a manager for the identity clears it: the preview says so, not a bare id."""
+    await _login(client)
+    employees, hr = await _two_sources(client)
+    bare = await _upload(
+        client,
+        "Bare roster",
+        "id,name,email,manager,department,groups\n2,Bob,bob@example.com,,Ops,\n",
+    )
+
+    preview = await client.post(
+        "/api/identities/precedence/preview",
+        json={"source_ids": [bare["id"], hr["id"], employees["id"]]},
+    )
+    assert preview.status_code == 200, preview.text
+    rows = [row for row in preview.json()["sample"] if row["username"] == "bob@example.com"]
+    assert len(rows) == 1, preview.json()
+    assert rows[0]["manager"] == {
+        "before": (await _identity(client, "Alice"))["id"],
+        "after": None,
+        "before_name": "Alice",
+        "after_name": None,
+    }
 
 
 async def test_precedence_missing_value_is_not_backfilled(client: AsyncClient):

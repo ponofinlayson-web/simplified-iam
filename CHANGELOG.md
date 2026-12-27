@@ -196,7 +196,8 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [0.9.1] - 2026-12-26
 
-Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape change.
+Phase H run 2 — polish pass 1. Cosmetic only: no migration; the one payload addition is two
+names in the precedence preview's sample.
 
 ### Fixed
 
@@ -230,6 +231,12 @@ Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape chang
   navigation no longer offers **Dashboard** (reviewers land on **My reviews**, where the
   router has sent them since Phase E); shots 30 and 41 are recaptured as
   `30-pta-login-jdoe-reviews` and `41-entra-sso-alice-reviews`.
+- **The precedence impact preview names the new manager.** The sample line of the
+  **Authoritative precedence** modal read the change from a key the API never sent, so every
+  manager change printed as a dangling `manager →`. The preview sample now carries the names
+  behind the ids (`before_name` / `after_name`, the only payload addition in this release) and
+  the line reads "manager → Carol" — or "manager → none" when the new order clears the
+  manager. Found by the review of the refreshed documentation shots (shot 80).
 
 ### Changed
 

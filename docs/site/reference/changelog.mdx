@@ -25,7 +25,8 @@ This page condenses it; dates are ISO, versions follow semver.
 
 ## 0.9.1 — 2026-12-26
 
-Phase H run 2 — polish pass 1. Cosmetic: no migration, no API shape change.
+Phase H run 2 — polish pass 1. Cosmetic: no migration; the precedence preview's sample carries
+two added names.
 
 - **The Users page lists the accounts** (the client typed `GET /api/users` as a page; it is an
   array).
@@ -34,6 +35,8 @@ Phase H run 2 — polish pass 1. Cosmetic: no migration, no API shape change.
 - The dashboard shows its error with **Try again** instead of an endless skeleton; reviewers land
   on **My reviews** (pass-through and Microsoft single sign-on alike) and no longer see a
   Dashboard item.
+- The **Authoritative precedence** impact preview names the manager an identity moves to
+  ("manager → Carol", or "none" when it is cleared) instead of a dangling arrow.
 - Labels and layout cleaned up on badges, chips, the settings page, campaign details, identities
   and the top bar (the full log has every item). Documentation screenshots re-captured on the
   final bundle.

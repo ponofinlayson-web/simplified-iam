@@ -940,13 +940,21 @@ export interface PrecedenceOut {
   unclaimed_identities: number;
 }
 
+/** A manager change in the impact sample: the ids and the names behind them (null = cleared). */
+export interface PrecedenceManagerChange {
+  before: number | null;
+  after: number | null;
+  before_name: string | null;
+  after_name: string | null;
+}
+
 export interface PrecedenceImpactSample {
   identity_id: number;
   username: string;
   display_name: string | null;
   from_source_id: number | null;
   to_source_id: number | null;
-  manager: Record<string, unknown> | null;
+  manager: PrecedenceManagerChange | null;
   fields: string[] | null;
 }
 
