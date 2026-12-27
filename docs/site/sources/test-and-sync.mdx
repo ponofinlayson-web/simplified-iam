@@ -49,7 +49,8 @@ source immediately regardless of the schedule.
 The source overview's **Pages** stat is the number of **fetch** pages the connector read from
 the source — for SCIM, the Users pages plus the Groups pages; for Google Workspace, every
 paged Directory API list call (users, groups, group members, admin role assignments and the
-role list itself); for a Web API source, every page of the record list — not pages of a table
+role list itself); for a Web API source, every page of the record list and, when an
+entitlement catalog is configured, of that catalog — not pages of a table
 in the UI. Its hint shows the page size you asked for; a server may cap it: the demo SCIM
 server caps at 30 rows, so 64 users are three Users pages plus one Groups page — **Pages**
 reads 4.

@@ -343,7 +343,7 @@
             },
             {
               "title": null,
-              "text": "(Custom Report)*) no longer says the other vendors are \"in its option list\" — a closed native select shows one label; the caption now names the notes under it. 178c says the source is named *SAP SuccessFactors*; 42 (new) describes the six tiles in order with Web API selected and the *Start from a preset* panel open; 171b quotes the Membership mode as the UI labels it (\"user groups attribute\"); the SCIM page's settings table matches that label."
+              "text": "(Custom Report)*) no longer says the other vendors are \"in its option list\" — a closed native select shows one label; the caption now names the notes under it. 178c says the source is named *SAP SuccessFactors* and the header the frame shows (`Accept: application/json`); 42 (recaptured) describes the six tiles in order with Web API selected and the *Start from a preset* panel open; 171b quotes the Membership mode as the UI labels it (\"user groups attribute\"); the SCIM page's settings table matches that label."
             },
             {
               "title": "False statements corrected",
@@ -351,7 +351,7 @@
             },
             {
               "title": null,
-              "text": "every paged Directory list (users, groups, each group's members, the role list and role assignments), not \"Directory API pages\"; for a Web API source it is every page of the record list. *Correlation*: the wizard pre-fills `email → email` for every type **unless a preset sets its own rules** (the HR preset does). README: the Web API connector has **five** pagination strategies (the OData next link is the fifth), matching the schema and the docs pages."
+              "text": "every paged Directory list (users, groups, each group's members, the role list and role assignments), not \"Directory API pages\"; for a Web API source it is every page of the record list and of its entitlement catalog. *Correlation*: the wizard pre-fills `email → email` for every type **unless a preset sets its own rules** (the HR preset does). README: the Web API connector has **five** pagination strategies (the OData next link is the fifth), matching the schema and the docs pages."
             },
             {
               "title": "Stale frame",
