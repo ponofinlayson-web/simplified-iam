@@ -28,7 +28,7 @@ import identity from '../assets/screenshots/16-identity-detail.png';
 import ldap from '../assets/screenshots/25-sources-ldap-cards.png';
 import entra from '../assets/screenshots/32-entra-wizard-connection.png';
 import catalog from '../assets/screenshots/60-catalog-vendors.png';
-import profile from '../assets/screenshots/55-access-profile-holders.png';
+import profile from '../assets/screenshots/65b-access-profiles-list.png';
 import campaign from '../assets/screenshots/51-campaigns-list.png';
 import queue from '../assets/screenshots/53-campaign-detail-queue.png';
 import remediation from '../assets/screenshots/92-remediation-page.png';
@@ -79,7 +79,7 @@ const tourShots = [
   {
     src: identity,
     alt: 'Identity detail',
-    caption: 'Accounts by source, access, and where each attribute came from',
+    caption: 'One identity, with the number of accounts each source feeds into it',
   },
   {
     src: entra,
@@ -90,9 +90,14 @@ const tourShots = [
   {
     src: catalog,
     alt: 'Role catalog vendors',
-    caption: 'Ten vendors, 250 SaaS roles, one privileged flag each',
+    caption: 'The vendors you enable, with role and privileged counts on each card',
   },
-  { src: profile, alt: 'Access profile holders', caption: 'An access profile and who holds it' },
+  {
+    src: profile,
+    alt: 'Access profiles list',
+    caption:
+      'Access profiles bundle entitlements; each row shows its holders, status and default route',
+  },
   {
     src: campaign,
     alt: 'Campaigns list',

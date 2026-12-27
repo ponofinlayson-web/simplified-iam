@@ -212,10 +212,10 @@ const withoutDocker = [
       <table class="w-full text-left text-sm">
         <thead class="bg-surface-sunken text-xs tracking-wide text-fg-muted uppercase dark:bg-surface-subtle">
           <tr>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold sm:px-5">
+            <th scope="col" class="whitespace-nowrap px-2 py-3 font-semibold sm:px-5">
               Component
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold sm:px-5">
+            <th scope="col" class="whitespace-nowrap px-2 py-3 font-semibold sm:px-5">
               Version
             </th>
             <th scope="col" class="px-3 py-3 sm:px-5 font-semibold">
@@ -226,8 +226,8 @@ const withoutDocker = [
         <tbody class="divide-y divide-line">
           {withoutDocker.map(([c, v, used]) => (
             <tr>
-              <td class="whitespace-nowrap px-3 py-3 font-medium text-fg sm:px-5">{c}</td>
-              <td class="whitespace-nowrap px-3 py-3 font-mono text-[13px] text-fg-soft sm:px-5">
+              <td class="whitespace-nowrap px-2 py-3 font-medium text-fg sm:px-5">{c}</td>
+              <td class="whitespace-nowrap px-2 py-3 font-mono text-[13px] text-fg-soft sm:px-5">
                 {v}
               </td>
               <td class="px-3 py-3 text-fg-muted sm:px-5">{used}</td>

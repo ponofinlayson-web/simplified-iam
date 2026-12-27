@@ -4,6 +4,7 @@ import Badge from '../components/Badge.astro';
 import CallToAction from '../components/CallToAction.astro';
 import changelog from '../content/changelog.json';
 import { SITE_NAME, REPO_URL, LAST_TAGGED_VERSION } from '../data/site';
+import { inlineMarkdown } from '../lib/content';
 
 const entries = changelog.entries;
 
@@ -16,17 +17,6 @@ function formatDate(iso: string | null): string {
     year: 'numeric',
     timeZone: 'UTC',
   });
-}
-
-/** Inline markdown that the changelog uses: **bold**, `code`, [text](href). */
-function inline(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
 }
 
 const totalItems = entries.reduce(
@@ -101,10 +91,13 @@ const totalItems = entries.reduce(
                     />
                     <span class="min-w-0">
                       {item.title && (
-                        <strong class="font-semibold text-fg" set:html={inline(item.title)} />
+                        <strong
+                          class="font-semibold text-fg"
+                          set:html={inlineMarkdown(item.title)}
+                        />
                       )}
                       {item.title && item.text && ' '}
-                      <span set:html={inline(item.text)} />
+                      <span set:html={inlineMarkdown(item.text)} />
                     </span>
                   </li>
                 ))}

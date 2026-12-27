@@ -171,9 +171,28 @@
     @apply font-mono text-[11px] font-medium tracking-[0.18em] text-brand-600 uppercase dark:text-brand-300;
   }
 
+  /* A word that fits the column never breaks inside a word. `overflow-wrap: anywhere` let a flex
+     column shrink narrower than the token and split it at the edge; `break-word` still let a chip
+     that would fit its own line start on the previous one and split at the edge (Chromium takes
+     `break-word` before it moves the token). Normal wrapping moves the token to the next line
+     whole; the changelog marks the sensible break points in a chip with <wbr/>, so a chip wider
+     than a phone wraps after `/`, `_` or `-` and never widens the page. */
   .prose-site {
     @apply space-y-4 text-[15px] leading-relaxed text-fg-soft;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  /* A chip with marked break points (<wbr/>) wraps only there; one without any (a token from
+     raw markdown that never went through breakableCode) would otherwise widen the page at
+     360 px, so that one may still break inside the token. */
+  .prose-site code {
     overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .prose-site code:has(wbr) {
+    overflow-wrap: normal;
   }
 
   /* A grid/flex child that holds prose must be allowed to shrink, or a long token widens the

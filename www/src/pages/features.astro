@@ -78,55 +78,81 @@ for (const feature of features) {
         class="border-b border-line last:border-b-0"
       >
         <div class="grid gap-6 lg:grid-cols-2">
-          {group.map((feature) => {
+          {group.map((feature, index) => {
             const mod = images[`../assets/screenshots/${feature.data.screenshot}`]?.default;
             const Content = bodies.get(feature.id)!;
-            return (
+            // A card that would sit alone on the last row at desktop spans both columns (and lays
+            // its screenshot beside the text), so no row ends in an orphan half-width card. A
+            // feature without a screenshot never spans: it has nothing to put in the side column.
+            const spans = index % 2 === 0 && index === group.length - 1 && Boolean(mod);
+            const header = (
+              <div class="flex items-start gap-3">
+                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                  <Icon name={feature.data.icon} class="h-5 w-5" />
+                </span>
+                <div class="min-w-0">
+                  <h3 class="text-lg font-semibold tracking-tight text-fg">{feature.data.name}</h3>
+                  <p class="mt-1 text-[15px] leading-relaxed text-fg-muted">
+                    {feature.data.summary}
+                  </p>
+                </div>
+              </div>
+            );
+            const links = (
+              <div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
+                {feature.data.docs.map((doc) => (
+                  <a
+                    href={doc.href}
+                    class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
+                  >
+                    {doc.label}
+                    <Icon name="arrow" class="h-3.5 w-3.5" />
+                  </a>
+                ))}
+              </div>
+            );
+            const shot = mod && (
+              <ScreenshotFrame
+                src={mod}
+                alt={feature.data.screenshotAlt}
+                widths={[480, 768, 1100]}
+                sizes={
+                  spans ? '(min-width: 1280px) 560px, 100vw' : '(min-width: 1024px) 480px, 100vw'
+                }
+                caption={feature.data.caption}
+              />
+            );
+            const prose = (
+              <div class="prose-site">
+                <h3>What it is</h3>
+                <p set:html={inlineMarkdown(feature.data.what)} />
+                <h3>Why it matters</h3>
+                <p set:html={inlineMarkdown(feature.data.why)} />
+                <h3>How it works</h3>
+                <Content />
+              </div>
+            );
+            return spans ? (
+              <article
+                id={feature.id}
+                class="scroll-mt-24 flex flex-col gap-6 rounded-card border border-line bg-surface p-5 shadow-card sm:p-6 lg:col-span-2 xl:flex-row xl:items-start xl:gap-10"
+              >
+                <div class="flex min-w-0 flex-1 flex-col gap-4">
+                  {header}
+                  {prose}
+                  {links}
+                </div>
+                <div class="flex min-w-0 flex-1 flex-col gap-4 xl:sticky xl:top-24">{shot}</div>
+              </article>
+            ) : (
               <article
                 id={feature.id}
                 class="scroll-mt-24 flex flex-col gap-4 rounded-card border border-line bg-surface p-5 shadow-card sm:p-6"
               >
-                <div class="flex items-start gap-3">
-                  <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                    <Icon name={feature.data.icon} class="h-5 w-5" />
-                  </span>
-                  <div class="min-w-0">
-                    <h3 class="text-lg font-semibold tracking-tight text-fg">
-                      {feature.data.name}
-                    </h3>
-                    <p class="mt-1 text-[15px] leading-relaxed text-fg-muted">
-                      {feature.data.summary}
-                    </p>
-                  </div>
-                </div>
-                {mod && (
-                  <ScreenshotFrame
-                    src={mod}
-                    alt={feature.data.screenshotAlt}
-                    widths={[480, 768, 1100]}
-                    sizes="(min-width: 1024px) 480px, 100vw"
-                    caption={feature.data.caption}
-                  />
-                )}
-                <div class="prose-site">
-                  <h3>What it is</h3>
-                  <p set:html={inlineMarkdown(feature.data.what)} />
-                  <h3>Why it matters</h3>
-                  <p set:html={inlineMarkdown(feature.data.why)} />
-                  <h3>How it works</h3>
-                  <Content />
-                </div>
-                <div class="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
-                  {feature.data.docs.map((doc) => (
-                    <a
-                      href={doc.href}
-                      class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle px-3 py-1.5 text-[13px] font-medium text-fg-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:border-brand-700 dark:hover:text-brand-300"
-                    >
-                      {doc.label}
-                      <Icon name="arrow" class="h-3.5 w-3.5" />
-                    </a>
-                  ))}
-                </div>
+                {header}
+                {shot}
+                {prose}
+                {links}
               </article>
             );
           })}

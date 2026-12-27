@@ -25,6 +25,7 @@ const entries = [];
 let current = null;
 let section = null;
 let paragraph = null;
+let bulletText = null; // the bullet being collected, before its indented continuation lines
 let sectionTitle = null; // the last ### heading: the parent of a #### sub-heading
 
 const VERSION_RE = /^## \[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?\s*$/;
@@ -34,11 +35,23 @@ const BULLET_RE = /^- (.+)$/;
 const BOLD_LEAD_RE = /^\*\*(.+?)\*\*\s*(?:[:—-]\s*)?(.*)$/;
 
 function flushParagraph() {
+  flushBullet();
   if (paragraph && section) {
     const text = paragraph.replace(/\s+/g, ' ').trim();
     if (text) section.items.push({ title: null, text });
   }
   paragraph = null;
+}
+
+/** Close the bullet being collected (a bullet's indented continuation lines belong to it). */
+function flushBullet() {
+  if (bulletText !== null && section) {
+    const text = bulletText.replace(/\s+/g, ' ').trim();
+    const lead = BOLD_LEAD_RE.exec(text);
+    if (lead) section.items.push({ title: lead[1].trim(), text: lead[2].trim() });
+    else section.items.push({ title: null, text });
+  }
+  bulletText = null;
 }
 
 function flushSection() {
@@ -97,17 +110,20 @@ for (const line of lines) {
   const bullet = BULLET_RE.exec(line);
   if (bullet) {
     flushParagraph();
-    const lead = BOLD_LEAD_RE.exec(bullet[1]);
-    if (lead) {
-      section.items.push({ title: lead[1].trim(), text: lead[2].trim() });
-    } else {
-      section.items.push({ title: null, text: bullet[1].trim() });
-    }
+    bulletText = bullet[1].trim();
     continue;
   }
 
   if (!line.trim()) {
     flushParagraph();
+    continue;
+  }
+
+  // An indented line that is not a bullet continues the bullet above it (markdown: a list item
+  // can wrap); joined before the bold lead-in is split, so a chip split across the line break
+  // stays whole.
+  if (bulletText !== null && /^\s/.test(line)) {
+    bulletText = `${bulletText} ${line.trim()}`;
     continue;
   }
 

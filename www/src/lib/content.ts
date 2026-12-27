@@ -40,16 +40,36 @@ export function docsHref(...segments: string[]): string {
   return `${REPO_URL}/blob/main/docs/site/${route}.mdx`;
 }
 
-/** Inline markdown the content files use inside frontmatter strings: **bold**, *italic*, `code`, [text](href). */
+/**
+ * Inline markdown the content files use inside frontmatter strings: **bold**, *italic*, `code`, [text](href).
+ * Every code span is replaced by a placeholder token before the emphasis and link rules run and
+ * restored afterwards, so a `*`, `_` or bracket inside a chip is literal, and bold or italic
+ * that wraps a chip (`` **`granted`** ``) still closes. The token carries no `*`, `_`, `[` or
+ * whitespace, so the prose rules never match inside it.
+ */
 export function inlineMarkdown(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+  const escape = (value: string): string =>
+    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const chips: string[] = [];
+  const withTokens = text.replace(/`([^`]+)`/g, (_match, code: string) => {
+    chips.push(`<code>${breakableCode(escape(code))}</code>`);
+    return `\u0000${chips.length - 1}\u0000`;
+  });
+  return escape(withTokens)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*\s][^*]*?)\*/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\u0000(\d+)\u0000/g, (_match, index: string) => chips[Number(index)] ?? _match);
+}
+
+/**
+ * Break opportunities after `/`, `_`, `-`, `,`, `|`, `{` and `}` inside a code chip: a
+ * phone-width chip then wraps at a sensible point, and a chip that fits never breaks (a
+ * `<wbr/>` is taken only when it must be).
+ */
+export function breakableCode(code: string): string {
+  // A `/` next to another `/` (the `://` of a URL) gets no break: the scheme stays whole.
+  return code.replace(/([_,{}|-]|(?<!\/)\/(?!\/))/g, '$1<wbr/>');
 }
 
 /** Group a flat list by a key, preserving first-seen order of the keys. */

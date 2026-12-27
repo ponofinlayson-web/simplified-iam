@@ -4,7 +4,7 @@ import Icon from '../components/Icon.astro';
 import Section from '../components/Section.astro';
 import CallToAction from '../components/CallToAction.astro';
 import { SITE_NAME, REPO_URL } from '../data/site';
-import { docsHref } from '../lib/content';
+import { docsHref, inlineMarkdown } from '../lib/content';
 import verifyShot from '../assets/screenshots/56-audit-verify-banner.png';
 import ScreenshotFrame from '../components/ScreenshotFrame.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -53,7 +53,7 @@ const defaults = [
   },
 ];
 
-const deployment = [
+const deployment: ReadonlyArray<readonly [string, string]> = [
   [
     'Serve over HTTPS and set `SIA_ENV=production`',
     'The session cookie gets the `Secure` flag and the dev bootstrap admin is disabled.',
@@ -150,7 +150,10 @@ const notYet = [
             <Icon name={item.icon} class="h-5 w-5" />
           </span>
           <h3 class="text-[15px] font-semibold text-fg">{item.title}</h3>
-          <p class="prose-site text-sm leading-relaxed text-fg-muted" set:html={item.body} />
+          <p
+            class="prose-site text-sm leading-relaxed text-fg-muted"
+            set:html={inlineMarkdown(item.body)}
+          />
         </div>
       ))}
     </div>
@@ -218,8 +221,14 @@ const notYet = [
         <tbody class="divide-y divide-line">
           {deployment.map(([choice, why]) => (
             <tr>
-              <td class="prose-site px-5 py-3 align-top font-medium text-fg" set:html={choice} />
-              <td class="prose-site px-5 py-3 align-top text-fg-muted" set:html={why} />
+              <td
+                class="prose-site px-5 py-3 align-top font-medium text-fg"
+                set:html={inlineMarkdown(choice)}
+              />
+              <td
+                class="prose-site px-5 py-3 align-top text-fg-muted"
+                set:html={inlineMarkdown(why)}
+              />
             </tr>
           ))}
         </tbody>

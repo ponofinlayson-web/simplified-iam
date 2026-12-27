@@ -286,6 +286,109 @@ change, no new dependency.
   its note and the footer.
 
 
+### Documentation site - polish pass 1
+
+Review items on `docs/site` (twelve page items including the RBAC table paths), the walkthrough
+punch list for shots 30 / 40 / 41 / 70–111 and the nits on the marketing site, then the host
+review's fix round. No version bump, no migration, no API shape change, no new dependency.
+
+#### Fixed
+
+- Docs pages: the LDAP page's caption matches shot 30 (a reviewer lands on **My reviews**);
+  the email delivery-log page shows the log page, not a drawer over it (new shot `76b` is the
+  drawer, captioned as such); the templates page no longer promises a live preview the product
+  does not have (the editor saves per event; a test email is sent from the Connection tab);
+  the reset buttons are described correctly (templates tab restores the shipped templates, the
+  policies tab resets the policies); the privileged-role frame is captioned as the badge plus
+  the matched action; every frame sits under its own section (20, 31, 61, 74); landing and
+  overview no longer repeat the same paragraph; the RBAC table's paths link to the pages that
+  exist; generated reference tokens (env vars, paths, test names) break after `/` `_` `-`
+  instead of mid-word, and a URL's `://` never breaks (A9). Shot 58's caption lists what the
+  frame shows — the General, Authentication and Single sign-on cards and the top of the Email
+  card — not the Aggregation and Instance cards below the fold.
+- Shots 30 and 41: the top bar no longer CSS-capitalises user data (`Reviewer · J.doe`); an SSO
+  identity created by a directory sync without a display name takes its name from the ID token
+  at first sign-in (Alice Anderson instead of the UPN), never overwriting an existing name.
+  A token name is clamped to the column length, an identity the user does not link is left
+  alone, and a token without a name claim leaves the fields empty for the sync to supply (the
+  login is never used as a display name).
+- Shot 82: the Identities list shows whole addresses at 1440 — usernames and addresses break
+  anywhere (`overflow-wrap: anywhere`) instead of being ellipsised; name and manager cells wrap
+  and keep the full value on hover, and the authoritative-order line collapses to the
+  first three feeds with the rest behind **more**. Shot 88 is now the review queue with the
+  two locked rows (`88-campaign-locked-rows.png`; the banner shot is removed): `Self-review`
+  on one line, **Reassign** and **Request override** where the decision buttons are.
+- Shots 94 / 111: the bell badge equals what the panel lists, and the panel lists what needs
+  attention. `NotificationBell` reads the pending reviews, the pending approvals and the inbox
+  itself — unread only, one page of 200 (the API cap) — and sums the rows it renders, so a read
+  notification leaves the list and the badge, and the Topbar's separate count can no longer
+  race the panel; the panel is tall enough for the rows it has (`max-h-[min(60vh,40rem)]`)
+  with a bottom fade only when the list actually scrolls. The walkthrough asserts
+  `badge == 0 pending + 20 unread`.
+- Overlays: `Modal` and `Drawer` are portalled to `<body>`. Rendered in place, a `space-y-*`
+  page container gave the fixed `inset-0` box a `margin-top`, and the dim layer started below
+  the top bar — the undimmed band with the cut brand text on every overlay shot. Every
+  walkthrough now awaits the running animations and asserts the dim layer starts at the
+  viewport top before a capture.
+- Shot 80: the precedence modal's caption explains the two seeded feeds — the seeded order is
+  `Shots second feed` above `Shots employees`, the draft moves it below, and the sample row
+  `Shots second feed → Shots employees` names the source that supplies the attributes today
+  and after the save. The walkthrough asserts every sample row reads `from → to`.
+- Email settings: the tab strip is sticky at the top edge of the modal body (the Connection tab
+  is taller than the body), so shots 71 / 73 / 74 show the tab in view with the body at its
+  top and no band of scrolled fields above the strip.
+- `www/`: the FAQ permalink is a labelled link that appears when the question is open, hovered
+  or focused, and a URL that carries a question's hash opens that question (a malformed escape
+  falls back to the raw hash); inline code chips break after `/` `_` `-` `,` `|` `{` `}` and
+  the text inside a chip is literal (never emphasis or a link), and bold that wraps a chip
+  (`**`granted`**`) renders as bold instead of literal asterisks; a changelog bullet that
+  continues on the next line stays one item (the generated entries had unbalanced backticks);
+  the Run-from-source table fits its card at 360 px with no mid-word break and no horizontal
+  scroll; the home tour shows the delivery-log page and the access-profiles list instead of two
+  drawer shots; no single-card feature row (Connect 3, Govern 3 + 3, Prove 2, Run 2 — a
+  feature without a screenshot never spans).
+
+#### Changed
+
+- Shots 30, 40, 41, 50–66, 70–77, 80–94, 100–111 recaptured on the 0.9.1 UI from a sandbox
+  stack (reviewer navigation without Dashboard, the manager line named, `<main>` scrolled to
+  the top before every overlay, modal bodies at their top, taller viewports where the target
+  needed one). New files `76b-email-message-drawer.png`, `51b-campaign-wizard-estimate.png`,
+  `60c-catalog-admin-panel.png`, `65b-access-profiles-list.png` and
+  `88-campaign-locked-rows.png`; `88-campaign-locked-banner.png` removed; no number
+  renumbered. Every `docs/screenshots/*.png` copy in `docs/site/images/` and
+  `www/src/assets/screenshots/` is byte-identical (125 compared). The screenshot index says
+  what the frames are: 1440 px wide and 900 to 1800 px tall, a whole page, modal or drawer in
+  view.
+- The reassign dialog's reason is required (the hint says so); the Identities page's
+  authoritative-order line collapses to three names; `docs/site/css/custom.css` (registered in
+  `docs.json`) carries the inline-code wrap rule; `scripts/check_docs_site.py` accepts `--dark`
+  and an output directory; `ldap_screenshots.py` / `entra_screenshots.py` /
+  `live_entra_smoke.py` read `SIA_MOCK_ENTRA_CONTAINER` so they run against a worktree
+  sandbox; `phase_e/f/g/h/h2` walkthroughs scroll the page scroller to the top before an
+  overlay shot and assert the manager line, the sample rows and the bell badge.
+
+#### Verification
+
+- `uv run pytest` → 805 passed; `ruff check . ../scripts ../www/scripts` → All checks passed
+  (207 files formatted); `gen_docs_reference.py --check` → OK: 4 generated files match;
+  `npm run build` (frontend, `tsc -b && vite build`) green.
+- `www`: `npm run check` → 0 errors, 125/125 screenshots byte-identical, captions
+  byte-identical; `npm run test`, `npm run build` (12 pages), `npm run lint` green;
+  `check_www.py` → 11 pages, broken images 0, overflowing (page, viewport, theme) combos 0.
+- `mint validate` / `mint broken-links` (0) / `mint a11y` (64 MDX files with alt text, 0 issues)
+  green; `check_docs_site.py` light and dark → `pages=64 images=361 broken=0`.
+- Sandbox stack `simplified-iam-docs-polish` (app 8099, directory 13892 / 1638, mock Entra,
+  Mailpit, own volumes): `admin/admin` logs in with `must_change_password=false`; `GET
+  /api/audit/verify` → `{"ok": true, "checked": 1091, "first_bad_id": null}`;
+  `live_ldap_smoke.py` 18 / 18 and `live_entra_smoke.py` 30 / 30 run from the host against it
+  (`SIA_LDAP_HOST=ldap://localhost:13892`, `SIA_LDAPS_HOST=ldaps://localhost:1638`,
+  `SIA_MOCK_ENTRA_CONTAINER=simplified-iam-docs-polish-mock-entra`); `ldap --only 30`,
+  `entra --only 40,41`, `phase_e` (11 pages), `phase_f`, `phase_g` (9 shots), `phase_h`,
+  `phase_h2` walkthroughs green on the final bundle with no console errors and no failed API
+  calls. Every gate above ran against the sandbox; the host project's app (`simplified-iam-app`
+  on 8095) was not touched.
+
 ## [0.9.1] - 2026-12-26
 
 Phase H run 2 — polish pass 1. Cosmetic only: no migration; the one payload addition is two
