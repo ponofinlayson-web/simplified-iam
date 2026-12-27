@@ -82,6 +82,11 @@ function tileTone(type: string): 'indigo' | 'teal' {
   return type === 'web_api' ? 'teal' : 'indigo';
 }
 
+/** A zero-width space before the ``@`` so a long address wraps there, never mid-word. */
+function wrapAtSign(value: string): string {
+  return value.replace('@', '\u200b@');
+}
+
 const HR_PROFILE_PREVIEW: { identity_attr: string; label: string }[] = [
   { identity_attr: 'department', label: 'Department' },
   { identity_attr: 'title', label: 'Title' },
@@ -1416,27 +1421,57 @@ export function SourceWizard() {
                 <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
                   These are the mapped rows a sync would ingest — exactly what the SCIM service returned for the first page.
                 </p>
+                {/* Fixed layout: the six columns fit the 726 px card body at every wizard width,
+                    so the groups column (the point of this preview) never scrolls off the right. */}
                 <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                  <table className="w-full table-fixed divide-y divide-slate-200 text-xs dark:divide-slate-800">
+                    <colgroup>
+                      <col className="w-[80px]" />
+                      <col />
+                      <col />
+                      <col className="w-[88px]" />
+                      <col className="w-[64px]" />
+                      <col className="w-[168px]" />
+                    </colgroup>
                     <thead className="bg-slate-50 dark:bg-slate-900">
                       <tr>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Native ID</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Account</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Email</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Department</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Active</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Entitlements</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Native ID</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Account</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Email</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Department</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Active</th>
+                        <th className="whitespace-nowrap px-2 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Entitlements</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800" data-testid="scim-preview-rows">
                       {scimPreviewRows.map((row, index) => (
                         <tr key={`${row.native_id}-${index}`}>
-                          <td className="px-3 py-2 font-mono text-xs">{row.native_id ?? '—'}</td>
-                          <td className="px-3 py-2">{row.account_name ?? row.display_name ?? '—'}</td>
-                          <td className="px-3 py-2">{row.email ?? '—'}</td>
-                          <td className="px-3 py-2">{row.department ?? '—'}</td>
-                          <td className="px-3 py-2">{row.attributes?.active === false || row.attributes?.is_active === false ? 'inactive' : 'active'}</td>
-                          <td className="px-3 py-2 text-xs">{row.entitlements.join(', ') || '—'}</td>
+                          <td className="truncate px-2 py-2 font-mono" title={row.native_id ?? undefined}>
+                            {row.native_id ?? '—'}
+                          </td>
+                          <td className="break-words px-2 py-2" title={row.account_name ?? row.display_name ?? undefined}>
+                            {row.account_name ?? row.display_name ?? '—'}
+                          </td>
+                          <td className="break-words px-2 py-2" title={row.email ?? undefined}>
+                            {row.email ? wrapAtSign(row.email) : '—'}
+                          </td>
+                          <td className="break-words px-2 py-2" title={row.department ?? undefined}>
+                            {row.department ?? '—'}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-2">{row.attributes?.active === false || row.attributes?.is_active === false ? 'inactive' : 'active'}</td>
+                          <td className="px-2 py-2">
+                            {row.entitlements.length > 0 ? (
+                              <div className="space-y-0.5" title={row.entitlements.join(', ')}>
+                                {row.entitlements.map((name) => (
+                                  <div key={name} className="break-all">
+                                    {name}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

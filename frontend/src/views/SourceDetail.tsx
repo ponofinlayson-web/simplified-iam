@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Cloud,
@@ -83,6 +83,71 @@ function duration(run: SyncRun): string {
   if (!run.started_at || !run.finished_at) return '—';
   const seconds = (new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000;
   return `${seconds.toFixed(2)}s`;
+}
+
+/**
+ * Why accounts stay uncorrelated on this source, in the backend's own terms: identities are
+ * created only by an authoritative source's sync (through its identity profile); an account
+ * links when one of the source's ordered rules matches an identity (first match wins, existing
+ * links are never rewritten) or when an administrator links it by hand.
+ */
+function UncorrelatedExplanation({
+  source,
+  canEdit,
+  onEditRules,
+}: {
+  source: Source;
+  canEdit: boolean;
+  onEditRules: () => void;
+}) {
+  const rules = source.correlation_config ?? [];
+  const pairs = rules.map((rule) => (
+    <span key={`${rule.account_attr}-${rule.identity_attr}`} className="whitespace-nowrap font-mono text-slate-700 dark:text-slate-300">
+      {rule.account_attr} → {rule.identity_attr}
+    </span>
+  ));
+  const linkClass = 'font-medium underline underline-offset-2';
+  return (
+    <div
+      className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+      data-testid="uncorrelated-explanation"
+    >
+      <p>
+        {source.is_authoritative
+          ? 'This source is authoritative: a sync creates an identity for each new record and links the account to it.'
+          : 'This source is not authoritative: a sync only links its accounts to identities that already exist and never creates one.'}
+      </p>
+      <p className="mt-1">
+        {rules.length === 0
+          ? 'It has no correlation rules, so a sync has nothing to match an account on.'
+          : (
+              <>
+                A sync tries its {rules.length === 1 ? 'rule' : `${rules.length} rules`} ({intersperse(pairs)}) in that
+                order and links the account on the first match; an existing link is never rewritten.
+              </>
+            )}
+      </p>
+      <p className="mt-1">
+        {canEdit ? (
+          <button type="button" className={linkClass} onClick={onEditRules}>
+            Edit the rules
+          </button>
+        ) : (
+          'Ask an administrator to edit the rules'
+        )}
+        {' or '}
+        <Link to="/uncorrelated" className={linkClass}>
+          link the accounts by hand
+        </Link>
+        , then sync again.
+      </p>
+    </div>
+  );
+}
+
+/** ``a, b, c`` → ``a, b then c`` (the order is what matters for correlation rules). */
+function intersperse(items: ReactNode[]): ReactNode[] {
+  return items.flatMap((item, index) => (index === 0 ? [item] : [index === items.length - 1 ? ' then ' : ', ', item]));
 }
 
 export function SourceDetail() {
@@ -652,6 +717,13 @@ export function SourceDetail() {
             )}
           </Card>
           <Card title="Uncorrelated accounts" description="Accounts on this source without an identity">
+            {uncorrelatedItems.length > 0 ? (
+              <UncorrelatedExplanation
+                source={data}
+                canEdit={isAdmin}
+                onEditRules={() => setCriteriaDraft(data.correlation_config)}
+              />
+            ) : null}
             <DataTable
               columns={uncorrelatedColumns}
               rows={uncorrelatedItems}
