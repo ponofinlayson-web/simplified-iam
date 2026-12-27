@@ -5,6 +5,6 @@ group: Directories and data
 order: 0
 ---
 
-Four connector types ship today: **delimited files** (CSV, TSV, XLSX you upload), **LDAP / Active Directory** over plain LDAP, StartTLS or LDAPS with a read-only service account, **Microsoft Entra ID** through Microsoft Graph (users, groups, memberships and app-role assignments), and a **generic Web API** connector for any REST API that returns JSON — five authentication types and four pagination strategies, configured rather than coded.
+Six connector types: **delimited files** (CSV, TSV, XLSX you upload), **LDAP / Active Directory** over plain LDAP, StartTLS or LDAPS with a read-only service account, **Microsoft Entra ID** through Microsoft Graph (users, groups, memberships and app-role assignments), a **generic Web API** connector for any REST API that returns JSON — five authentication types and five pagination strategies, configured rather than coded — plus **SCIM 2.0** (generic read) and **Google Workspace** (Directory API) sources and an **HR feed** template on the Web API connector with Workday and SAP SuccessFactors presets.
 
-The connector pack is on main and ships in 1.5.0: SCIM 2.0 and Google Workspace sources, an HR feed preset with Workday and SAP SuccessFactors Web API presets.
+The connector pack (SCIM 2.0, Google Workspace, the HR feed) is on main and ships in 1.5.0; the other four types ship in the current release.
