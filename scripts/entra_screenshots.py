@@ -22,10 +22,9 @@ from __future__ import annotations
 import os
 import shlex
 import sys
-import time
 from pathlib import Path
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page, Route, sync_playwright
 
 BASE = (next((a for a in sys.argv[1:] if not a.startswith("--")), "http://localhost:8095")).rstrip(
     "/"
@@ -108,10 +107,35 @@ def login_admin(page: Page) -> None:
     page.wait_for_selector("text=Dashboard", timeout=20_000)
 
 
+def _with_resolver_rule(args: list[str], rule: str) -> list[str]:
+    """Add a Chromium host-resolver rule.
+
+    A second --host-resolver-rules switch would replace the first, so rules join one switch.
+    """
+    out = list(args)
+    for index, arg in enumerate(out):
+        if arg.startswith("--host-resolver-rules="):
+            out[index] = f"{arg}, {rule}"
+            return out
+    out.append(f"--host-resolver-rules={rule}")
+    return out
+
+
 def _mock_ip() -> str | None:
-    """Container IP of the mock tenant (compose network only, no host port)."""
+    """Container IP of the mock tenant (compose network only, no host port).
+
+    None when the name already resolves - the run's container is attached to the stack's network,
+    so the browser reaches the mock by name and no mapping rule is needed (a rule from another
+    Docker daemon's container of the same name would point the browser at the wrong tenant).
+    """
+    import socket
     import subprocess
 
+    try:
+        socket.getaddrinfo("mock-entra", 80)
+        return None
+    except OSError:
+        pass
     try:
         out = subprocess.run(
             [
@@ -135,11 +159,12 @@ def _mock_ip() -> str | None:
 def run() -> None:
     with sync_playwright() as p:
         args = list(BROWSER_ARGS)
-        # The browser runs on the host, where the compose service name does not resolve; map it
-        # to the container IP so the real authorize round trip completes.
+        # Where the compose service name does not resolve (a browser on the host), map it to the
+        # container IP so the real authorize round trip completes. Chromium keeps only the last
+        # --host-resolver-rules switch, so the rule joins the one SIA_BROWSER_ARGS may carry.
         mock_ip = _mock_ip()
         if mock_ip:
-            args.append(f"--host-resolver-rules=MAP mock-entra {mock_ip}")
+            args = _with_resolver_rule(args, f"MAP mock-entra {mock_ip}")
         browser = p.chromium.launch(executable_path=CHROMIUM, args=args)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
         page = ctx.new_page()
@@ -223,8 +248,9 @@ def run() -> None:
         # --- Microsoft single sign-on end to end --------------------------------
         # The stub consent page auto-approves alice@contoso.example, so clicking the button
         # lands on the SPA callback and then - for the reviewer role - on My reviews. The
-        # callback view redirects as soon as the session loads, so hold /api/auth/me briefly to
-        # capture it.
+        # callback view redirects as soon as the session loads, so the session request is parked
+        # (left unanswered) until shot 40 is taken. A blocking sleep inside the route handler
+        # would hold up Playwright's own calls too: the shot landed after the redirect.
         if not want(40, 41):
             browser.close()
             return
@@ -232,16 +258,25 @@ def run() -> None:
         page.goto(f"{BASE}/login")
         page.wait_for_selector("text=Sign in with Microsoft")
 
-        def hold_session(route):
-            time.sleep(1.5)
-            route.continue_()
+        parked: list[Route] = []
+        parking = True
 
-        page.route("**/api/auth/me", hold_session)
+        def park_session(route: Route) -> None:
+            if parking:
+                parked.append(route)
+            else:
+                route.continue_()
+
+        page.route("**/api/auth/me", park_session)
         page.get_by_role("link", name="Sign in with Microsoft").click()
         page.wait_for_url("**/auth/entra/callback", timeout=40_000)
         page.wait_for_selector("text=Finishing sign-in", timeout=20_000)
         shot(page, "40-entra-callback-finishing")
-        page.unroute("**/api/auth/me", hold_session)
+        parking = False
+        for route in parked:
+            route.continue_()
+        parked.clear()
+        page.unroute("**/api/auth/me", park_session)
         wait_loaded(page, "My reviews")
         shot(page, "41-entra-sso-alice-reviews")
 
