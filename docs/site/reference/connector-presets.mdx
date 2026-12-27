@@ -15,15 +15,26 @@ you always enter the token, password or client secret yourself — and the base 
 the vendor's example tenant, which you adjust to your own. Presets are admin-only
 (`GET /api/sources/presets` answers 403 to every other role).
 
-| Code | Label | Source type | Vendor | What it configures |
-|---|---|---|---|---|
-| `hr_feed` | HR feed (standard template) | `delimited_file` | HR | Columns: 12 (employee_id, work_email, first_name, last_name, …); Mapping: native id `employee_id`, email `work_email`, department / title / location / manager mapped; Active when: `employment_status` is one of `active`, `sabbatical`, `secondment`, `probation`, …; Correlation: `email` → `email` then `native_id` → `username`; Authoritative: yes, with an identity profile (department, title, location, manager, lifecycle) |
-| `sap_success_factors` | SAP SuccessFactors (OData v2) | `web_api` | SAP | Base URL: `https://apiXX.successfactors.com/odata/v2`; Endpoint: `/User`; Authentication: basic, username `YOUR_COMPANY@YOUR_API_USER`; Record path: `d.results`; Paging: odata next link, page size 200; Field map: `native_id`, `account_name`, `email`, `display_name`, `department`, `manager`, … |
-| `workday_raas` | Workday RaaS (Custom Report) | `web_api` | Workday | Base URL: `https://services1.myworkday.com/ccx/service/customreport2/YOUR_TENANT/YOUR_IS_USER`; Endpoint: `/Get_Workers?format=json`; Authentication: basic, username `YOUR_IS_USER@YOUR_TENANT`; Record path: the whole payload; Paging: limit offset (`limit` / `page`, unit pages), page size 500; Field map: `native_id`, `account_name`, `email`, `display_name`, `department`, `manager` |
+| Code | Preset | Source type | Vendor |
+|---|---|---|---|
+| `hr_feed` | HR feed (standard template) | `delimited_file` | HR |
+| `sap_success_factors` | SAP SuccessFactors (OData v2) | `web_api` | SAP |
+| `workday_raas` | Workday RaaS (Custom Report) | `web_api` | Workday |
+
+What each one pre-fills is listed under its heading below, straight from the
+preset's own configuration.
 
 ## HR feed (standard template)
 
 Standard HR extract: one row per employee. The authoritative identity profile derives department, title, location, manager and lifecycle from it; employment_status other than active/leave marks a leaver inactive.
+
+It pre-fills:
+
+- **Columns**: 12 (employee_id, work_email, first_name, last_name, …)
+- **Mapping**: native id `employee_id`, email `work_email`, department / title / location / manager mapped
+- **Active when**: `employment_status` is one of `active`, `sabbatical`, `secondment`, `probation`, …
+- **Correlation**: `email` → `email` then `native_id` → `username`
+- **Authoritative**: yes, with an identity profile (department, title, location, manager, lifecycle)
 
 <AccordionGroup>
   <Accordion title="Note 1">
@@ -37,6 +48,15 @@ Standard HR extract: one row per employee. The authoritative identity profile de
 ## SAP SuccessFactors (OData v2)
 
 SAP SuccessFactors User entity through the OData v2 API (CompoundEmployee / User). Create an API user with a technical secret, authenticate with HTTP Basic (company ID + user) or an OAuth2 SAML bearer assertion, and read the User entity. OData v2 paging follows d.__next; the connector also understands OData v4 @odata.nextLink.
+
+It pre-fills:
+
+- **Base URL**: `https://apiXX.successfactors.com/odata/v2`
+- **Endpoint**: `/User`
+- **Authentication**: basic, username `YOUR_COMPANY@YOUR_API_USER`
+- **Record path**: `d.results`
+- **Paging**: odata next link, page size 200
+- **Field map**: `native_id`, `account_name`, `email`, `display_name`, `department`, `manager`, …
 
 <AccordionGroup>
   <Accordion title="Note 1">
@@ -53,6 +73,15 @@ SAP SuccessFactors User entity through the OData v2 API (CompoundEmployee / User
 ## Workday RaaS (Custom Report)
 
 Workday Report-as-a-Service (RaaS) custom report as JSON. Create a web-service-enabled custom report in Workday (Workday Writer output format JSON), share it with an integration system user, and use that user's credentials for HTTP Basic auth. Paging uses the report's page / limit parameters when the report is configured to page; a report that returns everything in one response works with pagination type none.
+
+It pre-fills:
+
+- **Base URL**: `https://services1.myworkday.com/ccx/service/customreport2/YOUR_TENANT/YOUR_IS_USER`
+- **Endpoint**: `/Get_Workers?format=json`
+- **Authentication**: basic, username `YOUR_IS_USER@YOUR_TENANT`
+- **Record path**: the whole payload
+- **Paging**: limit offset (`limit` / `page`, unit pages), page size 500
+- **Field map**: `native_id`, `account_name`, `email`, `display_name`, `department`, `manager`
 
 <AccordionGroup>
   <Accordion title="Note 1">

@@ -598,16 +598,17 @@ def render_connector_presets() -> str:
         "the vendor's example tenant, which you adjust to your own. Presets are admin-only",
         "(`GET /api/sources/presets` answers 403 to every other role).",
         "",
-        "| Code | Label | Source type | Vendor | What it configures |",
-        "|---|---|---|---|---|",
+        "| Code | Preset | Source type | Vendor |",
+        "|---|---|---|---|",
     ]
     for preset in presets:
-        what = "; ".join(f"{label}: {value}" for label, value in _preset_summary(preset))
-        what = _mdx_text(what).replace("|", "\\|")
         out.append(
             f"| `{preset['code']}` | {_mdx_text(preset['label'])} | `{preset['source_type']}` | "
-            f"{_mdx_text(str(preset.get('vendor') or '—'))} | {what} |"
+            f"{_mdx_text(str(preset.get('vendor') or '—'))} |"
         )
+    out.append("")
+    out.append("What each one pre-fills is listed under its heading below, straight from the")
+    out.append("preset's own configuration.")
     out.append("")
     for preset in presets:
         out.append(f"## {_mdx_text(preset['label'])}")
@@ -615,6 +616,11 @@ def render_connector_presets() -> str:
         if preset.get("description"):
             out.append(_mdx_text(str(preset["description"])))
             out.append("")
+        out.append("It pre-fills:")
+        out.append("")
+        for label, value in _preset_summary(preset):
+            out.append(f"- **{label}**: {_mdx_text(value)}")
+        out.append("")
         if preset.get("notes"):
             out.append("<AccordionGroup>")
             for index, note in enumerate(preset["notes"], start=1):
