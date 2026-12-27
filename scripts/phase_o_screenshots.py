@@ -18,11 +18,16 @@ per-shot MUST lists and geometry rather than only the absence of console errors:
     174-hr-preset-mapping       HR template applied: pre-filled mapping + authoritative identity
                                 profile preview (department / title / location / manager / status)
     175-scim-detail-overview     SCIM source detail: groups, membership, pages, the service card
+    175b-scim-correlation-uncorrelated  the same source's Correlation tab: the Uncorrelated
+                                accounts card and why they stay uncorrelated (no rules, not
+                                authoritative), the explanation whole
     176-scim-entitlements       SCIM Entitlements tab with the privileged badge on the one
                                 group an admin marked privileged
     177-google-detail-overview   Google source detail: groups, admin roles, super admins
     178-webapi-preset-picker    Web API tile: the preset picker with Workday RaaS and SAP
                                 SuccessFactors
+    178b/178c                   the preset chosen (step 1), then step 2 with the pre-filled
+                                endpoint, paging and field map
     179-scim-accounts-dark      SCIM Accounts tab in dark mode
 
 Prerequisites: a **fresh** stack with the ``mock-scim`` and ``mock-google`` overlays up and the
@@ -53,6 +58,7 @@ import http.cookiejar
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -339,14 +345,96 @@ def assert_no_cut_lines(page: Page) -> None:
     print("  asserted no line is cut by the top bar or the bottom edge")
 
 
+def reveal_inner_scroller_lines(page: Page) -> None:
+    """Every inner scroller (the sidebar nav, a card body, the uncorrelated table's own box)
+    ends on a gap between its items: a leaf one of its edges cuts in half is moved out of the
+    frame by scrolling that scroller — down past its bottom edge, up past its top edge — so the
+    item next to it stays whole and the edge falls in the item's padding or on a row boundary.
+    ``assert_no_cut_lines`` only looks at the page scroller, so these need a pass of their own."""
+    moved = page.evaluate(
+        """() => {
+          const LEAF = """
+        + LEAF_JS
+        + """;
+          const out = [];
+          const cutAt = (node, edge) => [...node.querySelectorAll('*')].filter((leaf) => {
+            if (!LEAF(leaf)) return false;
+            const r = leaf.getBoundingClientRect();
+            if (r.height <= 2) return false;
+            const box = node.getBoundingClientRect();
+            if (edge === 'top') return r.top < box.top - 1 && r.bottom > box.top + 1;
+            return r.top < box.bottom - 1 && r.bottom > box.bottom + 1;
+          });
+          for (const node of document.querySelectorAll('*')) {
+            if (node === document.querySelector('main')) continue;
+            if (node.scrollHeight <= node.clientHeight + 10
+                || !/(auto|scroll)/.test(getComputedStyle(node).overflowY)) continue;
+            for (let pass = 0; pass < 12; pass++) {
+              const box = node.getBoundingClientRect();
+              const topCut = cutAt(node, 'top');
+              const bottomCut = cutAt(node, 'bottom');
+              if (!topCut.length && !bottomCut.length) break;
+              if (topCut.length) {
+                // reveal the cut line whole: the scroller moves up until the lowest cut leaf
+                // starts at its top edge
+                const highest = Math.max(...topCut.map((l) => l.getBoundingClientRect().top));
+                node.scrollTop -= box.top - highest;
+                out.push('top ' + topCut.map((l) => l.textContent.trim().slice(0, 24)));
+              } else {
+                // the cut leaf's top is above the bottom edge: scroll down by exactly that
+                // distance so it begins at the edge (hidden) and the row above ends whole
+                const lowest = Math.min(...bottomCut.map((l) => l.getBoundingClientRect().top));
+                node.scrollTop += box.bottom - lowest;
+                out.push('bottom ' + bottomCut.map((l) => l.textContent.trim().slice(0, 24)));
+              }
+            }
+          }
+          return out;
+        }"""
+    )
+    if moved:
+        print(f"  revealed lines an inner scroller cut: {moved}")
+    page.wait_for_timeout(200)
+
+
+def assert_ends_in_whitespace(page: Page, path: str, box: dict) -> None:
+    """Nothing begins at the frame's bottom edge: over the ``main`` column every pixel column
+    of the last 8 rows keeps one colour, so no border, shadow or sliver of a next element starts
+    there (a card's own surface may run to the edge; a line across it may not). Checked on the
+    saved pixels, which is what a reader sees."""
+    from PIL import Image
+
+    image = Image.open(path).convert("RGB")
+    left, right = int(box["left"]), int(box["right"])
+    bottom = int(box["bottom"])
+    strip = image.crop((left, bottom - 8, right, bottom))
+    pixels = strip.load()
+    starts = [x for x in range(strip.width) if len({pixels[x, y] for y in range(strip.height)}) > 1]
+    assert not starts, (
+        f"{len(starts)} pixel column(s) change colour within the frame's last 8 rows"
+        f" (first at x={starts[0] if starts else None}): a border, shadow or sliver starts there"
+    )
+    print("  asserted nothing starts at the bottom edge (last 8 rows flat per column)")
+
+
 def shot(page: Page, name: str, must: list[str]) -> None:
     """Save one screenshot after asserting every MUST string is rendered and no line is cut
     by the top bar or the bottom edge."""
     for text in must:
         page.wait_for_selector(f"text={text}", timeout=20_000)
     page.wait_for_timeout(700)
+    reveal_inner_scroller_lines(page)
     assert_no_cut_lines(page)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    box = page.evaluate(
+        """() => {
+          const r = document.querySelector('main').getBoundingClientRect();
+          const c = Math.ceil, f = Math.floor;
+          return {left: c(r.left), right: f(r.right), bottom: f(r.bottom)};
+        }"""
+    )
+    path = str(OUT / f"{name}.png")
+    page.screenshot(path=path, full_page=False)
+    assert_ends_in_whitespace(page, path, box)
     print(f"  saved {name}.png  (must: {', '.join(must)})")
 
 
@@ -509,7 +597,8 @@ def fit_viewport(page: Page, selector: str, edge: str = "bottom") -> None:
         }""",
         edge,
     )
-    floor = 600 if edge == "top" else VIEWPORT["height"]  # a frame may end just above its target
+    # a frame may end just above its target (175b is the tab bar and one card: ~420 px)
+    floor = 400 if edge == "top" else VIEWPORT["height"]
     height = max(floor, min(MAX_VIEWPORT_HEIGHT, int(need)))
     page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
     page.wait_for_timeout(250)
@@ -520,6 +609,26 @@ def restore_viewport(page: Page) -> None:
     if page.viewport_size != VIEWPORT:
         page.set_viewport_size(VIEWPORT)
         page.wait_for_timeout(250)
+
+
+def frame_above(page: Page, selector: str, top_selector: str) -> None:
+    """End the frame where ``selector`` begins and start it at ``top_selector``. The size is
+    fitted, the page scrolled, and then the frame is re-sized from the *final* scroll position:
+    ``scroll_into_view`` reveals a line under the top bar by scrolling up after the fit, so a
+    single pass left the heading dangling a few pixels above the edge."""
+    fit_viewport(page, selector, edge="top")
+    scroll_into_view(page, top_selector)
+    for _ in range(2):
+        top = page.locator(selector).first.evaluate("(el) => el.getBoundingClientRect().top")
+        edge = page.evaluate("() => document.querySelector('main').getBoundingClientRect().bottom")
+        if top >= edge:
+            break
+        height = max(400, int(page.viewport_size["height"] - math.ceil(edge - top)))
+        page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
+        page.wait_for_timeout(250)
+        print(f"  viewport 1440x{height}: the frame ends where {selector} begins")
+    assert top >= edge, f"{selector} starts at {top:.0f}, above the frame's bottom edge {edge:.0f}"
+    print(f"  framed above {selector}: it starts at {top:.0f}, the frame ends at {edge:.0f}")
 
 
 _SCROLL_JS = (
@@ -648,7 +757,9 @@ def frame_rows(page: Page, top_selector: str, row_selector: str) -> None:
     if (
         plan["scrollTop"] < 0
     ):  # the page top is the frame top: end the frame at the last fitting row
-        height = max(600, min(MAX_VIEWPORT_HEIGHT, int(math.ceil(plan["last"] + 64))))
+        # floor, not ceil: a half-pixel of the next row inside the frame paints as a sliver of
+        # its cells under the edge (the row's own 1 px bottom border is all that is lost).
+        height = max(600, min(MAX_VIEWPORT_HEIGHT, int(math.floor(plan["last"] + 64))))
         page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
         page.wait_for_timeout(250)
         plan["scrollTop"] = 0
@@ -666,6 +777,18 @@ def frame_rows(page: Page, top_selector: str, row_selector: str) -> None:
         plan["scrollTop"],
     )
     page.wait_for_timeout(350)
+    # No row may begin above the bottom edge: that is the sliver the frame was sized to avoid.
+    first_cut = page.locator(row_selector).evaluate_all(
+        """(rows) => {
+          const edge = document.querySelector('main').getBoundingClientRect().bottom;
+          const cut = rows.filter((row) => {
+            const r = row.getBoundingClientRect();
+            return r.top < edge - 0.5 && r.bottom > edge + 0.5;
+          });
+          return cut.length ? cut[0].getBoundingClientRect().top - edge : null;
+        }"""
+    )
+    assert first_cut is None, f"a row is cut by the bottom edge (starts {first_cut:.1f}px above it)"
 
 
 def assert_dark(page: Page) -> None:
@@ -771,16 +894,15 @@ def main() -> None:
         page.wait_for_timeout(500)
         # The whole review step from the page header: the review summary (with the membership
         # mode), the test result and the connection steps share one frame. The frame ends where
-        # the preview's hint paragraph begins (the preview table has its own frame, 172), so the
-        # page that continues below is cut in a gap, never through a line.
+        # the preview's *heading* begins (the preview table has its own frame, 172), so the
+        # heading does not dangle at the bottom edge and the page below is cut in a gap.
         must_171b = [
             "Connected: 64 user(s), 8 group(s)",
             "users:",
             "groups:",
             "user groups attribute",
         ]
-        fit_viewport(page, "text=These are the mapped rows", edge="top")
-        scroll_into_view(page, "text=Connect a system")
+        frame_above(page, "text=Preview rows from page 1", "text=Connect a system")
         assert_inside(page, "text=Connect a system", "page header")
         assert_inside(page, '[data-testid="review-scim"]', "review summary")
         assert_inside(page, '[data-testid="connection-steps"]', "connection steps")
@@ -793,7 +915,10 @@ def main() -> None:
         assert rows.count() >= 5, f"only {rows.count()} preview rows"
         first = rows.nth(0).inner_text()
         assert "user-001" in first and "Engineering" in first, first
-        scroll_into_view(page, '[data-testid="scim-preview"]')
+        # The heading above the card is the frame's top target: its margin is the clear space
+        # under the top bar, so the card's border and padding do not sit flush under the header.
+        scroll_into_view(page, "text=Preview rows from page 1")
+        assert_inside(page, "text=Preview rows from page 1", "preview heading")
         assert_inside(page, '[data-testid="scim-preview"]', "SCIM preview table")
         assert_table_fits(page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper")
         for header in ("Native ID", "Account", "Email", "Department", "Active", "Entitlements"):
@@ -944,6 +1069,32 @@ def main() -> None:
         shot(page, "175-scim-detail-overview", must_175)
         restore_viewport(page)
 
+        # ---- 175b. the Correlation tab and its explanation -------------------------------
+        # The seeded SCIM source is not authoritative and has no rules, so every account is
+        # uncorrelated and the card explains exactly that; the tab label carries the count.
+        page.get_by_role("tab", name=re.compile(r"^Correlation")).click()
+        page.wait_for_selector('[data-testid="uncorrelated-explanation"]')
+        page.wait_for_timeout(500)
+        explanation = page.locator('[data-testid="uncorrelated-explanation"]').inner_text()
+        assert "not authoritative" in explanation and "no correlation rules" in explanation, (
+            explanation
+        )
+        must_175b = ["Uncorrelated accounts", "This source is not authoritative", "It has no"]
+        # The frame ends where the uncorrelated table begins: the explanation is the subject,
+        # and the table's own scroll box (max-h-96) would otherwise cut a row at the edge.
+        frame_above(
+            page,
+            '[data-testid="uncorrelated-explanation"] ~ *',
+            "[role=tablist]",
+        )
+        assert_inside(page, "[role=tablist]", "source tabs")
+        assert_inside(page, '[data-testid="uncorrelated-explanation"]', "explanation")
+        assert_must_in_view(page, must_175b)
+        shot(page, "175b-scim-correlation-uncorrelated", must_175b)
+        restore_viewport(page)
+        page.get_by_role("tab", name="Overview").click()
+        page.wait_for_selector('[data-testid="card-scim"]')
+
         page.get_by_role("tab", name="Entitlements").click()
         page.wait_for_selector("text=Privileged")
         page.wait_for_timeout(500)
@@ -1048,6 +1199,63 @@ def main() -> None:
         assert "SAP SuccessFactors (OData v2)" in option_labels, option_labels
         print("  asserted preset options:", option_labels)
 
+        # ---- 178c/178d. steps 2 and 3 with the preset applied -----------------------------
+        # The preset's values are input values and select labels, not text nodes, so they are
+        # asserted from the DOM (``text=`` does not see an input's value); the MUST lists stay
+        # with the visible labels and hints.
+        page.get_by_role("button", name="Continue").click()
+        page.wait_for_selector("text=Step 2 of 5")
+        page.wait_for_timeout(500)
+
+        def input_value(label: str) -> str:
+            return field_input(page, label).input_value()
+
+        assert input_value("Base URL") == "https://apiXX.successfactors.com/odata/v2", input_value(
+            "Base URL"
+        )
+        assert input_value("Accounts endpoint") == "/User", input_value("Accounts endpoint")
+        selects = page.locator("main select")  # auth type, HTTP method, paging strategy
+        assert selects.nth(0).input_value() == "basic", selects.nth(0).input_value()
+        assert selects.nth(1).input_value() == "GET", selects.nth(1).input_value()
+        paging = selects.nth(2)
+        assert paging.input_value() == "odata_next_link", paging.input_value()
+        assert paging.evaluate("el => el.selectedOptions[0].textContent") == "OData next link"
+        assert input_value("Page size") == "200", input_value("Page size")
+        print(
+            "  asserted the preset's step-2 values: base URL, /User, basic auth,"
+            " OData next link, 200 per page"
+        )
+        must_178c = ["Base URL", "Authentication", "Pagination", "d.__next", "Page size"]
+        fit_viewport(page, "button:has-text('Continue')")
+        scroll_into_view(page, "text=Step 2 of 5")
+        assert_must_in_view(page, must_178c)
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        shot(page, "178c-webapi-preset-applied", must_178c)
+        restore_viewport(page)
+        # Step 2 needs a secret before Continue unlocks (the preset never fills one in).
+        page.locator("input[type=password]").fill("dummy-secret")
+        page.get_by_role("button", name="Continue").click()
+        page.wait_for_selector("text=Step 3 of 5")
+        page.wait_for_timeout(500)
+        assert field_input(page, "Record path").input_value() == "d.results", field_input(
+            page, "Record path"
+        ).input_value()
+        assert field_input(page, "Native ID").input_value() == "userId", field_input(
+            page, "Native ID"
+        ).input_value()
+        assert field_input(page, "Account name").input_value() == "username"
+        assert field_input(page, "Email").input_value() == "email"
+        assert field_input(page, "Manager").input_value() == "manager/hr/managerId"
+        print("  asserted the preset's field map: d.results, userId, username, email, manager")
+        # The whole step (13 field rows + entitlements) is taller than the 1400 px cap, so
+        # the frame ends where the Title / Location row begins: the grid gap above it is the
+        # whitespace at the bottom edge, and the first four rows of the map are shown whole.
+        must_178d = ["Record path", "Field map", "Native ID", "Manager", "Department"]
+        frame_above(page, 'label:has-text("Title")', "text=Step 3 of 5")
+        assert_must_in_view(page, must_178d)
+        assert_inside(page, 'label:has-text("Department")', "Department field")
+        shot(page, "178d-webapi-preset-field-map", must_178d)
+        restore_viewport(page)
         browser.close()
 
     if console_errors:
