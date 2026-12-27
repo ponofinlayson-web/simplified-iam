@@ -103,3 +103,31 @@ def test_rbac_labels_are_from_the_vocabulary(gen) -> None:
     allowed = set(gen.ROLE_LABELS.values())
     for row in gen.collect_rbac():
         assert row[4] in allowed, row
+
+
+def test_connector_presets_page_lists_every_shipped_preset(gen) -> None:
+    """Every preset the API serves appears on the generated page — the HR template (built in
+    code) and every JSON file under backend/app/data/connector_presets/."""
+    from app.services.connector_presets import PRESET_DIR, all_presets
+
+    page = gen.render_connector_presets()
+    presets = all_presets()
+    assert presets, "the loader returned no presets"
+    esc = gen._mdx_text
+    for preset in presets:
+        assert f"| `{preset['code']}` | {esc(preset['label'])} |" in page, preset["code"]
+        for note in preset.get("notes", []):
+            # MDX would read '<userId>' as a tag: the page carries the escaped form.
+            assert esc(note) in page, (preset["code"], note)
+    files = sorted(PRESET_DIR.glob("*.json"))
+    assert files, "no shipped preset files"
+    shipped_codes = {p.stem for p in files}
+    assert shipped_codes <= {preset["code"] for preset in presets}, shipped_codes
+    assert "<AccordionGroup>" in page and "Do not edit this page." in page
+
+
+def test_connector_presets_page_is_registered(gen) -> None:
+    assert "reference/connector-presets.mdx" in gen.GENERATED
+    assert "reference/connector-presets" in gen.ROOT.joinpath(
+        "docs", "site", "docs.json"
+    ).read_text(encoding="utf-8")
