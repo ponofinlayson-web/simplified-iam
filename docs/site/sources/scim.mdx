@@ -1,0 +1,135 @@
+---
+title: SCIM 2.0 source
+description: Connect any SCIM 2.0 (RFC 7644) identity provider — bearer, Basic or OAuth2 client credentials, Users and Groups paging, the enterprise extension, membership mode and a read-only preview before you save.
+icon: key-round
+---
+
+A **SCIM 2.0** source reads users and groups from the standard provisioning API that most identity
+providers publish (Okta, Entra ID, PingFederate, OneLogin, a custom SCIM server). The connector is
+**read-only**: it never writes back, so it can be pointed at a production IdP without side effects.
+The wizard builds the configuration; the backend dials the IdP, never the browser.
+
+## What the connector reads
+
+| Endpoint | What it reads | Becomes |
+|---|---|---|
+| `GET <base>/Users` | `userName`, `name`, `emails` (work first), `active`, `groups[]`, the enterprise extension (`department`, `manager`, `employeeNumber`, `title`) | an account per user, with these attributes persisted |
+| `GET <base>/Groups` | `displayName`, `members[]` | one entitlement per group: `scim:group:<displayName>` |
+
+- **Inactive users.** `active=false` users are kept and flagged inactive (the default). Turn
+  **Include inactive users** off to skip them entirely.
+- **Group membership** comes from each user's `groups[]` (the default, *User's groups attribute*)
+  or from each group's `members[]` (*Group's members* — use it when your IdP leaves `groups[]`
+  empty).
+- **Privilege.** SCIM groups are **never** marked privileged automatically — the connector cannot
+  know which groups grant administrative rights. Mark those with an explicit `is_privileged`
+  override or a [role-catalog link](/role-catalog/custom-roles).
+- **Paging.** `startIndex`/`count`, with the page size you set (default 100); a server may cap
+  the count, which is fine. The **Pages** stat on the Overview tab counts the pages fetched from
+  the connector — Users pages plus Groups pages — not table pages.
+
+## Obtaining the credential
+
+In the IdP's admin console create an **enterprise application** (or *app integration*, *SAML/SCIM
+app*) for the directory you want to read, enable **SCIM provisioning** on its provisioning tab,
+and let the IdP generate the **bearer token** / **secret token** shown on that page — copy it
+once, it is not shown again. Note the **SCIM base URL** (tenant URL / *SCIM 2.0 API endpoint*)
+from the same page: it is the service root, and Simplified-IAM appends `/Users` and `/Groups`, so
+if your IdP shows the full `/Users` URL, strip that suffix. If your IdP does not issue long-lived
+SCIM tokens, choose **OAuth2 client credentials** instead and create an API client with the SCIM
+read scope; or **Basic** for the few IdPs that still support it. The account the token belongs to
+needs **read** access to users and groups only.
+
+<Frame caption="The SCIM 2.0 connection step: base URL, bearer token and page size, the group membership mode, the user filter and entitlement prefix, the inactive-user option and the read-only note (RFC 7644)">
+  <img src="/images/171-scim-connection.png" alt="SCIM 2.0 connection step with base URL, bearer token, membership mode, filter, prefix and the read-only note" />
+</Frame>
+
+## In the wizard
+
+| Field | Value |
+| --- | --- |
+| SCIM base URL | the service root, e.g. `https://idp.example.com/scim/v2` (plain `http` is refused unless private targets are allowed) |
+| Authentication | Bearer token (most IdPs), Basic, or OAuth2 client credentials; the token is write-only |
+| Page size | `startIndex`/`count` page size (default 100; a server may cap it, which is fine) |
+| User filter | optional server-side filter, e.g. `userType eq "Employee"` |
+| Group membership | **User's groups attribute** (default) or **Group's members** |
+| Entitlement prefix | `scim:group:` by default; change it only when two SCIM sources would otherwise produce the same names |
+| Include inactive users | on (default): `active=false` users are kept and flagged inactive; off: they are excluded |
+
+<Steps>
+  <Step title="Type">Choose **SCIM 2.0** among the type tiles.</Step>
+  <Step title="Connection">Service root, authentication, page size, membership mode, filter, prefix, inactive users.</Step>
+  <Step title="Schema & mapping">The attribute mapping is fixed for SCIM; the enterprise extension lands on the account.</Step>
+  <Step title="Correlation">Ordered rules that link an account to an identity; first match wins.</Step>
+  <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
+</Steps>
+
+<Frame caption="The SCIM test connection result — 'Connected: 64 user(s), 8 group(s)' — with the user and group steps and the user groups attribute it found">
+  <img src="/images/171b-scim-connection-test.png" alt="SCIM connection test result with the review summary, the Connected line and the connection steps" />
+</Frame>
+
+**Test configuration** fetches one user page and the groups and shows the counts; the preview
+rows on the same step show the **mapped** account — native id, account, email, department, active
+flag and the entitlements (empty in a test: groups are read in the Groups step). A short page or
+an empty directory is not an error.
+
+<Frame caption="Preview rows from page 1 of the SCIM Users endpoint in the six mapped columns — native id, account, email, department, active flag and entitlements (empty in a test: groups are read in the Groups step)">
+  <img src="/images/172-scim-preview-rows.png" alt="SCIM preview table with six columns and ten rows from page 1" />
+</Frame>
+
+## After the sync
+
+The Overview tab shows the Groups and Membership stats, the pages fetched, and the service card
+(base URL, authentication, membership mode, entitlement prefix, inactive-user setting, user
+filter). The **Accounts** tab lists every user with its attributes and `scim:group:` entitlements;
+the **Entitlements** tab lists the groups. Uncorrelated accounts are explained on the
+**Correlation** tab — see [Correlation](/identities/correlation).
+
+<Frame caption="A SCIM 2.0 source's Overview tab: the service card (bearer auth), the membership mode, the scim:group: entitlement prefix and 'Included, flagged inactive'">
+  <img src="/images/175-scim-detail-overview.png" alt="SCIM source overview with the groups stat, membership mode, pages, and the service card" />
+</Frame>
+
+## Pitfalls
+
+<Note title="The Entitlements column of the preview is empty">
+  **Test configuration** reads one Users page and counts the groups separately; the preview's
+  *Entitlements* column is filled by a sync, not by the test. The groups count on the same step
+  is your proof that the Groups endpoint answered.
+</Note>
+
+<Warning title="No rule, no identity">
+  A SCIM source is not authoritative by default: it links accounts to identities that already
+  exist and never creates one. Give it correlation rules that match the identities your
+  authoritative source created (usually `email` → `email`), or the accounts stay uncorrelated.
+</Warning>
+
+## Try it with the mock SCIM server
+
+`deploy/mock-scim` is a FastAPI SCIM server with 64 users in 8 groups (4 inactive, 2 without a
+work email, the enterprise extension) on the compose network only — it publishes **no host
+port**.
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-scim.yml up -d --build
+python3 scripts/live_scim_smoke.py   # run inside the app container, as its docstring says
+```
+
+| Field | Value |
+|---|---|
+| SCIM base URL | `http://mock-scim:8080` |
+| Authentication | Bearer token `mock-scim-token` |
+| Group membership | User's groups attribute |
+| Page size | 100 (the mock caps the page, which is fine) |
+
+The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the mock is a private compose-network
+address. Remove that file from the command and the guard refuses it — the production behaviour
+you want.
+
+<CardGroup cols={2}>
+  <Card title="Google Workspace source" icon="cloud" href="/sources/google-workspace">
+    Directory API through a service account: users, groups, admin roles.
+  </Card>
+  <Card title="Test and sync" icon="refresh-cw" href="/sources/test-and-sync">
+    What the first sync does, the schedule, run stats and the deletion guard.
+  </Card>
+</CardGroup>

@@ -120,6 +120,9 @@
               "sources/ldap",
               "sources/entra-id",
               "sources/web-api",
+              "sources/scim",
+              "sources/google-workspace",
+              "sources/hr-feeds",
               "sources/test-and-sync",
               "sources/troubleshooting"
             ]
@@ -190,6 +193,7 @@
               "reference/rest-api",
               "reference/env-vars",
               "reference/rbac",
+              "reference/connector-presets",
               "reference/screenshots",
               "reference/changelog"
             ]

@@ -1,0 +1,134 @@
+---
+title: Google Workspace source
+description: Connect a Google Workspace domain through the Admin SDK Directory API — a service account with domain-wide delegation, the impersonated admin, users, groups and admin roles as entitlements, read-only.
+icon: cloud
+---
+
+A **Google Workspace** source reads users, groups and — optionally — admin roles from the
+**Admin SDK Directory API** through a **service account** with **domain-wide delegation**: the
+account belongs to a Google Cloud project, not to a person, and it impersonates an admin so every
+read is attributable to that admin in Google's audit log. The connector is **read-only**.
+
+## What the connector reads
+
+| Call | What it reads | Becomes |
+|---|---|---|
+| `users.list` | `primaryEmail`, `name`, `aliases`, `suspended`, `archived`, `orgUnitPath`, `lastLoginTime`, `isAdmin`, `isDelegatedAdmin`, department, title, location, manager, and every `customSchemas.<Schema>.<field>` flattened | an account per user, with these attributes persisted for an identity profile |
+| `groups.list` + `members.list` | the group's email and its members | `google:group:<email>` entitlements and memberships |
+| `roles.list` + `roleAssignments.list` (only with **Sync admin roles**) | the admin roles and who holds them | `google:role:<name>` entitlements |
+
+- **Suspended and archived users.** Suspended users are kept and flagged inactive by default
+  (**Include suspended users**); archived users are skipped by default (**Include archived users**).
+- **Privilege.** A user is **privileged** when `isAdmin` or `isDelegatedAdmin` is true or an
+  assigned admin role is privileged (the super-admin role is built in). A sync never lowers a
+  privileged flag — only an explicit override can.
+- **Paging.** `maxResults` with the page size you set (default 500), following `nextPageToken`.
+  The **Pages** stat on the Overview tab counts the pages fetched from the Directory API, not
+  table pages.
+
+## Set up in Google Cloud
+
+The console's navigation changes often; the steps do not.
+
+1. In a Google Cloud project create a **service account** (IAM & Admin → Service Accounts).
+2. Create a JSON **key** for it (Keys → Add key → Create new key → JSON) and keep the file.
+3. In the Admin console (**Security → API controls → Domain-wide Delegation**) authorise the
+   service account's **client ID** (the `client_id` in the key file) for these OAuth scopes:
+   `https://www.googleapis.com/auth/admin.directory.user.readonly`,
+   `https://www.googleapis.com/auth/admin.directory.group.readonly` and, if you sync admin roles,
+   `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly`.
+4. Decide the **subject**: the super-admin address the key impersonates (for example
+   `admin@example.com`). The key itself must carry no admin rights — the impersonated subject does.
+
+The connector signs an RS256 assertion with the key (`iss` = the service account's email,
+`sub` = the subject, `scope` = the three read-only directory scopes) and exchanges it for an
+access token at Google's token endpoint; the token is refreshed before it expires.
+
+<Frame caption="The Google Workspace connection form: the service account key file (JSON) loaded and masked, the subject email, Sync admin roles and the Setup in Google Cloud steps">
+  <img src="/images/173-google-connection.png" alt="Google Workspace connection form with the key file loaded, subject email, domain, sync admin roles and the setup steps" />
+</Frame>
+
+## In the wizard
+
+| Field | Value |
+| --- | --- |
+| Service account key file (JSON) | the **whole** key file including `private_key`. Write-only: once loaded it is shown as `•••• · N characters loaded` and never returned again |
+| Subject email | the admin the key impersonates (required) |
+| Domain | for example `example.com` — limits users and groups to one domain; leave empty for `my_customer`, all domains |
+| Include suspended users | on (default): suspended users are kept and flagged inactive |
+| Include archived users | off by default |
+| Sync admin roles | on: reads `roles` + `roleAssignments`, so roles become entitlements and privileged admins are classified |
+| Page size | Directory API `maxResults` (default 500) |
+
+<Steps>
+  <Step title="Type">Choose **Google Workspace** among the type tiles.</Step>
+  <Step title="Connection">Key file, subject email, domain, suspended and archived users, admin roles, page size.</Step>
+  <Step title="Schema & mapping">The attribute mapping is fixed for Google; the flattened attributes land on the account.</Step>
+  <Step title="Correlation">Ordered rules that link an account to an identity; first match wins.</Step>
+  <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
+</Steps>
+
+<Frame caption="The Google Workspace connection review: the key file marked write-only and the scope users + groups + admin roles for the subject">
+  <img src="/images/173b-google-connection-review.png" alt="Google Workspace review step with the subject, domain, sync scope, suspended and archived settings and the write-only key" />
+</Frame>
+
+**Test configuration** verifies the real chain: it builds the assertion, exchanges it for a token,
+then lists one page of users, the groups and the roles — a wrong key, a wrong subject or missing
+delegation fails here, before anything is saved. The token endpoint and Directory base URL
+default to Google's and the form exposes no override (use them only through the API for a
+recording proxy).
+
+## After the sync
+
+The Overview tab shows the Groups and Admin roles stats and the service card (subject, domain,
+what is synced, the write-only key). The **Entitlements** tab lists `google:group:` and
+`google:role:` entries with the Privileged flag on the super-admin role.
+
+<Frame caption="A Google Workspace source's Overview tab: Admin roles (Super admins), 3 role(s) after the last sync and the write-only key file">
+  <img src="/images/177-google-detail-overview.png" alt="Google Workspace source overview with the groups and admin roles stats and the service card" />
+</Frame>
+
+## Pitfalls
+
+<Warning title="The key is the whole JSON file">
+  Paste the entire key file — the connector needs `client_email` **and** `private_key`. A key
+  without the delegation for its client ID fails at **Test configuration** with Google's
+  `notAuthorizedToAccessResource` / "Client is unauthorized to retrieve access tokens" error.
+</Warning>
+
+<Note title="Validated against recorded shapes">
+  No live tenant was used to build this connector: its shapes were validated against recorded
+  fixtures and a compose-network mock. Check the preview rows and the first sync's counts
+  against your domain before you trust a sync.
+</Note>
+
+## Try it with the mock Google directory
+
+`deploy/mock-google` is a FastAPI stand-in for the token endpoint and the Directory API (users,
+groups, members, roles and role assignments) on the compose network only — it publishes **no
+host port**.
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-google.yml up -d --build
+python3 scripts/live_google_smoke.py   # run inside the app container, as its docstring says
+```
+
+| Field | Value |
+|---|---|
+| Key file | the mock's demo key: `curl http://mock-google:8080/admin/service-account` (JSON, `type: service_account`) |
+| Subject email | `admin@corp.example.com` |
+| Domain | `corp.example.com` |
+| Sync admin roles | on |
+
+The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the mock is a private compose-network
+address. Remove that file from the command and the guard refuses it — the production behaviour
+you want.
+
+<CardGroup cols={2}>
+  <Card title="SCIM 2.0 source" icon="key-round" href="/sources/scim">
+    Any RFC 7644 IdP: users, groups, the enterprise extension.
+  </Card>
+  <Card title="Test and sync" icon="refresh-cw" href="/sources/test-and-sync">
+    What the first sync does, the schedule, run stats and the deletion guard.
+  </Card>
+</CardGroup>

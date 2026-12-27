@@ -1,0 +1,124 @@
+---
+title: HR feeds and presets
+description: Make the HR system the authoritative source — the standard HR feed template with its identity profile, leavers through employment_status, and the Workday RaaS and SAP SuccessFactors presets.
+icon: users
+---
+
+The HR system is usually the **authoritative** source for who exists and who has left. The
+quick-start builds that source for you from a **standard template**: a delimited file with one
+row per employee, an authoritative identity profile, and correlation on the work email. For the
+two big HR suites there are **presets** — pre-filled **Web API** configurations for Workday RaaS
+and SAP SuccessFactors that you complete with your tenant and credentials. Nothing here writes
+to the HR system: every connector is read-only.
+
+## The standard HR feed template
+
+The template expects these columns, in any order, with a header row:
+
+```
+employee_id,work_email,first_name,last_name,manager_email,department,job_title,location,country,employment_status,hire_date,termination_date
+```
+
+`docs/samples/hr-feed.csv` is a filled example (12 employees: nine active, one on leave, two
+terminated). What the template sets up:
+
+| Piece | Value |
+| --- | --- |
+| File | CSV, header row, UTF-8, `#` comment lines skipped |
+| Mapping | native id `employee_id`, account and email `work_email`, first / last name, manager `manager_email`, department, title `job_title`, location |
+| Active when | `employment_status` is `active`, `sabbatical`, `secondment`, `probation`, `leave`, `on_leave` or `parental_leave` (case-insensitive) |
+| Correlation | `email` → identity `email`, then `native_id` → identity `username` (first match wins) |
+| Authoritative | yes — the source is created authoritative |
+| Identity profile | `username` and `email` ← `work_email` (lower-cased), first / last name, `department`, `title` ← `job_title`, `location`, `manager` ← `manager_email`, `lifecycle_state` ← `employment_status` |
+
+Because the profile is authoritative, department, title, location and manager on an identity come
+from HR and win over other sources — see [Manager and precedence](/identities#manager-and-precedence).
+
+<Steps>
+  <Step title="Type">Choose **Delimited file**; the quick-start **HR feed (standard template)** appears beneath the tiles. **Apply** it.</Step>
+  <Step title="Connection">Upload the CSV (or point at a server-side file); the delimiter and header are pre-filled.</Step>
+  <Step title="Schema & mapping">Review the **authoritative identity profile preview** and the pre-filled mapping.</Step>
+  <Step title="Correlation">Two rules, pre-filled: work email, then employee id.</Step>
+  <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
+</Steps>
+
+<Frame caption="Step 1 with the HR template applied: the six type tiles and the pre-filled quick-start">
+  <img src="/images/170-wizard-type-tiles.png" alt="Wizard step 1 with the delimited-file tile selected and the HR quick-start applied beneath the tiles" />
+</Frame>
+
+<Frame caption="The template's mapping step: the authoritative identity profile preview (Department, Title, Location, Manager, Status ← employment_status) above the pre-filled mapping">
+  <img src="/images/174-hr-preset-mapping.png" alt="HR template mapping step with the authoritative identity profile preview and the pre-filled column mapping" />
+</Frame>
+
+### Leavers
+
+`employment_status` drives the identity's lifecycle on every sync and on a precedence recompute:
+
+| `employment_status` | Identity |
+| --- | --- |
+| `active`, `sabbatical`, `secondment`, `probation` | active |
+| `leave`, `on_leave`, `parental leave`, … (anything containing *leave*) | active (`leave`) |
+| `terminated`, `fired`, `dismissed` | **inactive**, lifecycle `terminated` |
+| anything else (`retired`, `inactive`, …) | **inactive** |
+| empty | untouched — a feed without the column cannot deactivate everybody |
+
+A leaver keeps their accounts and history (campaigns, overrides and remediation tasks still see
+them) but is inactive for new access, and their accounts on this source are **disabled, never
+deleted**. Disabling the account in the source system itself is the HR system's job;
+Simplified-IAM only reflects it.
+
+<Warning title="A feed without the column cannot deactivate anybody">
+  If your export has no `employment_status` column, map another column to it or add the
+  column — otherwise leavers stay active. Never map a column whose empty value means
+  *terminated*.
+</Warning>
+
+## Workday RaaS and SAP SuccessFactors presets
+
+A **preset** pre-fills a **Web API** source: the endpoint, the field map and the paging. It
+never fills credentials — you enter the username / password or OAuth2 client yourself — and
+the base URL is the vendor's example tenant, which you replace with your own. Presets are
+admin-only.
+
+| Preset | Rows | Next page | Auth | Paging |
+| --- | --- | --- | --- | --- |
+| **Workday RaaS (Custom Report)** | a JSON array at the top level (`Report_Entry` rows) | the report pages when configured to | Basic — the integration system user | limit + 1-based `page`, 500 per page |
+| **SAP SuccessFactors (OData v2)** | `d.results` | `d.__next` | Basic (`<companyId>@<userId>`) or OAuth2 SAML assertion | `odata_next_link`, 200 per page |
+
+<Frame caption="The Web API tile with the preset picker: Workday RaaS (Custom Report) and SAP SuccessFactors (OData v2)">
+  <img src="/images/178-webapi-preset-picker.png" alt="Web API wizard step with the preset picker listing Workday RaaS and SAP SuccessFactors" />
+</Frame>
+
+<Frame caption="SAP SuccessFactors (OData v2) applied: the apiXX.successfactors.com base URL, the d.results record path, the d.__next paging and the pre-filled field map">
+  <img src="/images/178b-webapi-preset-successfactors.png" alt="Web API wizard with the SAP SuccessFactors preset applied" />
+</Frame>
+
+The complete, generated list — every preset with what it configures and the vendor notes — is on
+the [Connector presets](/reference/connector-presets) page.
+
+<Note title="Validated against recorded shapes, not a live tenant">
+  Both presets were built from recorded response fixtures. A real tenant's report or entity may
+  expose different field names: check the **Test configuration** preview rows before you trust
+  a sync, and adjust the field map.
+</Note>
+
+## Try it with the sample feed
+
+The smoke runs the whole quick-start against a running instance — the template, the source,
+the identity profile, the upload, the sync, the leavers — and cleans up after itself:
+
+```bash
+python3 scripts/live_hr_feed_smoke.py   # run inside the app container, as its docstring says
+```
+
+Upload `docs/samples/hr-feed.csv` through the wizard for the same result by hand: 12 accounts,
+12 identities with department / title / location / manager, the two `terminated` rows inactive.
+
+<CardGroup cols={2}>
+  <Card title="Identity profiles" icon="fingerprint" href="/identities/profiles">
+    How an authoritative profile creates identities and wins on attributes.
+  </Card>
+  <Card title="Web API source" icon="globe" href="/sources/web-api">
+    The connector both HR presets pre-fill: auth, record path, paging.
+  </Card>
+</CardGroup>

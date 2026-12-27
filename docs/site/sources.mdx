@@ -1,11 +1,13 @@
 ---
 title: Sources and connectors
-description: Connect a delimited file, an LDAP directory, Microsoft Entra ID or a JSON Web API — the five-step wizard, test-before-save, sync runs and the deletion guard.
+description: Connect a delimited file, an LDAP directory, Microsoft Entra ID, a JSON Web API, any SCIM 2.0 identity provider or Google Workspace — the five-step wizard, test-before-save, sync runs and the deletion guard.
 icon: database
 ---
 
-A **source** is a system Simplified-IAM reads accounts and groups from. Four connector types
-share one five-step wizard that ends with **Test configuration** before anything is saved.
+A **source** is a system Simplified-IAM reads accounts and groups from. Six connector types
+share one five-step wizard that ends with **Test configuration** before anything is saved; the
+HR feed template and the Workday / SuccessFactors presets are pre-filled configurations on two
+of those types.
 
 <Columns cols={2}>
   <Card title="Delimited file" icon="file-spreadsheet" href="/sources/delimited-file">
@@ -19,6 +21,19 @@ share one five-step wizard that ends with **Test configuration** before anything
   </Card>
   <Card title="Web API" icon="globe" href="/sources/web-api">
     Any JSON API: five auth types, record path, field map, four pagination styles.
+  </Card>
+  <Card title="SCIM 2.0" icon="key-round" href="/sources/scim">
+    Any RFC 7644 identity provider: users, groups, the enterprise extension; read-only.
+  </Card>
+  <Card title="Google Workspace" icon="cloud" href="/sources/google-workspace">
+    Directory API through a service account: users, groups, admin roles; read-only.
+  </Card>
+  <Card title="HR feeds and presets" icon="users" href="/sources/hr-feeds">
+    The standard HR template (authoritative, with an identity profile) and the Workday RaaS /
+    SAP SuccessFactors presets.
+  </Card>
+  <Card title="Connector presets" icon="sparkles" href="/reference/connector-presets">
+    Every shipped preset and what it pre-fills — generated from the code.
   </Card>
 </Columns>
 
@@ -37,7 +52,7 @@ Every connector walks the same five steps. **Continue** only unlocks once the st
 a half-configured source cannot be saved.
 
 <Steps>
-  <Step title="Type">Delimited file, LDAP / Active Directory, Microsoft Entra ID or Web API.</Step>
+  <Step title="Type">Delimited file, LDAP / Active Directory, Microsoft Entra ID, Web API, SCIM 2.0 or Google Workspace.</Step>
   <Step title="Connection">URL, credentials, encryption, timeouts — or the file itself.</Step>
   <Step title="Schema & mapping">Which field is the native id, the login, the email; which carry entitlements.</Step>
   <Step title="Correlation">Ordered rules that link an account to an identity; first match wins.</Step>
@@ -45,7 +60,11 @@ a half-configured source cannot be saved.
 </Steps>
 
 <Frame caption="Step 1: choose the connector type">
-  <img src="/images/06-wizard-step1-type.png" alt="New source wizard, step 1 with four connector types" />
+  <img src="/images/06-wizard-step1-type.png" alt="New source wizard, step 1 with the connector type tiles" />
+</Frame>
+
+<Frame caption="Step 1 today: six type tiles, with SCIM 2.0 and Google Workspace and the HR quick-start beneath them">
+  <img src="/images/170-wizard-type-tiles.png" alt="New source wizard, step 1 with six connector types and the HR quick-start" />
 </Frame>
 
 Credentials are **write-only**: the API never returns a bind password, client secret or token,

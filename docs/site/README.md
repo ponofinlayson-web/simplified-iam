@@ -38,25 +38,26 @@ engineering documents 404) and screenshots every page for review, outside the re
 | Introduction | what it is, concepts, feature tour, roadmap, licence | `README.md`, `docs/SPEC.md` |
 | Roles | one page per role (administrator, reviewer/approver, requester, auditor) | routers' dependencies (`reference/rbac.mdx`) |
 | Getting started | requirements, install, first boot, quickstart, configuration, upgrade, backup | compose files, `.env.example`, `Settings` |
-| Sources and connectors | wizard, delimited file, LDAP/AD, Entra ID, Web API, test & sync, troubleshooting | `backend/app/services/connectors/`, the wizard views |
+| Sources and connectors | wizard, delimited file, LDAP/AD, Entra ID, Web API, SCIM 2.0, Google Workspace, HR feeds & presets, test & sync, troubleshooting | `backend/app/services/connectors/`, the wizard views |
 | Identities | correlation, profiles (authoritative precedence), accounts & entitlements | `services/correlation`, identity views |
 | Governance | access model, campaigns, reviewing, completion & overrides, remediation, access requests | `routers/campaigns.py`, `services/remediation`, `services/requests` |
 | Role catalog | vendors & enablement, native roles, links, custom roles, access profiles | `backend/app/data/role_catalog/`, `routers/catalog.py` |
 | Email and notifications | SMTP settings, templates, policies, delivery log | `routers/email.py`, `services/email/`, `services/notifications` |
 | Administration | users & roles, settings, audit log, scheduler, security, troubleshooting | `routers/admin.py`, `core/audit.py`, `core/workers.py` |
-| Reference | REST API (OpenAPI), environment variables, RBAC matrix, screenshots index, changelog | **generated** — see below |
+| Reference | REST API (OpenAPI), environment variables, RBAC matrix, connector presets, screenshots index, changelog | **generated** — see below |
 | Contributing | development setup, the gates, definition of done, reporting issues, editing this site | `AGENTS.md`, `pyproject.toml`, `package.json` |
 | REST API | every operation, generated from `openapi.json` | the FastAPI app |
 
 ## Generated pages — never edit by hand
 
-`scripts/gen_docs_reference.py` emits four files from the code:
+`scripts/gen_docs_reference.py` emits five files from the code:
 
 | File | From |
 |---|---|
 | `reference/env-vars.mdx` | the `Settings` class (`backend/app/core/settings.py`) + `.env.example` |
 | `reference/screenshots.mdx` | `docs/screenshots/` + `reference/screenshots.captions.json` |
 | `reference/rbac.mdx` | the FastAPI dependency graph (`require_roles(...)` on every route) |
+| `reference/connector-presets.mdx` | the shipped presets (`app.services.connector_presets.all_presets`, behind `GET /api/sources/presets`) |
 | `openapi.json` | `app.openapi()` — feeds the REST API tab |
 
 ```bash

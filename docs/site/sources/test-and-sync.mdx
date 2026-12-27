@@ -45,6 +45,12 @@ source immediately regardless of the schedule.
 5. Records a `SyncRun` with the stats: accounts seen / created / updated / missing,
    entitlements created, identities created / updated, accounts linked.
 
+The source overview's **Pages** stat is the number of **fetch** pages the connector read from
+the source — for SCIM, the Users pages plus the Groups pages; for Google, the Directory API
+pages — not pages of a table in the UI. Its hint shows the page size you asked for; a server
+may cap it: the demo SCIM server caps at 30 rows, so 64 users are three Users pages plus one
+Groups page — **Pages** reads 4.
+
 <Info title="Raise the guard when a real drop is expected">
   A reorganised export that legitimately loses a third of its rows will trip a 10% guard. Raise
   the guard on the source's **Settings** tab for that run, then lower it again.

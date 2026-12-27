@@ -50,8 +50,8 @@ caption to the JSON, run the generator, and commit both.
 cd backend && uv run python ../scripts/gen_docs_reference.py
 ```
 
-Emits `reference/env-vars.mdx`, `reference/screenshots.mdx`, `reference/rbac.mdx` and
-`openapi.json`. `--check` exits non-zero on drift; `backend/tests/test_docs_reference.py` runs it
+Emits `reference/env-vars.mdx`, `reference/screenshots.mdx`, `reference/rbac.mdx`,
+`reference/connector-presets.mdx` and `openapi.json`. `--check` exits non-zero on drift; `backend/tests/test_docs_reference.py` runs it
 in CI. **Add a new `Settings` field → describe it in the generator's `ENV_GROUPS` → run it →
 commit both.** The generator fails when a field has no description, so a setting cannot ship
 undocumented.

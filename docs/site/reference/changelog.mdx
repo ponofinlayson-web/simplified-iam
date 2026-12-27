@@ -23,6 +23,22 @@ This page condenses it; dates are ISO, versions follow semver.
 - `.github/workflows/ci.yml`: `backend`, `frontend` and `docs` jobs on push to `main` and on
   pull requests.
 
+### Connector pack (Phase O)
+
+- **SCIM 2.0 sources** (RFC 7644, read-only): Users and Groups paging, the enterprise extension,
+  bearer / Basic / OAuth2 client credentials, membership from each user's groups or each group's
+  members; groups become `scim:group:` entitlements and are never privileged by rule.
+- **Google Workspace sources** (read-only): the Admin SDK Directory API through a service account
+  with domain-wide delegation; users, groups and admin roles (`google:group:` / `google:role:`
+  entitlements), `isAdmin` / `isDelegatedAdmin` / privileged roles classified.
+- **HR feed template**: the standard twelve-column extract with a pre-filled mapping,
+  correlation on work email and an **authoritative identity profile**; `employment_status`
+  marks leavers inactive and disables their accounts (never deletes).
+- **Presets**: Workday RaaS and SAP SuccessFactors pre-fill a Web API source
+  (`GET /api/sources/presets`, admin-only); no live tenant was used — recorded shapes only.
+- Pages under *Sources and connectors* for SCIM, Google Workspace and HR feeds, and the
+  generated [Connector presets](/reference/connector-presets) reference page.
+
 ## 0.9.1 — 2026-12-26
 
 Phase H run 2 — polish pass 1. Cosmetic: no migration; the precedence preview's sample carries
