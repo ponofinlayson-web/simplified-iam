@@ -35,7 +35,23 @@ def _option(name: str, default: str) -> str:
 USER = _option("--user", "admin")
 PASSWORD = _option("--password", "admin")
 CHROMIUM = os.environ.get("CHROMIUM", "/usr/bin/chromium")
-BROWSER_ARGS = ["--no-sandbox", *shlex.split(os.environ.get("SIA_BROWSER_ARGS", ""))]
+
+
+def _browser_args() -> list[str]:
+    """--no-sandbox plus the Chromium flags in SIA_BROWSER_ARGS (whitespace-separated). A token
+    that does not start with "--" continues the previous flag, so a shell-quoted
+    `--host-resolver-rules=MAP localhost host` stays one argument (Playwright refuses a bare
+    hostname as "a page to be opened", Chromium wants the whole rule in one argument)."""
+    args: list[str] = []
+    for token in shlex.split(os.environ.get("SIA_BROWSER_ARGS", "")):
+        if token.startswith("--") or not args:
+            args.append(token)
+        else:
+            args[-1] = f"{args[-1]} {token}"
+    return ["--no-sandbox", *args]
+
+
+BROWSER_ARGS = _browser_args()
 
 ACTIVE_JS = """() => {
   const a = document.activeElement;

@@ -40,11 +40,27 @@ ONLY = (
 # on the host's localhost:8095 must keep BASE=http://localhost:8095 (the single sign-on callback
 # returns to that origin) and map the name to the host: SIA_BROWSER_ARGS="--host-resolver-rules=MAP
 # localhost host.docker.internal". A plain localhost in such a container is NOT the stack.
-BROWSER_ARGS = ["--no-sandbox", *shlex.split(os.environ.get("SIA_BROWSER_ARGS", ""))]
 OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
 CHROMIUM = "/usr/bin/chromium"
 NEW_PASSWORD = "Admin-Pass-2026!"
 OUT.mkdir(parents=True, exist_ok=True)
+
+
+def _browser_args() -> list[str]:
+    """--no-sandbox plus the Chromium flags in SIA_BROWSER_ARGS (whitespace-separated). A token
+    that does not start with "--" continues the previous flag, so a shell-quoted
+    `--host-resolver-rules=MAP localhost host` stays one argument (Playwright refuses a bare
+    hostname as "a page to be opened", Chromium wants the whole rule in one argument)."""
+    args: list[str] = []
+    for token in shlex.split(os.environ.get("SIA_BROWSER_ARGS", "")):
+        if token.startswith("--") or not args:
+            args.append(token)
+        else:
+            args[-1] = f"{args[-1]} {token}"
+    return ["--no-sandbox", *args]
+
+
+BROWSER_ARGS = _browser_args()
 
 
 def want(*numbers: int) -> bool:
