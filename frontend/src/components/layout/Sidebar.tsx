@@ -36,7 +36,8 @@ interface NavGroup {
 const GROUPS: NavGroup[] = [
   {
     label: 'Overview',
-    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }],
+    // Reviewers are sent from "/" to /reviews (App.tsx HomeOrReviews), so the item is not offered to them.
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'auditor'] }],
   },
   {
     label: 'Identity',

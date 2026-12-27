@@ -177,3 +177,37 @@ async def test_login_records_last_login(client: AsyncClient):
     users = (await client.get("/api/users")).json()
     admin = next(user for user in users if user["username"] == "admin")
     assert admin["last_login_at"] == me["last_login_at"]
+
+
+async def test_dashboard_is_for_admins_and_auditors_only(client: AsyncClient, seeded_db):
+    """SPEC roles: a reviewer sees own reviews and own profile, so the dashboard endpoint is
+    admin/auditor only and the router sends a reviewer to /reviews before the view mounts.
+    The view used to draw an endless skeleton on this 403 (0.9.1: it shows the error instead)."""
+    assert (await client.get("/api/dashboard")).status_code == 401
+    admin = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
+    )
+    assert admin.status_code == 200, admin.text
+    assert (await client.get("/api/dashboard")).status_code == 200
+    for role in ("auditor", "reviewer"):
+        seeded_db.add(
+            User(
+                username=role,
+                email=f"{role}@example.com",
+                password_hash=hash_password(f"{role}-password"),
+                role=role,
+            )
+        )
+    await seeded_db.commit()
+    auditor = await client.post(
+        "/api/auth/login", json={"username": "auditor", "password": "auditor-password"}
+    )
+    assert auditor.status_code == 200, auditor.text
+    assert (await client.get("/api/dashboard")).status_code == 200
+    reviewer = await client.post(
+        "/api/auth/login", json={"username": "reviewer", "password": "reviewer-password"}
+    )
+    assert reviewer.status_code == 200, reviewer.text
+    denied = await client.get("/api/dashboard")
+    assert denied.status_code == 403
+    assert denied.json() == {"detail": "Insufficient permissions"}

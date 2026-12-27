@@ -31,6 +31,7 @@ import { useAsync } from '../hooks/useAsync';
 
 import {
   Badge,
+  Button,
   Card,
   EmptyState,
   PageSkeleton,
@@ -93,8 +94,33 @@ function TopEntitlementsChart({ data }: { data: DashboardData['top_entitlements'
 }
 
 export function Dashboard() {
-  const { data, loading } = useAsync(() => dashboardApi.get(), []);
-  if (loading || !data) return <PageSkeleton />;
+  // The endpoint is admin/auditor only (SPEC roles table) and the router sends a reviewer to
+  // /reviews before this view mounts. Whatever fails here has to say so: a skeleton that never
+  // ends reads as a hang, which is what a refused request looked like before 0.9.1.
+  const { data, loading, error, reload } = useAsync(() => dashboardApi.get(), []);
+  if (loading && !data) return <PageSkeleton />;
+  if (error) {
+    return (
+      <EmptyState
+        icon={<AlertTriangle className="h-5 w-5" />}
+        title="The dashboard could not be loaded"
+        description={error}
+        action={
+          <Button variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+  if (!data) {
+    return (
+      <EmptyState
+        title="Nothing to show yet"
+        description="The dashboard payload was empty. Run a sync and reload."
+      />
+    );
+  }
   const health = data.campaign_health;
   const upcoming = data.upcoming_campaigns ?? [];
   const topProfiles = data.top_access_profiles ?? [];
