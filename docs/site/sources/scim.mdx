@@ -65,7 +65,7 @@ needs **read** access to users and groups only.
   <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
 </Steps>
 
-<Frame caption="The SCIM test connection result — 'Connected: 64 user(s), 8 group(s)' — with the user and group steps and the user groups attribute it found">
+<Frame caption="The SCIM test connection result — 'Connected: 64 user(s), 8 group(s)' — with the user and group steps and the configured Membership mode, 'user groups attribute'">
   <img src="/images/171b-scim-connection-test.png" alt="SCIM connection test result with the review summary, the Connected line and the connection steps" />
 </Frame>
 
@@ -126,7 +126,7 @@ python3 scripts/live_scim_smoke.py   # run inside the app container, as its docs
 |---|---|
 | SCIM base URL | `http://mock-scim:8080` |
 | Authentication | Bearer token `mock-scim-token` |
-| Group membership | User's groups attribute |
+| Group membership | User's groups attribute (the `groups` attribute on the user) |
 | Page size | 100 (the mock caps the page, which is fine) |
 
 The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the mock is a private compose-network

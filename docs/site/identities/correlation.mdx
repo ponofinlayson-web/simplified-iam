@@ -72,8 +72,8 @@ with the explanation above. Common causes:
 - the identifier differs in more than case or surrounding whitespace: both sides are
   stripped and lower-cased, but must be equal otherwise (`j.doe` ≠ `jdoe`);
 - the source has no rule for the identity another source created. The wizard pre-fills
-  `email` → `email` for every type; a source created with that rule removed matches nothing
-  until you add a rule;
+  `email` → `email` for every type unless a preset sets its own rules; a source created with
+  that rule removed matches nothing until you add a rule;
 - the account genuinely has no person yet (a service account, a shared mailbox) — leave it, or
   link it by hand.
 

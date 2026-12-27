@@ -83,9 +83,9 @@ Engineering documents (not part of the public site):
   identity resolution and optional auto-provisioning.
 - **Generic Web API** — connect any REST API that returns JSON as a source, no code required:
   five auth types (none, basic, bearer, API key header, OAuth2 client credentials with token
-  caching), static headers, four pagination strategies (none, limit+offset, cursor, next link),
-  JSONPath-lite record extraction, a field map, and entitlements from an account field with an
-  optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
+  caching), static headers, five pagination strategies (none, limit+offset, cursor, next link,
+  OData next link), JSONPath-lite record extraction, a field map, and entitlements from an
+  account field with an optional catalog endpoint. A live **Test configuration** preview shows mapped rows before you
   save, and the base URL plus every followed link pass the same SSRF guard as every other
   connector.
 - **SCIM 2.0** — read users, groups and memberships from any identity provider that publishes

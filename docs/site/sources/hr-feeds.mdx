@@ -85,15 +85,15 @@ admin-only.
 | **Workday RaaS (Custom Report)** | a JSON array at the top level (`Report_Entry` rows) | the report pages when configured to | Basic — the integration system user | limit + 1-based `page`, 500 per page |
 | **SAP SuccessFactors (OData v2)** | `d.results` | `d.__next` | Basic (`<companyId>@<userId>`) or OAuth2 SAML assertion | `odata_next_link`, 200 per page |
 
-<Frame caption="The Web API tile with 'Start from a preset' open at step 1: the closed Preset select reads 'Workday RaaS (Custom Report)'; the other vendors are in its option list (the notes below mention customreport2 and Report_Entry)">
-  <img src="/images/178-webapi-preset-picker.png" alt="Web API wizard step with the preset picker listing Workday RaaS and SAP SuccessFactors" />
+<Frame caption="The Web API tile with 'Start from a preset' open at step 1: the closed Preset select reads 'Workday RaaS (Custom Report)' and its notes are below it (report rows as a JSON array, Report_Entry, the customreport2 base URL)">
+  <img src="/images/178-webapi-preset-picker.png" alt="Web API wizard step 1 with the preset picker closed on Workday RaaS and its notes" />
 </Frame>
 
 <Frame caption="The preset picker at step 1 with SAP SuccessFactors (OData v2) chosen: the preset-applied panel says it pre-fills the endpoint, field mapping and paging — the fields themselves are on step 2 (next frame)">
   <img src="/images/178b-webapi-preset-successfactors.png" alt="Web API wizard step 1 with the SAP SuccessFactors preset chosen and its notes shown" />
 </Frame>
 
-<Frame caption="Step 2 after the preset: the apiXX.successfactors.com base URL, the d.results record path, the d.__next paging (odata_next_link, 200 per page) and the pre-filled field map">
+<Frame caption="Step 2 with the SAP SuccessFactors preset applied: the source is named SAP SuccessFactors; base URL https://apiXX.successfactors.com/odata/v2, record path /User, Basic authentication, the static header Accept-Language: en-US, GET, 'OData next link' paging and a page size of 200">
   <img src="/images/178c-webapi-preset-applied.png" alt="Web API wizard step 2 with the SuccessFactors endpoint, auth, paging and page size pre-filled" />
 </Frame>
 
