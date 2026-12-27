@@ -387,6 +387,22 @@ def login(page: Page, username: str, password: str) -> None:
     )
 
 
+def type_reason(page: Page, selector: str, text: str) -> None:
+    """Type a dialog's reason one key at a time and prove that every character landed.
+
+    ``fill()`` sets the value in one go, so a dialog that lost the focus after the first
+    keystroke (0.9.1: the modal effect re-ran on every parent render and pulled the focus to
+    the Close button) still produced a perfect screenshot. ``press_sequentially`` sends one key
+    event per character as a user does; the assertion fails when the focus left the field.
+    """
+    field = page.locator(selector).first
+    field.click()
+    field.press_sequentially(text, delay=25)
+    value = field.input_value()
+    assert value == text, f"the field lost the focus while typing: {value!r} != {text!r}"
+    print(f"  typed {len(text)} characters into {selector} without losing the focus")
+
+
 def expect_text(page: Page, text: str, label: str) -> None:
     page.wait_for_selector(f"text={text}", timeout=20_000)
     print(f"  asserted {label}: '{text}'")
@@ -759,7 +775,8 @@ def main() -> None:
         page.click('[data-testid="locked-reassign"]')
         page.wait_for_selector('[data-testid="reassign-submit"]')
         page.select_option('[data-testid="reassign-role"]', "technician")
-        page.fill(
+        type_reason(
+            page,
             '[role="dialog"] textarea[placeholder*="reassigned"]',
             "I cannot review my own access; the technician should handle it.",
         )

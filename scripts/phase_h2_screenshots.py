@@ -596,6 +596,22 @@ def login(page: Page, username: str, password: str) -> None:
     )
 
 
+def type_reason(page: Page, selector: str, text: str) -> None:
+    """Type a dialog's reason one key at a time and prove that every character landed.
+
+    ``fill()`` sets the value in one go, so a dialog that lost the focus after the first
+    keystroke (0.9.1: the modal effect re-ran on every parent render and pulled the focus to
+    the Close button) still produced a perfect screenshot. ``press_sequentially`` sends one key
+    event per character as a user does; the assertion fails when the focus left the field.
+    """
+    field = page.locator(selector).first
+    field.click()
+    field.press_sequentially(text, delay=25)
+    value = field.input_value()
+    assert value == text, f"the field lost the focus while typing: {value!r} != {text!r}"
+    print(f"  typed {len(text)} characters into {selector} without losing the focus")
+
+
 def expect_text(page: Page, text: str, label: str) -> None:
     page.wait_for_selector(f"text={text}", timeout=20_000)
     print(f"  asserted {label}: '{text}'")
@@ -697,7 +713,8 @@ def main() -> None:
         expect_text(page, "Frank Tech", "routing preview names Frank (source owner)")
         preview = page.locator('[data-testid="request-routing-sentence"]').inner_text()
         assert "Alice Manager" in preview and "Frank Tech" in preview, preview
-        page.fill(
+        type_reason(
+            page,
             '[data-testid="request-justification"]',
             "Refresher access for the quarterly internal audit.",
         )
@@ -757,7 +774,8 @@ def main() -> None:
         page.fill('[data-testid="reassign-other-input"]', "Grace")
         page.wait_for_timeout(300)
         page.click("text=Grace Reviewer")
-        page.fill(
+        type_reason(
+            page,
             '[data-testid="reassign-reason"]',
             ALICE_REASON,
         )
@@ -818,8 +836,10 @@ def main() -> None:
         row = page.locator("tr", has_text=f"Access request #{seeded['alice_request']['id']}").first
         row.locator('[data-testid="override-approve"]').click()
         page.wait_for_selector('[data-testid="override-decide-submit"]')
-        page.get_by_placeholder("Why is this access acceptable?").fill(
-            "Approved: director confirmed in writing."
+        type_reason(
+            page,
+            "[placeholder='Why is this access acceptable?']",
+            "Approved: director confirmed in writing.",
         )
         page.wait_for_timeout(400)
         assert_whole(page, '[data-testid="override-decide-submit"]', "override decision button")

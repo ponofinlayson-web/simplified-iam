@@ -222,6 +222,14 @@ Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape chang
 - The request drawer shows the requester's display name (login as secondary text), like the
   "For" box; the top bar avatar also leads with the display name. An administrator sees the
   display name of whoever decided or reassigned an approval ("Approved by Grace Reviewer").
+- **The dashboard says when it cannot load.** The view ignored the error of its one request
+  and drew its skeleton until data arrived, so a refused or failed `GET /api/dashboard` was an
+  endless skeleton. The documentation shots after a pass-through login and after a Microsoft
+  single sign-in showed exactly that: a reviewer account, for which the endpoint answers 403
+  by the SPEC roles table. The view now shows the error with **Try again**; the reviewer
+  navigation no longer offers **Dashboard** (reviewers land on **My reviews**, where the
+  router has sent them since Phase E); shots 30 and 41 are recaptured as
+  `30-pta-login-jdoe-reviews` and `41-entra-sso-alice-reviews`.
 
 ### Changed
 
@@ -240,6 +248,12 @@ Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape chang
 - The top bar avatar initials come from the display name.
 - Walkthrough scripts (`phase_g`, `phase_h`, `phase_h2`) capture whole elements only, and
   `phase_h` opens the Overrides tab that 0.9.0 introduced.
+- The walkthrough scripts type every dialog reason one key at a time (`press_sequentially`)
+  and assert that the whole text landed, so a dialog that loses the focus after the first
+  character fails the run instead of posing for a perfect screenshot. `scripts/
+  live_modal_focus.py` proves the revoke-reason focus on a running stack; the LDAP and Entra
+  screenshot modules take `--only` and `SIA_BROWSER_ARGS` (a browser inside a container maps
+  `localhost` to the host so the single sign-on callback reaches the stack).
 
 ## [0.9.0] - 2026-12-26
 
