@@ -40,6 +40,18 @@ export function docsHref(...segments: string[]): string {
   return `${REPO_URL}/blob/main/docs/site/${route}.mdx`;
 }
 
+/** Inline markdown the content files use inside frontmatter strings: **bold**, *italic*, `code`, [text](href). */
+export function inlineMarkdown(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\s][^*]*?)\*/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+
 /** Group a flat list by a key, preserving first-seen order of the keys. */
 export function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();

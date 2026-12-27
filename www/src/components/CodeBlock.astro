@@ -1,7 +1,8 @@
 ---
 /**
- * A terminal / file block. `tabindex="0"` makes a block that overflows scrollable by keyboard
- * (axe `scrollable-region-focusable`); a screen reader announces the label, not the raw code.
+ * A terminal / file block. Long lines wrap instead of scrolling: a visibly cut command reads
+ * as broken on a marketing page (review 2026-12-26: "# optional - the defaults work for a lo").
+ * The text content is unchanged, so a copy still yields the whole command.
  */
 interface Props {
   code: string;
@@ -15,10 +16,9 @@ const { code, label = 'Code block', class: className = '', compact = false } = A
 ---
 
 <pre
-  tabindex="0"
   aria-label={label}
   class:list={[
-    'min-w-0 overflow-x-auto rounded-lg border border-line bg-surface-sunken font-mono leading-relaxed text-fg shadow-card dark:bg-surface',
+    'min-w-0 rounded-lg border border-line bg-surface-sunken font-mono leading-relaxed text-fg shadow-card whitespace-pre-wrap [overflow-wrap:anywhere] dark:bg-surface',
     compact ? 'p-3 text-[12px]' : 'p-4 text-[13px]',
     className,
   ]}

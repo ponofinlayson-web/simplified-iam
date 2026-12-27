@@ -17,7 +17,10 @@ const { label, class: className = '' } = Astro.props;
   tabindex="0"
   role="region"
   aria-label={label}
-  class:list={['overflow-x-auto rounded-card border border-line bg-surface shadow-card', className]}
+  class:list={[
+    'overflow-x-auto rounded-card border border-line bg-surface shadow-card [&_table]:[overflow-wrap:anywhere]',
+    className,
+  ]}
 >
   <slot />
 </div>

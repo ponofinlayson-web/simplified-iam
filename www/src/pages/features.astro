@@ -6,6 +6,7 @@ import ScreenshotFrame from '../components/ScreenshotFrame.astro';
 import { getCollection, render } from 'astro:content';
 import { DOCS_URL, SITE_NAME, TAGLINE, REPO_URL } from '../data/site';
 import CallToAction from '../components/CallToAction.astro';
+import { inlineMarkdown } from '../lib/content';
 
 type ContentComponent = Awaited<ReturnType<typeof render>>['Content'];
 
@@ -109,9 +110,9 @@ for (const feature of features) {
                 )}
                 <div class="prose-site">
                   <h3>What it is</h3>
-                  <p set:html={feature.data.what} />
+                  <p set:html={inlineMarkdown(feature.data.what)} />
                   <h3>Why it matters</h3>
-                  <p set:html={feature.data.why} />
+                  <p set:html={inlineMarkdown(feature.data.why)} />
                   <h3>How it works</h3>
                   <Content />
                 </div>
