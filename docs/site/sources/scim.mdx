@@ -13,14 +13,15 @@ The wizard builds the configuration; the backend dials the IdP, never the browse
 
 | Endpoint | What it reads | Becomes |
 |---|---|---|
-| `GET <base>/Users` | `userName`, `name`, `emails` (work first), `active`, `groups[]`, the enterprise extension (`department`, `manager`, `employeeNumber`, `title`) | an account per user, with these attributes persisted |
+| `GET <base>/Users` | `userName`, `name`, `emails` (work first), `title`, `active`, `groups[]`, and the enterprise extension (`department`, `manager`, `employeeNumber`, `division`) | an account per user, with these attributes persisted |
 | `GET <base>/Groups` | `displayName`, `members[]` | one entitlement per group: `scim:group:<displayName>` |
 
 - **Inactive users.** `active=false` users are kept and flagged inactive (the default). Turn
   **Include inactive users** off to skip them entirely.
-- **Group membership** comes from each user's `groups[]` (the default, *User's groups attribute*)
-  or from each group's `members[]` (*Group's members* — use it when your IdP leaves `groups[]`
-  empty).
+- **Group membership** comes from each user's `groups[]` (the default, *User's groups[]
+  attribute*) or from each group's `members[]` (*Group members* — use it when your IdP leaves
+  `groups[]` empty). A **user filter** cannot be combined with *Group members*: the groups would
+  be resolved for fewer users than the directory holds, so the wizard refuses that pair.
 - **Privilege.** SCIM groups are **never** marked privileged automatically — the connector cannot
   know which groups grant administrative rights. Mark those with an explicit `is_privileged`
   override or a [role-catalog link](/role-catalog/custom-roles).
@@ -51,8 +52,8 @@ needs **read** access to users and groups only.
 | SCIM base URL | the service root, e.g. `https://idp.example.com/scim/v2` (plain `http` is refused unless private targets are allowed) |
 | Authentication | Bearer token (most IdPs), Basic, or OAuth2 client credentials; the token is write-only |
 | Page size | `startIndex`/`count` page size (default 100; a server may cap it, which is fine) |
-| User filter | optional server-side filter, e.g. `userType eq "Employee"` |
-| Group membership | **User's groups attribute** (default) or **Group's members** |
+| User filter | optional server-side filter, e.g. `userType eq "Employee"` (not with *Group members*) |
+| Group membership | **User's groups[] attribute** (default) or **Group members** (a user filter cannot be combined with it) |
 | Entitlement prefix | `scim:group:` by default; change it only when two SCIM sources would otherwise produce the same names |
 | Include inactive users | on (default): `active=false` users are kept and flagged inactive; off: they are excluded |
 
@@ -85,6 +86,10 @@ filter). The **Accounts** tab lists every user with its attributes and `scim:gro
 the **Entitlements** tab lists the groups. Uncorrelated accounts are explained on the
 **Correlation** tab — see [Correlation](/identities/correlation).
 
+<Frame caption="The Correlation tab of a non-authoritative SCIM source with no rules: the 'Uncorrelated accounts' card explains that a sync only links to identities that already exist and has nothing to match on, with Edit the rules and link by hand">
+  <img src="/images/175b-scim-correlation-uncorrelated.png" alt="Source Correlation tab with the uncorrelated accounts explanation" />
+</Frame>
+
 <Frame caption="A SCIM 2.0 source's Overview tab: the service card (bearer auth), the membership mode, the scim:group: entitlement prefix and 'Included, flagged inactive'">
   <img src="/images/175-scim-detail-overview.png" alt="SCIM source overview with the groups stat, membership mode, pages, and the service card" />
 </Frame>
@@ -97,10 +102,13 @@ the **Entitlements** tab lists the groups. Uncorrelated accounts are explained o
   is your proof that the Groups endpoint answered.
 </Note>
 
-<Warning title="No rule, no identity">
-  A SCIM source is not authoritative by default: it links accounts to identities that already
-  exist and never creates one. Give it correlation rules that match the identities your
-  authoritative source created (usually `email` → `email`), or the accounts stay uncorrelated.
+<Warning title="No rule, no link">
+  The wizard's **Authoritative source** toggle is on for every source type, SCIM included, but
+  an authoritative source creates identities only when it has an **identity profile** — a SCIM
+  source created without one links accounts to identities that already exist and never creates
+  one. The wizard pre-fills `email` → `email`; make sure that matches the identities your HR
+  feed created, or the accounts stay uncorrelated. See
+  [Correlation](/identities/correlation).
 </Warning>
 
 ## Try it with the mock SCIM server

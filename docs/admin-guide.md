@@ -385,7 +385,7 @@ employee_id,work_email,first_name,last_name,manager_email,department,job_title,l
 ```
 
 (`docs/samples/hr-feed.csv` is a filled example.) In the wizard choose **Quick-start: HR feed
-(standard template)**, upload the CSV (or point at a server-side file), review the mapping and
+(standard template)**, upload the CSV (a sync reads the latest upload — there is no server-side path), review the mapping and
 the **authoritative identity profile preview** (Department, Title, Location, Manager and Status
 ← `employment_status`), then save. The source is created **authoritative**, correlated on
 `work_email`, with an identity profile in that order — so department, title, location and manager

@@ -38,22 +38,29 @@ The two halves are easy to mix up:
 - **Who exists** comes from an **authoritative source** through its **identity profile**: the
   profile maps account attributes to identity attributes and, when no identity matches, creates
   one. A source without that pair never creates an identity.
-- **Which account is whose** comes from **linking**: after every sync each account that has no
-  identity yet is tested against the source's ordered rules, and the first match links it. An
+- **Which account is whose** comes from **linking**. After every sync each account of the source
+  that has no identity yet is tested against the source's ordered rules, and the first match links
+  it. On an **authoritative** source only, when the rules link **no** account in that sync, the
+  remaining accounts get a best-effort link by email, then account name, then native id. An
   account that matches nothing stays **uncorrelated** — it is kept, with its attributes and
   entitlements, until something links it.
 
 So when a source's **Correlation** tab shows a count above zero, its *Uncorrelated accounts*
-card explains the case for that source: whether the source is authoritative (it creates
-identities) or only links to identities that already exist, how many rules it has and what each
-compares (`account attribute → identity attribute`), that the first match wins, and the two ways
-to fix it — **Edit the rules** (an administrator) or **link the accounts by hand** from
-**Sources → Uncorrelated Accounts** or the list right below the card — then sync again.
+card explains the case for that source. It says whether the source is authoritative, and whether
+it has an identity profile (without one, even an authoritative source creates no identity). It
+lists the rules and what each compares (`account attribute → identity attribute`), says that the
+first match wins, and names the two ways to fix it: **Edit the rules** (an administrator) or
+**link the accounts by hand** from **Sources → Uncorrelated Accounts** or the list right below
+the card. Then sync again.
+
+<Frame caption="The Correlation tab of a non-authoritative SCIM source with no rules: the 'Uncorrelated accounts' card explains that a sync only links to identities that already exist and has nothing to match on, with Edit the rules and link by hand">
+  <img src="/images/175b-scim-correlation-uncorrelated.png" alt="Source Correlation tab with the uncorrelated accounts explanation" />
+</Frame>
 
 <Info title="Authoritative precedence is about attributes, not linking">
   The [precedence order](/identities#manager-and-precedence) decides which source's value wins
   for an identity attribute such as department or manager. It does not decide which accounts
-  link to which identity — only the rules and manual links do that.
+  link to which identity — the rules, the authoritative fallback and manual links do that.
 </Info>
 
 ## The uncorrelated worklist
@@ -62,10 +69,11 @@ to fix it — **Edit the rules** (an administrator) or **link the accounts by ha
 its rules looked at; the source's **Correlation** tab shows the same accounts for one source
 with the explanation above. Common causes:
 
-- the identifier differs in case or has a trailing space (matching is case-insensitive but
-  exact otherwise);
-- the source has no rule for the identity another source created — a SCIM or Google source
-  created without rules matches nothing until you add `email` → `email`;
+- the identifier differs in more than case or surrounding whitespace: both sides are
+  stripped and lower-cased, but must be equal otherwise (`j.doe` ≠ `jdoe`);
+- the source has no rule for the identity another source created. The wizard pre-fills
+  `email` → `email` for every type; a source created with that rule removed matches nothing
+  until you add a rule;
 - the account genuinely has no person yet (a service account, a shared mailbox) — leave it, or
   link it by hand.
 
@@ -73,7 +81,8 @@ with the explanation above. Common causes:
 
 From an account row, the source's **Correlation** tab, or the identity detail: **Link** picks an
 identity; **Unlink** removes the link. Both are audited. A manual link survives later syncs of
-that source as long as the rule set does not re-match the account elsewhere.
+that source: only accounts without an identity are tested against the rules, so an account you
+linked by hand is never re-matched elsewhere.
 
 <Frame caption="A source's Correlation tab: rules and the unmatched list">
   <img src="/images/13-source-detail-correlation.png" alt="Source correlation tab with rules and uncorrelated accounts" />

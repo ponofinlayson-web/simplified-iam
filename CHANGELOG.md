@@ -240,6 +240,32 @@ change, no new dependency.
 - *Test and sync* says what the source overview's **Pages** stat counts: the pages fetched from
   the connector (for SCIM, Users pages + Groups pages), not table pages.
 
+#### Polish pass 1 (host-review fixes)
+
+- **Product copy** — the Correlation tab's *Uncorrelated accounts* explanation now states the
+  two conditions exactly as the sync applies them: an authoritative source creates identities
+  only when it has an **identity profile**, and the best-effort link (email → account name →
+  native id) runs only on an authoritative source when its rules link nothing in that sync.
+- **Pages corrected** — SCIM 2.0: the display name comes from the core `title`, the form's
+  labels, the `filter` constraint and the wizard's pre-filled `email → email` rule; Google
+  Workspace: the *Pages* stat is Groups + Admin-role pages, the mock section says the wizard's
+  **Test configuration** cannot reach the mock (the API smoke is the evidence) and what the
+  service card shows; HR feeds: there is no server-side path, a sync reads the latest upload;
+  Web API: five paging strategies with the `odata_next_link` row (`d.__next` / `@odata.nextLink`,
+  stops on a missing, null or empty link); the Sources landing page and *Test and sync* say
+  five / six; Correlation: both sides are stripped and lower-cased, the wizard pre-fills
+  `email → email` for every type, and a manual link is never re-matched (only accounts without
+  an identity are tested). The generated screenshots page and the contributing page no longer
+  claim every frame is 1440 × 900.
+- **Screenshots** — captions now match their frames (170 shows the quick-start panel not yet
+  applied, 178 / 178b are the step-1 preset picker, 177 names what the Google card shows);
+  three new frames: **175b** (the Correlation tab's explanation), **178c** (step 2 with the
+  preset's endpoint, auth, paging and page size) and **178d** (step 3 with `d.results` and the
+  field map); shot 06 recaptured with six tiles. The walkthrough asserts that nothing starts at
+  the bottom edge of the page column (a pixel check on the saved file), reveals lines cut by
+  inner scrollers (the sidebar nav, a table's own box) at both edges, frames 171b / 175b / 178d
+  to end where the next element begins, and ends 179 on a whole row.
+
 
 ## [0.9.1] - 2026-12-26
 

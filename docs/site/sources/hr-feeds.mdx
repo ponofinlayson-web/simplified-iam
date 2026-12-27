@@ -36,14 +36,14 @@ from HR and win over other sources — see [Manager and precedence](/identities#
 
 <Steps>
   <Step title="Type">Choose **Delimited file**; the quick-start **HR feed (standard template)** appears beneath the tiles. **Apply** it.</Step>
-  <Step title="Connection">Upload the CSV (or point at a server-side file); the delimiter and header are pre-filled.</Step>
+  <Step title="Connection">Upload the CSV — the only input: a sync reads the latest uploaded file, there is no server-side path. The delimiter and header are pre-filled.</Step>
   <Step title="Schema & mapping">Review the **authoritative identity profile preview** and the pre-filled mapping.</Step>
   <Step title="Correlation">Two rules, pre-filled: work email, then employee id.</Step>
   <Step title="Review & test">Summary, **Test configuration**, deletion guard, **Create source**.</Step>
 </Steps>
 
-<Frame caption="Step 1 with the HR template applied: the six type tiles and the pre-filled quick-start">
-  <img src="/images/170-wizard-type-tiles.png" alt="Wizard step 1 with the delimited-file tile selected and the HR quick-start applied beneath the tiles" />
+<Frame caption="Wizard step 1: the six type tiles (Delimited file selected) and, beneath them, the full-width HR feed quick-start panel with its 'Use the HR template' button — the template is applied by that button, not yet here">
+  <img src="/images/170-wizard-type-tiles.png" alt="Wizard step 1 with the delimited-file tile selected and the HR feed quick-start panel beneath the tiles" />
 </Frame>
 
 <Frame caption="The template's mapping step: the authoritative identity profile preview (Department, Title, Location, Manager, Status ← employment_status) above the pre-filled mapping">
@@ -85,12 +85,20 @@ admin-only.
 | **Workday RaaS (Custom Report)** | a JSON array at the top level (`Report_Entry` rows) | the report pages when configured to | Basic — the integration system user | limit + 1-based `page`, 500 per page |
 | **SAP SuccessFactors (OData v2)** | `d.results` | `d.__next` | Basic (`<companyId>@<userId>`) or OAuth2 SAML assertion | `odata_next_link`, 200 per page |
 
-<Frame caption="The Web API tile with the preset picker: Workday RaaS (Custom Report) and SAP SuccessFactors (OData v2)">
+<Frame caption="The Web API tile with 'Start from a preset' open at step 1: the closed Preset select reads 'Workday RaaS (Custom Report)'; the other vendors are in its option list (the notes below mention customreport2 and Report_Entry)">
   <img src="/images/178-webapi-preset-picker.png" alt="Web API wizard step with the preset picker listing Workday RaaS and SAP SuccessFactors" />
 </Frame>
 
-<Frame caption="SAP SuccessFactors (OData v2) applied: the apiXX.successfactors.com base URL, the d.results record path, the d.__next paging and the pre-filled field map">
-  <img src="/images/178b-webapi-preset-successfactors.png" alt="Web API wizard with the SAP SuccessFactors preset applied" />
+<Frame caption="The preset picker at step 1 with SAP SuccessFactors (OData v2) chosen: the preset-applied panel says it pre-fills the endpoint, field mapping and paging — the fields themselves are on step 2 (next frame)">
+  <img src="/images/178b-webapi-preset-successfactors.png" alt="Web API wizard step 1 with the SAP SuccessFactors preset chosen and its notes shown" />
+</Frame>
+
+<Frame caption="Step 2 after the preset: the apiXX.successfactors.com base URL, the d.results record path, the d.__next paging (odata_next_link, 200 per page) and the pre-filled field map">
+  <img src="/images/178c-webapi-preset-applied.png" alt="Web API wizard step 2 with the SuccessFactors endpoint, auth, paging and page size pre-filled" />
+</Frame>
+
+<Frame caption="Step 3 after the preset: the d.results record path and the pre-filled field map (userId as native id, username, defaultFullName, email, manager/hr/managerId, department); the remaining rows continue below">
+  <img src="/images/178d-webapi-preset-field-map.png" alt="Web API wizard step 3 with the SuccessFactors record path and field map pre-filled" />
 </Frame>
 
 The complete, generated list — every preset with what it configures and the vendor notes — is on

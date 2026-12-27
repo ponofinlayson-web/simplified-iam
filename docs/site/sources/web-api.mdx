@@ -1,6 +1,6 @@
 ---
 title: Web API source
-description: Connect any REST API that returns JSON — five auth types, a record path, a field map, four pagination strategies, and a live test preview before you save.
+description: Connect any REST API that returns JSON — five auth types, a record path, a field map, five pagination strategies, and a live test preview before you save.
 icon: globe
 ---
 
@@ -54,6 +54,7 @@ entitlement gets a display name and description; membership still comes from the
 | `limit_offset` | `?limit=100&offset=200` or `?per_page=100&page=2` | sets both params per page; the offset unit is records or 1-based pages | a page returns fewer than *page size* records, or is empty |
 | `cursor` | the response carries an opaque cursor | reads `cursor_path` and sends it back as `cursor_param` | the cursor is missing or null |
 | `next_link` | the response carries the next URL | follows it, absolute or relative | the link is missing |
+| `odata_next_link` | an OData feed | follows `d.__next` (v2) or `@odata.nextLink` (v4) | the link is missing, null or empty |
 
 <Warning title="A short page ends the sync — by design">
   The limit-offset connector stops on a short page. If the API ignores your `limit` parameter

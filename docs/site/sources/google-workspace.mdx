@@ -19,18 +19,19 @@ read is attributable to that admin in Google's audit log. The connector is **rea
 
 - **Suspended and archived users.** Suspended users are kept and flagged inactive by default
   (**Include suspended users**); archived users are skipped by default (**Include archived users**).
-- **Privilege.** A user is **privileged** when `isAdmin` or `isDelegatedAdmin` is true or an
-  assigned admin role is privileged (the super-admin role is built in). A sync never lowers a
-  privileged flag — only an explicit override can.
-- **Paging.** `maxResults` with the page size you set (default 500), following `nextPageToken`.
-  The **Pages** stat on the Overview tab counts the pages fetched from the Directory API, not
-  table pages.
+- **Privilege.** An account is **privileged** when `isAdmin` or `isDelegatedAdmin` is true or
+  an assigned admin role is privileged (the super-admin role is built in); that account flag is
+  recomputed on every sync from what the directory returns. A sync never *lowers* a privileged
+  flag on an **entitlement** (a role or group) — a manual override or a catalog link stays.
+- **Paging.** `maxResults` with the page size you set (default 500), following `nextPageToken`
+  until the Directory API returns no token.
 
 ## Set up in Google Cloud
 
 The console's navigation changes often; the steps do not.
 
-1. In a Google Cloud project create a **service account** (IAM & Admin → Service Accounts).
+1. In a Google Cloud project **enable the Admin SDK API**, then create a **service account**
+   (IAM & Admin → Service Accounts).
 2. Create a JSON **key** for it (Keys → Add key → Create new key → JSON) and keep the file.
 3. In the Admin console (**Security → API controls → Domain-wide Delegation**) authorise the
    service account's **client ID** (the `client_id` in the key file) for these OAuth scopes:
@@ -54,7 +55,8 @@ access token at Google's token endpoint; the token is refreshed before it expire
 | --- | --- |
 | Service account key file (JSON) | the **whole** key file including `private_key`. Write-only: once loaded it is shown as `•••• · N characters loaded` and never returned again |
 | Subject email | the admin the key impersonates (required) |
-| Domain | for example `example.com` — limits users and groups to one domain; leave empty for `my_customer`, all domains |
+| Domain | for example `example.com` — limits users and groups to one domain; leave empty for all domains |
+| Customer ID | `my_customer` for your own workspace (the default); a reseller puts a customer's ID here |
 | Include suspended users | on (default): suspended users are kept and flagged inactive |
 | Include archived users | off by default |
 | Sync admin roles | on: reads `roles` + `roleAssignments`, so roles become entitlements and privileged admins are classified |
@@ -80,11 +82,14 @@ recording proxy).
 
 ## After the sync
 
-The Overview tab shows the Groups and Admin roles stats and the service card (subject, domain,
-what is synced, the write-only key). The **Entitlements** tab lists `google:group:` and
-`google:role:` entries with the Privileged flag on the super-admin role.
+The Overview tab shows the sync summary, the Groups, Memberships and **Admin roles — 3 / Role
+assignments read** stat, and the service card: the impersonated **subject**, the **domain**, the
+**write-only** key (`•••••••• (stored, write-only)`), the **Customer ID**, how many suspended
+users were included, **Super admins** as its own count (1 on the mock), **Admin roles — N role(s)
+after the last sync** and the **privileged accounts** count. The **Entitlements** tab lists
+`google:group:` and `google:role:` entries with the Privileged flag on the super-admin role.
 
-<Frame caption="A Google Workspace source's Overview tab: Admin roles (Super admins), 3 role(s) after the last sync and the write-only key file">
+<Frame caption="A Google Workspace source's Overview tab: the 'Admin roles — 3 / Role assignments read' stat, and the service card with the subject, the write-only key, Customer ID, Super admins 1, '3 role(s) after the last sync' and the privileged accounts">
   <img src="/images/177-google-detail-overview.png" alt="Google Workspace source overview with the groups and admin roles stats and the service card" />
 </Frame>
 
@@ -108,21 +113,43 @@ what is synced, the write-only key). The **Entitlements** tab lists `google:grou
 groups, members, roles and role assignments) on the compose network only — it publishes **no
 host port**.
 
+**Not from the wizard.** The wizard's form has no fields for the token endpoint or the Directory
+base URL — by design, so a source saved through the UI can only talk to real Google, and
+**Test configuration** there verifies the real chain against Google. To exercise the connector
+against the mock, create the source **through the API** with those two keys pointed at it, or
+run the smoke, which does exactly that:
+
 ```bash
 docker compose -f docker-compose.yml -f compose.mock-google.yml up -d --build
 python3 scripts/live_google_smoke.py   # run inside the app container, as its docstring says
 ```
 
+```json
+{
+  "source_type": "google_workspace",
+  "name": "Google Workspace (mock)",
+  "connector_config": {
+    "subject_email": "admin@corp.example.com",
+    "domain": "corp.example.com",
+    "token_url": "http://mock-google:8080/token",
+    "directory_base": "http://mock-google:8080/admin/directory/v1"
+  },
+  "connector_secret": "<the demo key file, as the JSON text below>"
+}
+```
+
 | Field | Value |
 |---|---|
-| Key file | the mock's demo key: `curl http://mock-google:8080/admin/service-account` (JSON, `type: service_account`) |
+| Key file (`connector_secret`) | the mock's demo key: `curl http://mock-google:8080/admin/service-account` (JSON, `type: service_account`) |
 | Subject email | `admin@corp.example.com` |
 | Domain | `corp.example.com` |
+| `token_url` / `directory_base` | `http://mock-google:8080/token` and `http://mock-google:8080/admin/directory/v1` (API only — not in the wizard) |
 | Sync admin roles | on |
 
-The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the mock is a private compose-network
-address. Remove that file from the command and the guard refuses it — the production behaviour
-you want.
+Once the source exists, its detail page, **Test configuration** on a later edit and the sync
+behave as for any Google source. The overlay sets `SIA_ALLOW_PRIVATE_URLS=true` because the mock
+is a private compose-network address. Remove that file from the command and the guard refuses
+it — the production behaviour you want.
 
 <CardGroup cols={2}>
   <Card title="SCIM 2.0 source" icon="key-round" href="/sources/scim">
