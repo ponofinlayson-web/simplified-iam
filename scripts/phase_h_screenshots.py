@@ -17,8 +17,8 @@ absence of console errors:
                                  max open tasks, allow self-review
     86-policies-tab              Email modal → Reminders & escalation (the policy table)
     87-templates-tab             Email modal → Message templates
-    88-campaign-locked-banner    campaign Review queue as the reviewer whose own access is in
-                                 scope: the locked banner with Request override / Reassign
+    88-campaign-locked-rows      campaign Review queue as the reviewer whose own access is in
+                                 scope: locked rows carry Request override, no decision buttons
     89-reassign-modal            the reassign modal (role select + reason)
     90-approvals-tab             /approvals: the override request with Approve / Reject
     91-my-tasks                  /my-tasks as the technician: a remediation task + Mark done
@@ -365,9 +365,38 @@ def seed() -> dict:
     }
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(600)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 
@@ -441,6 +470,88 @@ def scroll_modal_by(page: Page, selector: str, edge: str) -> None:
     page.wait_for_timeout(350)
 
 
+# The window never scrolls: the page scrolls inside <main> under a 64 px top bar, a modal inside
+# ``div.overflow-y-auto`` above a fixed footer. Shots are 1440x900; a target taller than that
+# gets the tall viewport (the brief's rule: never a half-cut line).
+VIEWPORT = {"width": 1440, "height": 900}
+TALL_VIEWPORT = {"width": 1440, "height": 1300}
+MAIN = "main"
+
+
+def use_viewport(page: Page, viewport: dict) -> None:
+    page.set_viewport_size(viewport)
+    page.wait_for_timeout(350)
+
+
+def scroll_scroller_to_top(page: Page, selector: str = MAIN) -> None:
+    """Scroll the page scroller (<main>) - or any scroller - and the sidebar nav to the top."""
+    page.evaluate(
+        """(selector) => {
+          for (const el of [document.querySelector(selector),
+                            document.querySelector('aside nav')]) {
+            if (el) el.scrollTo(0, 0);
+          }
+        }""",
+        selector,
+    )
+    page.wait_for_timeout(250)
+
+
+def fit_main_in_viewport(page: Page, *, max_height: int = 2200) -> None:
+    """Grow the viewport so the whole <main> content fits (never above ``max_height``)."""
+    page.wait_for_timeout(300)
+    needed = page.evaluate(
+        """() => {
+          const main = document.querySelector('main');
+          return main ? Math.ceil(main.scrollHeight + main.getBoundingClientRect().top) : 0;
+        }"""
+    )
+    height = min(max(needed, 900), max_height)
+    page.set_viewport_size({"width": 1440, "height": height})
+    page.wait_for_timeout(300)
+    scroll_scroller_to_top(page)
+    print(f"  fitted the viewport to the page: {height}px tall")
+
+
+def assert_in_main(page: Page, selector: str, label: str) -> None:
+    """The element must sit wholly inside the page scroller's visible box (under the top bar)."""
+    page.wait_for_timeout(200)
+    gaps = page.evaluate(
+        """([inner, outer]) => {
+          const a = document.querySelector(inner), b = document.querySelector(outer);
+          if (!a || !b) return null;
+          const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+          return {top: Math.round(ra.top - rb.top),
+                  bottom: Math.round(rb.bottom - ra.bottom)};
+        }""",
+        [selector, MAIN],
+    )
+    assert gaps is not None and gaps["top"] >= 0 and gaps["bottom"] >= 0, (
+        f"{label}: not fully inside <main> ({gaps})"
+    )
+    print(f"  asserted {label} wholly inside <main> ({gaps['top']}px below the top bar)")
+
+
+def assert_whole_in_viewport(page: Page, selector: str, label: str) -> None:
+    """The element must sit wholly inside the viewport (an overlay, the top bar included)."""
+    page.wait_for_timeout(200)
+    box = page.evaluate(
+        """(selector) => {
+          const a = document.querySelector(selector);
+          if (!a) return null;
+          const r = a.getBoundingClientRect();
+          return {top: Math.round(r.top), bottom: Math.round(r.bottom),
+                  vh: innerHeight, fits: r.top >= 0 && r.bottom <= innerHeight};
+        }""",
+        selector,
+    )
+    assert box and box["fits"], f"{label}: not wholly inside the viewport ({box})"
+    print(
+        f"  asserted {label} wholly inside the viewport"
+        f" (y={box['top']}..{box['bottom']} of {box['vh']})"
+    )
+
+
 def impact_counters(page: Page) -> dict[str, int]:
     """The three impact-preview counters, keyed by their label."""
     return page.evaluate(
@@ -482,6 +593,89 @@ def assert_fully_inside(page: Page, selector: str, container: str, label: str) -
         f"{label}: not fully inside {container} (top={top}, bottom={bottom})"
     )
     print(f"  asserted {label} fully visible ({top}px below the top, {bottom}px above the bottom)")
+
+
+def assert_no_row_cut(page: Page, row_selector: str, container: str, label: str) -> None:
+    """No row may be sliced by the container's bottom edge: the frame's last row is whole or absent.
+
+    A row whose top is above the edge and whose bottom is below it is cut in mid-content; the
+    scroll is then moved by the overlap so the row starts below the edge instead.
+    """
+    page.wait_for_timeout(200)
+    cut = page.evaluate(
+        "([rows_sel, box_sel]) => { const box = document.querySelector(box_sel);"
+        " if (!box) return null; const bb = box.getBoundingClientRect();"
+        " const cut = [...document.querySelectorAll(rows_sel)].find((r) => {"
+        " const b = r.getBoundingClientRect();"
+        " return b.top < bb.bottom - 8 && b.bottom > bb.bottom + 8; });"
+        " if (!cut) return 0;"
+        " const overlap = cut.getBoundingClientRect().bottom - bb.bottom;"
+        " box.scrollTop += overlap + 8; return overlap; }",
+        [row_selector, container],
+    )
+    assert cut is not None, f"{label}: container {container} not found"
+    if cut:
+        page.wait_for_timeout(250)
+        print(f"  scrolled the {label} list by {cut:.0f}px so no row is cut by the footer")
+
+
+def open_bell(page: Page) -> None:
+    """Open the bell and wait for the panel's own refresh (inbox, review and approval counts).
+
+    Opening the panel re-reads every number it renders (decisions made on the page do not
+    navigate, so the mount-time read can be stale); the badge and the rows can only be compared
+    once those responses have landed.
+    """
+    with (
+        page.expect_response(
+            lambda r: "/api/notifications/inbox" in r.url and r.request.method == "GET"
+        ),
+        page.expect_response(
+            lambda r: "/api/reviews/counts" in r.url and r.request.method == "GET"
+        ),
+        page.expect_response(
+            lambda r: "/api/requests/approvals/pending" in r.url and r.request.method == "GET"
+        ),
+    ):
+        page.click('[data-testid="notification-bell-button"]')
+    page.wait_for_selector('[data-testid="notification-bell-dropdown"]')
+    page.wait_for_timeout(400)
+
+
+def assert_bell_accounts_for_badge(page: Page) -> None:
+    """The badge number equals the rows the panel lists: one row per pending kind + every unread.
+
+    Read the badge itself (not the API) and compare it with the sum of the pending rows' numbers
+    and the unread rows the panel lists; the panel must list every unread notification the API
+    counts (read rows stay listed as history and are not part of the badge).
+    """
+    page.wait_for_function(
+        "() => { const b = document.querySelector('[data-testid=\"notification-bell-count\"]');"
+        " return b && /^\\d+$/.test(b.textContent.trim()); }",
+        timeout=10_000,
+    )
+    badge = page.locator('[data-testid="notification-bell-count"]')
+    badge_total = int(badge.inner_text())
+    pending_rows = page.locator(
+        '[data-testid="notification-pending-reviews"],'
+        ' [data-testid="notification-pending-approvals"]'
+    )
+    listed = sum(
+        int(pending_rows.nth(i).inner_text().split()[0]) for i in range(pending_rows.count())
+    )
+    unread_rows = page.locator('[data-testid^="notification-item-"][data-unread="true"]').count()
+    read_rows = page.locator('[data-testid^="notification-item-"]:not([data-unread])').count()
+    api_unread = page.request.get(f"{BASE}/api/notifications/unread-count").json()["unread"]
+    assert unread_rows == api_unread, (
+        f"the panel lists {unread_rows} unread rows, the API counts {api_unread}"
+    )
+    assert badge_total == listed + unread_rows, (
+        f"bell badge {badge_total} != listed {listed} pending + {unread_rows} unread rows"
+    )
+    print(
+        f"  asserted bell badge {badge_total} = {listed} pending + {unread_rows} unread rows"
+        f" (all {api_unread} unread listed, {read_rows} read rows listed as history)"
+    )
 
 
 # The modal's scrollable body (Modal.tsx: header / div.overflow-y-auto / footer siblings).
@@ -592,8 +786,21 @@ def main() -> None:
         ]
         first, second = draft_names.index("Shots employees"), draft_names.index("Shots second feed")
         assert first < second, draft_names
+        # Every sample row reads "from → to": the source that supplies the attributes today and
+        # the one that will after the draft is saved (never an unexplained "a → b" line); a
+        # manager change appends "manager → <name>" or "manager → none".
+        sample_rows = page.locator('[data-testid="precedence-impact"] ul li')
+        assert sample_rows.count() > 0, "the impact preview lists no sample identities"
+        sample_lines = [sample_rows.nth(i).inner_text() for i in range(sample_rows.count())]
+        for line in sample_lines:
+            assert "Shots second feed → Shots employees" in line, line
+            if "manager →" in line:
+                after = line.split("manager →", 1)[1].strip()
+                assert after == "none" or after.startswith(("Alice", "Bob", "Frank")), line
+        print(f"  asserted {len(sample_lines)} sample row(s) read from → to (manager line checked)")
         print(f"  asserted pending reorder: {' > '.join(draft_names)}")
         print(f"  asserted impact preview {counters}: {impact_counters_line(page)}")
+        scroll_scroller_to_top(page)
         shot(page, "80-precedence-modal")
         # Applying the draft puts Shots employees on top, which the later steps rely on.
         apply_button.click()
@@ -632,6 +839,7 @@ def main() -> None:
         assert footer_lines == [1, 1], footer_lines
         print("  asserted manager footer labels each on one line")
         expect_text(page, "Locked — sync keeps this manager", "manager modal lock badge")
+        scroll_scroller_to_top(page)
         shot(page, "83-manager-modal")
         page.get_by_role("button", name="Close").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
@@ -667,6 +875,7 @@ def main() -> None:
         tech_label = selected_label(technician)
         assert "Frank" in owner_label and "Frank" in tech_label, (owner_label, tech_label)
         print(f"  asserted source owner='{owner_label}' technician='{tech_label}'")
+        scroll_scroller_to_top(page)
         scroll_modal_to(page, '[data-testid="source-owner"]')
         shot(page, "84-source-owner-technician")
 
@@ -687,10 +896,33 @@ def main() -> None:
         # Roles read as labels with a space after the badge, never raw keys glued to "tried:".
         assert " as Technician tried: Technician" in result, result
         print(f"  asserted route preview: {result.splitlines()[0][:90]}")
-        scroll_modal_to(page, '[data-testid="routing-card"]')
+        # The routing card sits 868 px down the Settings page (general + email cards above it),
+        # so it is scrolled to the top of <main>; at 900 it is 798 px + the preview result, which
+        # runs under the viewport edge, so the tall viewport shows the whole card, Save routing
+        # included.
+        use_viewport(page, TALL_VIEWPORT)
+        page.evaluate(
+            """() => {
+              const card = document.querySelector('[data-testid=routing-card]');
+              const main = document.querySelector('main');
+              const cardTop = card.getBoundingClientRect().top;
+              main.scrollTop += cardTop - main.getBoundingClientRect().top - 24;
+            }"""
+        )
+        page.wait_for_timeout(350)
+        assert_in_main(
+            page, '[data-testid="routing-card"]', "the routing card (Save routing included)"
+        )
         shot(page, "85-routing-settings")
+        use_viewport(page, VIEWPORT)
 
         # ---- 86/87. policy + template tabs ------------------------------------------------------
+        # The window never scrolls and the modal body is max-h-[70vh]: at 900 px the tab strip is
+        # scrolled out of the body and the last policy row sits under the footer. The tall
+        # viewport shows the whole policy panel (831 px) and the templates tab's first cards
+        # whole; the templates panel itself (2.8k px) can never fit, so its body goes to the top.
+        scroll_scroller_to_top(page)
+        use_viewport(page, TALL_VIEWPORT)
         page.click('[data-testid="email-configure"]')
         page.wait_for_selector('[role="dialog"]')
         page.get_by_role("tab", name="Reminders & escalation").click()
@@ -698,15 +930,16 @@ def main() -> None:
         expect_text(page, "Certification review pending", "policy table has the review-pending row")
         policy_rows = page.locator('[data-testid^="policy-row-"]')
         assert policy_rows.count() == 9, f"expected 9 policy rows, got {policy_rows.count()}"
-        # Scroll so the LAST row sits wholly above the footer; the review saw only 8 rows.
-        scroll_modal_by(page, '[data-testid="policy-row-remediation_still_present"]', "bottom")
+        scroll_scroller_to_top(page, MODAL_BODY)
+        # The tab strip and the LAST row must both be whole inside the body (the review saw 8 rows).
+        assert_fully_inside(page, '[role="dialog"] [role="tablist"]', MODAL_BODY, "the tab strip")
         assert_fully_inside(
             page,
             '[data-testid="policy-row-remediation_still_present"]',
             MODAL_BODY,
             "the 9th (last) policy row",
         )
-        print("  asserted all 9 policy rows rendered; the last one is fully above the footer")
+        print("  asserted tab strip + all 9 policy rows wholly inside the modal body")
         # No horizontal scrolling at 1440: the Actions column (Save / Reset) must be in view.
         # One-line headers "Stop after" / "Escalate" keep the table narrower than the modal body.
         policy_overflow = page.evaluate(
@@ -724,6 +957,7 @@ def main() -> None:
         shot(page, "86-policies-tab")
         page.get_by_role("tab", name="Message templates").click()
         page.wait_for_selector('[data-testid="template-row-certification_review_pending"]')
+        scroll_scroller_to_top(page, MODAL_BODY)
         subject = page.locator(
             '[data-testid="template-subject-certification_review_pending"]'
         ).input_value()
@@ -739,20 +973,28 @@ def main() -> None:
         print(f"  asserted {len(chips)} placeholder chips incl. {{pending_count}}; {caption!r}")
         template_rows = page.locator('[data-testid^="template-row-"]')
         assert template_rows.count() == 9, f"expected 9 template cards, got {template_rows.count()}"
-        # Scroll the LAST card (not the whole panel) so it is wholly above the footer.
-        last_card = '[data-testid="template-row-remediation_still_present"]'
-        scroll_modal_by(page, last_card, "bottom")
+        # The tab strip, the placeholder card and the first TWO template cards sit wholly inside
+        # the body at the top: the review saw "the tab without its cards".
+        assert_fully_inside(page, '[role="dialog"] [role="tablist"]', MODAL_BODY, "the tab strip")
         assert_fully_inside(
-            page, last_card, MODAL_BODY, "the last template card (remediation still present)"
+            page, '[data-testid="template-placeholders"]', MODAL_BODY, "the placeholder card"
         )
-        save_box = box_gap(
-            page, '[data-testid="template-save-remediation_still_present"]', MODAL_BODY, "bottom"
+        assert_fully_inside(
+            page,
+            '[data-testid="template-row-certification_review_pending"]',
+            MODAL_BODY,
+            "the 1st template card",
         )
-        assert save_box is not None and save_box >= 0, (
-            f"the last card's Save button is sliced (gap={save_box})"
+        assert_fully_inside(
+            page,
+            '[data-testid="template-row-certification_overdue"]',
+            MODAL_BODY,
+            "the 2nd template card",
         )
-        print("  asserted the last template card's Save/Undo are inside the modal body")
+        assert_no_row_cut(page, '[data-testid^="template-row-"]', MODAL_BODY, "template card")
+        print("  asserted tab strip, placeholder card and first two template cards whole")
         shot(page, "87-templates-tab")
+        use_viewport(page, VIEWPORT)
         page.get_by_role("button", name="Close").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
         page.wait_for_timeout(400)
@@ -766,13 +1008,37 @@ def main() -> None:
         locked_badges = page.locator('[data-testid="item-locked-badge"]')
         assert locked_badges.count() >= 1, "no locked badge in the queue"
         print(f"  asserted the queue shows {locked_badges.count()} locked item badge(s)")
-        # The API refuses the self-review; the page turns that refusal into the banner.
-        locked_row = page.locator("tr", has=page.locator('[data-testid="item-locked-badge"]')).first
-        locked_row.get_by_role("button", name="Approve").click()
-        page.wait_for_selector('[data-testid="locked-banner"]', timeout=20_000)
-        expect_text(page, "This item is about you", "locked banner")
-        shot(page, "88-campaign-locked-banner")
-        page.click('[data-testid="locked-reassign"]')
+        # A locked row offers Request override and Reassign, never Approve / Revoke: the
+        # viewer is the person under review (the API refuses the decision, the page does not
+        # offer it). An unlocked row keeps its decision buttons.
+        locked_rows = page.locator("tr", has=page.locator('[data-testid="item-locked-badge"]'))
+        for i in range(locked_rows.count()):
+            row = locked_rows.nth(i)
+            assert row.get_by_role("button", name="Approve").count() == 0, "locked row: Approve"
+            assert row.get_by_role("button", name="Revoke").count() == 0, "locked row: Revoke"
+            assert row.get_by_test_id("item-request-override").count() == 1, "locked row: override"
+            assert row.get_by_test_id("item-reassign").count() == 1, "locked row: reassign"
+        locked_badge = page.locator('[data-testid="item-locked-badge"]')
+        unlocked = page.locator("tbody tr", has_not=locked_badge)
+        assert unlocked.count() >= 1, "the queue has no unlocked row to contrast"
+        assert unlocked.first.get_by_role("button", name="Approve").count() == 1, "unlocked row"
+        print(
+            f"  asserted {locked_rows.count()} locked row(s) with Request override and no decision"
+            " buttons; unlocked rows keep Approve / Revoke"
+        )
+        # The campaign header (~590 px) + the first queue rows do not fit the 900 px viewport:
+        # the tall viewport shows the locked rows with their actions whole, <main> on top.
+        use_viewport(page, TALL_VIEWPORT)
+        scroll_scroller_to_top(page)
+        assert_in_main(
+            page, '[data-testid="item-locked-badge"]', "the first queue row's locked badge"
+        )
+        assert_in_main(
+            page, '[data-testid="item-request-override"]', "the first locked row's override button"
+        )
+        shot(page, "88-campaign-locked-rows")
+        use_viewport(page, VIEWPORT)
+        locked_rows.first.get_by_test_id("item-reassign").click()
         page.wait_for_selector('[data-testid="reassign-submit"]')
         page.select_option('[data-testid="reassign-role"]', "technician")
         type_reason(
@@ -780,10 +1046,14 @@ def main() -> None:
             '[role="dialog"] textarea[placeholder*="reassigned"]',
             "I cannot review my own access; the technician should handle it.",
         )
+        scroll_scroller_to_top(page)
+        assert_whole_in_viewport(page, '[role="dialog"]', "the reassign modal")
         shot(page, "89-reassign-modal")
-        page.get_by_role("button", name="Close").click()
+        # Submit it: the technician (Frank) then holds the item under "Review items reassigned
+        # to you" on My Tasks (shot 91), which is what a real reassignment produces.
+        page.get_by_test_id("reassign-submit").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(600)
 
         # ---- 90. approvals tab (admin) ---------------------------------------------------------
         # 0.9.0 split the page into tabs; the override rows with Approve / Reject live under
@@ -814,6 +1084,10 @@ def main() -> None:
         page.click('[data-testid="remediation-chip-open"]')
         page.wait_for_timeout(500)
         page.wait_for_selector('[data-testid="remediation-export"]')
+        # The chip click leaves <main> scrolled so the top-right Export button sat under the top
+        # bar; the page goes back to the top and the button (and the first row) must be whole.
+        scroll_scroller_to_top(page)
+        assert_in_main(page, '[data-testid="remediation-export"]', "the remediation Export button")
         shot(page, "92-remediation-page")
         page.goto(f"{BASE}/remediation/{seeded['task_id']}")
         page.wait_for_selector('[data-testid="task-mark-done"]')
@@ -831,40 +1105,82 @@ def main() -> None:
 
         # ---- 91/94. as Frank: my tasks + the bell -----------------------------------------------
         login(page, "shots_frank", USER_PASSWORD)
+        # The page holds two cards (remediation tasks, reassigned review items) whose height
+        # follows the data (a reused sandbox volume lists earlier runs' cancelled tasks): the
+        # viewport grows to the page so both cards are whole, <main> on top.
+        use_viewport(page, TALL_VIEWPORT)
         page.goto(f"{BASE}/my-tasks")
         page.wait_for_selector('[data-testid^="my-task-done-"]')
+        fit_main_in_viewport(page)
         expect_text(page, "Remediation tasks", "my tasks lists remediation tasks")
+        expect_text(page, "Review items reassigned to you", "the reassigned review item")
+        review_links = page.locator('[data-testid="reassigned-review-link"]')
+        assert review_links.count() >= 1, "no reassigned review item is listed for the technician"
+        print(f"  asserted My Tasks lists {review_links.count()} reassigned review item(s)")
+        scroll_scroller_to_top(page)
+        assert_in_main(page, '[data-testid^="my-task-done-"]', "the first task's Mark removed")
+        assert_in_main(
+            page, '[data-testid="reassigned-review-link"]', "the reassigned review item's link"
+        )
+        # A reused volume's earlier run captured the page between two renders of the task list
+        # (rows at the assertion, "0 open" in the frame): the capture itself must see the rows.
+        page.wait_for_function(
+            "() => document.querySelectorAll('[data-testid^=\"my-task-done-\"]').length >= 1"
+            " && [...document.querySelectorAll('main p')].some((p) =>"
+            " /^[1-9]\\d* open$/.test(p.innerText))"
+        )
         shot(page, "91-my-tasks")
-        page.click('[data-testid="notification-bell-button"]')
-        page.wait_for_selector('[data-testid="notification-bell-dropdown"]')
-        page.wait_for_timeout(500)
+        assert page.locator('[data-testid^="my-task-done-"]').count() >= 1, (
+            "the task rows left the page while shot 91 was captured"
+        )
+        use_viewport(page, VIEWPORT)
+        open_bell(page)
         dropdown = page.locator('[data-testid="notification-bell-dropdown"]').inner_text()
         assert "Notification" in dropdown or "notification" in dropdown, dropdown
         lines = [line for line in dropdown.splitlines() if line.strip()]
         print(f"  asserted bell dropdown: {lines[1][:90] if len(lines) > 1 else lines[0][:90]}")
-        # The list is a max-h-80 scroller: scroll it to the end so the LAST item is whole.
+        assert_bell_accounts_for_badge(page)
+        # The list is a max-h-80 scroller with more rows than it shows (the badge counts
+        # them all): scroll it back to the TOP so the first rows are whole and the next one
+        # is cut by the panel's bottom edge — the frame's own cue that the list continues.
         bell_root = '[data-testid="notification-bell-dropdown"]'
         bell_items = bell_root + ' [data-testid^="notification-item-"]'
         bell_list = bell_root + " .overflow-y-auto"
         page.evaluate(
-            "sel => { const list = document.querySelector(sel);"
-            " if (list) list.scrollTop = list.scrollHeight; }",
+            "sel => { const list = document.querySelector(sel); if (list) list.scrollTop = 0; }",
             bell_list,
         )
         page.wait_for_timeout(300)
         assert page.locator(bell_items).count() >= 1, "the bell needs at least one notification"
-        last_item = page.evaluate(
-            "sel => { const nodes = [...document.querySelectorAll(sel)];"
-            " if (!nodes.length) return 0;"
-            " const n = nodes[nodes.length - 1]; n.setAttribute('data-last-item', '1');"
-            " return n.innerText.split('\\n').length; }",
+        scrollable = page.evaluate(
+            "sel => { const l = document.querySelector(sel);"
+            " return l ? l.scrollHeight - l.clientHeight : 0; }",
+            bell_list,
+        )
+        assert scrollable > 24, f"the bell list is expected to scroll (overflow {scrollable}px)"
+        page.evaluate(
+            "sel => { const n = document.querySelector(sel);"
+            " if (n) n.setAttribute('data-first-item', '1'); }",
             bell_items,
         )
-        assert last_item == 3, (
-            f"the last notification should show title, body and timestamp ({last_item} lines)"
+        first_item = page.locator('[data-first-item="1"]').inner_text().count("\n") + 1
+        assert first_item == 3, (
+            f"the first notification should show title, body and timestamp ({first_item} lines)"
         )
-        assert_fully_inside(page, '[data-last-item="1"]', bell_list, "the last notification")
-        print("  asserted the last notification is whole: title, body and timestamp in view")
+        assert_fully_inside(page, '[data-first-item="1"]', bell_list, "the first notification")
+        cut_rows = page.evaluate(
+            "([list_sel, item_sel]) => { const l = document.querySelector(list_sel);"
+            " if (!l) return 0; const lb = l.getBoundingClientRect();"
+            " return [...document.querySelectorAll(item_sel)].filter((n) => {"
+            " const b = n.getBoundingClientRect();"
+            " return b.top < lb.bottom - 8 && b.bottom > lb.bottom + 8; }).length; }",
+            [bell_list, bell_items],
+        )
+        assert cut_rows >= 1, "no notification row is cut by the panel's bottom edge (no cue)"
+        print(
+            f"  asserted the first notification is whole and {cut_rows} row(s) continue below"
+            f" the panel edge ({scrollable}px of list to scroll; the badge counts every row)"
+        )
         shot(page, "94-notification-bell")
         page.keyboard.press("Escape")
 

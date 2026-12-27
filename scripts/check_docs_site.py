@@ -7,14 +7,14 @@ Checks, against the base URL given on the command line:
 - every ``<img>`` on every page loads (``naturalWidth > 0`` in Chromium);
 - the internal engineering documents (``/briefs/``, ``/research/``, ``/SPEC``, ``/TASKS``,
   ``/AGENTS``) are **not** served (404);
-- a full-page screenshot of every page is written outside the repository, to
-  ``/projects/scratch/docs-site-review/<slug>.png`` (``--dark`` adds dark-mode landing pages).
+- with ``--output-dir <dir>``, a full-page screenshot of every page is written to that directory
+  (``--dark`` adds dark-mode landing pages). Nothing is written by default.
 
 Prints a summary line ``pages=<n> images=<n> broken=<n>`` and exits 1 when anything is broken.
 
-Run with the Playwright virtualenv::
+Run with a Python environment that has Playwright and Chromium::
 
-    /tmp/pw/bin/python scripts/check_docs_site.py http://127.0.0.1:3000
+    python scripts/check_docs_site.py http://127.0.0.1:3000 --output-dir <dir outside the repo>
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "docs" / "site"
 DOCS_JSON = SITE / "docs.json"
-REVIEW_DIR = Path("/projects/scratch/docs-site-review")
 
 # Paths that must never be served: internal engineering documents live outside the content root.
 INTERNAL_PATHS = (
@@ -82,11 +81,13 @@ def _http_status(url: str) -> int:
         return 0
 
 
-async def check(base: str, out: Path, *, shots: bool, dark: bool) -> int:
+async def check(base: str, out: Path | None, *, dark: bool) -> int:
+    """Crawl every page; write review screenshots only when ``out`` is given."""
     config = json.loads(DOCS_JSON.read_text())
     pages = nav_pages(config)
     landings = landing_pages(config)
-    out.mkdir(parents=True, exist_ok=True)
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
     broken: list[str] = []
     image_count = 0
 
@@ -120,7 +121,7 @@ async def check(base: str, out: Path, *, shots: bool, dark: bool) -> int:
                         image_count += 1
                         if (img.get("w") or 0) <= 0:
                             broken.append(f"image {slug}: {src} (naturalWidth=0)")
-                if shots and (theme == "light" or slug in landings):
+                if out is not None and (theme == "light" or slug in landings):
                     name = slug.strip("/").replace("/", "-") or "home"
                     if theme == "dark":
                         name += "-dark"
@@ -142,13 +143,25 @@ async def check(base: str, out: Path, *, shots: bool, dark: bool) -> int:
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000")
-    parser.add_argument("--no-shots", action="store_true", help="skip the review screenshots")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="write a full-page screenshot of every page here (default: none). Use a directory "
+        "outside the repository.",
+    )
+    parser.add_argument(
+        "--no-shots",
+        action="store_true",
+        help="kept for older callers: no screenshots (already the default without --output-dir)",
+    )
     parser.add_argument(
         "--dark", action="store_true", help="also check dark mode and shoot the landing pages"
     )
     args = parser.parse_args()
     base = args.url.rstrip("/") + "/"
-    return await check(base, REVIEW_DIR, shots=not args.no_shots, dark=args.dark)
+    out = None if args.no_shots else args.output_dir
+    return await check(base, out, dark=args.dark)
 
 
 if __name__ == "__main__":

@@ -75,9 +75,38 @@ def wait_loaded(page: Page, heading: str) -> None:
     page.wait_for_timeout(800)
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(700)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 
@@ -127,6 +156,8 @@ def _mock_ip() -> str | None:
     None when the name already resolves - the run's container is attached to the stack's network,
     so the browser reaches the mock by name and no mapping rule is needed (a rule from another
     Docker daemon's container of the same name would point the browser at the wrong tenant).
+    ``SIA_MOCK_ENTRA_CONTAINER`` names the container of the stack under test when it runs under
+    another compose project (a worktree sandbox); the default is the main project's name.
     """
     import socket
     import subprocess
@@ -145,7 +176,7 @@ def _mock_ip() -> str | None:
                 "inspect",
                 "-f",
                 "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-                "simplified-iam-mock-entra",
+                os.environ.get("SIA_MOCK_ENTRA_CONTAINER", "simplified-iam-mock-entra"),
             ],
             capture_output=True,
             text=True,

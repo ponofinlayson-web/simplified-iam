@@ -75,9 +75,38 @@ def wait_loaded(page: Page, heading: str) -> None:
     page.wait_for_timeout(800)
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(600)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 

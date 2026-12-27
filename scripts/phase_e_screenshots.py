@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -71,9 +73,57 @@ def multipart(field: str, filename: str, content: bytes) -> tuple[bytes, str]:
     return body, f"multipart/form-data; boundary={boundary}"
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
+def wait_for_chart_curves(page: Page, timeout_ms: int = 6000) -> None:
+    """Block until every animated recharts curve (Area / Line) spans the plot's width."""
+    deadline = time.monotonic() + timeout_ms / 1000
+    while True:
+        spans = page.evaluate(
+            """() => [...document.querySelectorAll('.recharts-area-curve, .recharts-line-curve')]
+                 .map((p) => { const b = p.getBBox(); return b ? b.width : 0; })"""
+        )
+        plot = page.evaluate(
+            """() => { const r = document.querySelector('.recharts-surface');
+                      return r ? r.getBoundingClientRect().width : 0; }"""
+        )
+        if spans and plot and all(w >= plot * 0.8 for w in spans):
+            print(f"  asserted {len(spans)} chart curve(s) span the plot after the animation")
+            return
+        assert time.monotonic() < deadline, f"chart curves did not finish drawing: {spans} / {plot}"
+        page.wait_for_timeout(150)
+
+
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(600)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 
@@ -313,6 +363,8 @@ def main() -> None:
         password = admin_login(page)
         page.wait_for_selector("text=Dashboard")
         page.wait_for_timeout(1500)
+        # The sync-activity areas animate in; the frame must show the curves, not only the axes.
+        wait_for_chart_curves(page)
         shot(page, "50-dashboard-governance")
 
         pages = [
@@ -338,6 +390,33 @@ def main() -> None:
         page.wait_for_selector("text=Q1 access certification")
         shot(page, "51-campaigns-list")
 
+        # 51b. The New campaign modal with its live estimate: pick a source and the
+        # "Estimated items" field counts the access held from it. Nothing is created.
+        page.set_viewport_size({"width": 1440, "height": 1300})
+        page.get_by_role("button", name="New campaign").first.click()
+        page.wait_for_selector('[role="dialog"]')
+        page.get_by_placeholder("Q1 2026 access review").fill("Shots access review")
+        page.get_by_text("Selected sources", exact=True).click()
+        first_source = page.locator('[role="dialog"] input[type="checkbox"]').first
+        first_source.check()
+        # A strict-mode locator: the dialog holds one "N items" line (the estimate), and the
+        # regex pins it to that line so a "0 items" hint elsewhere in the dialog cannot match.
+        estimate = page.locator('[role="dialog"]').get_by_text(re.compile(r"^\d+ items?$"))
+        estimate.wait_for(timeout=20_000)
+        count_text = estimate.first.inner_text()
+        assert count_text != "0 items", "the estimate counted no access for the first source"
+        print(f"  asserted the wizard's live estimate: {count_text}")
+        dialog = page.evaluate(
+            "() => { const r = document.querySelector('[role=\"dialog\"]').getBoundingClientRect();"
+            " return {top: r.top, bottom: r.bottom, vh: window.innerHeight}; }"
+        )
+        assert dialog["top"] >= 0 and dialog["bottom"] <= dialog["vh"], dialog
+        shot(page, "51b-campaign-wizard-estimate")
+        page.get_by_role("button", name="Cancel").click()
+        page.wait_for_selector('[role="dialog"]', state="detached")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_timeout(300)
+
         page.click("text=Q1 access certification")
         page.wait_for_selector("text=Review queue")
         shot(page, "52-campaign-detail-overview")
@@ -358,9 +437,33 @@ def main() -> None:
         page.keyboard.press("Escape")
 
         # --- Audit verify banner ---------------------------------------------------
+        # The result is a green role="status" banner ("Chain verified · N entries checked") above
+        # the log. The page is at its top so the title, the Verify chain button and the whole
+        # banner are in the frame; nothing else is cut at the top bar.
         page.goto(f"{BASE}/audit")
         page.get_by_role("button", name="Verify chain").click()
         page.wait_for_selector("text=Chain verified")
+        page.wait_for_timeout(500)
+        page.evaluate("() => document.querySelector('main').scrollTo(0, 0)")
+        page.wait_for_timeout(300)
+        banner = page.locator('[role="status"]').filter(has_text="Chain verified").first
+        banner_text = banner.inner_text()
+        assert "entries checked" in banner_text, banner_text
+        gaps = page.evaluate(
+            """() => {
+              const b = [...document.querySelectorAll('[role=status]')]
+                .find(n => n.innerText.includes('Chain verified'));
+              const m = document.querySelector('main');
+              const rb = b.getBoundingClientRect(), rm = m.getBoundingClientRect();
+              return {top: Math.round(rb.top - rm.top), bottom: Math.round(rm.bottom - rb.bottom)};
+            }"""
+        )
+        assert gaps["top"] >= 0 and gaps["bottom"] >= 0, f"the verify banner is cut ({gaps})"
+        assert page.get_by_role("heading", name="Audit log").first.is_visible(), "page title hidden"
+        verify_button = page.get_by_role("button", name="Verify chain")
+        assert verify_button.is_enabled(), "the button still shows its spinner"
+        assert verify_button.locator("svg.animate-spin").count() == 0, "spinner still in the frame"
+        print(f"  asserted verify banner whole above the log: {banner_text.splitlines()}")
         shot(page, "56-audit-verify-banner")
 
         # --- My reviews as the reviewer ------------------------------------------
@@ -386,6 +489,7 @@ def main() -> None:
         page.wait_for_selector("text=Dashboard")
         page.wait_for_timeout(1200)
         page.evaluate("document.documentElement.classList.add('dark')")
+        wait_for_chart_curves(page)
         shot(page, "59-dashboard-dark")
         page.evaluate("document.documentElement.classList.remove('dark')")
         browser.close()

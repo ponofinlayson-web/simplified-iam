@@ -213,6 +213,24 @@ def _env_var_name(field_name: str) -> str:
     return "SIA_" + field_name.upper()
 
 
+_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "{": "&#123;", "}": "&#125;", "|": "&#124;"}
+# A break opportunity after `_`, `-` and a `/` that is not next to another `/` (the `://` of a
+# URL stays whole: no scheme ever breaks as `http:` / `//host`).
+_BREAK_AFTER = re.compile(r"([_-]|(?<!/)/(?!/))")
+
+
+def code_token(token: str) -> str:
+    """Render ``token`` as inline code that may wrap only after ``/``, ``_`` or ``-``.
+
+    A table cell is MDX, so the braces of a path parameter must be entities and every break
+    opportunity is an explicit ``<wbr/>``: the browser takes one only when the token does not fit
+    the cell, so a token that fits never breaks, and no token ever breaks mid-word — the site's
+    stylesheet turns Mintlify's ``overflow-wrap: break-word`` off for code in tables.
+    """
+    escaped = "".join(_ENTITIES.get(ch, ch) for ch in token)
+    return "<code>" + _BREAK_AFTER.sub(r"\1<wbr/>", escaped) + "</code>"
+
+
 def _py_type(annotation: Any) -> str:
     """A short human type: ``bool``, ``int``, ``list`` or ``X or empty`` for ``X | None``."""
     args = typing.get_args(annotation)
@@ -232,9 +250,11 @@ def _default_text(field: Any) -> str:
         return "—"
     if isinstance(default, bool):
         return "`true`" if default else "`false`"
-    if isinstance(default, list):
-        return "`[]`" if not default else f"`{default}`"
-    return f"`{default}`" if default != "" else "—"
+    if isinstance(default, list) and not default:
+        return "`[]`"
+    if default == "":
+        return "—"
+    return code_token(str(default))
 
 
 def render_env_vars() -> str:
@@ -291,10 +311,10 @@ def render_env_vars() -> str:
             typ = _py_type(field.annotation)
             default = _default_text(field)
             example = example_vars.get(_env_var_name(name), "")
-            cell = f"`{example}`" if example else ("—" if default == "—" else "(unset)")
+            cell = code_token(example) if example else ("—" if default == "—" else "(unset)")
             out.append(
-                f"| `{_env_var_name(name)}` | {typ} · default {default} · `.env.example` {cell}. "
-                f"{description} |"
+                f"| {code_token(_env_var_name(name))} | {typ} · default {default} · "
+                f"`.env.example` {cell}. {description} |"
             )
         out.append("")
     out += [
@@ -358,9 +378,9 @@ def render_screenshots() -> str:
         "  file.",
         "</Info>",
         "",
-        f"All {len(files)} screenshots were captured with Playwright at 1440 px wide from the",
-        "running demo stack (`scripts/*screenshots*.py`); the height is 900 px unless a step is",
-        "taller than that, in which case the frame grew to hold it whole. The site copies them to",
+        f"All {len(files)} screenshots were captured with Playwright, 1440 px wide and 900 to"
+        " 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the",
+        "running demo stack (`scripts/*screenshots*.py`). The site copies them to",
         "`docs/site/images/` so every page can show them.",
         "",
         "| # | Screenshot | Shows |",
@@ -486,7 +506,7 @@ def render_rbac() -> str:
         out.append("| Method | Path | Operation | Role |")
         out.append("|---|---|---|---|")
         for method, path, summary, _tag, role in by_tag[tag]:
-            out.append(f"| `{method}` | `{path}` | {summary} | {role} |")
+            out.append(f"| `{method}` | {code_token(path)} | {summary} | {role} |")
         out.append("")
     return "\n".join(out)
 

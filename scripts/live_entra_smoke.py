@@ -81,7 +81,11 @@ check = Check()
 
 
 def _resolve_mock_ip() -> str | None:
-    """Container IP of the mock tenant (it is not published on a host port)."""
+    """Container IP of the mock tenant (it is not published on a host port).
+
+    ``SIA_MOCK_ENTRA_CONTAINER`` names the container when the stack runs under another compose
+    project (a worktree sandbox); the default is the main project's name.
+    """
     import subprocess
 
     try:
@@ -93,7 +97,7 @@ def _resolve_mock_ip() -> str | None:
                 "inspect",
                 "-f",
                 "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-                "simplified-iam-mock-entra",
+                os.environ.get("SIA_MOCK_ENTRA_CONTAINER", "simplified-iam-mock-entra"),
             ],
             capture_output=True,
             text=True,

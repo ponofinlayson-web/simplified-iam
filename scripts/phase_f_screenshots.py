@@ -6,11 +6,14 @@ Seeds catalog-linked data through the API, then drives the browser as the bootst
 surface, asserts rendered text (not only the absence of console errors), and captures:
 
     60-catalog-vendors            /catalog with vendor cards
+    60b-catalog-rules             the sensitive-action rule set expanded (include / exclude)
+    60c-catalog-admin-panel       Linking & suggestions tab: Reload catalog, Auto-link on sync
     61-catalog-privileged         /catalog filtered to privileged roles
     62-catalog-role-drawer        role detail drawer with the actions section expanded
     63-entitlement-catalog-card   entitlement drawer with the vendor role card
     64-campaign-item-badge        campaign detail showing a privileged · <role> badge
     65-access-profile-catalog     access profile drawer with "Privileged via catalog"
+    65b-access-profiles-list      the access profiles list page (no drawer): badges per row
     66-dashboard-privileged-kpi   dashboard privileged KPI + "Privileged by vendor" card
 
 Prerequisites: a running instance (default http://localhost:8095) whose admin password is
@@ -29,6 +32,7 @@ import http.cookiejar
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -174,9 +178,115 @@ def seed() -> dict:
     }
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
+def wait_for_chart_curves(page: Page, timeout_ms: int = 6000) -> None:
+    """Block until every animated recharts curve (Area / Line) spans the plot's width."""
+    deadline = time.monotonic() + timeout_ms / 1000
+    while True:
+        spans = page.evaluate(
+            """() => [...document.querySelectorAll('.recharts-area-curve, .recharts-line-curve')]
+                 .map((p) => { const b = p.getBBox(); return b ? b.width : 0; })"""
+        )
+        plot = page.evaluate(
+            """() => { const r = document.querySelector('.recharts-surface');
+                      return r ? r.getBoundingClientRect().width : 0; }"""
+        )
+        if spans and plot and all(w >= plot * 0.8 for w in spans):
+            print(f"  asserted {len(spans)} chart curve(s) span the plot after the animation")
+            return
+        assert time.monotonic() < deadline, f"chart curves did not finish drawing: {spans} / {plot}"
+        page.wait_for_timeout(150)
+
+
+def clear_cut_at_drawer_bottom(page: Page) -> None:
+    """Scroll the drawer's body until no text line or control is sliced by its bottom edge.
+
+    A drawer's body is a scroller with whole blocks and gaps between them; when a block
+    (a card heading, a textarea) straddles the edge, the frame shows a half-cut line. The
+    body is scrolled by the straddling leaf's overlap, so the edge falls in a gap.
+    """
+    page.wait_for_timeout(250)
+    for _ in range(6):
+        moved = page.evaluate(
+            """() => {
+              const body = document.querySelector('[role="dialog"] .overflow-y-auto');
+              if (!body) return null;
+              const bb = body.getBoundingClientRect();
+              let worst = 0;
+              for (const el of body.querySelectorAll('*')) {
+                if (el.children.length && !el.matches('input, select, textarea, button')) continue;
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) continue;
+                if (r.top < bb.bottom - 2 && r.bottom > bb.bottom + 2) {
+                  worst = Math.max(worst, r.bottom - bb.bottom);
+                }
+              }
+              if (worst > 0) body.scrollTop += worst + 6;
+              return worst;
+            }"""
+        )
+        if not moved:
+            break
+        page.wait_for_timeout(200)
+    else:
+        raise AssertionError("the drawer body still shows a sliced line after six scroll steps")
+    # A section heading left alone at the bottom edge (its rows below the edge) is a weaker
+    # frame than the gap before it: push such an orphan out of view.
+    for _ in range(4):
+        orphan = page.evaluate(
+            """() => {
+              const body = document.querySelector('[role="dialog"] .overflow-y-auto');
+              if (!body) return null;
+              const bb = body.getBoundingClientRect();
+              for (const el of body.querySelectorAll('h1, h2, h3, h4, [data-testid$="-heading"]')) {
+                const r = el.getBoundingClientRect();
+                if (r.top < bb.top || r.bottom > bb.bottom) continue;
+                const next = el.nextElementSibling;
+                const nextTop = next ? next.getBoundingClientRect().top : Infinity;
+                if (nextTop >= bb.bottom - 1) {
+                  body.scrollTop += r.height + 12;
+                  return Math.round(r.height + 12);
+                }
+              }
+              return 0;
+            }"""
+        )
+        if not orphan:
+            break
+        page.wait_for_timeout(200)
+
+
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(600)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 
@@ -246,9 +356,35 @@ def main() -> None:
         page.get_by_role("button", name=re.compile(r"Sensitive-action rule")).click()
         page.wait_for_selector("text=Include patterns")
         expect_text(page, "microsoft.directory/users/password/*", "visible include pattern")
+        # At 900 px the vendor cards start on the frame's last rows (their tops sliced); a taller
+        # frame shows the rule set and the first whole row of vendor cards below it.
+        page.set_viewport_size({"width": 1440, "height": 1180})
+        page.wait_for_timeout(400)
+        page.evaluate("document.querySelector('main').scrollTo(0, 0)")
+        cards = page.locator('[data-testid^="vendor-card-"]').first
+        card_box = cards.bounding_box()
+        assert card_box and card_box["y"] + card_box["height"] <= 1180, card_box
+        print(
+            "  asserted the first vendor card is whole below the rule set"
+            f" (bottom {card_box['y'] + card_box['height']:.0f}px)"
+        )
         shot(page, "60b-catalog-rules")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_timeout(400)
+        # The admin tab (administrators only) carries the reload control and the auto-link
+        # switch the refresh page describes; the frame must show both, no overlay.
+        page.get_by_role("button", name=re.compile(r"Sensitive-action rule")).click()
+        page.get_by_role("tab", name="Linking & suggestions").click()
+        page.wait_for_selector("text=Reload catalog")
+        page.wait_for_selector("text=Auto-link on sync")
+        expect_text(page, "Sync the privileged flag", "admin panel second switch")
+        shot(page, "60c-catalog-admin-panel")
+        page.get_by_role("tab", name="Browse").click()
+        page.wait_for_selector("text=Enabled vendors")
 
-        # --- 61. Privileged filter -----------------------------------------------------------
+        # --- 61. Privileged role in the drawer, with its basis ------------------------------
+        # A rule-based role: the drawer's "Why this is privileged" box names the sensitive
+        # actions that matched (a vendor-marked role only quotes the vendor's description).
         page.get_by_label("Privileged only").check()
         page.wait_for_timeout(900)
         page.wait_for_selector("[data-testid=privileged-badge]")
@@ -257,7 +393,29 @@ def main() -> None:
             "Rule: the role can perform one or more sensitive actions.",
             "privileged basis text",
         )
+        rule_role = "Application Administrator"
+        page.fill("input[aria-label='Search catalog roles']", rule_role)
+        page.wait_for_timeout(900)
+        row = page.get_by_role("row").filter(has_text=rule_role).first
+        expect_text(page, rule_role, "the rule-based privileged role row")
+        row.click()
+        page.wait_for_selector("text=Why this is privileged")
+        drawer = page.locator('[role="dialog"]')
+        badge = drawer.locator("[data-testid=privileged-badge]").first.inner_text()
+        assert "Rule" in badge, f"the drawer badge does not name the rule basis: {badge!r}"
+        detail = drawer.locator("text=Why this is privileged").locator("..").inner_text()
+        assert "microsoft.directory/" in detail, detail
+        matched = next(
+            (line for line in detail.splitlines() if "microsoft.directory/" in line), detail
+        )
+        print(f"  asserted drawer basis {badge.strip()!r}: {matched[:90]}")
+        page.evaluate("() => document.querySelector('main').scrollTo(0, 0)")
+        page.wait_for_timeout(400)
+        clear_cut_at_drawer_bottom(page)
         shot(page, "61-catalog-privileged")
+        page.keyboard.press("Escape")
+        page.wait_for_selector('[role="dialog"]', state="detached")
+        page.wait_for_timeout(400)
 
         # --- 62. Role drawer with actions ----------------------------------------------------
         page.get_by_label("Privileged only").uncheck()
@@ -309,14 +467,25 @@ def main() -> None:
         print(f"  asserted campaign badge text: '{badge}'")
         shot(page, "64-campaign-item-badge")
 
-        # --- 65. Access profile privileged summary ------------------------------------------
+        # --- 65b. Access profiles list (no drawer) ------------------------------------------
         page.goto(f"{BASE}/access-profiles")
         page.wait_for_selector("text=Privileged vendor roles")
+        row = page.locator("tbody tr", has_text="Privileged vendor roles")
+        assert row.count() == 1, f"the seeded access profile row is listed {row.count()} times"
+        row_text = row.first.inner_text()
+        for expected in ("Active", "Default route"):
+            assert expected in row_text, f"'{expected}' is not in the list row: {row_text!r}"
+        assert page.locator('[role="dialog"]').count() == 0, "a drawer is open on the list page"
+        page.wait_for_timeout(400)
+        shot(page, "65b-access-profiles-list")
+
+        # --- 65. Access profile privileged summary (the drawer) ----------------------------
         page.click("text=Privileged vendor roles")
         page.wait_for_selector("text=Privileged via catalog")
         expect_text(page, "Privileged via catalog · 1 role", "profile privileged summary")
         shot(page, "65-access-profile-catalog")
         page.keyboard.press("Escape")
+        page.wait_for_selector('[role="dialog"]', state="detached")
 
         # --- 66. Dashboard privileged KPI ---------------------------------------------------
         page.goto(f"{BASE}/")
@@ -324,6 +493,9 @@ def main() -> None:
         expect_text(page, seeded["vendor"], "dashboard vendor breakdown")
         kpi = page.locator("text=/\\d+ privileged/").first.inner_text()
         print(f"  asserted dashboard KPI hint: '{kpi}'")
+        # Recharts draws the sync-activity areas with an entrance animation: a frame taken
+        # while it runs shows the axes and no line. Wait for the curves to span the plot.
+        wait_for_chart_curves(page)
         shot(page, "66-dashboard-privileged-kpi")
 
         # Every page still loads cleanly with the catalog in the navigation.

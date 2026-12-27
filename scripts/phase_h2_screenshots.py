@@ -540,11 +540,40 @@ def scroll_main_top(page: Page) -> None:
     )
 
 
+def settle_overlay(page: Page) -> None:
+    """Wait for every running animation, then assert an overlay's dim layer starts at the top.
+
+    The modal / drawer panel animates in (250 ms); a capture taken before the animation ends
+    shows the panel mid-flight. ``document.getAnimations()`` is awaited to ``finished`` and two
+    frames are given to the compositor before the screenshot (which also disables animations, so
+    a late CSS transition can never be caught half-way). A ``fixed inset-0`` overlay that is
+    rendered inside a ``space-y-*`` page container gets a ``margin-top`` and starts below the
+    top bar - an undimmed band slicing the brand and the top bar - so the dim layer's box is
+    asserted to start at y <= 1 whenever an overlay is open.
+    """
+    page.evaluate(
+        """async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }"""
+    )
+    tops = page.evaluate(
+        """() => [...document.querySelectorAll('[aria-modal="true"]')].map((panel) =>
+          (panel.closest('.fixed.inset-0') ?? panel).getBoundingClientRect().top)"""
+    )
+    for top in tops:
+        if top > 1:
+            raise AssertionError(
+                f"overlay dim layer starts at y={top:.0f}, not at the viewport top"
+            )
+
+
 def shot(page: Page, name: str, *, main_top: bool = True) -> None:
     if main_top:
         scroll_main_top(page)
     page.wait_for_timeout(700)
-    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
+    settle_overlay(page)
+    page.screenshot(path=str(OUT / f"{name}.png"), full_page=False, animations="disabled")
     print(f"  saved {name}.png")
 
 
@@ -578,6 +607,64 @@ def assert_whole(page: Page, selector: str, label: str, inside: str | None = Non
         f"{label}: bottom edge cut ({box['y'] + box['height']:.0f} > {bottom_limit})"
     )
     print(f"  {label} whole: y {box['y']:.0f}–{box['y'] + box['height']:.0f}")
+
+
+def open_bell(page: Page) -> None:
+    """Open the bell and wait for the panel's own refresh (inbox, review and approval counts).
+
+    Opening the panel re-reads every number it renders (decisions made on the page do not
+    navigate, so the mount-time read can be stale); the badge and the rows can only be compared
+    once those responses have landed.
+    """
+    with (
+        page.expect_response(
+            lambda r: "/api/notifications/inbox" in r.url and r.request.method == "GET"
+        ),
+        page.expect_response(
+            lambda r: "/api/reviews/counts" in r.url and r.request.method == "GET"
+        ),
+        page.expect_response(
+            lambda r: "/api/requests/approvals/pending" in r.url and r.request.method == "GET"
+        ),
+    ):
+        page.click('[data-testid="notification-bell-button"]')
+    page.wait_for_selector('[data-testid="notification-bell-dropdown"]')
+    page.wait_for_timeout(400)
+
+
+def assert_bell_accounts_for_badge(page: Page) -> None:
+    """The badge number equals the rows the panel lists: one row per pending kind + every unread.
+
+    Read the badge itself (not the API) and compare it with the sum of the pending rows' numbers
+    and the unread rows the panel lists; the panel must list every unread notification the API
+    counts (the panel lists unread rows only - a read notification is not shown and not counted).
+    """
+    page.wait_for_function(
+        "() => { const b = document.querySelector('[data-testid=\"notification-bell-count\"]');"
+        " return b && /^\\d+$/.test(b.textContent.trim()); }",
+        timeout=10_000,
+    )
+    badge = page.locator('[data-testid="notification-bell-count"]')
+    badge_total = int(badge.inner_text())
+    pending_rows = page.locator(
+        '[data-testid="notification-pending-reviews"],'
+        ' [data-testid="notification-pending-approvals"]'
+    )
+    listed = sum(
+        int(pending_rows.nth(i).inner_text().split()[0]) for i in range(pending_rows.count())
+    )
+    unread_rows = page.locator('[data-testid^="notification-item-"][data-unread="true"]').count()
+    api_unread = page.request.get(f"{BASE}/api/notifications/unread-count").json()["unread"]
+    assert unread_rows == api_unread, (
+        f"the panel lists {unread_rows} unread rows, the API counts {api_unread}"
+    )
+    assert badge_total == listed + unread_rows, (
+        f"bell badge {badge_total} != listed {listed} pending + {unread_rows} unread rows"
+    )
+    print(
+        f"  asserted bell badge {badge_total} = {listed} pending + {unread_rows} unread rows"
+        f" (all {api_unread} unread listed; read rows are not listed)"
+    )
 
 
 def login(page: Page, username: str, password: str) -> None:
@@ -992,8 +1079,7 @@ def main() -> None:
         login(page, "h2s_alice", USER_PASSWORD)
         page.goto(f"{BASE}/my-requests")
         page.wait_for_selector('[data-testid="notification-bell-button"]')
-        page.click('[data-testid="notification-bell-button"]')
-        page.wait_for_selector('[data-testid="notification-bell-dropdown"]')
+        open_bell(page)
         # The panel renders before its inbox request resolves: wait for the first row.
         page.wait_for_selector('[data-testid^="notification-item-"]')
         items = page.locator('[data-testid^="notification-item-"]')
@@ -1010,6 +1096,7 @@ def main() -> None:
             for title in titles
         ), titles
         assert_whole(page, '[data-testid="notification-bell-dropdown"]', "bell dropdown")
+        assert_bell_accounts_for_badge(page)
         page.wait_for_timeout(400)
         shot(page, "111-notification-bell")
         page.keyboard.press("Escape")
