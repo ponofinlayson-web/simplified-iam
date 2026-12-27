@@ -87,9 +87,10 @@ function duration(run: SyncRun): string {
 
 /**
  * Why accounts stay uncorrelated on this source, in the backend's own terms: identities are
- * created only by an authoritative source's sync (through its identity profile); an account
- * links when one of the source's ordered rules matches an identity (first match wins, existing
- * links are never rewritten) or when an administrator links it by hand.
+ * created only by an authoritative source's sync (and only when it has an identity profile);
+ * an account links when one of the source's ordered rules matches an identity (first match wins,
+ * existing links are never rewritten), by the authoritative fallback (email, account name, native
+ * id — only when the rules linked nothing in that sync) or when an administrator links it by hand.
  */
 function UncorrelatedExplanation({
   source,
@@ -114,7 +115,9 @@ function UncorrelatedExplanation({
     >
       <p>
         {source.is_authoritative
-          ? 'This source is authoritative: a sync creates an identity for each new record and links the account to it.'
+          ? source.identity_profile_id == null
+            ? 'This source is authoritative but has no identity profile, so a sync creates no identity; it only links its accounts to identities that already exist.'
+            : 'This source is authoritative with an identity profile: a sync creates an identity for each new record and links the account to it.'
           : 'This source is not authoritative: a sync only links its accounts to identities that already exist and never creates one.'}
       </p>
       <p className="mt-1">
@@ -127,6 +130,13 @@ function UncorrelatedExplanation({
                 an existing link is never rewritten.
               </>
             )}
+        {source.is_authoritative && (
+          <>
+            {' '}
+            When the rules link no account at all in a sync, the remaining accounts are linked
+            by email, then account name, then native id instead.
+          </>
+        )}
       </p>
       <p className="mt-1">
         {canEdit ? (
