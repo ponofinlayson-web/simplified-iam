@@ -11,7 +11,7 @@ icon: images
   file.
 </Info>
 
-All 120 screenshots were captured with Playwright at 1440 × 900 from the
+All 121 screenshots were captured with Playwright at 1440 × 900 from the
 running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
@@ -45,7 +45,7 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 27 | `27-ldap-source-accounts.png` | The LDAPS source's Accounts tab: six accounts with their identities and group entitlements. |
 | 28 | `28-identity-profiles.png` | Identity Profiles list: profile, authoritative source, authentication mode, priority, mappings and status. |
 | 29 | `29-identity-profile-auth.png` | Edit identity profile with Auth mode set to Directory (pass-through authentication) and the auth source selected. |
-| 30 | `30-pta-login-jdoe-dashboard.png` | The reviewer dashboard after signing in as the directory user jdoe with pass-through authentication. |
+| 30 | `30-pta-login-jdoe-reviews.png` | After a pass-through login as the directory user jdoe: a reviewer lands on **My reviews**, the certification queue, with the reviewer's navigation (the dashboard is for administrators and auditors). |
 | 31 | `31-login-microsoft-button.png` | The sign-in page with the **Sign in with Microsoft** button above the local account form. |
 | 32 | `32-entra-wizard-connection.png` | Microsoft Entra ID wizard, step 2: tenant id, client id, write-only client secret, verified domain, Graph base URL and authority. |
 | 33 | `33-entra-wizard-advanced.png` | The Entra wizard's advanced options: page size, group types and the $select list for users. |
@@ -56,7 +56,7 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 38 | `38-entra-source-entitlements.png` | The Entra source's Entitlements tab: Admin, Contoso Admins, Engineering, Finance, Reader with type and privileged flag. |
 | 39 | `39-identity-profile-entra-mode.png` | Edit identity profile with Auth mode set to Microsoft Entra ID single sign-on and the claim mapping explained. |
 | 40 | `40-entra-callback-finishing.png` | The finishing page during the Microsoft OIDC callback, after the ID token was verified and before the redirect. |
-| 41 | `41-entra-sso-alice-dashboard.png` | The reviewer dashboard after a full Microsoft single sign-in as alice@contoso.example. |
+| 41 | `41-entra-sso-alice-reviews.png` | After a full Microsoft single sign-in as alice@contoso.example: signed in with the reviewer role, on **My reviews** with the role under the name in the top bar. |
 | 42 | `42-webapi-wizard-type.png` | New source, step 1, with all four connector types available and Web API selected. |
 | 43 | `43-webapi-wizard-connection.png` | Web API wizard, step 2: base URL, accounts endpoint, authentication type and token, static headers, and pagination. |
 | 44 | `44-webapi-wizard-mapping.png` | Web API wizard, step 3: record path, the field map with Auto-map common fields, and the entitlement field. |
@@ -111,6 +111,7 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 103 | `103-approvals-card.png` | The Approvals page: my pending approvals as cards with the recipient, entitlements, justification and the override notice. |
 | 104 | `104-reassign-modal.png` | The Reassign approval modal: assign to another person with a required reason; the previous assignee stays in the history. |
 | 105 | `105-locked-override-state.png` | A request where the approver is also the requester: the row is locked and shows the self-approval override state. |
+| 105b | `105b-approvals-locked-banner.png` | The Approvals page as the requester who is also an approver: her own request sits locked under **Waiting for an override** - an administrator decides it under Overrides. |
 | 106 | `106-admin-overrides.png` | The Approve override dialog an administrator uses to approve or reject a self-approval override with a note. |
 | 107 | `107-requests-page.png` | The admin Access Requests page: KPI chips (open, waiting for override, awaiting grant, fulfilled, rejected), filters and the requests table. |
 | 108 | `108-request-drawer.png` | The request drawer: approvals in parallel, fulfilment, comments and the timeline. |

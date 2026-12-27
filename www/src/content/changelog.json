@@ -221,6 +221,21 @@
               "text": "the loopback-only Mailpit inspection overlay) at `83c4ccb`: 19 / 19 steps green — `smoke.py` 44, Entra 30, governance 103, email 32, requests 153, SCIM 74, Google 69, HR feed 53, LDAP 18, Web API 25, catalog 48, audit verify `ok`, 0 × 5xx, `iag-*` untouched. Fast-forward merged to `main` and pushed."
             }
           ]
+        }
+      ]
+    },
+    {
+      "version": "0.9.1",
+      "date": "2026-12-26",
+      "sections": [
+        {
+          "title": "Summary",
+          "items": [
+            {
+              "title": null,
+              "text": "Phase H run 2 — polish pass 1. Cosmetic only: no migration, no API shape change."
+            }
+          ]
         },
         {
           "title": "Fixed",
@@ -240,6 +255,115 @@
             {
               "title": null,
               "text": "its parent (callers pass `onClose` as an inline arrow), so the cleanup pulled the focus out of the field after the first keystroke and the deferred focus landed on the header's **Close** button: the **Revoke access** reason accepted one character and then lost focus (the same for *Request an override* and every other modal whose form state lives in the page). The effect now runs once per open and leaves a field React focused on mount where it is, so the reason field is focused as soon as the dialog opens. Found by the owner; proven on the inspection stack (three characters typed one by one stay in the field, focus never leaves)."
+            },
+            {
+              "title": null,
+              "text": "The notification bell shows whole lines (title and body wrap to two lines) and the"
+            },
+            {
+              "title": null,
+              "text": "override-decided inbox message names the profile and the request instead of the storage key `access_request_approval`."
+            },
+            {
+              "title": null,
+              "text": "The locked approval card prints its justification once, reads \"on behalf of Diego Report\""
+            },
+            {
+              "title": null,
+              "text": "with the requester's name, and its chips use sentence case like the status beside them."
+            },
+            {
+              "title": null,
+              "text": "The request modal's profile chip shows the source name instead of `Source #11`."
+            },
+            {
+              "title": null,
+              "text": "The request drawer shows the requester's display name (login as secondary text), like the"
+            },
+            {
+              "title": null,
+              "text": "\"For\" box; the top bar avatar also leads with the display name. An administrator sees the display name of whoever decided or reassigned an approval (\"Approved by Grace Reviewer\")."
+            },
+            {
+              "title": "The dashboard says when it cannot load.",
+              "text": "The view ignored the error of its one request"
+            },
+            {
+              "title": null,
+              "text": "and drew its skeleton until data arrived, so a refused or failed `GET /api/dashboard` was an endless skeleton. The documentation shots after a pass-through login and after a Microsoft single sign-in showed exactly that: a reviewer account, for which the endpoint answers 403 by the SPEC roles table. The view now shows the error with **Try again**; the reviewer navigation no longer offers **Dashboard** (reviewers land on **My reviews**, where the router has sent them since Phase E); shots 30 and 41 are recaptured as `30-pta-login-jdoe-reviews` and `41-entra-sso-alice-reviews`."
+            }
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            {
+              "title": null,
+              "text": "Grant and remediation task badges use the shared status labels (`Pending`, not `open`)."
+            },
+            {
+              "title": null,
+              "text": "The requests page KPI chips share one height with their values on one baseline."
+            },
+            {
+              "title": null,
+              "text": "The access profile route editor labels the bare holder counts (\"3 entitlements\")."
+            },
+            {
+              "title": null,
+              "text": "Settings page is wider so the Routing card fills its row; chip remove / move buttons are"
+            },
+            {
+              "title": null,
+              "text": "larger with visible focus rings."
+            },
+            {
+              "title": null,
+              "text": "Campaign details keep each route hop whole and wrap between hops; the Progress card is"
+            },
+            {
+              "title": null,
+              "text": "sized to its content."
+            },
+            {
+              "title": null,
+              "text": "The campaign item row no longer repeats the name of the person under review as the"
+            },
+            {
+              "title": null,
+              "text": "assignee."
+            },
+            {
+              "title": null,
+              "text": "The remediation task actions are stacked with an even gap."
+            },
+            {
+              "title": null,
+              "text": "Identities: username and email never wrap mid-address (ellipsis, full value on hover); the"
+            },
+            {
+              "title": null,
+              "text": "manager lock icon has a hover title."
+            },
+            {
+              "title": null,
+              "text": "The top bar avatar initials come from the display name."
+            },
+            {
+              "title": null,
+              "text": "Walkthrough scripts (`phase_g`, `phase_h`, `phase_h2`) capture whole elements only, and"
+            },
+            {
+              "title": null,
+              "text": "`phase_h` opens the Overrides tab that 0.9.0 introduced."
+            },
+            {
+              "title": null,
+              "text": "The walkthrough scripts type every dialog reason one key at a time (`press_sequentially`)"
+            },
+            {
+              "title": null,
+              "text": "and assert that the whole text landed, so a dialog that loses the focus after the first character fails the run instead of posing for a perfect screenshot. `scripts/ live_modal_focus.py` proves the revoke-reason focus on a running stack; the LDAP and Entra screenshot modules take `--only` and `SIA_BROWSER_ARGS` (a browser inside a container maps `localhost` to the host so the single sign-on callback reaches the stack)."
             }
           ]
         }

@@ -23,6 +23,21 @@ This page condenses it; dates are ISO, versions follow semver.
 - `.github/workflows/ci.yml`: `backend`, `frontend` and `docs` jobs on push to `main` and on
   pull requests.
 
+## 0.9.1 — 2026-12-26
+
+Phase H run 2 — polish pass 1. Cosmetic: no migration, no API shape change.
+
+- **The Users page lists the accounts** (the client typed `GET /api/users` as a page; it is an
+  array).
+- **Typing in a dialog keeps the focus**: the revoke reason, the override justification and every
+  other dialog field no longer lose the focus after the first character.
+- The dashboard shows its error with **Try again** instead of an endless skeleton; reviewers land
+  on **My reviews** (pass-through and Microsoft single sign-on alike) and no longer see a
+  Dashboard item.
+- Labels and layout cleaned up on badges, chips, the settings page, campaign details, identities
+  and the top bar (the full log has every item). Documentation screenshots re-captured on the
+  final bundle.
+
 ## 0.9.0 — 2026-12-26
 
 Phase H run 2 — access requests & approvals — and the Phase F2 role catalog.

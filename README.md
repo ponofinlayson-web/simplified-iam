@@ -453,16 +453,19 @@ Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_scre
 |---|---|
 | ![Login](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/03-dashboard.png) |
 | ![Wizard](docs/screenshots/08-wizard-step3-mapping.png) | ![Identities](docs/screenshots/15-identities.png) |
-| ![LDAP wizard](docs/screenshots/21-ldap-wizard-connection.png) | ![PTA login](docs/screenshots/30-pta-login-jdoe-dashboard.png) |
+| ![LDAP wizard](docs/screenshots/21-ldap-wizard-connection.png) | ![PTA login](docs/screenshots/30-pta-login-jdoe-reviews.png) |
 | ![Microsoft sign-in](docs/screenshots/31-login-microsoft-button.png) | ![Entra wizard](docs/screenshots/32-entra-wizard-connection.png) |
-| ![SSO dashboard](docs/screenshots/41-entra-sso-alice-dashboard.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
+| ![SSO review queue](docs/screenshots/41-entra-sso-alice-reviews.png) | ![Entra source](docs/screenshots/36-entra-source-detail-overview.png) |
 | ![Web API wizard](docs/screenshots/43-webapi-wizard-connection.png) | ![Web API test preview](docs/screenshots/45-webapi-wizard-preview.png) |
 | ![SCIM connection](docs/screenshots/171-scim-connection.png) | ![Google connection](docs/screenshots/173-google-connection.png) |
 | ![SCIM source detail](docs/screenshots/175-scim-detail-overview.png) | ![Privileged badge](docs/screenshots/176-scim-entitlements.png) |
 
 ## Status
 
-v0.9.0 — Phase H run 2 complete: access requests with parallel approvals, the strict
+v0.9.1 — Phase H run 2, polish pass 1 (the Users page lists the accounts, a dialog keeps the
+focus while a reason is typed, the dashboard says when it cannot load, the documentation
+screenshots re-captured on the final bundle) on top of v0.9.0 — Phase H run 2 complete:
+access requests with parallel approvals, the strict
 self-approval rule (locked rows + admin-approved overrides), reassignment, grant tasks fulfilled
 by hand or detected by the next sync, and the request notifications — on top of Phase H run 1
 (authoritative precedence, manager / source owner / technician mappings, routing settings,
