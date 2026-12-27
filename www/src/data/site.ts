@@ -2,11 +2,10 @@ export const SITE_URL = 'https://simplified-iam.com';
 export const SITE_NAME = 'Simplified-IAM';
 export const REPO_URL = 'https://github.com/ponofinlayson-web/simplified-iam';
 /**
- * The docs domain the owner plans (docs.iam-simplified.com). Until that migration happens every
- * docs link points at the repository, so nothing on the site 404s. See www/README.md.
+ * The live docs site. Header and footer documentation links point here.
  */
-export const DOCS_URL = `${REPO_URL}#documentation`;
-export const DOCS_DOMAIN = 'https://docs.iam-simplified.com';
+export const DOCS_URL = 'https://docs.simplified-iam.com';
+export const DOCS_DOMAIN = 'https://docs.simplified-iam.com';
 export const ISSUES_URL = `${REPO_URL}/issues`;
 export const LICENCE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
