@@ -122,8 +122,9 @@ function UncorrelatedExplanation({
           ? 'It has no correlation rules, so a sync has nothing to match an account on.'
           : (
               <>
-                A sync tries its {rules.length === 1 ? 'rule' : `${rules.length} rules`} ({intersperse(pairs)}) in that
-                order and links the account on the first match; an existing link is never rewritten.
+                A sync tries its {rules.length === 1 ? 'rule' : `${rules.length} rules`} ({intersperse(pairs)})
+                {rules.length === 1 ? ' and links the account on a match' : ' in that order and links the account on the first match'};
+                an existing link is never rewritten.
               </>
             )}
       </p>
