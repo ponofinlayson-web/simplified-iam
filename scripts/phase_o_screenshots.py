@@ -38,6 +38,13 @@ the script itself only talks to the app and to ``http://<mock host>:8080`` for t
 and the demo key, so run it where those names resolve, or pass SIA_MOCK_SCIM_BASE /
 SIA_MOCK_GOOGLE_BASE. Exits non-zero if any console error, failed API response, missing
 rendered text or geometry check fails.
+
+Framing: the page scrolls inside ``main#main-content`` below a 64 px top bar, so every target
+is scrolled to sit with clear space under that bar and asserted wholly inside the viewport (and
+any inner scroller it belongs to). A step taller than the 900 px frame (170, 174, 175, 177, 178)
+is captured at a taller viewport — ``fit_viewport`` — and 1440x900 is restored afterwards; 172
+additionally asserts that the six-column preview table needs no horizontal scroll and sits
+inside its card.
 """
 
 from __future__ import annotations
@@ -46,6 +53,7 @@ import http.cookiejar
 import json
 import os
 import subprocess
+import math
 import sys
 import time
 import urllib.error
@@ -307,11 +315,35 @@ def seed() -> dict:
 # ---- Playwright helpers ------------------------------------------------------------------------
 
 
+def assert_no_cut_lines(page: Page) -> None:
+    """No text line or control straddles the page scroller's top edge (under the top bar) or
+    the viewport's bottom edge: a half-visible line reads as a clipped one."""
+    cut = page.evaluate(
+        """() => {
+          const main = document.querySelector('main');
+          const box = main.getBoundingClientRect();
+          const cutAt = (edge) => [...main.querySelectorAll('*')]
+            .filter((node) => {
+              const hasText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+              if (!hasText && !node.matches('input, select, textarea, button, img, svg, [role="radio"], [role="switch"], td, th')) return false;
+              const r = node.getBoundingClientRect();
+              return r.height > 0 && r.top < edge - 1 && r.bottom > edge + 1;
+            })
+            .map((node) => node.tagName + ' ' + node.textContent.trim().slice(0, 40));
+          return {top: cutAt(box.top), bottom: cutAt(box.bottom)};
+        }"""
+    )
+    assert not cut["top"] and not cut["bottom"], f"lines cut by the frame edges: {cut}"
+    print("  asserted no line is cut by the top bar or the bottom edge")
+
+
 def shot(page: Page, name: str, must: list[str]) -> None:
-    """Save one screenshot after asserting every MUST string is rendered on the page."""
+    """Save one screenshot after asserting every MUST string is rendered and no line is cut
+    by the top bar or the bottom edge."""
     for text in must:
         page.wait_for_selector(f"text={text}", timeout=20_000)
     page.wait_for_timeout(700)
+    assert_no_cut_lines(page)
     page.screenshot(path=str(OUT / f"{name}.png"), full_page=False)
     print(f"  saved {name}.png  (must: {', '.join(must)})")
 
@@ -349,49 +381,205 @@ def wait_no_toast(page: Page) -> None:
     )
 
 
+"""The layout this script frames against: the 64 px ``Topbar`` is a flex sibling *above* the
+page scroller ``main#main-content`` (``AppShell``), so ``main``'s top edge is already below it.
+Targets are placed ``TOPBAR_CLEAR`` px under that edge and kept ``EDGE_CLEAR`` px above the
+bottom, measured against the page scroller *and* any inner scroller (card body, table wrapper)."""
+TOPBAR_CLEAR = 24  # preferred clear space under the top bar (placement)
+MIN_TOPBAR_CLEAR = 8  # the least clear space a framed element may keep after edge fixing
+EDGE_CLEAR = 16
+VIEWPORT = {"width": 1440, "height": 900}
+MAX_VIEWPORT_HEIGHT = 1400
+
+_GEOMETRY_JS = """
+(el, [clearTop, clearBottom, minTop]) => {
+  const box = (e) => {
+    const b = e.getBoundingClientRect();
+    return {top: Math.round(b.top), bottom: Math.round(b.bottom),
+            left: Math.round(b.left), right: Math.round(b.right)};
+  };
+  const main = document.querySelector('main');
+  const inner = [];
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (node !== main && node.scrollHeight > node.clientHeight + 10
+        && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) {
+      inner.push(node);
+    }
+  }
+  const page = box(main);
+  const top = Math.max(page.top + minTop, ...inner.map((n) => box(n).top + 8));
+  const bottom = Math.min(page.bottom - clearBottom, ...inner.map((n) => box(n).bottom - 8));
+  const er = box(el);
+  return {el: er, page, inner: inner.map(box), viewTop: top, viewBottom: bottom,
+          fits: er.top >= top - 1 && er.bottom <= bottom + 1,
+          scrollTop: main.scrollTop, scrollHeight: main.scrollHeight, clientHeight: main.clientHeight};
+}
+"""
+
+
 def assert_inside(page: Page, selector: str, label: str) -> None:
-    """Fail unless the element sits wholly inside its scroller's visible box."""
+    """Fail unless the element sits wholly inside the page scroller's visible box *and* every
+    inner scroller it belongs to, with clear space under the top bar and above the bottom."""
     handle = page.locator(selector).first.element_handle(timeout=10_000)
     assert handle is not None, f"{label}: no element for {selector}"
-    box = handle.evaluate(
-        """(el) => {
-          let body = el;
-          while (body && !(body.scrollHeight > body.clientHeight + 10
-                 && /(auto|scroll)/.test(getComputedStyle(body).overflowY))) {
-            body = body.parentElement;
-          }
-          const er = el.getBoundingClientRect();
-          const bb = body ? body.getBoundingClientRect() : {top: 0, bottom: innerHeight};
-          return {top: Math.round(er.top), bottom: Math.round(er.bottom),
-                  viewTop: Math.round(bb.top), viewBottom: Math.round(bb.bottom),
-                  fits: er.top >= bb.top - 1 && er.bottom <= bb.bottom + 1};
-        }"""
-    )
+    box = handle.evaluate(_GEOMETRY_JS, [TOPBAR_CLEAR, EDGE_CLEAR, MIN_TOPBAR_CLEAR])
     assert box and box["fits"], f"{label} not fully in view for its screenshot: {box}"
     print(
-        f"  asserted {label} fully in view: y={box['top']}..{box['bottom']}"
-        f" (scroller {box['viewTop']}..{box['viewBottom']})"
+        f"  asserted {label} fully in view: y={box['el']['top']}..{box['el']['bottom']}"
+        f" (viewport {box['viewTop']}..{box['viewBottom']},"
+        f" {len(box['inner'])} inner scroller(s))"
     )
+
+
+def assert_must_in_view(page: Page, must: list[str]) -> None:
+    """Every MUST string is rendered inside the frame: of the page-scroller elements that carry
+    the text, the smallest (the leaf the reader sees) is wholly in view — not merely in the DOM."""
+    for text in must:
+        locator = page.locator("main").get_by_text(text)
+        count = locator.count()
+        assert count > 0, f"MUST {text!r} is not rendered inside the page"
+        boxes = []
+        for index in range(count):
+            handle = locator.nth(index).element_handle()
+            box = handle.evaluate(_GEOMETRY_JS, [TOPBAR_CLEAR, EDGE_CLEAR, MIN_TOPBAR_CLEAR])
+            area = (box["el"]["bottom"] - box["el"]["top"]) * (box["el"]["right"] - box["el"]["left"])
+            if box["el"]["bottom"] - box["el"]["top"] >= 8:  # not an <option> (no box) or a sliver
+                boxes.append((area, box))
+        assert boxes, f"MUST {text!r} is not rendered as visible text inside the page"
+        _, box = min(boxes, key=lambda item: item[0])
+        assert box["fits"], f"MUST {text!r} not fully in view for its screenshot: {box}"
+        print(
+            f"  asserted MUST {text!r} fully in view: y={box['el']['top']}..{box['el']['bottom']}"
+            f" (viewport {box['viewTop']}..{box['viewBottom']})"
+        )
+
+
+def assert_table_fits(page: Page, selector: str, label: str) -> None:
+    """A table's scroll wrapper needs no horizontal scroll and sits inside its card: every
+    column is visible at the capture width and no cell overflows its column."""
+    box = page.locator(selector).first.evaluate(
+        """(wrapper) => {
+          const r = (e) => e.getBoundingClientRect();
+          const card = wrapper.closest('section') || wrapper.parentElement;
+          const overflowing = [...wrapper.querySelectorAll('th, td')].filter(
+            (cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim());
+          return {
+            clientWidth: wrapper.clientWidth, scrollWidth: wrapper.scrollWidth,
+            right: Math.round(r(wrapper).right), cardRight: Math.round(r(card).right),
+            overflowing,
+          };
+        }"""
+    )
+    assert box["scrollWidth"] <= box["clientWidth"], f"{label} scrolls horizontally: {box}"
+    assert box["right"] <= box["cardRight"], f"{label} overflows its card: {box}"
+    assert not box["overflowing"], f"{label} has overflowing cells {box['overflowing']}: {box}"
+    print(
+        f"  asserted {label} fits: scrollWidth {box['scrollWidth']} <= clientWidth"
+        f" {box['clientWidth']}, right edge {box['right']} inside the card ({box['cardRight']}),"
+        " no overflowing cell"
+    )
+
+
+def fit_viewport(page: Page, selector: str, edge: str = "bottom") -> None:
+    """Grow the 1440x900 viewport (never below 900) so the target's ``edge`` fits: a page taller
+    than the viewport cannot frame a target whole by scrolling alone. ``edge="top"`` makes the
+    frame end exactly where the element begins, so a page that continues below it is cut in the
+    gap above that element, never through a line."""
+    need = page.locator(selector).first.evaluate(
+        """(el, edge) => {
+          const main = document.querySelector('main');
+          const r = el.getBoundingClientRect();
+          if (edge === 'top') return Math.ceil(r.top + main.scrollTop);
+          const want = r.bottom + main.scrollTop + 16;
+          const whole = main.scrollHeight + main.getBoundingClientRect().top;  // the page end
+          return Math.ceil(Math.max(want, Math.min(whole, want + 240)));  // a page that ends just below: whole
+        }""",
+        edge,
+    )
+    floor = 600 if edge == "top" else VIEWPORT["height"]  # a frame may end just above its target
+    height = max(floor, min(MAX_VIEWPORT_HEIGHT, int(need)))
+    page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
+    page.wait_for_timeout(250)
+    print(f"  viewport 1440x{height} for {selector} ({edge} at {need})")
+
+
+def restore_viewport(page: Page) -> None:
+    if page.viewport_size != VIEWPORT:
+        page.set_viewport_size(VIEWPORT)
+        page.wait_for_timeout(250)
+
+
+_SCROLL_JS = """(el, [clearTop, minTop]) => {
+  const main = document.querySelector('main');
+  const inner = [];
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (node !== main && node.scrollHeight > node.clientHeight + 10
+        && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) {
+      inner.push(node);
+    }
+  }
+  if (main.scrollHeight <= main.clientHeight) {
+    main.scrollTo({top: 0, behavior: 'instant'});
+  } else {
+    main.scrollTo({top: main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - clearTop, behavior: 'instant'});
+  }
+  for (const node of inner) {
+    node.scrollTop += el.getBoundingClientRect().top - node.getBoundingClientRect().top - 8;
+  }
+  const isLeaf = (node) => {
+    const hasText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    return hasText || node.matches('input, select, textarea, button, img, svg, [role="radio"], [role="switch"], td, th');
+  };
+  const leaves = [...main.querySelectorAll('*')].filter(isLeaf);
+  const describe = (node) => {
+    const r = node.getBoundingClientRect();
+    return node.tagName + ' ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' ' + node.textContent.trim().slice(0, 40);
+  };
+  // A line the top bar cuts in half is revealed whole: the page moves down until the highest cut
+  // element starts at the scroller's top edge (whatever sits above it is then hidden). Repeat:
+  // the element above it may now be cut in turn.
+  let revealed = [];
+  for (let pass = 0; pass < 6; pass++) {
+    const box = main.getBoundingClientRect();
+    const cut = leaves.filter((node) => {
+      const r = node.getBoundingClientRect();
+      return r.height > 2 && r.top < box.top - 1 && r.bottom > box.top + 1;
+    });
+    if (!cut.length) break;
+    revealed = cut.map(describe);
+    main.scrollTop -= box.top - Math.min(...cut.map((node) => node.getBoundingClientRect().top));
+  }
+  // A line the bottom edge cuts in half is reported with the height that would show it whole;
+  // the caller grows the viewport by that much (scrolling cannot: the top is already framed).
+  const box = main.getBoundingClientRect();
+  const bottomCut = leaves.filter((node) => {
+    const r = node.getBoundingClientRect();
+    return r.height > 2 && r.top < box.bottom - 1 && r.bottom > box.bottom + 1;
+  });
+  return {revealed, bottomCut: bottomCut.map(describe),
+          grow: bottomCut.length ? Math.ceil(Math.max(...bottomCut.map((node) => node.getBoundingClientRect().bottom)) - box.bottom) : 0};
+}"""
 
 
 def scroll_into_view(page: Page, selector: str) -> None:
-    """Scroll the element's nearest scroller so the element sits near its top."""
-    page.locator(selector).first.evaluate(
-        """(el) => {
-          let body = el;
-          while (body && !(body.scrollHeight > body.clientHeight + 10
-                 && /(auto|scroll)/.test(getComputedStyle(body).overflowY))) {
-            body = body.parentElement;
-          }
-          if (body) {
-            const shift = el.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
-            body.scrollTop += shift;
-          }
-        }"""
-    )
+    """Frame ``selector`` against the page scroller (``main``): ``TOPBAR_CLEAR`` px under the top
+    bar after scrolling any inner scroller it belongs to; a page that fits is scrolled to top.
+    A line the top bar would cut is revealed whole, and the viewport grows until no line is cut
+    by the bottom edge either (capped at ``MAX_VIEWPORT_HEIGHT``)."""
+    for _ in range(6):
+        moved = page.locator(selector).first.evaluate(_SCROLL_JS, [TOPBAR_CLEAR, MIN_TOPBAR_CLEAR])
+        if moved["revealed"]:
+            print(f"  revealed a line the top bar would have cut: {moved['revealed'][:2]}")
+        if not moved["grow"]:
+            break
+        height = page.viewport_size["height"] + moved["grow"]
+        if height > MAX_VIEWPORT_HEIGHT:
+            print(f"  cannot grow past {MAX_VIEWPORT_HEIGHT}px for {selector}: {moved['bottomCut'][:2]}")
+            break
+        page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
+        page.wait_for_timeout(250)
+        print(f"  viewport grew to 1440x{height} so the bottom edge cuts no line (above {moved['bottomCut'][0]})")
     page.wait_for_timeout(350)
-
-
 def scroll_scroller_to_top(page: Page) -> None:
     page.evaluate(
         """() => {
@@ -400,6 +588,57 @@ def scroll_scroller_to_top(page: Page) -> None:
         }"""
     )
     page.wait_for_timeout(250)
+
+
+def settle_scroll(page: Page) -> None:
+    """Wait until the page scroller stops moving (the app scrolls smoothly after a tab click)."""
+    page.wait_for_function(
+        """() => new Promise((done) => {
+          const main = document.querySelector('main');
+          const start = main.scrollTop;
+          setTimeout(() => done(Math.abs(main.scrollTop - start) < 1), 150);
+        })""",
+        timeout=5_000,
+    )
+
+
+def frame_rows(page: Page, top_selector: str, row_selector: str) -> None:
+    """Frame a table page taller than the viewport: the last row that still leaves ``top_selector``
+    clear under the top bar ends exactly at the bottom edge, so the next row starts at the edge
+    instead of being cut in half. When the page top is the frame top (nothing to scroll), the
+    viewport is sized to end at that row instead. Everything is measured in one evaluate, after
+    the scroller has settled, so a smooth scroll in flight cannot skew the row positions."""
+    settle_scroll(page)
+    top = page.locator(top_selector).first.element_handle()
+    rows = page.locator(row_selector).element_handles()
+    assert top is not None and rows, f"no {row_selector} row or no {top_selector} to frame"
+    plan = top.evaluate(
+        """(top, [rows, clearTop]) => {
+          const main = document.querySelector('main');
+          const mainTop = main.getBoundingClientRect().top;
+          const content = (y) => y - mainTop + main.scrollTop;
+          const topContent = content(top.getBoundingClientRect().top);
+          const bottoms = rows.map((row) => content(row.getBoundingClientRect().bottom));
+          const room = main.clientHeight - clearTop;
+          const fits = bottoms.filter((bottom) => bottom - topContent <= room);
+          if (!fits.length) return null;
+          const last = fits[fits.length - 1];
+          return {count: bottoms.length, fits: fits.length, last,
+                  scrollTop: last - main.clientHeight};
+        }""",
+        [rows, TOPBAR_CLEAR],
+    )
+    assert plan is not None, f"no {row_selector} row fits under {top_selector}"
+    if plan["scrollTop"] < 0:  # the page top is the frame top: end the frame at the last fitting row
+        height = max(600, min(MAX_VIEWPORT_HEIGHT, int(math.ceil(plan["last"] + 64))))
+        page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
+        page.wait_for_timeout(250)
+        plan["scrollTop"] = 0
+        print(f"  viewport 1440x{height}: rows 1..{plan['fits']} of {plan['count']}, the last ending at the bottom edge")
+    else:
+        print(f"  framed rows 1..{plan['fits']} of {plan['count']}, the last ending at the bottom edge")
+    page.evaluate("(y) => document.querySelector('main').scrollTo({top: y, behavior: 'instant'})", plan["scrollTop"])
+    page.wait_for_timeout(350)
 
 
 def assert_dark(page: Page) -> None:
@@ -420,7 +659,7 @@ def main() -> None:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROMIUM, args=["--no-sandbox"])
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+        ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
         page = ctx.new_page()
         page.set_default_timeout(25_000)
         page.on(
@@ -453,13 +692,17 @@ def main() -> None:
         page.wait_for_selector("text=Step 1 of 5")
         page.click('[data-testid="source-type-delimited_file"]')
         page.wait_for_selector('[data-testid="hr-quickstart"]')
+        must_170 = ["SCIM 2.0", "Google Workspace", "Quick-start: HR feed (standard template)", "Web API"]
+        # The six tiles and the quick-start are taller than 900 px with the wizard's footer: a
+        # taller viewport frames the whole step instead of cutting the footer.
+        fit_viewport(page, "button:has-text('Continue')")
+        scroll_into_view(page, "text=Step 1 of 5")
+        assert_must_in_view(page, must_170)
         assert_inside(page, '[data-testid="source-type-google_workspace"]', "Google Workspace tile")
         assert_inside(page, '[data-testid="hr-quickstart"]', "HR quick-start")
-        shot(
-            page,
-            "170-wizard-type-tiles",
-            ["SCIM 2.0", "Google Workspace", "Quick-start: HR feed (standard template)", "Web API"],
-        )
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        shot(page, "170-wizard-type-tiles", must_170)
+        restore_viewport(page)
 
         # ---- 171/172. SCIM connection + successful test + preview rows -------------------
         page.click('[data-testid="source-type-scim"]')
@@ -470,8 +713,17 @@ def main() -> None:
         field_input(page, "Bearer token").fill(SCIM_TOKEN)
         page.get_by_role("radio", name="User's groups[] attribute").click()
         page.wait_for_timeout(300)
-        assert_inside(page, "text=Group membership", "membership card")
-        shot(page, "171-scim-connection", ["SCIM 2.0 connection", "Group membership", "RFC 7644"])
+        # The whole SCIM connection step (URL, auth, membership mode, filter, inactive toggle and
+        # the "What the sync reads" box) is taller than 900 px: the viewport grows to fit it.
+        must_171 = ["SCIM 2.0 connection", "Group membership", "RFC 7644"]
+        fit_viewport(page, "p:has-text('What the sync reads') >> xpath=..")
+        scroll_into_view(page, "text=SCIM 2.0 connection")
+        # The membership card is the bordered box around its title, not the title alone.
+        assert_inside(page, "p:has-text('Group membership') >> xpath=..", "membership card")
+        assert_inside(page, "text=What the sync reads", "note box")
+        assert_must_in_view(page, must_171)
+        shot(page, "171-scim-connection", must_171)
+        restore_viewport(page)
 
         page.get_by_role("button", name="Continue").click()
         page.wait_for_selector("text=Step 3 of 5")
@@ -485,12 +737,19 @@ def main() -> None:
         page.wait_for_selector("text=Connected: 64 user(s), 8 group(s)", timeout=40_000)
         page.wait_for_selector('[data-testid="connection-step-groups"]')
         page.wait_for_timeout(500)
+        # The whole review step from the page header: the review summary (with the membership
+        # mode), the test result and the connection steps share one frame. The frame ends where
+        # the preview's hint paragraph begins (the preview table has its own frame, 172), so the
+        # page that continues below is cut in a gap, never through a line.
+        must_171b = ["Connected: 64 user(s), 8 group(s)", "users:", "groups:", "user groups attribute"]
+        fit_viewport(page, "text=These are the mapped rows", edge="top")
+        scroll_into_view(page, "text=Connect a system")
+        assert_inside(page, "text=Connect a system", "page header")
+        assert_inside(page, '[data-testid="review-scim"]', "review summary")
         assert_inside(page, '[data-testid="connection-steps"]', "connection steps")
-        shot(
-            page,
-            "171b-scim-connection-test",
-            ["Connected: 64 user(s), 8 group(s)", "users:", "groups:", "user groups attribute"],
-        )
+        assert_must_in_view(page, must_171b)
+        shot(page, "171b-scim-connection-test", must_171b)
+        restore_viewport(page)
 
         page.wait_for_selector('[data-testid="scim-preview-rows"] tr')
         rows = page.locator('[data-testid="scim-preview-rows"] tr')
@@ -499,6 +758,33 @@ def main() -> None:
         assert "user-001" in first and "Engineering" in first, first
         scroll_into_view(page, '[data-testid="scim-preview"]')
         assert_inside(page, '[data-testid="scim-preview"]', "SCIM preview table")
+        assert_table_fits(page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper")
+        for header in ("Native ID", "Account", "Email", "Department", "Active", "Entitlements"):
+            assert_inside(page, f'[data-testid="scim-preview"] th:has-text("{header}")', f"{header} header")
+        assert_inside(page, '[data-testid="scim-preview-rows"] tr >> nth=0', "first preview row")
+        # Native ids never break mid-word (the run-1 frame showed ``user-`` / ``001``): every
+        # id is one line of text, and no cell in the table clips its text.
+        id_lines = page.locator('[data-testid="scim-preview-rows"] td:first-child').evaluate_all(
+            """(cells) => cells.map((cell) => {
+              const range = document.createRange();
+              range.selectNodeContents(cell);
+              return range.getClientRects().length;
+            })"""
+        )
+        assert id_lines and max(id_lines) == 1, f"a native id wraps onto a second line: {id_lines}"
+        print(f"  asserted {len(id_lines)} native ids each on one line")
+        clipped = page.locator('[data-testid="scim-preview-rows"] td').evaluate_all(
+            """(cells) => cells
+              .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+              .map((cell) => cell.textContent.trim())"""
+        )
+        assert not clipped, f"preview cells clip their text: {clipped}"
+        # The brief asks for the same fit at 1280 px (the wizard column is max-w-3xl either way).
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_timeout(300)
+        assert_table_fits(page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper at 1280")
+        page.set_viewport_size(VIEWPORT)
+        page.wait_for_timeout(300)
         shot(page, "172-scim-preview-rows", ["Preview rows from page 1", "user-001", "scim:group:"])
 
         # ---- 173. Google connection (service account) --------------------------------------
@@ -521,23 +807,23 @@ def main() -> None:
         )
         assert field_input(page, "Subject email").input_value() == GOOGLE_SUBJECT
         assert field_input(page, "Domain").input_value() == "corp.example.com"
-        # The key box at the top of the scroller: key (masked), subject, domain and the role
-        # toggles are then all inside one 900 px frame.
-        scroll_into_view(page, "text=Service account key file (JSON)")
-        page.wait_for_timeout(300)
+        # The whole Google connection step (name, masked key, subject, domain, page size, the
+        # three toggles and the setup box) is taller than 900 px: the viewport grows to fit it.
+        must_173 = [
+            "Service account key file (JSON)",
+            "characters loaded",
+            "Subject email",
+            "Sync admin roles",
+            "Setup in Google Cloud",
+        ]
+        fit_viewport(page, "p:has-text('Setup in Google Cloud') >> xpath=..")
+        scroll_into_view(page, "text=Google Workspace connection")
         assert_inside(page, "text=Service account key file (JSON)", "service-account field")
         assert_inside(page, "text=Sync admin roles", "admin-roles toggle")
-        shot(
-            page,
-            "173-google-connection",
-            [
-                "Service account key file (JSON)",
-                "characters loaded",
-                "Subject email",
-                "Sync admin roles",
-                "Setup in Google Cloud",
-            ],
-        )
+        assert_inside(page, "p:has-text('Setup in Google Cloud') >> xpath=..", "setup box")
+        assert_must_in_view(page, must_173)
+        shot(page, "173-google-connection", must_173)
+        restore_viewport(page)
         # The wizard's Test configuration dials the real Google endpoints (the form has no
         # override fields by design), so the Google *connection* evidence lives in the API-driven
         # live smoke; here the review step shows the write-only key summary.
@@ -548,6 +834,7 @@ def main() -> None:
         page.get_by_role("button", name="Continue").click()
         page.wait_for_selector('[data-testid="review-google"]')
         page.wait_for_timeout(400)
+        scroll_into_view(page, '[data-testid="review-google"]')
         assert_inside(page, '[data-testid="review-google"]', "Google review list")
         shot(
             page,
@@ -569,20 +856,24 @@ def main() -> None:
         page.wait_for_selector("text=Step 3 of 5")
         page.wait_for_selector('[data-testid="hr-profile-preview"]')
         page.wait_for_timeout(400)
+        must_174 = [
+            "Authoritative identity profile preview",
+            "Department",
+            "Title",
+            "Location",
+            "Manager",
+            "Status",
+            "employment_status",
+        ]
+        # The profile preview sits at the top of step 3 above the pre-filled mapping table: the
+        # whole step is taller than 900 px, so the viewport grows to frame both whole.
+        fit_viewport(page, "button:has-text('Continue')")
+        scroll_into_view(page, "text=Step 3 of 5")
+        assert_must_in_view(page, must_174)
         assert_inside(page, '[data-testid="hr-profile-preview"]', "HR profile preview")
-        shot(
-            page,
-            "174-hr-preset-mapping",
-            [
-                "Authoritative identity profile preview",
-                "Department",
-                "Title",
-                "Location",
-                "Manager",
-                "Status",
-                "employment_status",
-            ],
-        )
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        shot(page, "174-hr-preset-mapping", must_174)
+        restore_viewport(page)
 
         # ---- 175/176/179. SCIM source detail -------------------------------------------------
         page.goto(f"{BASE}/sources/{seeded['scim']['id']}")
@@ -593,20 +884,24 @@ def main() -> None:
         assert "8" in groups_stat, groups_stat
         pages_stat = page.locator('[data-testid="stat-scim-pages"]').inner_text()
         assert any(ch.isdigit() for ch in pages_stat), f"pages stat shows no number: {pages_stat!r}"
-        scroll_into_view(page, '[data-testid="stat-scim-groups"]')
+        # Header, both stat rows and the SCIM service card are taller than 900 px together: the
+        # viewport grows to frame the whole overview from the page top.
+        fit_viewport(page, '[data-testid="card-scim"]')
+        scroll_into_view(page, "h2:has-text('Phase O SCIM directory')")
+        assert_inside(page, "h2:has-text('Phase O SCIM directory')", "source header")
+        assert_inside(page, "[role=tablist]", "source tabs")
         assert_inside(page, '[data-testid="stat-scim-groups"]', "SCIM groups stat")
         assert_inside(page, '[data-testid="card-scim"]', "SCIM service card")
-        shot(
-            page,
-            "175-scim-detail-overview",
-            [
-                "SCIM 2.0 service",
-                "Membership",
-                "bearer",
-                "scim:group:",
-                "Included, flagged inactive",
-            ],
-        )
+        must_175 = [
+            "SCIM 2.0 service",
+            "Membership",
+            "bearer",
+            "scim:group:",
+            "Included, flagged inactive",
+        ]
+        assert_must_in_view(page, must_175)
+        shot(page, "175-scim-detail-overview", must_175)
+        restore_viewport(page)
 
         page.get_by_role("tab", name="Entitlements").click()
         page.wait_for_selector("text=Privileged")
@@ -634,11 +929,15 @@ def main() -> None:
         page.wait_for_selector("text=user-001")
         page.wait_for_timeout(500)
         assert_dark(page)
-        shot(
-            page,
-            "179-scim-accounts-dark",
-            ["user-001", "ada.lovelace1@corp.example.com", "Accounts"],
-        )
+        # The accounts table pages 25 rows (taller than any frame): the header, the tabs and the
+        # first rows are framed from the top, the last whole row ending at the bottom edge.
+        must_179 = ["user-001", "ada.lovelace1@corp.example.com", "Accounts"]
+        frame_rows(page, "h2:has-text('Phase O SCIM directory')", "tbody tr")
+        assert_must_in_view(page, must_179)
+        assert_inside(page, "h2:has-text('Phase O SCIM directory')", "source header")
+        assert_inside(page, "[role=tablist]", "source tabs")
+        assert_inside(page, "tbody tr >> nth=0", "first account row")
+        shot(page, "179-scim-accounts-dark", must_179)
         page.get_by_role("button", name="Toggle theme").click()
         page.wait_for_function("!document.documentElement.classList.contains('dark')")
 
@@ -653,21 +952,23 @@ def main() -> None:
         assert "2" in privileged_stat and "1 super" in privileged_stat, privileged_stat
         admins = page.locator('[data-testid="google-super-admins"]').inner_text()
         assert "1" in admins, admins
-        scroll_into_view(page, '[data-testid="stat-google-groups"]')
+        must_177 = [
+            "Google Workspace",
+            "Admin roles",
+            "admin@corp.example.com",
+            "3 role(s) after the last sync",
+            "Super admins",
+            "write-only",
+        ]
+        fit_viewport(page, '[data-testid="card-google"]')
+        scroll_into_view(page, "h2:has-text('Phase O Google Workspace')")
+        assert_inside(page, "h2:has-text('Phase O Google Workspace')", "source header")
+        assert_inside(page, "[role=tablist]", "source tabs")
         assert_inside(page, '[data-testid="stat-google-groups"]', "Google groups stat")
         assert_inside(page, '[data-testid="card-google"]', "Google Workspace card")
-        shot(
-            page,
-            "177-google-detail-overview",
-            [
-                "Google Workspace",
-                "Admin roles",
-                "admin@corp.example.com",
-                "3 role(s) after the last sync",
-                "Super admins",
-                "write-only",
-            ],
-        )
+        assert_must_in_view(page, must_177)
+        shot(page, "177-google-detail-overview", must_177)
+        restore_viewport(page)
 
         # ---- 178. Web API preset picker -----------------------------------------------------
         page.goto(f"{BASE}/sources/new")
@@ -679,22 +980,26 @@ def main() -> None:
         page.wait_for_selector("text=customreport2")
         assert page.locator('[data-testid="preset-select"]').input_value() == "workday_raas"
         page.wait_for_timeout(300)
+        must_178 = ["Start from a preset", "Preset", "customreport2", "Report_Entry"]
+        # The six tiles, the preset picker and the wizard footer are taller than 900 px.
+        fit_viewport(page, "button:has-text('Continue')")
         scroll_into_view(page, '[data-testid="preset-picker"]')
         assert_inside(page, '[data-testid="preset-picker"]', "preset picker")
-        shot(
-            page,
-            "178-webapi-preset-picker",
-            ["Start from a preset", "Preset", "customreport2", "Report_Entry"],
-        )
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        assert_must_in_view(page, must_178)
+        shot(page, "178-webapi-preset-picker", must_178)
         page.select_option('[data-testid="preset-select"]', "sap_success_factors")
         page.wait_for_selector("text=d.results")
         page.wait_for_timeout(300)
         assert page.locator('[data-testid="preset-select"]').input_value() == "sap_success_factors"
-        shot(
-            page,
-            "178b-webapi-preset-successfactors",
-            ["d.results", "d.__next", "Pre-fills the endpoint"],
-        )
+        must_178b = ["d.results", "d.__next", "Pre-fills the endpoint"]
+        fit_viewport(page, "button:has-text('Continue')")
+        scroll_into_view(page, '[data-testid="preset-picker"]')
+        assert_inside(page, '[data-testid="preset-picker"]', "preset picker")
+        assert_inside(page, "button:has-text('Continue')", "wizard footer")
+        assert_must_in_view(page, must_178b)
+        shot(page, "178b-webapi-preset-successfactors", must_178b)
+        restore_viewport(page)
         # The option labels (Workday / SuccessFactors) are native <option>s: not "visible" to
         # Playwright and not captured open, so assert them from the DOM instead.
         option_labels = page.locator('[data-testid="preset-select"] option').all_inner_texts()
