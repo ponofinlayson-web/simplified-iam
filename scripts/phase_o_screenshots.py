@@ -51,9 +51,9 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import math
 import os
 import subprocess
-import math
 import sys
 import time
 import urllib.error
@@ -322,10 +322,12 @@ def assert_no_cut_lines(page: Page) -> None:
         """() => {
           const main = document.querySelector('main');
           const box = main.getBoundingClientRect();
+          const LEAF = """
+        + LEAF_JS
+        + """;
           const cutAt = (edge) => [...main.querySelectorAll('*')]
             .filter((node) => {
-              const hasText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-              if (!hasText && !node.matches('input, select, textarea, button, img, svg, [role="radio"], [role="switch"], td, th')) return false;
+              if (!LEAF(node)) return false;
               const r = node.getBoundingClientRect();
               return r.height > 0 && r.top < edge - 1 && r.bottom > edge + 1;
             })
@@ -388,6 +390,12 @@ bottom, measured against the page scroller *and* any inner scroller (card body, 
 TOPBAR_CLEAR = 24  # preferred clear space under the top bar (placement)
 MIN_TOPBAR_CLEAR = 8  # the least clear space a framed element may keep after edge fixing
 EDGE_CLEAR = 16
+# A text line or a control: what a frame edge must never cut in half (JS, inlined below).
+LEAF_JS = """(node) => {
+  const hasText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  return hasText || node.matches(
+    'input, select, textarea, button, img, svg, [role="radio"], [role="switch"], td, th');
+}"""
 VIEWPORT = {"width": 1440, "height": 900}
 MAX_VIEWPORT_HEIGHT = 1400
 
@@ -412,7 +420,8 @@ _GEOMETRY_JS = """
   const er = box(el);
   return {el: er, page, inner: inner.map(box), viewTop: top, viewBottom: bottom,
           fits: er.top >= top - 1 && er.bottom <= bottom + 1,
-          scrollTop: main.scrollTop, scrollHeight: main.scrollHeight, clientHeight: main.clientHeight};
+          scrollTop: main.scrollTop, scrollHeight: main.scrollHeight,
+          clientHeight: main.clientHeight};
 }
 """
 
@@ -442,7 +451,9 @@ def assert_must_in_view(page: Page, must: list[str]) -> None:
         for index in range(count):
             handle = locator.nth(index).element_handle()
             box = handle.evaluate(_GEOMETRY_JS, [TOPBAR_CLEAR, EDGE_CLEAR, MIN_TOPBAR_CLEAR])
-            area = (box["el"]["bottom"] - box["el"]["top"]) * (box["el"]["right"] - box["el"]["left"])
+            area = (box["el"]["bottom"] - box["el"]["top"]) * (
+                box["el"]["right"] - box["el"]["left"]
+            )
             if box["el"]["bottom"] - box["el"]["top"] >= 8:  # not an <option> (no box) or a sliver
                 boxes.append((area, box))
         assert boxes, f"MUST {text!r} is not rendered as visible text inside the page"
@@ -461,8 +472,9 @@ def assert_table_fits(page: Page, selector: str, label: str) -> None:
         """(wrapper) => {
           const r = (e) => e.getBoundingClientRect();
           const card = wrapper.closest('section') || wrapper.parentElement;
-          const overflowing = [...wrapper.querySelectorAll('th, td')].filter(
-            (cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim());
+          const cells = [...wrapper.querySelectorAll('th, td')];
+          const overflowing = cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+            .map((cell) => cell.textContent.trim());
           return {
             clientWidth: wrapper.clientWidth, scrollWidth: wrapper.scrollWidth,
             right: Math.round(r(wrapper).right), cardRight: Math.round(r(card).right),
@@ -492,7 +504,8 @@ def fit_viewport(page: Page, selector: str, edge: str = "bottom") -> None:
           if (edge === 'top') return Math.ceil(r.top + main.scrollTop);
           const want = r.bottom + main.scrollTop + 16;
           const whole = main.scrollHeight + main.getBoundingClientRect().top;  // the page end
-          return Math.ceil(Math.max(want, Math.min(whole, want + 240)));  // a page that ends just below: whole
+          // a page that ends just below the target is shown whole
+          return Math.ceil(Math.max(want, Math.min(whole, want + 240)));
         }""",
         edge,
     )
@@ -509,7 +522,8 @@ def restore_viewport(page: Page) -> None:
         page.wait_for_timeout(250)
 
 
-_SCROLL_JS = """(el, [clearTop, minTop]) => {
+_SCROLL_JS = (
+    """(el, [clearTop, minTop]) => {
   const main = document.querySelector('main');
   const inner = [];
   for (let node = el.parentElement; node; node = node.parentElement) {
@@ -521,19 +535,20 @@ _SCROLL_JS = """(el, [clearTop, minTop]) => {
   if (main.scrollHeight <= main.clientHeight) {
     main.scrollTo({top: 0, behavior: 'instant'});
   } else {
-    main.scrollTo({top: main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - clearTop, behavior: 'instant'});
+    const shift = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+    main.scrollTo({top: main.scrollTop + shift - clearTop, behavior: 'instant'});
   }
   for (const node of inner) {
     node.scrollTop += el.getBoundingClientRect().top - node.getBoundingClientRect().top - 8;
   }
-  const isLeaf = (node) => {
-    const hasText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    return hasText || node.matches('input, select, textarea, button, img, svg, [role="radio"], [role="switch"], td, th');
-  };
+  const isLeaf = """
+    + LEAF_JS
+    + """;
   const leaves = [...main.querySelectorAll('*')].filter(isLeaf);
   const describe = (node) => {
     const r = node.getBoundingClientRect();
-    return node.tagName + ' ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' ' + node.textContent.trim().slice(0, 40);
+    return node.tagName + ' ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' '
+      + node.textContent.trim().slice(0, 40);
   };
   // A line the top bar cuts in half is revealed whole: the page moves down until the highest cut
   // element starts at the scroller's top edge (whatever sits above it is then hidden). Repeat:
@@ -547,7 +562,8 @@ _SCROLL_JS = """(el, [clearTop, minTop]) => {
     });
     if (!cut.length) break;
     revealed = cut.map(describe);
-    main.scrollTop -= box.top - Math.min(...cut.map((node) => node.getBoundingClientRect().top));
+    main.scrollTop -= box.top
+      - Math.min(...cut.map((node) => node.getBoundingClientRect().top));
   }
   // A line the bottom edge cuts in half is reported with the height that would show it whole;
   // the caller grows the viewport by that much (scrolling cannot: the top is already framed).
@@ -556,9 +572,11 @@ _SCROLL_JS = """(el, [clearTop, minTop]) => {
     const r = node.getBoundingClientRect();
     return r.height > 2 && r.top < box.bottom - 1 && r.bottom > box.bottom + 1;
   });
+  const lowest = Math.max(...bottomCut.map((node) => node.getBoundingClientRect().bottom));
   return {revealed, bottomCut: bottomCut.map(describe),
-          grow: bottomCut.length ? Math.ceil(Math.max(...bottomCut.map((node) => node.getBoundingClientRect().bottom)) - box.bottom) : 0};
+          grow: bottomCut.length ? Math.ceil(lowest - box.bottom) : 0};
 }"""
+)
 
 
 def scroll_into_view(page: Page, selector: str) -> None:
@@ -574,20 +592,18 @@ def scroll_into_view(page: Page, selector: str) -> None:
             break
         height = page.viewport_size["height"] + moved["grow"]
         if height > MAX_VIEWPORT_HEIGHT:
-            print(f"  cannot grow past {MAX_VIEWPORT_HEIGHT}px for {selector}: {moved['bottomCut'][:2]}")
+            print(
+                f"  cannot grow past {MAX_VIEWPORT_HEIGHT}px for {selector}:"
+                f" {moved['bottomCut'][:2]}"
+            )
             break
         page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
         page.wait_for_timeout(250)
-        print(f"  viewport grew to 1440x{height} so the bottom edge cuts no line (above {moved['bottomCut'][0]})")
+        print(
+            f"  viewport grew to 1440x{height} so the bottom edge cuts no line"
+            f" (above {moved['bottomCut'][0]})"
+        )
     page.wait_for_timeout(350)
-def scroll_scroller_to_top(page: Page) -> None:
-    page.evaluate(
-        """() => {
-          const main = document.querySelector('main') || document.scrollingElement;
-          if (main) main.scrollTo(0, 0);
-        }"""
-    )
-    page.wait_for_timeout(250)
 
 
 def settle_scroll(page: Page) -> None:
@@ -629,15 +645,26 @@ def frame_rows(page: Page, top_selector: str, row_selector: str) -> None:
         [rows, TOPBAR_CLEAR],
     )
     assert plan is not None, f"no {row_selector} row fits under {top_selector}"
-    if plan["scrollTop"] < 0:  # the page top is the frame top: end the frame at the last fitting row
+    if (
+        plan["scrollTop"] < 0
+    ):  # the page top is the frame top: end the frame at the last fitting row
         height = max(600, min(MAX_VIEWPORT_HEIGHT, int(math.ceil(plan["last"] + 64))))
         page.set_viewport_size({"width": VIEWPORT["width"], "height": height})
         page.wait_for_timeout(250)
         plan["scrollTop"] = 0
-        print(f"  viewport 1440x{height}: rows 1..{plan['fits']} of {plan['count']}, the last ending at the bottom edge")
+        print(
+            f"  viewport 1440x{height}: rows 1..{plan['fits']} of {plan['count']},"
+            " the last ending at the bottom edge"
+        )
     else:
-        print(f"  framed rows 1..{plan['fits']} of {plan['count']}, the last ending at the bottom edge")
-    page.evaluate("(y) => document.querySelector('main').scrollTo({top: y, behavior: 'instant'})", plan["scrollTop"])
+        print(
+            f"  framed rows 1..{plan['fits']} of {plan['count']},"
+            " the last ending at the bottom edge"
+        )
+    page.evaluate(
+        "(y) => document.querySelector('main').scrollTo({top: y, behavior: 'instant'})",
+        plan["scrollTop"],
+    )
     page.wait_for_timeout(350)
 
 
@@ -692,7 +719,12 @@ def main() -> None:
         page.wait_for_selector("text=Step 1 of 5")
         page.click('[data-testid="source-type-delimited_file"]')
         page.wait_for_selector('[data-testid="hr-quickstart"]')
-        must_170 = ["SCIM 2.0", "Google Workspace", "Quick-start: HR feed (standard template)", "Web API"]
+        must_170 = [
+            "SCIM 2.0",
+            "Google Workspace",
+            "Quick-start: HR feed (standard template)",
+            "Web API",
+        ]
         # The six tiles and the quick-start are taller than 900 px with the wizard's footer: a
         # taller viewport frames the whole step instead of cutting the footer.
         fit_viewport(page, "button:has-text('Continue')")
@@ -741,7 +773,12 @@ def main() -> None:
         # mode), the test result and the connection steps share one frame. The frame ends where
         # the preview's hint paragraph begins (the preview table has its own frame, 172), so the
         # page that continues below is cut in a gap, never through a line.
-        must_171b = ["Connected: 64 user(s), 8 group(s)", "users:", "groups:", "user groups attribute"]
+        must_171b = [
+            "Connected: 64 user(s), 8 group(s)",
+            "users:",
+            "groups:",
+            "user groups attribute",
+        ]
         fit_viewport(page, "text=These are the mapped rows", edge="top")
         scroll_into_view(page, "text=Connect a system")
         assert_inside(page, "text=Connect a system", "page header")
@@ -760,7 +797,9 @@ def main() -> None:
         assert_inside(page, '[data-testid="scim-preview"]', "SCIM preview table")
         assert_table_fits(page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper")
         for header in ("Native ID", "Account", "Email", "Department", "Active", "Entitlements"):
-            assert_inside(page, f'[data-testid="scim-preview"] th:has-text("{header}")', f"{header} header")
+            assert_inside(
+                page, f'[data-testid="scim-preview"] th:has-text("{header}")', f"{header} header"
+            )
         assert_inside(page, '[data-testid="scim-preview-rows"] tr >> nth=0', "first preview row")
         # Native ids never break mid-word (the run-1 frame showed ``user-`` / ``001``): every
         # id is one line of text, and no cell in the table clips its text.
@@ -782,7 +821,9 @@ def main() -> None:
         # The brief asks for the same fit at 1280 px (the wizard column is max-w-3xl either way).
         page.set_viewport_size({"width": 1280, "height": 900})
         page.wait_for_timeout(300)
-        assert_table_fits(page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper at 1280")
+        assert_table_fits(
+            page, '[data-testid="scim-preview"] > div', "SCIM preview wrapper at 1280"
+        )
         page.set_viewport_size(VIEWPORT)
         page.wait_for_timeout(300)
         shot(page, "172-scim-preview-rows", ["Preview rows from page 1", "user-001", "scim:group:"])
