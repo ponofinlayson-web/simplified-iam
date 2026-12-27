@@ -8,10 +8,10 @@ this folder; `docs.json` is the site configuration (theme, navigation, the REST 
 ```bash
 npm i -g mint            # the official CLI (verified: mint 4.3.206)
 cd docs/site
-mint dev --port 3000
+mint dev --port 3010
 ```
 
-The preview listens on loopback only (`http://localhost:3000`; the CLI binds `::1` by default, so
+The preview listens on loopback only (`http://localhost:3010`; the CLI binds `::1` by default, so
 use `localhost`, not `127.0.0.1`). Never publish a host port for it.
 
 ## Quality gates
@@ -28,7 +28,7 @@ engineering documents 404). It needs Playwright; `--output-dir` adds a full-page
 every page, outside the repository:
 
 ```bash
-python scripts/check_docs_site.py http://localhost:3000 --dark --output-dir /tmp/docs-site-review
+python scripts/check_docs_site.py http://localhost:3010 --dark --output-dir /tmp/docs-site-review
 # -> pages=64 images=359 broken=0 ; /tmp/docs-site-review/*.png
 ```
 

@@ -14,7 +14,7 @@ Prints a summary line ``pages=<n> images=<n> broken=<n>`` and exits 1 when anyth
 
 Run with a Python environment that has Playwright and Chromium::
 
-    python scripts/check_docs_site.py http://127.0.0.1:3000 --output-dir <dir outside the repo>
+    python scripts/check_docs_site.py http://127.0.0.1:3010 --output-dir <dir outside the repo>
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ async def check(base: str, out: Path | None, *, dark: bool) -> int:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000")
+    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3010")
     parser.add_argument(
         "--output-dir",
         type=Path,

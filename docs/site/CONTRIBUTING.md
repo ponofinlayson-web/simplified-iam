@@ -64,7 +64,7 @@ The generator fails when a field has no description, so a new setting cannot shi
 
 ```bash
 cd docs/site && mint validate && mint broken-links && mint a11y
-python scripts/check_docs_site.py http://localhost:3000 --dark
+python scripts/check_docs_site.py http://localhost:3010 --dark
 ```
 
 `mint validate` runs the content checks, the OpenAPI validation and a strict build. The crawler

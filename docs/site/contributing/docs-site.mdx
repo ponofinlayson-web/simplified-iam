@@ -12,7 +12,7 @@ MDX with frontmatter; the reference pages are generated and must not be edited b
 ```bash
 npm i -g mint
 cd docs/site
-mint dev --port 3000
+mint dev --port 3010
 ```
 
 Bind to `127.0.0.1` inside a container; publish no host port. `mint break` reports broken links.
@@ -68,7 +68,7 @@ outside the content root and are listed in `.mintignore` (Mintlify's exclude mec
 ## The checker
 
 ```bash
-python scripts/check_docs_site.py http://127.0.0.1:3000 --output-dir <a directory outside the repository>
+python scripts/check_docs_site.py http://127.0.0.1:3010 --output-dir <a directory outside the repository>
 ```
 
 Needs a Python environment with Playwright and Chromium. Crawls every page in navigation, checks
