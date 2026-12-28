@@ -1,42 +1,47 @@
 ---
 title: 'SailPoint from the inside: is it worth the money?'
-description: 'I use SailPoint at my day job. An honest view on where the value-for-money gap shows up, and what to ask before you sign a renewal.'
+description: 'I use SailPoint at my day job: six figures a year for roughly 700 identities, and the provisioning module we paid for never went live. An honest view on value for money.'
 pubDate: '2026-12-28'
 tags: [sailpoint, iga, identity-governance]
 ---
 
-I use SailPoint at my day job. This is not a competitor teardown — it is the honest view from
-inside a deployment, written for the person who has to sign the renewal and explain the bill.
+I use SailPoint at my day job, and I have the bill to prove it. This is not a competitor teardown — it
+is the honest view from inside a real deployment, written for the person who has to sign the renewal
+and explain what the money bought.
+
+## The numbers, anonymised
+
+Roughly **700 identities** across **35 applications**. The annual licence runs into **six figures**.
+That is the size of the commitment before a single extra feature is configured.
+
+## The provisioning module we paid for — and never used
+
+Here is the part that should bother anyone evaluating IGA. We paid for **provisioning** for four
+years. We never turned it on.
+
+It was not a lack of intent. The technical work to set it up — connectors, mappings, lifecycle
+rules, testing — was heavy enough that it never climbed the priority list ahead of everything else
+already on it. So for four years the licence line item said "provisioning" and the real system did
+not provision a thing.
+
+That is the value-for-money gap in one sentence: **six figures a year for about 700 identities, with
+zero provisioning actually functional.** We were not paying for capability; we were paying for the
+option to do a project we could not get to.
 
 ## What SailPoint does well
 
-Let me be fair first, because most "alternatives" posts are not. SailPoint earns its place: the
-connector coverage is broad, the certification campaigns are real, and the product is genuinely
-capable. When it is configured and running, it does the job it was bought to do. If this post read
-only as criticism, you should discount it.
+Let me be fair, because the story above is only half the truth. For the parts we did configure, the
+product worked: the certification campaigns ran, the access reviews happened, and the audit coverage
+was real. SailPoint earns its place in a complex estate. The criticism is not that it fails — it is
+that the distance between "licensed" and "working" is a project, and you pay for the whole distance
+from day one.
 
-## Where the value-for-money gap shows up
+## The lesson I took from it
 
-The gap is not that the product fails. The gap is between what you pay and what you actually use.
-
-- **You pay for enterprise scale you may not need.** The platform is built for large, complex
-  estates. If your reality is a few directories and a handful of SaaS apps, you are paying for a
-  lot of machinery you never touch.
-- **The implementation is a project of its own.** Getting to the first real access review is often
-  a multi-month, partner-led effort. The licence does not buy you a working rollout; it buys you
-  permission to start one.
-- **The licence scales with headcount, not with value.** Every identity you add raises the bill,
-  whether or not that identity touches the parts of the product you actually use.
-- **Day-to-day running needs a specialist.** Upgrades, connector changes and workflow tweaks are
-  real work, and they do not stop after go-live.
-
-## The moment the value question gets real
-
-The clearest version of the gap is the renewal conversation. You sit down with the number, and the
-question stops being "does it work" and becomes "do we use enough of it to justify this?".
-
-That is the moment a lot of teams start looking at alternatives — not because SailPoint broke, but
-because the value-for-money equation stopped closing.
+That four-year gap changed how I evaluate tools. I now favour things that are narrow and easy to
+turn on, whatever the vendor. A feature matrix that looks great on a spreadsheet and never leaves
+the spreadsheet is worse than a tool that says "we don't do that yet". I would rather hear "not yet"
+than pay four years for a licence and a project I cannot get to.
 
 ## What I would tell a team evaluating IGA now
 
@@ -44,14 +49,17 @@ because the value-for-money equation stopped closing.
    the rollout is where the time and money actually go.
 2. **List what you will use in year one.** Score a tool against that list, not against the vendor's
    full feature matrix.
-3. **Ask who holds the audit data — and who can edit it.** Governance only means something if the
+3. **Ask "when does this actually turn on?"** A feature you are licensed for but cannot set up is
+   not a feature you have.
+4. **Ask who holds the audit data — and who can edit it.** Governance only means something if the
    proof lives with you and cannot be quietly changed.
-4. **Do not rule out self-hosted, open source.** If you have the people to run a container, a
-   self-hosted IGA (MIT) removes the per-identity fee and leaves the audit chain on your
-   infrastructure. The trade is that you take on the upgrades yourself.
+5. **Do not rule out self-hosted, open source.** A self-hosted IGA (MIT) removes the per-identity
+   fee and leaves the audit chain on your infrastructure — and a narrow tool you can actually turn
+   on beats a broad one you cannot.
 
 ## The honest summary
 
 SailPoint is a capable product with a hard value problem for many buyers. If your estate is complex
-enough to use most of what it offers, it may be worth the invoice. If you are paying enterprise
-money to use a quarter of it, the alternatives on this site exist precisely because of that gap.
+enough to use most of what it offers, it may be worth the invoice. But if you are six figures in
+with the provisioning module still dark, you are not buying capability — you are buying an
+unfinished project at enterprise rates. That is the line the renewal conversation should be about.
