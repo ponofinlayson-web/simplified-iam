@@ -1,0 +1,1136 @@
+# Simplified-IAM
+
+> Open-source (MIT), self-hosted identity governance & administration (IGA): connect your directories, correlate accounts to identities, certify access, and keep an audit chain you can verify.
+
+# ABAC vs RBAC: which access control model fits?
+
+URL: https://simplified-iam.com/blog/abac-vs-rbac
+
+RBAC and ABAC answer the same question — **who is allowed to do what?** — in two different ways.
+
+- **RBAC** attaches permissions to **roles**, and assigns users to roles. Access is a property of the
+  job.
+- **ABAC** evaluates **attributes** at request time. Access is a property of the situation.
+
+## RBAC, in one line
+
+Define a role `ap-manager` with `approve:payment`. Assign it to a user. Done. RBAC scales with the
+number of jobs, which makes it easy to explain and audit: a reviewer confirms "these people still
+need the `ap-manager` role".
+
+## ABAC, in one line
+
+A policy says: _allow approve:payment if `role = manager` AND `amount < 50000` AND `time is business
+hours` AND `location is on-network`_. The decision is computed for each request from the user, the
+resource and the context.
+
+## The difference that matters
+
+|                  | RBAC                    | ABAC                                    |
+| ---------------- | ----------------------- | --------------------------------------- |
+| Decides by       | Role membership         | Attributes (user, resource, context)    |
+| Granularity      | Coarse — the role       | Fine — down to a single request         |
+| Policy count     | Grows with roles        | Grows with rules                        |
+| Effort to set up | Low                     | High — needs a model and policy authors |
+| Effort to audit  | Low — roles are legible | Higher — policies are logic             |
+| Best for         | Broad, stable access    | Context-sensitive, fine-grained access  |
+
+## When each fits
+
+- **RBAC** fits when access follows the org chart: everyone with the same job gets the same access,
+  and that access changes rarely.
+- **ABAC** fits when the _context_ decides: a doctor can see a record only if they are the treating
+  clinician, or a transaction is allowed only under a value threshold or during office hours.
+
+ABAC is more powerful and more work. Most teams do not need fine-grained, per-request logic for the
+bulk of their access — they need roles, reviewed on a schedule.
+
+## Why most teams use both
+
+The practical answer is a hybrid. RBAC does the heavy lifting for the 90% of access that is stable
+and job-shaped; ABAC handles the few high-risk, context-sensitive cases where a role alone is not
+enough. A governance tool can express both: roles for the broad shape, and rules for the exceptions
+— with every grant and every decision landing in the audit trail either way.
+
+# What is entitlement management?
+
+URL: https://simplified-iam.com/blog/entitlement-management
+
+An **entitlement** is a single right or permission a user holds — a group membership, a role, a
+licence, access to one app. **Entitlement management** is the practice of packaging those
+entitlements into requestable bundles, controlling who can ask for them, and reviewing them on a
+schedule.
+
+## The problem entitlement management solves
+
+Without it, access requests are ad hoc: someone emails IT, IT grants permissions one by one, and
+nobody records why. A few months later the access inventory is a pile of individual grants with no
+structure, and no one can say which ones are still needed.
+
+Entitlement management replaces the pile with **packages**: a named bundle of entitlements that
+makes sense together, that a user can request, and that someone approves.
+
+## Access packages and catalogs
+
+The two building blocks are:
+
+- **Catalog** — the collection of packages a team or system offers. Think of it as the menu.
+- **Access package** — one item on the menu: a bundle of entitlements plus its approval and expiry
+  rules.
+
+For example, a "Finance Analyst" package might include membership in the finance groups, the ERP
+role, and a reporting licence. Request the package once and the whole bundle arrives; remove the
+package and it all goes.
+
+## How entitlement management works
+
+1. **Request** — a user asks for a package, often with a business justification.
+2. **Approve** — a manager or package owner approves or denies it.
+3. **Assign** — the entitlements in the package are granted, consistently.
+4. **Review** — on a schedule, the package owner confirms everyone still needs it.
+5. **Expire** — time-bound packages lapse unless renewed, so access does not quietly become permanent.
+
+## Entitlement management vs access review
+
+They are the two halves of the same coin:
+
+- **Entitlement management** controls how access is _requested and granted_ — the front door of
+  governance.
+- **Access review** (access certification) controls whether access _stays_ — the periodic check on
+  the back end.
+
+A package that is easy to request but never reviewed still drifts; a review with no structure has
+nothing clean to certify. Mature identity governance does both.
+
+## Why it matters
+
+- **Consistency** — a package grants the same entitlements every time, instead of one-off variation.
+- **Least privilege** — packages are sized to a job, so users get the minimum that role needs.
+- **Audit** — every request, approval and review is a recorded event you can show an auditor.
+- **Lifecycle** — expiry and review rules stop access from silently becoming permanent.
+
+Entitlement management is where identity governance stops being a spreadsheet and becomes a
+structure: named, requestable, approvable, reviewable bundles of access, with a trail from request to
+revocation.
+
+Next: [user access review template](https://simplified-iam.com/blog/user-access-review-template) · [what is identity
+governance](https://simplified-iam.com/blog/what-is-identity-governance) · [what is SCIM
+provisioning](https://simplified-iam.com/blog/what-is-scim-provisioning).
+
+# Identity lifecycle management: joiner, mover, leaver
+
+URL: https://simplified-iam.com/blog/identity-lifecycle-management
+
+Identity lifecycle management is the discipline of managing an identity across its whole journey in
+your systems — from the day someone joins, through every role change, to the day they leave. The
+industry shorthand is **joiner, mover, leaver (JML)**, and most access problems trace back to one of
+those three events being handled by hand, late, or not at all.
+
+## The three events
+
+### Joiner
+
+A new person arrives and needs accounts. The risk is inconsistency: the account is created late, with
+the wrong spelling, with too much access, or in some apps but not others. Lifecycle management makes
+"onboard" a repeatable, consistent action instead of a scramble.
+
+### Mover
+
+A person changes role, team or department. The risk is **permission creep**: they keep the old
+access while gaining the new. Movers are where access quietly accumulates, because nothing forces the
+old permissions off. A good lifecycle process says: the move that _grants_ access must also _review
+and remove_ what no longer applies.
+
+### Leaver
+
+A person leaves. The risk is the obvious one — an account that outlives the employment — and it is
+the highest-risk of the three, because an orphaned account is a credential with no human to notice
+it. The leaver timeline (how long between termination and deactivation) is a standard audit check.
+
+## The controls at each stage
+
+| Event  | What must happen                        | The control                         |
+| ------ | --------------------------------------- | ----------------------------------- |
+| Joiner | Accounts created, correct and on time   | Provisioning from a source of truth |
+| Mover  | New access granted, old access reviewed | Access review + least privilege     |
+| Leaver | All access removed, quickly, provably   | Deprovisioning with a timestamp     |
+
+## How automation and governance fit
+
+Provisioning (via SCIM or a connector) handles the _creation_ side — making accounts appear and
+disappear consistently. But lifecycle management is not only automation: it is also **governance**.
+The mover who keeps old access is only caught if someone looks, and that look is an access review.
+The leaver who was deprovisioned in nine apps but not the tenth is only caught if the access
+inventory is real and current.
+
+So the full lifecycle is two halves:
+
+1. **Automate the join and the leave** — provisioning and deprovisioning, from one source of truth.
+2. **Review the middle** — periodic access reviews catch the mover's drift that automation alone does
+   not see.
+
+## A lifecycle checklist
+
+- [ ] Every identity maps to a current person or a justified service account.
+- [ ] Joiners are provisioned from a single source of truth, not per-app by hand.
+- [ ] Role changes trigger a review of the access being left behind.
+- [ ] Leavers are deprovisioned everywhere, with a timestamp as evidence.
+- [ ] The whole journey — join, move, leave — lands in an audit trail you can export.
+
+Identity lifecycle management is where provisioning and governance meet: automation moves the
+accounts, governance proves the access is right at every step between.
+
+Next: [what is SCIM provisioning](https://simplified-iam.com/blog/what-is-scim-provisioning) · [user access review
+template](https://simplified-iam.com/blog/user-access-review-template) · [what is least privilege](https://simplified-iam.com/blog/what-is-least-privilege).
+
+# How to evaluate IGA tools: a shortlist that holds up to an auditor
+
+URL: https://simplified-iam.com/blog/iga-tools-evaluation
+
+Most IGA shortlists start with a feature matrix and end with a per-identity price. Both matter, but
+neither is the thing that decides whether the tool survives contact with an auditor. Start from the
+**job** the tool must do, then score it against the criteria that job demands.
+
+## The four things an IGA tool must actually do
+
+1. **Connect** — pull accounts and entitlements from directories, SaaS tenants, files and APIs.
+   Read-only is safer and usually enough for governance.
+2. **Correlate** — group many accounts into one identity (one person, several accounts), so "who has
+   access to what" is a person-shaped answer, not a pile of logins.
+3. **Govern** — run access reviews and certifications where a manager confirms or removes access, and
+   route requests through approval.
+4. **Prove** — keep an audit trail of every change that an auditor can verify, exportable without
+   asking the vendor.
+
+If a tool is great at one and silent on another, the gap is a finding waiting to happen.
+
+## The criteria that separate the field
+
+- **Connectors** — which directories and systems, and are they read-only? A governance tool that
+  writes to production directories is a different risk profile.
+- **Correlation model** — how does it match accounts to people across sources?
+- **Certification** — can it run a campaign with a review queue, decisions and reasons?
+- **Audit chain** — is the log tamper-evident, and can you export it?
+- **Licence model** — per-identity subscription, platform licence, or open source with no
+  per-identity fee?
+- **Deployment** — SaaS, self-managed appliance, or self-hosted container?
+
+## A scoring sheet you can reuse
+
+| Criterion | What "good" looks like                              |
+| --------- | --------------------------------------------------- |
+| Connect   | Read-only connectors to your real directories today |
+| Correlate | One identity per person, accounts grouped by source |
+| Govern    | Campaigns with approvals, decisions and reasons     |
+| Prove     | A verifiable, exportable audit chain                |
+| Cost      | Predictable, not a per-identity growth surprise     |
+| Control   | You can see the data — and ideally the source       |
+
+## Where suites hide cost
+
+Watch for three things: **per-identity pricing** that scales with headcount rather than value,
+**implementation weight** that turns a licence into a multi-quarter project, and **data gravity** that
+makes leaving expensive. None of it is dishonest — all three are worth pricing in before the demo.
+
+## The self-hosted, open-source option
+
+An open-source IGA (MIT) that runs as one container changes the cost and control columns at once: no
+per-identity fee, and the audit chain lives in your database on your infrastructure. You give up a
+vendor's operations team and take on upgrades yourself — that is the trade, and it is the right trade
+for teams whose audit posture requires them to hold the proof.
+
+# PIM vs PAM: what is the difference?
+
+URL: https://simplified-iam.com/blog/pam-vs-pim
+
+PIM and PAM are two controls for the same problem — **privileged access is where the damage is** —
+but they solve it from opposite ends. The one-line difference:
+
+- **PAM (Privileged Access Management)** protects the **accounts** that have standing privilege —
+  vaulting credentials, recording sessions and rotating passwords.
+- **PIM (Privileged Identity Management)** removes **standing privilege** entirely by granting
+  elevated roles **just in time**, for a limited window, with approval.
+
+## What is PAM?
+
+PAM is about the privileged _accounts_ themselves — the shared `root` or admin accounts, the service
+accounts, the break-glass logins. PAM tools:
+
+- **Vault** credentials so humans never see the passwords.
+- **Rotate** those credentials on a schedule or after each use.
+- **Record** sessions so privileged activity is captured and reviewable.
+- **Isolate** access so a jump host or proxy sits between the admin and the target.
+
+PAM assumes the privileged account exists and puts armour around it.
+
+## What is PIM?
+
+PIM is about the privileged _roles_. Instead of giving an admin a permanent elevated role, PIM:
+
+- **Grants just in time** — the role is activated when needed, not held forever.
+- **Time-bounds** the elevation — it expires automatically after an hour or a day.
+- **Requires approval** — a second person signs off before the elevation happens.
+- **Logs the activation** — who asked, who approved, and what they did while elevated.
+
+PIM is most associated with Microsoft Entra ID (Azure AD) Privileged Identity Management, but the
+pattern — just-in-time, time-bound, approved elevation — is the point, not the vendor.
+
+## PIM vs PAM, side by side
+
+|                    | PAM                                   | PIM                                |
+| ------------------ | ------------------------------------- | ---------------------------------- |
+| Protects           | Privileged accounts                   | Privileged roles                   |
+| Mechanism          | Vaulting, rotation, session recording | Just-in-time, time-bound elevation |
+| Standing privilege | Allowed, but wrapped in controls      | Removed by default                 |
+| Typical target     | Servers, databases, service accounts  | Admin roles in Entra ID / SaaS     |
+| Overlap            | Credential management                 | Role activation                    |
+
+## How they relate to least privilege
+
+Both are implementations of **least privilege**. PAM applies it to the accounts that must exist with
+privilege (and wraps them so misuse is hard and visible). PIM applies it more strictly by saying
+privilege should not exist until the moment it is needed. A mature shop usually wants both: PAM for
+the standing privileged accounts it cannot eliminate, and PIM for the admin roles it can.
+
+## Where IGA fits
+
+PIM and PAM control _how_ privilege is granted. Identity governance controls _whether it should
+exist at all_ — reviewing who holds the privileged roles, detecting separation-of-duty conflicts,
+and keeping the audit trail of every elevation and revocation. The three together are the full
+picture: govern the role, grant it just in time, and protect the account it runs through.
+
+Next: [what is least privilege](https://simplified-iam.com/blog/what-is-least-privilege) · [what is RBAC](https://simplified-iam.com/blog/what-is-rbac) ·
+[ABAC vs RBAC](https://simplified-iam.com/blog/abac-vs-rbac).
+
+# SailPoint competitors and alternatives in 2026
+
+URL: https://simplified-iam.com/blog/sailpoint-competitors-alternatives
+
+Teams look beyond SailPoint for two reasons more than any other: the **cost model** and the
+**implementation weight**. For a mid-to-large deployment, annual licensing and the initial
+implementation each commonly run into six figures — and the honest complaint you hear from the teams
+running it is that the **value for money is poor**. Per-identity pricing scales with headcount, a
+suite built for enterprises expects a programme office to run it, and a large share of what you pay
+for is weight many teams never use. This is a map of the alternatives, not a ranking — the "best"
+one depends on whether you want a managed SaaS tenant, a self-managed platform, or an open-source
+codebase you control.
+
+## The two axes that matter
+
+Ignore the feature checklists for a moment. Almost every IGA tool claims connectors, access reviews
+and role management. Two questions separate them faster:
+
+1. **Where does it run?** SaaS tenant, self-managed appliance/VM, or a self-hosted container you run
+   yourself.
+2. **How do you pay?** Per-identity subscription, platform licence, or open source (MIT) with no
+   per-identity fee.
+
+Those two answers decide total cost, vendor lock-in, and how much of your audit you can hand an
+auditor without first asking a vendor for exports.
+
+## The named alternatives
+
+- **Saviynt** — a broad identity platform (IGA plus privileged access and cloud security). Strong
+  for enterprises that want governance and privileged access from one vendor; heavy to deploy.
+- **Omada** — a long-running IGA suite with mature access-review and role-mining features.
+  Enterprise-oriented, often delivered through partners.
+- **Lumos** — a newer, app-forward identity platform. Faster to adopt for SaaS-heavy teams; thinner
+  on classic on-prem directory governance.
+- **Zluri** — SaaS management and access intelligence. Good at discovering SaaS sprawl; a governance
+  overlay rather than a full IGA loop for directories.
+- **Okta IGA** — a natural fit if Okta is already your identity provider; the governance depth is
+  lighter than a dedicated IGA suite.
+- **Open source / self-hosted** — a clean-room, self-hosted IGA such as Simplified-IAM (MIT). You
+  keep the control of a self-managed platform without the appliance and without per-identity pricing.
+
+## How to compare them in one table
+
+| Option                | Runs                 | Licence model     | Best for                | Watch out                       |
+| --------------------- | -------------------- | ----------------- | ----------------------- | ------------------------------- |
+| SailPoint IdentityIQ  | Self-managed         | Per-identity      | Complex on-prem estates | Heavy to run, cost              |
+| SailPoint IdentityNow | SaaS                 | Per-identity      | Fast cloud start        | Less control, per-identity cost |
+| Saviynt               | SaaS / hybrid        | Platform licence  | IGA + PAM together      | Deployment effort               |
+| Omada                 | Cloud / self-managed | Per-identity      | Regulated enterprises   | Partner-led rollout             |
+| Lumos                 | SaaS                 | Per-seat          | SaaS-heavy orgs         | Thin on legacy directories      |
+| Zluri                 | SaaS                 | Per-seat          | SaaS discovery          | Not a full IGA loop             |
+| Simplified-IAM        | Self-hosted (Docker) | Open source (MIT) | Control + audit         | You run the container           |
+
+## What you're actually paying for
+
+The licence is only the first invoice. A full SailPoint-style rollout typically has three cost
+layers:
+
+1. **The licence** — per-identity pricing that scales with headcount, not with how much of the
+   platform you use. Add a few hundred identities and the renewal climbs with them.
+2. **The implementation** — a partner-led build of connectors, roles and campaigns. This is often a
+   multi-month project before a single access review runs, and it is usually six figures on its own.
+3. **The ongoing run** — administrators who understand the platform, upgrades you plan and test, and
+   connector and workflow maintenance that never stops.
+
+None of this is a secret; it is the model an enterprise IGA suite is built around. The question is
+whether the **value** matches the invoice, and the recurring complaint from teams running it is that
+it often does not: you pay enterprise money for a platform sized for an enterprise, then use a
+fraction of it while the licence, the partner and the admin cost run at full enterprise rate.
+
+That is the honest test to apply to every option on this page — not "is it cheaper", but "am I
+paying for capability I will actually use?".
+
+## The self-hosted path, honestly
+
+Self-hosting is not for everyone. You own the host, the backups and the upgrades. What you get in
+return is the thing a SaaS price sheet cannot sell you: **control**. A self-hosted IGA keeps its
+connectors read-only against your directories, keeps the audit chain in your own database, and never
+phones home — which is exactly the posture an auditor wants when they ask "who can edit the proof?".
+
+If that trade sounds right, the honest starting question is narrower than "which vendor": it is
+**which directories and file sources you need to connect today**, because that — not the marketing
+matrix — is what makes an IGA useful in week one.
+
+Next: [how to evaluate IGA tools](https://simplified-iam.com/blog/iga-tools-evaluation) without getting lost in the feature
+matrix.
+
+# SailPoint from the inside: is it worth the money?
+
+URL: https://simplified-iam.com/blog/sailpoint-from-the-inside
+
+I use SailPoint at my day job, and I have the bill to prove it. This is not a competitor teardown — it
+is the honest view from inside a real deployment, written for the person who has to sign the renewal
+and explain what the money bought.
+
+## The numbers, anonymised
+
+Roughly **700 identities** across **35 applications**. The annual licence runs into **six figures**.
+That is the size of the commitment before a single extra feature is configured.
+
+## The provisioning module we paid for — and never used
+
+Here is the part that should bother anyone evaluating IGA. We paid for **provisioning** for four
+years. We never turned it on.
+
+It was not a lack of intent. The technical work to set it up — connectors, mappings, lifecycle
+rules, testing — was heavy enough that it never climbed the priority list ahead of everything else
+already on it. So for four years the licence line item said "provisioning" and the real system did
+not provision a thing.
+
+That is the value-for-money gap in one sentence: **six figures a year for about 700 identities, with
+zero provisioning actually functional.** We were not paying for capability; we were paying for the
+option to do a project we could not get to.
+
+## What SailPoint does well
+
+Let me be fair, because the story above is only half the truth. For the parts we did configure, the
+product worked: the certification campaigns ran, the access reviews happened, and the audit coverage
+was real. SailPoint earns its place in a complex estate. The criticism is not that it fails — it is
+that the distance between "licensed" and "working" is a project, and you pay for the whole distance
+from day one.
+
+## The lesson I took from it
+
+That four-year gap changed how I evaluate tools. I now favour things that are narrow and easy to
+turn on, whatever the vendor. A feature matrix that looks great on a spreadsheet and never leaves
+the spreadsheet is worse than a tool that says "we don't do that yet". I would rather hear "not yet"
+than pay four years for a licence and a project I cannot get to.
+
+## What I would tell a team evaluating IGA now
+
+1. **Price the implementation, not just the licence.** The licence is the line item everyone sees;
+   the rollout is where the time and money actually go.
+2. **List what you will use in year one.** Score a tool against that list, not against the vendor's
+   full feature matrix.
+3. **Ask "when does this actually turn on?"** A feature you are licensed for but cannot set up is
+   not a feature you have.
+4. **Ask who holds the audit data — and who can edit it.** Governance only means something if the
+   proof lives with you and cannot be quietly changed.
+5. **Do not rule out self-hosted, open source.** A self-hosted IGA (MIT) removes the per-identity
+   fee and leaves the audit chain on your infrastructure — and a narrow tool you can actually turn
+   on beats a broad one you cannot.
+
+## The honest summary
+
+SailPoint is a capable product with a hard value problem for many buyers. If your estate is complex
+enough to use most of what it offers, it may be worth the invoice. But if you are six figures in
+with the provisioning module still dark, you are not buying capability — you are buying an
+unfinished project at enterprise rates. That is the line the renewal conversation should be about.
+
+# SailPoint IdentityIQ vs IdentityNow: the honest difference
+
+URL: https://simplified-iam.com/blog/sailpoint-identityiq-vs-identitynow
+
+If you are comparing SailPoint to SailPoint, you are usually weighing **IdentityIQ** against
+**IdentityNow**. They share the name and the IGA category, but they are different products built for
+different operating models.
+
+## The one-line difference
+
+- **IdentityIQ** is the classic, self-managed IGA platform. You (or a partner) install and run it.
+  It is deep, configurable and heavy.
+- **IdentityNow** is the multi-tenant SaaS version. SailPoint runs it; you configure it through a
+  browser. It is faster to start and lighter to operate, but you trade away some control.
+
+Neither is "better" in a vacuum. The right one is the one that matches how your team wants to run
+software and how much of the platform you need to own.
+
+## Where they differ
+
+| Dimension     | IdentityIQ                           | IdentityNow                        |
+| ------------- | ------------------------------------ | ---------------------------------- |
+| Deployment    | Self-managed (on-prem or your cloud) | SaaS tenant                        |
+| Customization | Deep — Java, workflows, plugins      | Configuration-driven, more bounded |
+| Upgrades      | You plan and run them                | SailPoint ships them               |
+| Connectors    | Broad legacy + on-prem depth         | Cloud-first, strong SaaS coverage  |
+| Cost model    | Platform + per-identity              | Subscription, per-identity         |
+| Audit control | Full — you hold the data             | Vendor holds the tenant            |
+
+## When IdentityIQ fits
+
+Pick IdentityIQ when you have an on-prem-heavy estate, legacy directories, or compliance rules that
+need custom workflows. The trade is real: you need people who can run a Java platform, plan upgrades
+and keep the stack patched.
+
+## When IdentityNow fits
+
+Pick IdentityNow when you want governance without running the platform — a team with SaaS everywhere,
+no appetite for another self-managed system, and a budget that accepts per-identity pricing for the
+convenience.
+
+## The third option people miss
+
+The split between "self-managed but heavy" and "SaaS but out of your control" is not the only
+geometry. A **self-hosted, open-source IGA** (MIT) sits in between: you run it as one container on
+your own infrastructure, so you keep the control and the audit chain — without the appliance weight
+or the per-identity licence.
+
+That matters most when an auditor asks **who holds the proof** and **who can edit it**. If the answer
+has to be "us, on our own infrastructure", a SaaS tenant and an open-source self-hosted tool both
+answer the question — but only one lets you read the source that produced the audit chain.
+
+## The decision, in three questions
+
+1. Do you need deep, custom workflows and on-prem connectors? → IdentityIQ-shaped.
+2. Do you want to hand operations to a vendor and pay per identity for it? → IdentityNow-shaped.
+3. Do you want control and audit, self-hosted, with no per-identity fee? → look at open-source,
+   self-hosted IGA.
+
+# SailPoint vs Okta: what each one is actually for
+
+URL: https://simplified-iam.com/blog/sailpoint-vs-okta
+
+SailPoint and Okta get compared a lot, but they sit on different halves of the identity problem.
+The short version: **Okta answers "who are you and can you get in?"; SailPoint answers "what should
+you have access to, and is it still right?"**. One is identity and access management (IAM); the other
+is identity governance and administration (IGA).
+
+## What Okta does
+
+Okta is an IAM platform. Its core jobs:
+
+- **Single sign-on (SSO)** — one login to many apps.
+- **Multi-factor authentication (MFA)** — proving you are who you say you are.
+- **Lifecycle management** — creating and deactivating accounts across apps (SCIM provisioning).
+- **Universal directory** — a cloud directory of users and groups.
+
+Okta is about the **front door**: making the right people able to get in, and keeping the wrong
+people out.
+
+## What SailPoint does
+
+SailPoint is an IGA platform. Its core jobs:
+
+- **Access certification** — periodic reviews where a manager confirms or removes access.
+- **Role management** — defining roles and the permissions they carry.
+- **Separation of duties (SoD)** — detecting and preventing conflicting permissions in one person.
+- **Audit and reporting** — the evidence trail that access was granted deliberately and reviewed.
+
+SailPoint is about the **back office**: making sure the access people hold is correct, justified and
+provable.
+
+## Where they overlap
+
+The boundary is not clean, and it has moved over the years. Okta has added governance features (access
+reviews, role assignment), and SailPoint has added authentication and provisioning. But the centre of
+gravity is different, and that is what matters:
+
+|                  | Okta                   | SailPoint                          |
+| ---------------- | ---------------------- | ---------------------------------- |
+| Category         | IAM                    | IGA                                |
+| Primary question | Can you get in?        | Should you have it?                |
+| Strength         | SSO, MFA, provisioning | Access reviews, SoD, audit         |
+| Typical buyer    | IT / security          | GRC / compliance                   |
+| Cost model       | Per-user subscription  | Per-identity, heavy implementation |
+
+## Do you need both?
+
+Many enterprises run both — Okta for the front door, SailPoint for the governance layer behind it.
+But that is two platforms, two licences and two sets of administrators, which is exactly why the
+comparison keeps coming up: teams wonder whether one can do both jobs.
+
+The honest answer is that each does the other's job only shallowly. If your pain is "too many
+passwords and weak logins", that is an Okta-shaped problem. If your pain is "we cannot prove to the
+auditor that access is right", that is a SailPoint-shaped problem.
+
+## The third option: self-hosted open source
+
+Between "pay for two platforms" and "settle for a shallow overlap", there is a third path: a
+self-hosted, open-source IGA (MIT) that covers the governance half — access reviews, roles, SoD and
+an audit chain — for the teams whose audit posture requires them to hold the proof themselves, with
+no per-identity licence. It does not replace SSO; it replaces the governance gap that a pure IAM
+tool leaves open.
+
+Next: [SailPoint competitors and alternatives](https://simplified-iam.com/blog/sailpoint-competitors-alternatives) · [what is
+identity governance](https://simplified-iam.com/blog/what-is-identity-governance) · [SailPoint from the
+inside](https://simplified-iam.com/blog/sailpoint-from-the-inside).
+
+# Microsoft SC-300 study guide: Identity and Access Administrator
+
+URL: https://simplified-iam.com/blog/sc-300-study-guide
+
+SC-300 is Microsoft's **Identity and Access Administrator Associate** exam. It certifies that you
+can design, implement and operate an identity and access management solution on Microsoft Entra ID
+(formerly Azure Active Directory). For IAM and IGA practitioners it is one of the more practical
+Microsoft certifications, because the subject matter is the day job: identities, authentication,
+access and governance.
+
+## What the SC-300 exam covers
+
+Microsoft groups the exam into a handful of domains. The exact weighting changes over time, so check
+the current exam page on Microsoft Learn before you book — but the subject areas are stable:
+
+- **Implement and manage identities** — users, groups, devices, and hybrid identity (Entra Connect).
+- **Implement authentication** — passwordless, multi-factor authentication (MFA), conditional access.
+- **Implement access management** — roles, role-based access control (RBAC), and app registrations.
+- **Govern access** — Entra ID Governance: access reviews, entitlement management, and Privileged
+  Identity Management (PIM).
+
+## The concepts to know cold
+
+- **Entra ID vs Active Directory** — Entra ID is cloud identity; AD is on-prem directory. Know how
+  they sync and coexist.
+- **Authentication vs authorization** — proving who you are versus deciding what you can do.
+- **MFA and conditional access** — layering signals (user, device, location, risk) into an access
+  decision.
+- **RBAC** — roles, role assignments, and the principle of least privilege.
+- **Privileged Identity Management (PIM)** — just-in-time, time-bound admin roles with approval.
+- **Access reviews and entitlement management** — the governance side: reviewing access on a schedule
+  and managing access packages.
+
+## How SC-300 ties to identity governance
+
+The last domain is the one people underestimate. SC-300 is not only an IAM exam — it includes real
+identity governance: access reviews, entitlements, and separation of duties through role design. If
+you come from the IGA side of the field, that domain is your advantage; if you come from the IAM
+side, it is the part to study hardest.
+
+## A study plan that works
+
+1. **Read the official learning path** on Microsoft Learn — it maps one-to-one to the exam domains.
+2. **Practise in a tenant** — a free Entra ID tenant is enough to click through users, groups, MFA,
+   conditional access and PIM. The exam tests the _doing_, not the memorising.
+3. **Learn the governance verbs** — review, certify, remediate, approve. They show up across the
+   access-governance domain.
+4. **Do practice exams** — not to memorise answers, but to find which domain you are weak in, then go
+   back and study that.
+
+## What to study next after SC-300
+
+The certification is about operating identity. To go deeper on the _governance_ half — why access
+exists, whether it is still right, and how to prove it — the surrounding concepts are worth knowing:
+
+- [What is RBAC](https://simplified-iam.com/blog/what-is-rbac) — the access model behind the roles.
+- [What is SCIM provisioning](https://simplified-iam.com/blog/what-is-scim-provisioning) — how accounts get created across apps.
+- [PIM vs PAM](https://simplified-iam.com/blog/pam-vs-pim) — privileged identity versus privileged access management.
+
+# Segregation of duties: what it is, with a matrix template
+
+URL: https://simplified-iam.com/blog/segregation-of-duties
+
+Segregation of duties (SoD) is the control that stops one person from holding two permissions that
+should not live in the same hands. The classic example is money: the person who **requests** a
+payment should not be the person who **approves** it, because together those two permissions let one
+person pay themselves.
+
+SoD is not about distrusting individuals. It is about making a certain class of fraud or error
+require **two people**, which is far harder to hide than one.
+
+## Why SoD matters
+
+- **Fraud prevention** — most financial and access fraud needs two actions (initiate, approve). SoD
+  splits them.
+- **Error control** — a mistake made by one person is caught by the second pair of eyes the process
+  forces.
+- **Compliance** — SOX, ISO 27001 and most audit frameworks expect SoD conflicts to be identified and
+  managed, not left to chance.
+
+## The classic conflicts
+
+| One person should not be able to...     | ...because it enables        |
+| --------------------------------------- | ---------------------------- |
+| Request and approve the same payment    | Paying themselves            |
+| Create and approve a vendor             | Paying a fake vendor         |
+| Request and approve access              | Granting their own access    |
+| Change code and deploy it               | Shipping unreviewed changes  |
+| Manage an account and review its access | Hiding their own permissions |
+
+## How to build an SoD matrix
+
+1. **List the sensitive duties** in each system — create, approve, review, administer.
+2. **Mark the pairs that conflict** — the ones that must never sit with one person.
+3. **Map them to roles and permissions** — so a conflict is detectable from the access data, not from
+   a document.
+4. **Check on a schedule** — new access, role changes and onboarding should be tested against the
+   matrix automatically.
+
+## A matrix template you can copy
+
+The rows are one side of the conflict; the columns are the other. An **X** marks a pair that must be
+separated.
+
+| Duty       | Create | Approve | Review | Administer |
+| ---------- | ------ | ------- | ------ | ---------- |
+| Create     | —      | X       | X      | X          |
+| Approve    | X      | —       | X      | X          |
+| Review     | X      | X       | —      | X          |
+| Administer | X      | X       | X      | —          |
+
+In a finance context the columns might be "Request payment", "Approve payment", "Reconcile",
+"Maintain vendor". Fill the same grid with your own duties; any **X** is a conflict to detect.
+
+## How governance enforces it
+
+An SoD matrix only works if someone checks it against reality. That is exactly the loop identity
+governance automates: connect your accounts and entitlements, correlate them to identities, and
+detect when one identity holds a conflicting pair. The finding becomes a review item, the removal
+becomes a task, and the whole thing lands in an audit trail you can prove.
+
+# SOX compliance access controls: a practical checklist
+
+URL: https://simplified-iam.com/blog/sox-access-controls
+
+SOX (the Sarbanes-Oxley Act) is about one thing for IT teams: **proving that the systems touching
+financial reporting are under control**. Auditors care less about which tool you use and more about
+whether you can show, with evidence, that access is granted deliberately, reviewed regularly and
+removed when it should be.
+
+## What SOX asks of you
+
+The two sections that drive IT work:
+
+- **Section 302** — management certifies the controls are effective.
+- **Section 404** — an independent assessment of those controls.
+
+Under both, **access controls** are usually the single largest area of findings, because they are
+where a control either exists and is provable, or quietly is not.
+
+## The access controls an auditor will ask about
+
+### 1. User access provisioning and deprovisioning
+
+Can you show that accounts are created only when requested and approved, and removed promptly when
+someone leaves? The leaver timeline is the classic check: how long between termination and account
+deactivation?
+
+### 2. Segregation of duties
+
+Can you show that no single person holds a conflicting pair — request _and_ approve a payment,
+change _and_ deploy code, administer _and_ review access?
+
+### 3. Periodic access reviews
+
+Can you show that a manager re-confirmed, on a schedule, that each person still needs their access —
+with the decision, the reviewer and the date recorded?
+
+### 4. Privileged access
+
+Can you list who has admin access to financial systems, justify each one, and show it is reviewed
+more often than normal access?
+
+### 5. Change management
+
+Can you show that changes to financial systems are requested, approved, tested and logged?
+
+## A pre-audit checklist
+
+Run this before the auditor does:
+
+- [ ] Every active account maps to a current employee or a justified service account.
+- [ ] Offboarding removes access within a defined, short window — and you have the timestamps.
+- [ ] Access changes carry an approval and a reason.
+- [ ] Access reviews run on a schedule, with manager sign-off recorded.
+- [ ] Segregation-of-duty conflicts are checked, and any conflict has an explanation or a fix.
+- [ ] Privileged accounts are inventoried and reviewed on a tighter cadence.
+- [ ] The evidence is exportable — you can hand the auditor a CSV, not a screen share.
+
+## The pattern behind every item
+
+Notice the shape: **grant deliberately, review periodically, remove promptly, and keep proof of all
+three**. That loop is exactly what identity governance exists to automate. If your tool can connect
+to your systems, run certification campaigns with recorded decisions, and keep an audit chain you
+can export, most of the SOX access-control checklist stops being a scramble and becomes a report you
+generate.
+
+# User access review: what it is + a template
+
+URL: https://simplified-iam.com/blog/user-access-review-template
+
+A user access review is a scheduled pass where someone with context — a manager or application owner
+— confirms that each person still needs the access they have. It goes by several names: **access
+review**, **access certification campaign**, **entitlement review**, or **user access recertification**.
+They all mean the same thing: look at who has what, and either keep it or remove it, with a decision
+on record.
+
+## Why user access reviews matter
+
+- **Least privilege** — access drifts upward over time; a review is the mechanism that pulls it back.
+- **Compliance** — SOX, ISO 27001 and most audit frameworks expect periodic access reviews with
+  recorded decisions.
+- **Offboarding gaps** — a review catches the access that a leaver or role change should have removed
+  but did not.
+
+## Who does what
+
+- **Reviewer** — the manager or application owner who knows whether the access is still needed.
+- **Decision** — keep, revoke, or modify, with a reason for anything that changes.
+- **Administrator** — runs the campaign, chases stragglers, and turns revokes into tasks.
+
+## How to run a user access review
+
+1. **Scope it** — pick the system, application or set of users under review.
+2. **Generate the list** — each user and their access, pulled from the live system, not a spreadsheet
+   someone remembers.
+3. **Assign reviewers** — route each row to the person who can actually judge it.
+4. **Decide** — keep, revoke or modify, with a reason for every revoke.
+5. **Act on the results** — turn revokes into remediation tasks and follow up until the change is
+   confirmed.
+6. **Keep the evidence** — the decision, the reviewer and the date form the audit trail.
+
+## A user access review template
+
+Here is a template you can copy into a spreadsheet or a governance tool. The columns are the minimum
+an auditor will ask to see.
+
+| User    | System / app | Access or role  | Reviewer | Decision | Reason          | Date       |
+| ------- | ------------ | --------------- | -------- | -------- | --------------- | ---------- |
+| j.smith | Finance ERP  | AP Manager      | C. Jones | Keep     | Still in role   | 2026-12-28 |
+| a.lee   | Finance ERP  | Approve payment | C. Jones | Revoke   | Left team       | 2026-12-28 |
+| r.patel | CRM          | Admin           | M. Diaz  | Modify   | Needs read-only | 2026-12-28 |
+
+And a short checklist for the campaign itself:
+
+- [ ] Every user in scope appears on the list — no one is missed because they were off the source data.
+- [ ] Every reviewer is someone who can actually judge the access.
+- [ ] Every revoke has a reason and a follow-up task.
+- [ ] The full decision log is exportable as evidence.
+
+## What to do with the results
+
+A review that ends in a spreadsheet is a review that did not happen, as far as the auditor is
+concerned. The decisions need to become **actions** — revokes turned into tasks that are completed
+and verified — and the whole thing recorded. That is the part identity governance automates: the
+campaign, the queue, the decision, the remediation task and the audit chain, in one loop.
+
+Next: [SOX compliance access controls](https://simplified-iam.com/blog/sox-access-controls) · [what is least
+privilege](https://simplified-iam.com/blog/what-is-least-privilege) · [how to evaluate IGA tools](https://simplified-iam.com/blog/iga-tools-evaluation).
+
+# What is identity governance and administration (IGA)?
+
+URL: https://simplified-iam.com/blog/what-is-identity-governance
+
+Identity governance and administration (IGA) is the discipline of answering three questions about
+access, over and over: **who has access to what, is it still right, and can you prove the decision?**
+It is the governance layer on top of identity and access management (IAM) — IAM creates and
+authenticates accounts; IGA makes sure the access those accounts hold is correct and auditable.
+
+## What is identity governance, in plain terms?
+
+An identity governance programme does four jobs:
+
+1. **Connect** — pull accounts and entitlements from directories, SaaS tenants, files and APIs into
+   one inventory.
+2. **Correlate** — group the many accounts one person holds into a single identity, so "who has
+   access to what" is a person-shaped answer.
+3. **Govern** — run access reviews (access certifications) where a manager confirms or removes
+   access, and route requests through approval.
+4. **Prove** — keep an audit trail of every change that an auditor can verify and export.
+
+Notice that only one of the four is about _changing_ access. Most of identity governance is about
+**seeing access clearly and being able to justify it**.
+
+## Why identity governance matters
+
+- **Compliance** — SOX, ISO 27001, GDPR and most frameworks expect you to show access is granted
+  deliberately and reviewed on a schedule. Identity governance is what produces that evidence.
+- **Security** — stale, over-broad access is the root of most account-based breaches. Governance is
+  how least privilege stops being a slogan and becomes a process.
+- **Audit readiness** — the difference between a clean audit and a finding is usually whether you can
+  hand over a record of who approved what, when.
+
+## IGA vs IAM: what is the difference?
+
+|         | IAM (identity and access management)   | IGA (identity governance and administration)     |
+| ------- | -------------------------------------- | ------------------------------------------------ |
+| Answers | Who are you, and can you get in?       | What should you have access to, and is it right? |
+| Focus   | Authentication, SSO, MFA, provisioning | Access reviews, roles, SoD, audit                |
+| Motion  | Grant access                           | Certify and revoke access                        |
+| Tools   | Okta, Entra ID, directories            | SailPoint, Saviynt, Simplified-IAM               |
+
+They overlap, but they are not the same job. A company can have great SSO and still fail an audit
+because no one can show _why_ a user still has an entitlement from three jobs ago.
+
+## What to look for in IGA software
+
+- **Connectors** — does it reach your real directories and apps, read-only so it cannot cause harm?
+- **Correlation** — does it merge accounts into one identity per person?
+- **Access certification** — can it run a campaign with a review queue, decisions and reasons?
+- **Audit chain** — is the log tamper-evident and exportable?
+- **Licence model** — per-identity subscription, or open source (MIT) with no per-identity fee?
+- **Deployment** — SaaS tenant, self-managed appliance, or a self-hosted container you control?
+
+The licence model matters more than most feature comparisons, because a per-identity price scales
+with headcount while the value you get often does not.
+
+## Identity governance in practice
+
+The loop is the same in every tool: **connect, correlate, govern, prove**. Ingest the access, tie it
+to real people, review it on a schedule, and keep the chain. If a tool does those four and nothing
+else, it has covered the core of identity governance — the rest is feature depth you may or may not
+need.
+
+Next: [how to evaluate IGA tools](https://simplified-iam.com/blog/iga-tools-evaluation) · [what is RBAC](https://simplified-iam.com/blog/what-is-rbac) ·
+[what is least privilege](https://simplified-iam.com/blog/what-is-least-privilege).
+
+# What is least privilege? POLP explained
+
+URL: https://simplified-iam.com/blog/what-is-least-privilege
+
+The principle of least privilege (POLP) says: give a user **only the access they need to do their
+job, and nothing more**. "Need" is the operative word — not "might need later", not "everyone else in
+the team has it", not "it is easier to just grant it".
+
+## Why least privilege matters
+
+- **Blast radius** — every permission a user does not need is a permission an attacker can use if that
+  account is compromised. Less access means less damage per account.
+- **Insider risk** — mistakes and misuse are bounded by what an account can actually reach.
+- **Audit** — when a reviewer looks at a user, the question "why do they have this?" should have a
+  one-line answer tied to the job. Least privilege makes that answer possible.
+
+## The three parts of least privilege
+
+1. **Minimum scope** — grant the narrowest permission that does the job (read, not edit; one folder,
+   not the whole share).
+2. **Minimum time** — grant for only as long as needed. Standing access you never use should expire;
+   temporary access should have an end date.
+3. **Just enough, just in time** — where possible, grant at the moment of need and revoke when the
+   need ends, rather than leaving it on permanently.
+
+## How to apply it without drowning
+
+- **Inventory first.** You cannot enforce least privilege against access you cannot see. Pull
+  accounts and entitlements from your directories and apps into one place.
+- **Use roles, not one-off grants.** Assign permissions to a role that matches a job, then assign
+  users to the role. This is where RBAC and least privilege meet: the role carries the minimum its
+  job needs, and everyone in the role gets exactly that.
+- **Review, then prune.** Run periodic access reviews where a manager confirms or removes access. The
+  default answer to "do you still need this?" should be no unless there is a reason.
+- **Watch the privileged few.** Admin and service accounts are where least privilege matters most,
+  because they are where the damage is largest.
+
+## The mistakes that undo it
+
+- **Copy-paste access** — a new starter gets the same permissions as the person they replaced, errors
+  and all.
+- **Permission creep** — permissions accumulate over a career and are never removed when roles
+  change.
+- **Break-glass everywhere** — a standing admin role granted "just in case" defeats the purpose.
+
+Least privilege is not a one-time cleanup; it is a loop. Inventory the access, grant the minimum,
+review it on a schedule, and keep the proof. That loop is what identity governance automates — and
+it is the difference between a policy on a slide and a posture an auditor can verify.
+
+# What is RBAC? Role-based access control, explained
+
+URL: https://simplified-iam.com/blog/what-is-rbac
+
+Role-based access control (RBAC) answers one question: **who is allowed to do what?** Instead of
+granting permissions to individual users, you grant them to **roles**, and assign users to roles.
+When someone changes jobs, you move the role — not a hundred individual permissions.
+
+## A concrete example
+
+A finance analyst needs to read invoices but not approve payments. An accounts-payable manager needs
+both. Instead of assigning "read invoice" and "approve payment" to each person one by one:
+
+- Define a role `analyst` with the `read:invoice` permission.
+- Define a role `ap-manager` with `read:invoice` and `approve:payment`.
+- Assign each user the role that matches their job.
+
+Onboard a new analyst? Assign one role. Someone becomes a manager? Swap the role. The permissions
+never need to be touched per person.
+
+## The pieces
+
+- **Subject** — the user (or service) taking an action.
+- **Role** — a named set of permissions tied to a job function.
+- **Permission** — the ability to do one thing (read, approve, delete).
+- **Session** — an active use of a role; a user may activate a subset of their roles.
+- **Role hierarchy** — senior roles inherit junior ones (a manager may do what an analyst does).
+- **Separation of duty (SoD)** — rules that stop one person holding two conflicting roles (request a
+  payment _and_ approve it).
+
+## The four RBAC models
+
+1. **RBAC0 — flat** — users, roles and permissions, nothing else.
+2. **RBAC1 — hierarchical** — roles can inherit from other roles.
+3. **RBAC2 — constrained** — separation-of-duty rules limit which roles can combine.
+4. **RBAC3 — full** — hierarchical _and_ constrained.
+
+Most real systems land at RBAC2 or RBAC3, because audit and compliance are where constrained RBAC
+earns its keep.
+
+## RBAC vs ABAC vs ACL
+
+- **ACL (access control list)** attaches permissions to each object. Simple, but it does not scale to
+  "who should have what across the org".
+- **RBAC** attaches permissions to roles. It scales with the number of jobs, not the number of users.
+- **ABAC (attribute-based access control)** decides at request time from attributes (time, location,
+  clearance, department). More flexible, more to maintain.
+
+RBAC and ABAC are not rivals — mature systems often use RBAC for the broad shape and ABAC for
+fine-grained, contextual rules.
+
+## Why RBAC matters for least privilege and audit
+
+RBAC is how **least privilege** becomes a repeatable process instead of a good intention: a role
+carries the minimum permissions its job needs, and everyone with that role gets exactly that, no
+more.
+
+It also makes **access review** tractable. Instead of auditing thousands of per-user permissions, a
+reviewer confirms "these people still need the `ap-manager` role". That is the governance loop:
+connect accounts, correlate them to identities, review the roles, and keep an audit trail of every
+change.
+
+## The pitfalls
+
+- **Role explosion** — one role per edge case until nobody understands them.
+- **Permission creep** — permissions added to a role over time and never removed.
+- **Orphaned access** — a user who changed jobs but kept the old role.
+
+All three are why governance is not a one-time setup. RBAC defines the model; periodic certification
+keeps it honest.
+
+# What is SCIM provisioning?
+
+URL: https://simplified-iam.com/blog/what-is-scim-provisioning
+
+SCIM (System for Cross-domain Identity Management) is the standard way one system tells another to
+**create, update or deactivate a user account**. When your identity provider says "new starter in
+Salesforce", SCIM is the message that makes the Salesforce account appear — without anyone retyping
+the details.
+
+## The problem SCIM solves
+
+Without a standard, every app has its own way of creating users: a CSV upload, a vendor API, a
+manual form. Provisioning across 35 apps means 35 integrations. SCIM collapses that to one pattern:
+a single REST API, with a JSON user object, that apps implement the same way.
+
+## How SCIM works
+
+SCIM defines two things: a **user schema** (the fields — name, email, groups, active flag) and a set
+of **operations** over it:
+
+- **Create** — `POST /Users` makes an account.
+- **Read / list** — `GET /Users/{id}` and `GET /Users` read them back.
+- **Update** — `PATCH /Users/{id}` changes fields (new job title, new team).
+- **Deactivate** — setting `active: false` disables the account.
+
+A SCIM server (the app) exposes these; a SCIM client (your identity provider or governance tool)
+calls them with the right events.
+
+## Why it matters: joiners, movers, leavers
+
+- **Joiner** — a new hire gets every app account on day one, consistently spelled.
+- **Mover** — a promotion changes their groups in one place and it propagates.
+- **Leaver** — one deactivation closes the account everywhere, which is where provisioning earns its
+  security value: the fastest way to lose a credential is to forget the offboarding.
+
+## SCIM vs SAML
+
+People confuse the two because both show up in SSO. They do different jobs:
+
+- **SAML** (and OIDC) answers "who is this person, right now?" — authentication.
+- **SCIM** answers "does this person have an account, and what is in it?" — provisioning.
+
+SAML lets a user in; SCIM is what created the account for them to log into in the first place. A
+SaaS app can have SSO without SCIM — but then someone is still making and deleting accounts by hand.
+
+## The honest limitations
+
+SCIM standardises the API, not the fields. Every app still maps SCIM attributes to its own concepts
+differently, so "groups" in one app may not mean the same thing as in another. Provisioning also
+**writes** to your systems, which is a different risk profile from read-only governance — which is
+why a careful tool treats a provisioning change as a reviewed action with an audit trail, not a
+silent write.
+
+# Zero trust and identity: why access governance is the missing layer
+
+URL: https://simplified-iam.com/blog/zero-trust-identity
+
+Zero trust is the security model that says: **never trust, always verify**. No user, device or
+network gets a free pass just because it is inside the perimeter — every request is authenticated,
+authorised and continuously re-evaluated. And the foundation of all of it is **identity**, because in
+a world with no perimeter, _who_ is asking is the first thing you check.
+
+## Why identity is the new perimeter
+
+When people worked on the office network, the network was the boundary: inside was trusted, outside
+was not. Cloud, SaaS and remote work erased that line. What is left is identity — the one thing that
+travels with a user across every app, device and network. So zero trust starts with strong identity:
+authentication, multi-factor auth, device posture and least privilege.
+
+## The gap most zero trust rollouts leave open
+
+Zero trust is excellent at the _moment of access_: "this person, on this device, at this risk level,
+is allowed in". What it does not answer is the question before and after that moment:
+
+- **Why does this person have this access in the first place?**
+- **Do they still need it?**
+
+That is the governance question, and it is the layer zero trust programmes commonly skip. You can
+verify every login perfectly and still have a user holding an entitlement they should have lost three
+jobs ago. Zero trust verifies the access is _legitimate_; identity governance verifies it is
+_justified_.
+
+## Where IGA completes zero trust
+
+Identity governance and administration (IGA) closes the gap on both ends:
+
+- **Before access** — roles and entitlements are granted deliberately, with approval, scoped to the
+  job (least privilege).
+- **During access** — zero trust does its continuous verification with signals and policies.
+- **After access** — periodic access reviews confirm the access is still right, and revocations are
+  recorded in an audit trail.
+
+The two are complementary, not competing:
+
+|          | Zero trust                  | Identity governance           |
+| -------- | --------------------------- | ----------------------------- |
+| Question | Is this request legitimate? | Is this access justified?     |
+| Focus    | The moment of access        | The lifetime of access        |
+| Levers   | MFA, device posture, policy | Roles, reviews, SoD, audit    |
+| Output   | Allow / deny                | Grant, certify, revoke, prove |
+
+## How to fit them together
+
+1. **Start from identity governance** — inventory access, correlate it to people, and get the
+   baseline right. Zero trust on top of a messy inventory just polices the mess.
+2. **Apply least privilege at both layers** — roles carry the minimum, and zero trust policies
+   enforce it per request.
+3. **Close the loop with reviews** — the access zero trust lets through is only as good as the last
+   access review that justified it.
+
+The organisations that do zero trust well are not the ones with the most policy engines — they are
+the ones that can answer, at any moment, **who has what and why**. That answer comes from identity
+governance.
+
+Next: [what is identity governance](https://simplified-iam.com/blog/what-is-identity-governance) · [what is least
+privilege](https://simplified-iam.com/blog/what-is-least-privilege) · [ABAC vs RBAC](https://simplified-iam.com/blog/abac-vs-rbac).
+

@@ -1,0 +1,32 @@
+# Simplified-IAM
+
+> Open-source (MIT), self-hosted identity governance & administration (IGA): connect your directories, correlate accounts to identities, certify access, and keep an audit chain you can verify.
+
+- [Home — what Simplified-IAM is](https://simplified-iam.com/)
+- [Features — connect, govern, prove, run](https://simplified-iam.com/features)
+- [How it works — the connect, correlate, govern, prove loop](https://simplified-iam.com/how-it-works)
+- [Security — audit chain, RBAC and the self-hosted posture](https://simplified-iam.com/security)
+- [Roadmap — shipped, next, planned](https://simplified-iam.com/roadmap)
+- [FAQ — the questions an IAM lead asks](https://simplified-iam.com/faq)
+- [Blog — IT governance guides and honest comparisons](https://simplified-iam.com/blog)
+
+## Blog posts
+
+- [ABAC vs RBAC: which access control model fits?](https://simplified-iam.com/blog/abac-vs-rbac): RBAC grants access by role; ABAC decides by attributes. The real difference, when each fits, and why most teams use both.
+- [What is entitlement management?](https://simplified-iam.com/blog/entitlement-management): Entitlement management packages access into requestable bundles with approval. What it is, how it works, and how it fits identity governance.
+- [Identity lifecycle management: joiner, mover, leaver](https://simplified-iam.com/blog/identity-lifecycle-management): Identity lifecycle management covers the full journey of an identity: joiner, mover, leaver. The stages, the controls, and how to automate them.
+- [How to evaluate IGA tools: a shortlist that holds up to an auditor](https://simplified-iam.com/blog/iga-tools-evaluation): A practical IGA evaluation framework: the four things the tool must do, the criteria that separate suites from self-hosted options, and the questions an auditor will ask.
+- [PIM vs PAM: what is the difference?](https://simplified-iam.com/blog/pam-vs-pim): Privileged access management (PAM) protects shared admin accounts; privileged identity management (PIM) grants just-in-time admin roles. The difference, in plain English.
+- [SailPoint competitors and alternatives in 2026](https://simplified-iam.com/blog/sailpoint-competitors-alternatives): A practical map of SailPoint alternatives — Saviynt, Omada, Lumos, Zluri, Okta IGA and open-source options — with the trade-offs that matter for a self-hosted IGA rollout.
+- [SailPoint from the inside: is it worth the money?](https://simplified-iam.com/blog/sailpoint-from-the-inside): I use SailPoint at my day job: six figures a year for roughly 700 identities, and the provisioning module we paid for never went live. An honest view on value for money.
+- [SailPoint IdentityIQ vs IdentityNow: the honest difference](https://simplified-iam.com/blog/sailpoint-identityiq-vs-identitynow): IdentityIQ is the self-managed suite; IdentityNow is the SaaS tenant. Here is how they actually differ — deployment, customization, upgrades and cost — and how to decide.
+- [SailPoint vs Okta: what each one is actually for](https://simplified-iam.com/blog/sailpoint-vs-okta): SailPoint is identity governance; Okta is identity and access management. The overlap, the difference, and how to choose between them.
+- [Microsoft SC-300 study guide: Identity and Access Administrator](https://simplified-iam.com/blog/sc-300-study-guide): What to study for the Microsoft SC-300 (Identity and Access Administrator Associate) exam: the domains, the core concepts, and the resources.
+- [Segregation of duties: what it is, with a matrix template](https://simplified-iam.com/blog/segregation-of-duties): Segregation of duties (SoD) stops one person holding two conflicting permissions. The classic conflicts, how to build a matrix, and a template you can copy.
+- [SOX compliance access controls: a practical checklist](https://simplified-iam.com/blog/sox-access-controls): The access controls SOX auditors actually look for — segregation of duties, access reviews, change control and evidence — with a checklist you can run before the audit.
+- [User access review: what it is + a template](https://simplified-iam.com/blog/user-access-review-template): A user access review (access certification) confirms each person still needs their access. How to run one, the steps, and a template you can copy.
+- [What is identity governance and administration (IGA)?](https://simplified-iam.com/blog/what-is-identity-governance): Identity governance and administration (IGA) is the practice of knowing who has access to what, deciding if it is still right, and proving it. A plain-English guide.
+- [What is least privilege? POLP explained](https://simplified-iam.com/blog/what-is-least-privilege): Least privilege (POLP) means giving users only the access they need, for only as long as they need it. How it works, why it matters, and how to apply it.
+- [What is RBAC? Role-based access control, explained](https://simplified-iam.com/blog/what-is-rbac): Role-based access control in plain terms: roles, permissions, the four RBAC models, how RBAC compares to ABAC, and how it supports least privilege and audit.
+- [What is SCIM provisioning?](https://simplified-iam.com/blog/what-is-scim-provisioning): SCIM is the standard for creating and removing user accounts across SaaS apps. How it works, why it matters, and how it fits identity governance.
+- [Zero trust and identity: why access governance is the missing layer](https://simplified-iam.com/blog/zero-trust-identity): Zero trust is never trust, always verify — and identity is its foundation. Why access governance is the layer most zero trust rollouts skip.

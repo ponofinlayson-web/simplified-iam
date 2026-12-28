@@ -140,6 +140,20 @@ if (existsSync(join(root, '.git'))) {
   }
 }
 
+// 5. llms.txt / llms-full.txt ------------------------------------------------------------------
+
+{
+  const gen = spawnSync(process.execPath, [join(here, 'gen-llms.mjs'), '--check'], {
+    encoding: 'utf8',
+    cwd: www,
+  });
+  if (gen.status !== 0) {
+    fail('llms.txt / llms-full.txt are stale - run "node scripts/gen-llms.mjs" and commit them');
+  } else {
+    console.log('check-generated: llms.txt and llms-full.txt up to date');
+  }
+}
+
 if (failed) {
   console.error('check-generated: FAILED');
   process.exit(1);
