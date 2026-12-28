@@ -76,6 +76,18 @@ const withoutDocker = [
     <div class="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-start">
       <div class="min-w-0">
         <CodeBlock code={clone} label="Clone and start" />
+        <div class="mt-3 flex flex-wrap items-center gap-1.5">
+          <span class="mr-1 text-xs font-medium text-fg-muted">Works on</span>
+          <Badge tone="success">
+            <Icon name="check" class="h-3 w-3" /> Windows
+          </Badge>
+          <Badge tone="success">
+            <Icon name="check" class="h-3 w-3" /> macOS
+          </Badge>
+          <Badge tone="success">
+            <Icon name="check" class="h-3 w-3" /> Linux
+          </Badge>
+        </div>
         <p class="prose-site mt-4 text-sm leading-relaxed text-fg-muted">
           Open <code>http://localhost:8095</code>. On first boot in <code>dev</code> with no
           <code>SIA_BOOTSTRAP_ADMIN_PASSWORD</code>, the app creates <code>admin</code> /
