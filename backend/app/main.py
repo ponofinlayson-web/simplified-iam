@@ -45,13 +45,16 @@ from app.routers import (
     request_approvals,
     requests,
     reviews,
+    risk,
     routing,
     setup,
+    sod,
     source_files,
     source_presets,
     sources,
     syncs,
     users,
+    violations,
 )
 from app.routers import settings as settings_router
 from app.services.campaign_errors import CampaignError
@@ -201,6 +204,9 @@ app.include_router(request_approvals.router)
 app.include_router(requests.router)
 app.include_router(policies.router)
 app.include_router(notifications.router)
+app.include_router(sod.router)
+app.include_router(violations.router)
+app.include_router(risk.router)
 
 
 @app.get("/api/health")

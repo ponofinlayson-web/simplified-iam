@@ -17,8 +17,10 @@ recipient or the requester is never skipped silently — the row is created ``lo
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -79,6 +81,9 @@ class AccessRequest(Base, TimestampMixin):
     cancelled_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # Phase I: the separation-of-duties conflicts a ``warn`` policy let through at submit time
+    # (same shape as the 409 ``violations`` list of a ``block`` policy).
+    policy_flags: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
 
 
 class AccessRequestApproval(Base, TimestampMixin):

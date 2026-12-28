@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   Database,
   BookOpen,
+  Gauge,
   Hand,
   KeyRound,
   Layers,
@@ -183,6 +184,24 @@ export function Dashboard() {
             icon={<ClipboardCheck className="h-5 w-5" />}
             tone="violet"
             hint={data.kpis?.campaigns_due?.hint ?? `${health.active} active`}
+          />
+        </Link>
+        <Link to="/violations" className="rounded-xl transition hover:opacity-95" data-testid="kpi-policy-violations">
+          <Stat
+            label="Policy violations"
+            value={kpi('policy_violations', 0)}
+            icon={<ShieldAlert className="h-5 w-5" />}
+            tone={Number(data.policy_violations?.high ?? 0) > 0 ? 'rose' : 'indigo'}
+            hint={data.kpis?.policy_violations?.hint ?? 'open separation-of-duties conflicts'}
+          />
+        </Link>
+        <Link to="/risk" className="rounded-xl transition hover:opacity-95" data-testid="kpi-high-risk">
+          <Stat
+            label="High-risk identities"
+            value={kpi('high_risk', 0)}
+            icon={<Gauge className="h-5 w-5" />}
+            tone={Number(data.risk?.high ?? 0) > 0 ? 'rose' : 'indigo'}
+            hint={data.kpis?.high_risk?.hint ?? 'scored by the risk engine'}
           />
         </Link>
       </div>

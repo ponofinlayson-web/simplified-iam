@@ -59,6 +59,8 @@ class IdentityUpdate(BaseModel):
     manager_locked: bool | None = None
     attributes: dict[str, Any] | None = None
     is_active: bool | None = None
+    # Phase I: a manual flag. Sync never overwrites it; the risk engine reads it.
+    account_type: str | None = Field(default=None, pattern=r"^(person|service)$")
 
 
 class IdentityOut(BaseModel):
@@ -87,6 +89,11 @@ class IdentityOut(BaseModel):
     attribute_source_id: int | None = None
     attribute_source_name: str | None = None
     manager_locked: bool = False
+    # Phase I: account type and the cached risk score / level (recomputed by the risk engine).
+    account_type: str | None = None
+    risk_score: int = 0
+    risk_level: str = "none"
+    risk_evaluated_at: datetime | None = None
 
 
 class IdentityList(BaseModel):
@@ -283,6 +290,8 @@ class AccessProfileOut(BaseModel):
     approval_route: list[str] | None = None
     route_other_identity_id: int | None = None
     reminder_policy: dict[str, Any] | None = None
+    # Phase I: SoD warnings returned by the assign endpoint (``warn`` policies).
+    warnings: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AssignIn(BaseModel):

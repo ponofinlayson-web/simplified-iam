@@ -19,6 +19,8 @@ from app.models.catalog import CatalogRole, CatalogVendor, EntitlementCatalogLin
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.mixins import utcnow
+from app.models.risk import RiskSignal
+from app.models.sod import PolicyViolation
 from app.models.source import DataSource
 from app.models.sync import SyncRun
 from app.schemas.system import (
@@ -180,6 +182,9 @@ async def dashboard(
         for row in recent
     ]
 
+    # Phase I: SoD / risk counts for the compliance KPI cards.
+    policy_violations = await _policy_violation_counts(db)
+    risk_counts = await _risk_counts(db)
     kpis: dict[str, Any] = {
         "identities": {"label": "Identities", "value": identities},
         "sources": {"label": "Sources", "value": sources},
@@ -212,6 +217,16 @@ async def dashboard(
             "value": request_stats["awaiting_fulfilment"],
             "hint": "approved, grant task open",
         },
+        "policy_violations": {
+            "label": "Policy violations",
+            "value": policy_violations["open"],
+            "hint": f"{policy_violations['high']} high severity",
+        },
+        "high_risk": {
+            "label": "High-risk identities",
+            "value": risk_counts["high"],
+            "hint": f"{risk_counts['medium']} medium",
+        },
     }
     return DashboardOut(
         kpis=kpis,
@@ -225,7 +240,44 @@ async def dashboard(
         upcoming_campaigns=upcoming,
         uncorrelated={"count": uncorrelated, "total": accounts},
         recent_audit=recent_audit,
+        policy_violations=policy_violations,
+        risk=risk_counts,
     )
+
+
+async def _policy_violation_counts(db: AsyncSession) -> dict[str, int]:
+    open_total = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PolicyViolation)
+            .where(PolicyViolation.status == "open")
+        )
+        or 0
+    )
+    high = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PolicyViolation)
+            .where(PolicyViolation.status == "open", PolicyViolation.severity == "high")
+        )
+        or 0
+    )
+    return {"open": open_total, "high": high}
+
+
+async def _risk_counts(db: AsyncSession) -> dict[str, Any]:
+    rows = await db.execute(select(Identity.risk_level, func.count()).group_by(Identity.risk_level))
+    levels = {level: int(count) for level, count in rows.all() if level}
+    active = await db.execute(select(RiskSignal.signal).where(RiskSignal.resolved_at.is_(None)))
+    by_signal: dict[str, int] = {}
+    for (signal,) in active.all():
+        by_signal[signal] = by_signal.get(signal, 0) + 1
+    return {
+        "high": levels.get("high", 0),
+        "medium": levels.get("medium", 0),
+        "low": levels.get("low", 0),
+        "by_signal": by_signal,
+    }
 
 
 async def _privileged_by_vendor(db: AsyncSession) -> list[PrivilegedByVendor]:

@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import time
 import urllib.parse
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -32,6 +33,9 @@ TENANT = "contoso.onmicrosoft.com"
 CLIENT_ID = "00000000-0000-0000-0000-0000000000001111"
 CLIENT_SECRET = "mock-entra-secret"
 PAGE_SIZE = 2  # tiny on purpose, so paging is visible in a demo
+# Sign-in times are computed at start-up so the demo user is "recent" and the dormant one is
+# 220 days old whatever day the mock runs on (Phase I risk signals).
+MOCK_NOW = datetime.now(UTC).replace(tzinfo=None)
 
 USERS: list[dict[str, Any]] = [
     {
@@ -45,6 +49,7 @@ USERS: list[dict[str, Any]] = [
         "department": "Engineering",
         "officeLocation": "Oslo",
         "accountEnabled": True,
+        "signInActivity": {"lastSignInDateTime": MOCK_NOW.isoformat()},
     },
     {
         "id": "user-bob",
@@ -57,6 +62,10 @@ USERS: list[dict[str, Any]] = [
         "department": "Finance",
         "officeLocation": "Bergen",
         "accountEnabled": True,
+        # 200+ days before "now": the dormant-account risk signal (Phase I).
+        "signInActivity": {
+            "lastSignInDateTime": (MOCK_NOW - timedelta(days=220)).isoformat()
+        },
     },
     {
         "id": "user-carol",

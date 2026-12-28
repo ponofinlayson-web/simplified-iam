@@ -7,6 +7,15 @@ icon: history
 The full, unedited log lives in [`CHANGELOG.md`](https://github.com/ponofinlayson-web/simplified-iam/blob/main/CHANGELOG.md).
 This page condenses it; dates are ISO, versions follow semver.
 
+## 0.10.0 — 2026-12-27
+
+Phase I. Separation-of-duties policies with two sides of members (entitlement / access profile /
+catalog role), `block`/`warn` enforcement, idempotent evaluation and per-violation evidence;
+preventive checks on request submission and profile assignment; risk signals (`dormant_account`,
+`privileged_exposure`, `service_account_privileged`, `service_account_dormant`,
+`leaver_with_access`) with a cached score and level. New *Policies*, *Violations* and *Risk*
+pages, the dashboard cards, the identity risk card and the request conflict preview + banner.
+
 ## Unreleased
 
 ### Documentation site (Mintlify) and continuous integration

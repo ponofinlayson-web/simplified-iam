@@ -302,6 +302,14 @@ def _text(value: Any) -> str | None:
     return text or None
 
 
+def _with_sign_in_activity(user_select: str) -> str:
+    """``signInActivity`` is always requested: it carries the last sign-in time (Phase I)."""
+    fields = [item.strip() for item in user_select.split(",") if item.strip()]
+    if "signInActivity" not in fields:
+        fields.append("signInActivity")
+    return ",".join(fields)
+
+
 def _build_user_record(user: dict[str, Any]) -> MappedRecord | None:
     """Map one Graph user to an account record."""
     native_id = _text(user.get("id"))
@@ -324,6 +332,11 @@ def _build_user_record(user: dict[str, Any]) -> MappedRecord | None:
     passthrough["is_active"] = bool(user.get("accountEnabled", True))
     passthrough["userPrincipalName"] = upn
     passthrough["displayName"] = record.display_name
+    # Phase I: the risk engine reads a flat ``lastSignInDateTime``; Graph nests it under
+    # ``signInActivity``. Only a non-empty value lands (an empty object stays "unknown").
+    sign_in = user.get("signInActivity")
+    if isinstance(sign_in, dict) and _text(sign_in.get("lastSignInDateTime")):
+        passthrough["lastSignInDateTime"] = _text(sign_in.get("lastSignInDateTime"))
     record.attributes = passthrough
     return record
 
@@ -592,12 +605,15 @@ async def fetch(
         async with _client(transport) as client:
             graph = parsed.graph_base
             counter: dict[str, int] = {"pages": 0}
+            # ``user_select`` is persisted per source, so a source created before Phase I keeps
+            # its old ``$select``; ``signInActivity`` is unioned in so the dormant signal has data.
+            user_select = _with_sign_in_activity(parsed.user_select)
             users = await _paged_with_refresh(
                 client,
                 parsed,
                 secret,
                 f"{graph}/users",
-                {"$select": parsed.user_select, "$top": parsed.page_size},
+                {"$select": user_select, "$top": parsed.page_size},
                 counter,
             )
             snapshot.pages = counter["pages"]

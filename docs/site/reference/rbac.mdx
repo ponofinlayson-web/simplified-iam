@@ -158,7 +158,7 @@ refuses anyone who is not the assignee or an admin. |
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
-| `GET` | <code>/<wbr/>api/<wbr/>identities</code> | Search identities with optional state/source filters. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>identities</code> | Search identities with optional state/source/risk filters. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>identities</code> | Create an identity manually. | Admin |
 | `DELETE` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Delete an identity (accounts become uncorrelated). | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Return one identity. | Admin, Auditor |
@@ -166,7 +166,9 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>access-<wbr/>profiles</code> | List access profiles assigned to an identity. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>accounts</code> | List the accounts linked to an identity. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>entitlements</code> | List the entitlements held by an identity (via its accounts). | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>risk</code> | The identity's active risk signals and cached score (identity detail card). | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>timeline</code> | Audit entries mentioning this identity. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>violations</code> | The identity's open / acknowledged policy violations (identity detail section). | Admin, Auditor |
 
 ## `identity-precedence`
 
@@ -263,6 +265,17 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>reviews/<wbr/>queue</code> | Pending items the current user may decide, across active campaigns. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>reviews/<wbr/>reassign</code> | Reassign pending items to the manager / source owner / technician / another identity. | Any signed-in user |
 
+## `risk`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>risk</code> | list risk | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>risk/<wbr/>evaluate</code> | evaluate risk | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>risk/<wbr/>export.csv</code> | export risk | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>risk/<wbr/>settings</code> | get risk settings | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>risk/<wbr/>settings</code> | update risk settings | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>risk/<wbr/>summary</code> | risk summary | Admin, Auditor |
+
 ## `routing`
 
 | Method | Path | Operation | Role |
@@ -285,6 +298,20 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `POST` | <code>/<wbr/>api/<wbr/>setup</code> | One-time admin creation; refused once any user exists. | Public |
 | `GET` | <code>/<wbr/>api/<wbr/>setup/<wbr/>status</code> | Report whether the instance still needs its first admin user. | Public |
+
+## `sod-policies`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>policies</code> | list policies | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>policies</code> | create policy | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>policies/<wbr/>check</code> | What-if: the conflicts a grant would cause. Reviewers may check only their own identity. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>policies/<wbr/>evaluate</code> | evaluate policies | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>policies/<wbr/>examples</code> | list examples | Admin, Auditor |
+| `DELETE` | <code>/<wbr/>api/<wbr/>policies/<wbr/>&#123;policy_<wbr/>id&#125;</code> | delete policy | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>policies/<wbr/>&#123;policy_<wbr/>id&#125;</code> | get policy | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>policies/<wbr/>&#123;policy_<wbr/>id&#125;</code> | update policy | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>policies/<wbr/>&#123;policy_<wbr/>id&#125;/<wbr/>violations</code> | policy violations | Admin, Auditor |
 
 ## `sources`
 
@@ -323,3 +350,12 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>users/<wbr/>count</code> | Return the total user count. | Admin |
 | `DELETE` | <code>/<wbr/>api/<wbr/>users/<wbr/>&#123;user_<wbr/>id&#125;</code> | Delete a user (admin only); the last admin cannot be removed. | Admin |
 | `PUT` | <code>/<wbr/>api/<wbr/>users/<wbr/>&#123;user_<wbr/>id&#125;</code> | Update a user (admin only). | Admin |
+
+## `violations`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>violations</code> | list violations | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>acknowledge</code> | acknowledge violations | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>violations/<wbr/>export.csv</code> | export violations | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>reopen</code> | reopen violations | Admin |

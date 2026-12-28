@@ -321,6 +321,10 @@ export interface Identity {
   attribute_source_id?: number | null;
   attribute_source_name?: string | null;
   manager_locked?: boolean;
+  account_type?: string | null;
+  risk_score?: number;
+  risk_level?: string;
+  risk_evaluated_at?: string | null;
 }
 
 export interface IdentityList {
@@ -514,6 +518,8 @@ export interface Dashboard {
   upcoming_campaigns: CampaignSummary[];
   top_access_profiles: TopAccessProfile[];
   privileged_by_vendor?: PrivilegedByVendor[];
+  policy_violations?: { open: number; high: number };
+  risk?: { high: number; medium: number; low: number; by_signal: Record<string, number> };
 }
 
 export interface PrivilegedByVendor {
@@ -1398,6 +1404,7 @@ export interface PendingApprovalCard {
   source_name: string | null;
   justification: string | null;
   created_at: string;
+  policy_flags?: PolicyConflict[] | null;
   entitlements: RequestEntitlement[];
 }
 
@@ -1431,3 +1438,167 @@ export interface RequestCreatePayload {
   justification?: string | null;
   comment?: string | null;
 }
+
+// ---- Phase I: separation-of-duties policies, violations and risk --------------------------------
+
+export type SodSeverity = 'medium' | 'high';
+export type SodEnforcement = 'block' | 'warn';
+
+export interface SodSideMember {
+  type: string;
+  ref: string;
+  label: string;
+  entitlement_id?: number | null;
+  access_profile_id?: number | null;
+  catalog_key?: string | null;
+  catalog_role_id?: number | null;
+  found: boolean;
+  entitlement_count: number;
+}
+
+export interface SodPolicy {
+  id: number;
+  name: string;
+  description: string | null;
+  severity: SodSeverity;
+  enforcement: SodEnforcement;
+  is_active: boolean;
+  owner_identity_id: number | null;
+  owner_name: string | null;
+  side_a: SodSideMember[];
+  side_b: SodSideMember[];
+  source_scope: number[] | null;
+  is_example: boolean;
+  created_by: string | null;
+  last_evaluated_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  open_violations: number;
+  acknowledged_violations: number;
+  violation_counts: { open: number; acknowledged: number };
+}
+
+export interface SodPolicyList {
+  items: SodPolicy[];
+  total: number;
+}
+
+export interface SodSideMemberIn {
+  type: string;
+  entitlement_id?: number | null;
+  access_profile_id?: number | null;
+  catalog_key?: string | null;
+  catalog_role_id?: number | null;
+  label?: string | null;
+}
+
+export interface SodPolicyCreate {
+  name: string;
+  description?: string | null;
+  severity: SodSeverity;
+  enforcement: SodEnforcement;
+  is_active: boolean;
+  owner_identity_id?: number | null;
+  side_a: SodSideMemberIn[];
+  side_b: SodSideMemberIn[];
+  source_scope?: number[] | null;
+}
+
+export interface SodViolation {
+  id: number;
+  policy_id: number;
+  policy_name: string | null;
+  policy_enforcement: string | null;
+  identity_id: number;
+  identity_name: string | null;
+  identity_email: string | null;
+  department: string | null;
+  evidence: { side_a: unknown[]; side_b: unknown[] };
+  severity: string;
+  status: string;
+  ack_note: string | null;
+  ack_by: string | null;
+  ack_at: string | null;
+  ack_until: string | null;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface SodViolationList {
+  items: SodViolation[];
+  total: number;
+  counts: { open: number; acknowledged: number; resolved: number };
+}
+
+export interface PolicyConflict {
+  policy_id: number;
+  policy_name: string;
+  severity: string;
+  enforcement: string;
+  evidence: { side_a: unknown[]; side_b: unknown[] };
+}
+
+export interface PolicyCheck {
+  blocked: boolean;
+  violations: PolicyConflict[];
+  warnings: PolicyConflict[];
+}
+
+export interface RiskSignal {
+  id?: number | null;
+  identity_id?: number | null;
+  signal: string;
+  label?: string | null;
+  description?: string | null;
+  severity: string;
+  score: number;
+  details: Record<string, unknown>;
+  first_seen_at?: string | null;
+  last_seen_at?: string | null;
+  resolved_at?: string | null;
+}
+
+export interface RiskIdentity {
+  id: number;
+  username: string;
+  display_name: string | null;
+  email: string | null;
+  department: string | null;
+  lifecycle_state: string | null;
+  account_type: string;
+  risk_score: number;
+  risk_level: string;
+  risk_evaluated_at: string | null;
+  signals: RiskSignal[];
+}
+
+export interface RiskList {
+  items: RiskIdentity[];
+  total: number;
+}
+
+export interface RiskSummary {
+  high: number;
+  medium: number;
+  low: number;
+  by_signal: Record<string, number>;
+  labels: Record<string, string>;
+}
+
+export interface RiskSettings {
+  dormant_after_days: number;
+  privileged_count_threshold: number;
+  service_account_patterns: string[];
+  weights: Record<string, number>;
+  medium_threshold: number;
+  high_threshold: number;
+  enabled: Record<string, boolean>;
+  updated_by: string | null;
+  updated_at: string | null;
+  default_weights: Record<string, number>;
+  default_patterns: string[];
+  default_thresholds: Record<string, number>;
+  signal_labels: Record<string, string>;
+}
+

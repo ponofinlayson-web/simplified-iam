@@ -98,6 +98,7 @@ async def decide(
             "decision": decision,
             "comment": row.comment,
             "override_id": row.override_id,
+            "policy_flags_count": len(request.policy_flags or []),
         },
         ip_address=ip_address,
     )

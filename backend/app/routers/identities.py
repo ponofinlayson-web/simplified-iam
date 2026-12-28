@@ -56,10 +56,12 @@ async def list_identities(
     q: str | None = Query(default=None),
     lifecycle_state: str | None = Query(default=None),
     source_id: int | None = Query(default=None),
+    min_risk: int | None = Query(default=None, ge=0, le=100),
+    sort: str | None = Query(default=None, pattern=r"^(risk|username)$"),
     limit: int = Query(default=25, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> IdentityList:
-    """Search identities with optional state/source filters.
+    """Search identities with optional state/source/risk filters.
 
     Reviewers see themselves and their own reports (the on-behalf request scope); admins and
     auditors see every identity.
@@ -88,12 +90,11 @@ async def list_identities(
                 )
             )
         )
+    if min_risk is not None:
+        query = query.where(Identity.risk_score >= min_risk)
+    order = Identity.risk_score.desc() if sort == "risk" else Identity.username
     total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
-    rows = (
-        (await db.execute(query.order_by(Identity.username).limit(limit).offset(offset)))
-        .scalars()
-        .all()
-    )
+    rows = (await db.execute(query.order_by(order).limit(limit).offset(offset))).scalars().all()
     return IdentityList(items=[await _identity_out(db, row) for row in rows], total=total)
 
 
@@ -176,6 +177,14 @@ async def update_identity(
     )
     await db.commit()
     await db.refresh(identity)
+    # Phase I: lifecycle / is_active / account_type feed the risk signals; re-evaluate this
+    # identity only (SoD is entitlement-driven and unaffected by an identity edit).
+    if {"lifecycle_state", "is_active", "account_type"} & set(data):
+        from app.services.policy_hooks import after_access_change
+
+        await after_access_change(db, identity_ids={identity.id}, include_sod=False)
+        await db.commit()
+        await db.refresh(identity)
     return await _identity_out(db, identity)
 
 
@@ -201,6 +210,95 @@ async def delete_identity(
     )
     await db.delete(identity)
     await db.commit()
+
+
+@router.get("/{identity_id}/risk")
+async def identity_risk(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> dict:
+    """The identity's active risk signals and cached score (identity detail card)."""
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    from app.models.risk import RiskSignal
+    from app.services.risk.engine import SIGNAL_DESCRIPTIONS, SIGNAL_LABELS
+
+    rows = (
+        (
+            await db.execute(
+                select(RiskSignal)
+                .where(RiskSignal.identity_id == identity_id, RiskSignal.resolved_at.is_(None))
+                .order_by(RiskSignal.score.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "identity": {
+            "id": identity.id,
+            "risk_score": identity.risk_score or 0,
+            "risk_level": identity.risk_level or "none",
+            "risk_evaluated_at": identity.risk_evaluated_at,
+            "account_type": identity.account_type,
+        },
+        "signals": [
+            {
+                "signal": row.signal,
+                "label": SIGNAL_LABELS.get(row.signal, row.signal),
+                "description": SIGNAL_DESCRIPTIONS.get(row.signal),
+                "severity": row.severity,
+                "score": row.score,
+                "details": row.details or {},
+                "first_seen_at": row.first_seen_at,
+                "last_seen_at": row.last_seen_at,
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.get("/{identity_id}/violations")
+async def identity_violations(
+    identity_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> dict:
+    """The identity's open / acknowledged policy violations (identity detail section)."""
+    identity = await db.get(Identity, identity_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Identity not found")
+    from app.models.sod import PolicyViolation, SodPolicy
+
+    rows = (
+        await db.execute(
+            select(PolicyViolation, SodPolicy.name)
+            .join(SodPolicy, SodPolicy.id == PolicyViolation.policy_id)
+            .where(
+                PolicyViolation.identity_id == identity_id,
+                PolicyViolation.status.in_(("open", "acknowledged")),
+            )
+            .order_by(PolicyViolation.last_seen_at.desc())
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": violation.id,
+                "policy_id": violation.policy_id,
+                "policy_name": policy_name,
+                "severity": violation.severity,
+                "status": violation.status,
+                "first_seen_at": violation.first_seen_at,
+                "last_seen_at": violation.last_seen_at,
+                "evidence": violation.evidence or {},
+            }
+            for violation, policy_name in rows
+        ],
+        "total": len(rows),
+    }
 
 
 @router.get("/{identity_id}/accounts", response_model=list[AccountSummary])

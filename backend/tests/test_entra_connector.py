@@ -715,3 +715,51 @@ def test_directory_roles_default_on_and_visible_in_schema() -> None:
     parsed = EntraConfig.model_validate(CONFIG)
     assert parsed.include_directory_roles is True
     assert "include_directory_roles" in EntraConfig.model_json_schema()["properties"]
+
+
+async def test_fetch_requests_sign_in_activity_and_flattens_it() -> None:
+    """The connector requests ``signInActivity`` and flattens ``lastSignInDateTime`` (Phase I)."""
+    clear_token_cache()
+    recorder = Recorder()
+    signed_in = "2026-11-01T09:00:00Z"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/users" in url and "appRoleAssignments" not in url and "/memberOf" not in url:
+            recorder.requests.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        user(
+                            "u1",
+                            "alice@contoso.example",
+                            signInActivity={"lastSignInDateTime": signed_in},
+                        )
+                    ]
+                },
+            )
+        return route(request)
+
+    snapshot = await fetch(CONFIG, SECRET, transport=httpx.MockTransport(handler))
+    alice = next(record for record in snapshot.accounts if record.native_id == "u1")
+    assert alice.attributes["lastSignInDateTime"] == signed_in
+    users_url = next(url for url in recorder.urls() if "/users?" in url)
+    assert "signInActivity" in users_url
+
+
+async def test_fetch_skips_empty_sign_in_activity() -> None:
+    """An empty ``signInActivity`` object stays *unknown* (no flat attribute)."""
+    clear_token_cache()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/users" in url and "appRoleAssignments" not in url and "/memberOf" not in url:
+            return httpx.Response(
+                200, json={"value": [user("u1", "alice@contoso.example", signInActivity={})]}
+            )
+        return route(request)
+
+    snapshot = await fetch(CONFIG, SECRET, transport=httpx.MockTransport(handler))
+    alice = next(record for record in snapshot.accounts if record.native_id == "u1")
+    assert "lastSignInDateTime" not in alice.attributes

@@ -3,6 +3,33 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [0.10.0] - 2026-12-27
+
+### Separation of duties and risk
+
+- **Separation-of-duties policies** — `sod_policies` with two sides of members (entitlement,
+  access profile, catalog role), `block`/`warn` enforcement, source scope, owner and a shipped
+  set of inactive example policies (`starter-sod.json`, "Use example" in the UI). Matching uses
+  effective access (entitlements through *active* accounts); an access-profile member matches on
+  all of its entitlements, a catalog-role member on any linked entitlement.
+- **Violations** — one row per (policy, identity) with parallel per-side evidence; idempotent
+  evaluation (create → open, re-run changes nothing, access removed → resolved, reappears →
+  reopened, acknowledged past `ack_until` → open again). Acknowledge (note + optional until) /
+  reopen, CSV export, filters and counts.
+- **Preventive checks** — request submission and manual access-profile assignment run the what-if
+  check first: a `block` policy returns 409 with the conflict list, a `warn` policy persists
+  `policy_flags` on the request and shows a banner to the requester and approvers.
+  `POST /api/policies/check` powers the request modal's live preview (reviewers: own identity only).
+- **Risk signals** — `dormant_account`, `privileged_exposure`, `service_account_privileged`,
+  `service_account_dormant`, `leaver_with_access`, with a cached 0–100 score and level per
+  identity. Activity is read from `Account.attributes` via a per-source `activity_attribute` /
+  `activity_format` (auto: ISO 8601 / `YYYY-MM-DD` / Windows FILETIME / Unix seconds); Entra
+  flattens `signInActivity.lastSignInDateTime`, Google uses `lastLoginTime`. Triggers: sync end,
+  policy change, manual assignment, identity lifecycle/account-type update, settings save.
+- **UI** — Policies / Violations / Risk pages, dashboard "Policy violations" and "High-risk
+  identities" cards, the identity risk card with a service-account toggle, the identities risk
+  column, and the request conflict preview + approver banner.
+
 ## [Unreleased]
 
 ### Marketing site (www/)

@@ -171,6 +171,17 @@ async def create_request(
             ip_address=client_ip(request),
         )
     except RequestError as exc:
+        if exc.violations is not None:
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "detail": exc.detail,
+                    "code": exc.code or "policy_violation",
+                    "violations": exc.violations,
+                },
+            )
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     await db.commit()
     await db.refresh(row)

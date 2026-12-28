@@ -208,6 +208,8 @@ class RequestDetailOut(BaseModel):
     fulfilment_task: dict[str, Any] | None = None
     fulfilment_checklist: list[dict[str, Any]] = Field(default_factory=list)
     cancelled_by_user_id: int | None = None
+    # Phase I: the SoD conflicts a ``warn`` policy let through at submit time.
+    policy_flags: list[dict[str, Any]] | None = None
     approvals: list[RequestApprovalOut] = Field(default_factory=list)
     overrides: list[dict[str, Any]] = Field(default_factory=list)
     comments: list[RequestCommentOut] = Field(default_factory=list)
@@ -236,6 +238,8 @@ class PendingApprovalOut(BaseModel):
     source_name: str | None = None
     justification: str | None = None
     created_at: datetime | None = None
+    # Phase I: SoD conflicts a ``warn`` policy let through at submit (approver banner).
+    policy_flags: list[dict[str, Any]] | None = None
     entitlements: list[RequestEntitlementRef] = Field(default_factory=list)
 
 
@@ -248,3 +252,32 @@ class RequestAck(BaseModel):
     ok: bool = True
     id: int
     status: RequestStatus
+
+
+# ---- Phase I: separation-of-duties conflict preview -------------------------------------------
+
+
+class PolicyConflictRef(BaseModel):
+    """One policy a grant would conflict with (the 409 ``violations`` item / ``policy_flags``)."""
+
+    policy_id: int
+    policy_name: str
+    severity: str
+    enforcement: str
+    evidence: dict[str, Any]
+
+
+class PolicyCheckIn(BaseModel):
+    """What-if: the conflicts a grant would cause before it is submitted."""
+
+    access_profile_id: int | None = None
+    identity_id: int | None = None
+    entitlement_ids: list[int] | None = None
+
+
+class PolicyCheckOut(BaseModel):
+    """``blocked`` when a ``block`` policy conflicts; ``violations`` lists every conflict."""
+
+    blocked: bool = False
+    violations: list[PolicyConflictRef] = Field(default_factory=list)
+    warnings: list[PolicyConflictRef] = Field(default_factory=list)

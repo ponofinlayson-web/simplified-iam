@@ -93,6 +93,16 @@ export function PendingApprovalItem({
         </p>
       ) : null}
 
+      {card.policy_flags && card.policy_flags.length > 0 ? (
+        <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-300" data-testid="approval-policy-banner">
+          {card.policy_flags.map((flag) => (
+            <p key={flag.policy_id}>
+              Conflicts with policy “{flag.policy_name}” ({flag.enforcement}) — the decision stays allowed.
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       {card.locked ? (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-testid="approval-locked-banner">
           {card.lock_reason === 'self-approval: needs an override'

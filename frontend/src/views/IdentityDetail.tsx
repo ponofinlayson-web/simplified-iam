@@ -5,7 +5,7 @@ import { identitiesApi, precedenceApi, requestsApi, sourcesApi } from '../api';
 import type { RequestListRow } from '../api/types';
 import type { Identity, IdentityAttributeSource } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
-import { Badge, Button, Card, DataTable, EmptyState, PageSkeleton, Skeleton, statusTone, Tabs, useToast } from '../components/ui';
+import { Badge, Button, Card, DataTable, EmptyState, PageSkeleton, Skeleton, statusTone, Tabs, Toggle, useToast } from '../components/ui';
 import { RequestStatusBadge } from '../components/requests/parts';
 import type { Column } from '../components/ui';
 import { Avatar } from './Identities';
@@ -13,6 +13,18 @@ import { ManagerModal } from '../components/identities/ManagerModal';
 import { useAuth } from '../auth/AuthContext';
 
 type TabKey = 'accounts' | 'access' | 'timeline';
+
+const LEVEL_TONE: Record<string, 'rose' | 'amber' | 'emerald' | 'slate'> = {
+  high: 'rose',
+  medium: 'amber',
+  low: 'emerald',
+  none: 'slate',
+};
+const SIGNAL_TONE: Record<string, 'rose' | 'amber' | 'slate'> = {
+  high: 'rose',
+  medium: 'amber',
+  low: 'slate',
+};
 
 const requestColumns: Column<RequestListRow>[] = [
   {
@@ -53,6 +65,8 @@ export function IdentityDetail() {
     { enabled: user?.role === 'admin' || user?.role === 'auditor' },
   );
   const timeline = useAsync(() => identitiesApi.timeline(identityId), [identityId]);
+  const risk = useAsync(() => identitiesApi.risk(identityId), [identityId]);
+  const violations = useAsync(() => identitiesApi.violations(identityId), [identityId]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
   const provenance = useAsync(() => precedenceApi.attributeSource(identityId), [identityId]);
   const managers = useAsync(
@@ -69,6 +83,17 @@ export function IdentityDetail() {
       navigate('/identities');
     } catch (err) {
       toast('error', 'Delete failed', err instanceof Error ? err.message : 'Unexpected error');
+    }
+  };
+
+  const toggleServiceAccount = async (isService: boolean) => {
+    try {
+      await identitiesApi.update(identityId, { account_type: isService ? 'service' : 'person' });
+      toast('success', isService ? 'Marked as service account' : 'Marked as person');
+      await identity.reload();
+      await risk.reload();
+    } catch (err) {
+      toast('error', 'Could not update account type', err instanceof Error ? err.message : 'Try again.');
     }
   };
 
@@ -176,6 +201,66 @@ export function IdentityDetail() {
           </div>
         </div>
       </Card>
+
+      {risk.data && (risk.data.signals.length > 0 || (risk.data.identity as { risk_score?: number }).risk_score) ? (
+        <Card
+          title="Risk"
+          description="Signals computed from dormant, privileged, service and leaver access."
+          actions={
+            user?.role === 'admin' ? (
+              <label className="flex items-center gap-2 text-sm">
+                <Toggle
+                  checked={identity.data?.account_type === 'service'}
+                  onChange={toggleServiceAccount}
+                  label="Service account"
+                  disabled={false}
+                />
+                Service account
+              </label>
+            ) : undefined
+          }
+          data-testid="identity-risk-card"
+        >
+          <div className="flex items-center gap-4">
+            <div className="text-3xl font-semibold text-slate-900 dark:text-slate-50">
+              {(risk.data.identity as { risk_score?: number }).risk_score ?? 0}
+            </div>
+            <div>
+              <Badge tone={LEVEL_TONE[(risk.data.identity as { risk_level?: string }).risk_level ?? 'none'] ?? 'slate'}>
+                {(risk.data.identity as { risk_level?: string }).risk_level ?? 'none'}
+              </Badge>
+              <p className="mt-1 text-xs text-slate-500">sum of active signal weights, capped at 100</p>
+            </div>
+          </div>
+          <ul className="mt-4 space-y-2">
+            {risk.data.signals.map((signal) => (
+              <li key={signal.signal} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{signal.label ?? signal.signal}</span>
+                  <span className="flex items-center gap-2">
+                    <Badge tone={SIGNAL_TONE[signal.severity] ?? 'slate'}>{signal.severity}</Badge>
+                    <span className="font-mono text-sm">{signal.score}</span>
+                  </span>
+                </div>
+                {signal.description ? <p className="mt-1 text-xs text-slate-500">{signal.description}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {violations.data && violations.data.total > 0 ? (
+        <Card title="Policy violations" description="Open or acknowledged separation-of-duties conflicts." data-testid="identity-violations-card">
+          <ul className="space-y-2">
+            {violations.data.items.map((row) => (
+              <li key={row.id} className="flex items-center justify-between text-sm">
+                <Link to="/violations" className="link">{row.policy_name}</Link>
+                <Badge tone={row.status === 'open' ? 'rose' : 'amber'}>{row.status}</Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <ProvenanceCard provenance={provenance.data} identity={data} manager={managers.data} loading={provenance.loading} />
 

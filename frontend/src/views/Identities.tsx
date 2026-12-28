@@ -196,6 +196,22 @@ export function Identities() {
           </Badge>
         ),
       },
+      {
+        key: 'risk',
+        header: 'Risk',
+        sortValue: (row) => row.risk_score ?? 0,
+        render: (row) =>
+          row.risk_score ? (
+            <span className="flex items-center gap-2">
+              <Badge tone={row.risk_level === 'high' ? 'rose' : row.risk_level === 'medium' ? 'amber' : 'emerald'} data-testid={`identity-risk-${row.id}`}>
+                {row.risk_score}
+              </Badge>
+              {row.account_type === 'service' ? <Badge tone="violet">service</Badge> : null}
+            </span>
+          ) : (
+            <span className="text-slate-400">—</span>
+          ),
+      },
     ],
     [managerNames, isAdmin],
   );

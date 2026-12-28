@@ -31,7 +31,7 @@ backend/app/data/*
 # ...and the marketing site's site module (www/src/data/site.ts is source code, not runtime state)
 !www/src/data/
 !backend/app/data/connector_presets/
-!backend/app/data/connector_presets/
+!backend/app/data/policies/
 *.db
 *.db-journal
 *.sqlite

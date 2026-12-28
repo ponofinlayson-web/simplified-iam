@@ -464,7 +464,10 @@ Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_scre
 
 ## Status
 
-v0.9.1 — Phase H run 2, polish pass 1 (the Users page lists the accounts, a dialog keeps the
+v0.10.0 — Phase I complete: separation-of-duties policies (block/warn, violations with evidence,
+preventive checks on requests and profile assignment) and identity risk signals (dormant,
+privileged exposure, service-account and leaver access) on top of v0.9.1 — Phase H run 2,
+polish pass 1 (the Users page lists the accounts, a dialog keeps the
 focus while a reason is typed, the dashboard says when it cannot load, the documentation
 screenshots re-captured on the final bundle) on top of v0.9.0 — Phase H run 2 complete:
 access requests with parallel approvals, the strict

@@ -1,0 +1,27 @@
+---
+title: Risk signals
+description: Five signals — dormant, privileged exposure, service-account and leaver access — scored per identity and surfaced in a risk list, summary and identity card.
+icon: gauge
+---
+
+The risk engine computes five signals per identity from data already in the database — nothing is
+written back to any source. Each identity gets a cached **score** (`min(100, Σ signal weights)`)
+and a **level** (`none` / `low` / `medium` / `high` from configured thresholds).
+
+| Signal | Fires when |
+|---|---|
+| `dormant_account` | an active account's last activity is older than the dormant threshold |
+| `privileged_exposure` | distinct privileged entitlements ≥ the configured count |
+| `service_account_privileged` | a service account holds privileged entitlements |
+| `service_account_dormant` | a service account has a dormant account |
+| `leaver_with_access` | lifecycle ∈ `inactive` / `terminated` or inactive while still holding access |
+
+**Service accounts** are classified by the manual `account_type` flag (which wins) or by the
+configured name patterns. **Activity data** is read from `Account.attributes` via a per-source
+*Last activity attribute* + *format* (`auto` tries ISO 8601, `YYYY-MM-DD`, Windows FILETIME and
+Unix seconds; an unreadable value is *unknown*, never "now").
+
+The score is a prioritisation aid, not a verdict — it brings risky identities to the top of the
+list. Evaluation runs on sync, on an identity edit that changes lifecycle / active / account type,
+and on *Evaluate now*; the **Risk settings** modal adjusts thresholds, weights, patterns and
+per-signal toggles.

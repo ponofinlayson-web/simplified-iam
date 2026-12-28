@@ -1,0 +1,35 @@
+---
+title: Separation of duties policies
+description: Two sides of access that must never sit on one identity — entitlements, access profiles or catalog roles — with block/warn enforcement and idempotent evaluation.
+icon: shield-check
+---
+
+A **policy** names two *sides* of access that must never sit on one identity. Each side is a list
+of **members**: an **entitlement** (one group / role / permission), an **access profile** (the
+profile as a whole — it matches when the identity holds every one of its entitlements) or a
+**catalog role** (any entitlement linked to that shipped role; a dormant link does not count).
+
+An identity **violates** the policy when it holds at least one member of side A *and* one of side
+B through its **active** accounts. Each violation carries **evidence** naming the entitlements and
+the members through which each side is held.
+
+## Enforcement
+
+- **Block** refuses a grant at submit time — a request or a manual profile assignment returns
+  `409` with the conflict list.
+- **Warn** lets the grant through and records the conflict on the request (`policy_flags`), shown
+  as a banner to the requester and every approver. The decision stays allowed.
+
+`POST /api/policies/check` is the what-if check behind the request modal's live preview; it returns
+the conflicts a grant *would* cause without writing anything.
+
+## Evaluation
+
+Idempotent — a second run over unchanged access changes nothing. It runs on every successful sync
+(scoped to the identities with accounts on that source), on policy create/update, on a manual
+profile assignment and on *Evaluate now*. A violation is `open` when both sides are held,
+`acknowledged` after an administrator records a note (optionally with an *until* date), and
+`resolved` once access disappears. Nothing is auto-remediated.
+
+Shipped **example** policies are inactive and clearly marked; *Use example* activates one with a
+confirmation. They encode a reading of the vendor role sets, not a vendor mandate.

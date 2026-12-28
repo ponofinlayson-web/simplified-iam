@@ -25,7 +25,9 @@ from app.models.notifications import (
 )
 from app.models.remediation import RemediationTask
 from app.models.requests import AccessRequest, AccessRequestApproval, AccessRequestComment
+from app.models.risk import RiskSettings, RiskSignal
 from app.models.routing import RoutingSettings, SelfApprovalOverride
+from app.models.sod import PolicyViolation, SodPolicy
 from app.models.source import DataSource, SourceFile
 from app.models.sync import SyncRun
 from app.models.user import User
@@ -60,8 +62,12 @@ __all__ = [
     "NotificationTemplate",
     "ReminderState",
     "RemediationTask",
+    "RiskSettings",
+    "RiskSignal",
     "RoutingSettings",
     "SelfApprovalOverride",
+    "SodPolicy",
+    "PolicyViolation",
     "SourceFile",
     "SyncRun",
     "User",

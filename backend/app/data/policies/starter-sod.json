@@ -1,0 +1,65 @@
+{
+  "description": "Shipped separation-of-duties examples (Phase I). They are examples built on the role catalog, not vendor mandates: activate one under Compliance > Policies > Use example, check the sides against your own directories, then evaluate.",
+  "policies": [
+    {
+      "name": "Identity administration vs security administration",
+      "description": "A person who administers users and passwords can reset the credentials of the people who administer security. Keep the two sets on different identities.",
+      "rationale": "Microsoft separates identity administration (User Administrator, Password Administrator, Helpdesk Administrator) from security administration (Security Administrator, Conditional Access Administrator, Privileged Role Administrator). The first group can reset credentials; the second sets the rules those credentials must satisfy. One identity holding both can reset an administrator's password and loosen the policy that would have caught it. The example is a starting point: pick the pairs your own directories make possible.",
+      "severity": "high",
+      "enforcement": "warn",
+      "side_a": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/fe930be7-5e62-47db-91af-98c3a49a38b1", "label": "User Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/966707d0-3269-4727-9be2-8c3a10f19b9d", "label": "Password Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/729827e3-9c14-49f7-bb1b-9608f156bbb8", "label": "Helpdesk Administrator"}
+      ],
+      "side_b": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/194ae4cb-b126-40b2-bd5b-6091b380977d", "label": "Security Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/b1be1c3e-b65d-4f19-8427-f6fa0d97feb9", "label": "Conditional Access Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/e8611ab8-c189-46e8-94e1-60213ab1f814", "label": "Privileged Role Administrator"}
+      ]
+    },
+    {
+      "name": "Application ownership vs security review",
+      "description": "Whoever owns and consents to applications should not be the one reviewing the security configuration they were consented under.",
+      "rationale": "Application Administrator and Cloud Application Administrator can add and consent to applications. Security Administrator and Conditional Access Administrator govern the conditions under which those applications are used. The same person holding both can consent to an application and then weaken the policy that would have restricted it. Map the sides to your own tenant roles before activating.",
+      "severity": "high",
+      "enforcement": "warn",
+      "side_a": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3", "label": "Application Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/158c047a-c907-4556-b7ef-446551a6b5f7", "label": "Cloud Application Administrator"}
+      ],
+      "side_b": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/194ae4cb-b126-40b2-bd5b-6091b380977d", "label": "Security Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/b1be1c3e-b65d-4f19-8427-f6fa0d97feb9", "label": "Conditional Access Administrator"}
+      ]
+    },
+    {
+      "name": "Privileged role management vs privileged assignment",
+      "description": "Whoever manages which roles exist should not also be the one handing them out.",
+      "rationale": "Privileged Role Administrator can change role definitions and eligibility settings. Global Administrator and User Administrator can assign roles to users. Separating the two means no single identity can both redefine a role and grant it to themselves. Adjust the pairs to the directory you actually run.",
+      "severity": "high",
+      "enforcement": "warn",
+      "side_a": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/e8611ab8-c189-46e8-94e1-60213ab1f814", "label": "Privileged Role Administrator"}
+      ],
+      "side_b": [
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/62e90394-69f5-4237-9190-012177145e10", "label": "Global Administrator"},
+        {"type": "catalog_role", "catalog_key": "microsoft-entra-id/fe930be7-5e62-47db-91af-98c3a49a38b1", "label": "User Administrator"}
+      ]
+    },
+    {
+      "name": "Okta super admin vs access certifications admin",
+      "description": "The person who administers everything in Okta should not be the one certifying who keeps what access.",
+      "rationale": "A Super Admin can change any object in the org. An Access Certifications Admin decides which access reviews run and who reviews them. Combining the two lets one identity create access and then certify it. This is an example pair from the Okta catalog, not an Okta rule.",
+      "severity": "medium",
+      "enforcement": "warn",
+      "side_a": [
+        {"type": "catalog_role", "catalog_key": "okta/super-admin", "label": "Super Admin"}
+      ],
+      "side_b": [
+        {"type": "catalog_role", "catalog_key": "okta/access-certifications-admin", "label": "Access Certifications Admin"},
+        {"type": "catalog_role", "catalog_key": "okta/access-requests-admin", "label": "Access Requests Admin"}
+      ]
+    }
+  ]
+}

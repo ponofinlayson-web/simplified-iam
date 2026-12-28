@@ -40,6 +40,7 @@ from app.services.requests.routing import (
     resolve_request_route,
 )
 from app.services.routing import load_routing_settings
+from app.services.sod.preventive import check_additions
 
 OPEN_STATUSES = OPEN_REQUEST_STATUSES
 
@@ -154,8 +155,21 @@ async def create_request(
             + (" for a privileged access profile" if privileged else ""),
             code="justification_required",
         )
-    # Phase I inserts its separation-of-duties check here (before the insert); nothing is
-    # evaluated in this phase.
+    # Phase I: separation-of-duties — a ``block`` policy refuses the request, a ``warn``
+    # policy lets it through with its conflicts recorded on the request (``policy_flags``).
+    sod = await check_additions(
+        db,
+        identity_id=recipient.id,
+        added_entitlement_ids={item.id for item in profile.entitlements},
+    )
+    if sod.blocked:
+        names = ", ".join(sorted({item["policy_name"] for item in sod.blocking}))
+        raise RequestError(
+            409,
+            f"{name_of(recipient)} cannot be granted {profile.name}: it conflicts with {names}",
+            code="policy_violation",
+            violations=sod.blocking,
+        )
     route = await preview_route(
         db,
         profile=profile,
@@ -170,6 +184,7 @@ async def create_request(
         source_id=profile.source_id,
         status="pending_override" if route.needs_override else "pending",
         justification=(justification or "").strip() or None,
+        policy_flags=sod.warning or None,
     )
     db.add(request)
     await db.flush()

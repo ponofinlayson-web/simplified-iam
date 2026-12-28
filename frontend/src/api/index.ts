@@ -78,6 +78,13 @@ import type {
   RoutingSettingsPayload,
   ScanResult,
   SelfReviewOverride,
+  SodPolicy,
+  SodPolicyCreate,
+  SodPolicyList,
+  SodViolationList,
+  RiskList,
+  RiskSettings,
+  RiskSummary,
   TaskList,
 } from './types';
 
@@ -256,6 +263,10 @@ export const identitiesApi = {
   accessProfiles: (id: number) =>
     api.get<IdentityAccessProfile[]>(`/api/identities/${id}/access-profiles`),
   timeline: (id: number) => api.get<import('./types').TimelineEntry[]>(`/api/identities/${id}/timeline`),
+  risk: (id: number) =>
+    api.get<{ identity: Record<string, unknown>; signals: import('./types').RiskSignal[] }>(`/api/identities/${id}/risk`),
+  violations: (id: number) =>
+    api.get<{ items: import('./types').SodViolation[]; total: number }>(`/api/identities/${id}/violations`),
 };
 
 export const profilesApi = {
@@ -361,6 +372,65 @@ export const settingsApi = {
 
 export const dashboardApi = {
   get: () => api.get<Dashboard>('/api/dashboard'),
+};
+
+export const sodApi = {
+  list: (params?: { active?: boolean; q?: string }) => api.get<SodPolicyList>('/api/policies', params),
+  examples: () => api.get<Record<string, unknown>[]>('/api/policies/examples'),
+  get: (id: number) => api.get<SodPolicy>(`/api/policies/${id}`),
+  create: (body: SodPolicyCreate) => api.post<SodPolicy>('/api/policies', body),
+  update: (id: number, body: Partial<SodPolicyCreate>) =>
+    api.put<SodPolicy>(`/api/policies/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/policies/${id}`),
+  evaluate: (params?: { policy_id?: number; identity_id?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.policy_id) q.set('policy_id', String(params.policy_id));
+    if (params?.identity_id) q.set('identity_id', String(params.identity_id));
+    const qs = q.toString();
+    return api.post<Record<string, number>>(`/api/policies/evaluate${qs ? `?${qs}` : ''}`);
+  },
+  check: (body: {
+    identity_id?: number | null;
+    access_profile_id?: number | null;
+    entitlement_ids?: number[];
+  }) => api.post<{ blocked: boolean; violations: unknown[]; warnings: unknown[] }>('/api/policies/check', body),
+  violations: (id: number, params?: { status?: string; limit?: number; offset?: number }) =>
+    api.get<SodViolationList>(`/api/policies/${id}/violations`, params),
+};
+
+export const violationsApi = {
+  list: (params?: Record<string, string | number | undefined>) =>
+    api.get<SodViolationList>('/api/violations', params),
+  acknowledge: (body: { ids: number[]; note: string; until?: string | null }) =>
+    api.post<{ ok: boolean; acknowledged: number }>('/api/violations/acknowledge', body),
+  reopen: (body: { ids: number[]; reason?: string | null }) =>
+    api.post<{ ok: boolean; reopened: number }>('/api/violations/reopen', body),
+  exportUrl: (params?: Record<string, string | number | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value !== undefined && value !== '') q.set(key, String(value));
+    }
+    return `/api/violations/export.csv${q.toString() ? `?${q}` : ''}`;
+  },
+};
+
+export const riskApi = {
+  list: (params?: { level?: string; signal?: string; department?: string; min_score?: number; q?: string; limit?: number; offset?: number }) =>
+    api.get<RiskList>('/api/risk', params),
+  summary: () => api.get<RiskSummary>('/api/risk/summary'),
+  settings: () => api.get<RiskSettings>('/api/risk/settings'),
+  updateSettings: (body: Partial<RiskSettings>) => api.put<RiskSettings>('/api/risk/settings', body),
+  evaluate: (identity_id?: number) => {
+    const q = identity_id ? `?identity_id=${identity_id}` : '';
+    return api.post<Record<string, number>>(`/api/risk/evaluate${q}`);
+  },
+  exportUrl: (params?: Record<string, string | number | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value !== undefined && value !== '') q.set(key, String(value));
+    }
+    return `/api/risk/export.csv${q.toString() ? `?${q}` : ''}`;
+  },
 };
 
 export const catalogApi = {

@@ -119,3 +119,6 @@ class DashboardOut(BaseModel):
     upcoming_campaigns: list[UpcomingCampaign] = Field(default_factory=list)
     uncorrelated: dict[str, Any]
     recent_audit: list[dict[str, Any]]
+    # Phase I: separation-of-duties / risk counts (the compliance KPI cards).
+    policy_violations: dict[str, int] = Field(default_factory=dict)
+    risk: dict[str, Any] = Field(default_factory=dict)

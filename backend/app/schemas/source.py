@@ -12,6 +12,77 @@ from app.models.source import SOURCE_TYPES
 
 ALLOWED_DELIMITERS = {",", ";", "\t", "|"}
 ALLOWED_ENCODINGS = {"utf-8", "utf-8-sig", "latin-1", "cp1252"}
+# Phase I: how ``activity_attribute`` is parsed. ``auto`` tries ISO 8601, ``YYYY-MM-DD``,
+# Windows FILETIME (18-digit integer) and Unix seconds.
+ACTIVITY_FORMATS = ("auto", "iso8601", "date", "filetime", "unix_seconds")
+# Default last-activity attribute per source type (``None``: the administrator picks the column).
+DEFAULT_ACTIVITY_ATTRIBUTE: dict[str, str | None] = {
+    "delimited_file": None,
+    "ldap": None,
+    "entra": "lastSignInDateTime",
+    "web_api": None,
+    "scim": None,
+    "google_workspace": "lastLoginTime",
+}
+DEFAULT_ACTIVITY_FORMAT: dict[str, str] = {
+    "delimited_file": "auto",
+    "ldap": "auto",
+    "entra": "iso8601",
+    "web_api": "auto",
+    "scim": "auto",
+    "google_workspace": "iso8601",
+}
+
+
+def _activity_attribute(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _activity_format(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip().lower()
+    if text not in ACTIVITY_FORMATS:
+        raise ValueError(f"activity_format must be one of {ACTIVITY_FORMATS}")
+    return text
+
+
+class ActivityFields(BaseModel):
+    """Last-activity attribute and format (Phase I risk signals), shared by every connector.
+
+    Both are optional: an unset attribute means the source carries no activity data and the
+    risk engine treats its accounts as *unknown* (never dormant). The per-type default is
+    applied when the source is created — see ``default_activity_fields``.
+    """
+
+    activity_attribute: str | None = Field(default=None, max_length=255)
+    activity_format: str | None = Field(default=None)
+
+    @field_validator("activity_attribute")
+    @classmethod
+    def _attr(cls, value: str | None) -> str | None:
+        return _activity_attribute(value)
+
+    @field_validator("activity_format")
+    @classmethod
+    def _format(cls, value: str | None) -> str | None:
+        return _activity_format(value)
+
+
+def default_activity_fields(source_type: str) -> dict[str, str | None]:
+    """The per-type activity default, merged into a connector config on create (Phase I)."""
+    attribute = DEFAULT_ACTIVITY_ATTRIBUTE.get(source_type)
+    if attribute is None:
+        return {}
+    return {
+        "activity_attribute": attribute,
+        "activity_format": DEFAULT_ACTIVITY_FORMAT.get(source_type, "auto"),
+    }
+
+
 ACCOUNT_FIELDS = (
     "native_id",
     "account_name",
@@ -80,7 +151,7 @@ class FileMapping(BaseModel):
     active_values: list[str] = Field(default_factory=list)
 
 
-class DelimitedFileConfig(BaseModel):
+class DelimitedFileConfig(ActivityFields):
     """Connector configuration for delimited-file sources."""
 
     delimiter: str = ","
@@ -127,7 +198,7 @@ DEFAULT_LDAP_FILTER = "(&(objectClass=person)(objectCategory=person))"
 FALLBACK_LDAP_FILTER = "(objectClass=person)"
 
 
-class LDAPConfig(BaseModel):
+class LDAPConfig(ActivityFields):
     """Connector configuration for LDAP v3 / Active Directory sources."""
 
     url: str | None = Field(default=None, max_length=512)
@@ -250,13 +321,13 @@ ENTRA_GROUP_TYPES = (
 DEFAULT_ENTRA_GROUP_TYPES = ["Security", "Microsoft365", "Unified"]
 DEFAULT_ENTRA_USER_SELECT = (
     "id,userPrincipalName,mail,displayName,givenName,surname,jobTitle,department,"
-    "officeLocation,accountEnabled"
+    "officeLocation,accountEnabled,signInActivity"
 )
 DEFAULT_GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 DEFAULT_ENTRA_AUTHORITY_TEMPLATE = "https://login.microsoftonline.com/{tenant}/v2.0"
 
 
-class EntraConfig(BaseModel):
+class EntraConfig(ActivityFields):
     """Connector configuration for a Microsoft Entra ID source.
 
     ``authority`` is optional: the real tenant uses
@@ -557,7 +628,7 @@ class WebApiPagination(BaseModel):
         return (index * self.page_size) if start is None else (start + index * self.page_size)
 
 
-class WebApiConfig(BaseModel):
+class WebApiConfig(ActivityFields):
     """Connector configuration for a generic REST/Web API source."""
 
     model_config = ConfigDict(extra="forbid")
@@ -628,7 +699,7 @@ def _require_https_or_allow_private(value: str, field: str) -> str:
     return text
 
 
-class ScimConfig(BaseModel):
+class ScimConfig(ActivityFields):
     """Connector configuration for a SCIM 2.0 source (RFC 7644).
 
     Only non-secret values live here. The single secret (bearer token, basic password or
@@ -700,7 +771,7 @@ GOOGLE_SCOPES = (
 GOOGLE_SCOPE = " ".join(GOOGLE_SCOPES)
 
 
-class GoogleWorkspaceConfig(BaseModel):
+class GoogleWorkspaceConfig(ActivityFields):
     """Connector configuration for Google Workspace (Directory API, read-only).
 
     ``service_account_json`` is the whole key file (including ``private_key``). It is a

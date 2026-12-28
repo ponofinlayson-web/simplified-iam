@@ -28,8 +28,16 @@ OPEN_STATUSES = OPEN_REQUEST_STATUSES
 class RequestError(CampaignError):
     """An access-request rule violation (mapped to ``{detail}`` like campaign errors)."""
 
-    def __init__(self, status_code: int, detail: str, *, code: str | None = None) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        *,
+        code: str | None = None,
+        violations: list[dict] | None = None,
+    ) -> None:
         super().__init__(status_code, detail, code=code)
+        self.violations = violations
 
 
 def name_of(identity: Identity | None) -> str:

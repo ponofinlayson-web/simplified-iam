@@ -279,6 +279,7 @@ async def request_out(db: AsyncSession, request: AccessRequest) -> dict[str, Any
         "fulfilment_task": (await task_out(db, task)) if task else None,
         "fulfilment_checklist": (await grant_checklist_out(db, task)) if task else [],
         "cancelled_by_user_id": request.cancelled_by_user_id,
+        "policy_flags": request.policy_flags,
         "approvals": approvals,
         "overrides": [await override_out(db, row) for row in await overrides_of(db, request.id)],
         "comments": [

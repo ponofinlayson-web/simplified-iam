@@ -669,3 +669,54 @@ One line per notable choice, with rationale. Newest last.
   `GET /api/sources/presets` requires the admin role like the rest of source administration, and
   the Workday (`limit_offset`, `limit` / 1-based `page`) and SuccessFactors (`odata_next_link`
   following `d.__next`) documents pin the paging recipe a tenant really needs.
+
+## Phase I — separation of duties and risk (v0.10.0)
+
+- **Preventive checks run at grant time and never write a violation.** `check_additions` computes
+  the *hypothetical* effective access (current ∪ added) and returns the conflicts; a `block`
+  policy refuses the grant (409 with the flat `{policy_id, policy_name, severity, enforcement,
+  evidence}` list) and a `warn` policy lets it through, persisting the same list as
+  `access_requests.policy_flags`. Violations are only materialised by the evaluator once the
+  access actually exists — the what-if check and the evaluation are two separate code paths so a
+  rejected request leaves no residue.
+- **One violation row per (policy, identity); a conflict that comes back reopens it in place.**
+  The brief pins `UNIQUE (policy_id, identity_id)`, so "reappears → new open row" is realised by
+  clearing the resolved row back to `open` (fresh `first_seen_at`, cleared acknowledgement) rather
+  than inserting a second row. Risk signals are different: their active-row uniqueness is a
+  *partial* index (`WHERE resolved_at IS NULL`), so a signal that disappears resolves its row and
+  a signal that comes back is a genuinely **new** row (the brief's "recreate when it reappears").
+- **Effective access is entitlement ids held through *active* accounts only.** An access-profile
+  member of a side matches when *every* entitlement of the profile is held (Phase E membership
+  semantics); a catalog-role member matches on any linked entitlement, counting only
+  `dismissed IS FALSE` links on roles passing `active_role_clause()`. Custom roles (no connector
+  key) are referenced by `catalog_role_id`.
+- **Evidence is a parallel per-side list.** `evidence = {side_a: [{entitlement_id,
+  entitlement_name, matched_via}], side_b: [...]}` — each side independent, so a violation is
+  explainable as "held X through <member> and Y through <member>" without a cross-product.
+- **`account_type` is a nullable manual flag: `None` = auto.** The risk engine classifies an
+  identity as service when the flag is `service` (wins), as person when the flag is `person`
+  (wins over a matching name pattern), and by the configured patterns otherwise. A non-nullable
+  "default person" could not express "manual person overrides a pattern", which the brief's tests
+  require; `None` is the sentinel and the API displays it as `person`.
+- **Risk score is cached on the identity, computed from the active signals.** `min(100, Σ signal
+  scores)`, level from `medium_threshold` / `high_threshold`, written to `risk_score` /
+  `risk_level` / `risk_evaluated_at` on every evaluation so `/api/risk` sorts and filters without
+  recomputing. The cached columns are safe for the precedence recompute (they are derived, not
+  source-supplied); `account_type` is a manual flag and is excluded from recompute.
+- **Risk settings re-evaluate every identity on save.** The brief left "on save vs on Evaluate
+  now" open; saving runs `evaluate()` so the list the administrator returns to already reflects
+  the new thresholds, and `POST /api/risk/evaluate` remains for a manual re-run.
+- **Activity data is read from `Account.attributes`, never a column.** `activity_attribute` +
+  `activity_format` (added to every `CONNECTOR_CONFIG_MODELS`, which are `extra="forbid"`) name
+  the attribute and how to parse it; `auto` tries ISO 8601, `YYYY-MM-DD`, Windows FILETIME
+  (18-digit, 100 ns since 1601) and Unix seconds. An unreadable value is *unknown*, never "now" —
+  an unreadable timestamp must not make an account look active. Per-type defaults: Entra
+  `lastSignInDateTime` (flattened from `signInActivity`), Google `lastLoginTime`; LDAP / SCIM /
+  file / Web API start unset (unknown).
+- **A leaver is `lifecycle_state ∈ (inactive, terminated)` or `is_active = false`.** `leave` is
+  employed-on-leave (`precedence.lifecycle_from_status`) and never a leaver — the brief's
+  `∉ (active, prehire)` would flag every employee on leave as high-risk.
+- **Starter policies are examples, not vendor mandates.** `starter-sod.json` ships ≤ 4 inactive
+  (`is_example: true`) policies built on Phase F catalog roles with a one-paragraph rationale;
+  the migration loads them idempotently and the UI offers "Use example". They encode a *reading*
+  of the vendor role sets, not a claim that the vendor mandates a specific split.

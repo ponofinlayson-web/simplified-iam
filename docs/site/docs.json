@@ -148,7 +148,9 @@
               "governance/reviewing",
               "governance/completion-overrides",
               "governance/remediation",
-              "governance/access-requests"
+              "governance/access-requests",
+              "governance/policies",
+              "governance/risk"
             ]
           },
           {

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Lock } from 'lucide-react';
-import { accessProfilesApi, identitiesApi, requestsApi, routingApi } from '../../api';
-import type { AccessProfile, Identity, RequestRouting, RoutingSettings } from '../../api/types';
+import { accessProfilesApi, identitiesApi, requestsApi, routingApi, sodApi } from '../../api';
+import { ApiError } from '../../api/client';
+import type { AccessProfile, Identity, PolicyConflict, RequestRouting, RoutingSettings } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { errorMessage, useAsync } from '../../hooks/useAsync';
 import { Badge, Button, Field, Input, Modal, Textarea, useToast } from '../ui';
@@ -67,6 +68,17 @@ export function RequestAccessModal({
   );
   const route = routing.data as RequestRouting | null;
 
+  // Phase I: a live conflict preview under the profile picker.
+  const policyCheck = useAsync(
+    () =>
+      profileId && recipientId
+        ? sodApi.check({ identity_id: recipientId, access_profile_id: profileId })
+        : Promise.resolve(null),
+    [profileId, recipientId],
+    { enabled: open && Boolean(profileId) && Boolean(recipientId) },
+  );
+  const conflicts = (policyCheck.data as { warnings?: PolicyConflict[]; violations?: PolicyConflict[] } | null) ?? null;
+
   useEffect(() => {
     if (forSomeoneElse && !allowOnBehalf) setForSomeoneElse(false);
   }, [allowOnBehalf, forSomeoneElse]);
@@ -103,7 +115,14 @@ export function RequestAccessModal({
       onSubmitted?.(created.id);
       navigate(`/my-requests/${created.id}`);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ApiError && err.body && typeof err.body === 'object' && 'violations' in err.body) {
+        const names = (err.body as { violations: PolicyConflict[] }).violations
+          .map((item) => item.policy_name)
+          .join(', ');
+        setError(`Blocked by separation-of-duties policy: ${names}`);
+      } else {
+        setError(errorMessage(err));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -205,6 +224,22 @@ export function RequestAccessModal({
                 entitlement_type: item.entitlement_type,
               }))}
             />
+            {conflicts && (conflicts.violations?.length || conflicts.warnings?.length) ? (
+              <div className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-testid="request-policy-conflicts">
+                {(conflicts.violations ?? []).map((item) => (
+                  <p key={item.policy_id} className="flex items-start gap-1.5">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>Conflicts with policy “{item.policy_name}” ({item.enforcement}) — approvers will see this.</span>
+                  </p>
+                ))}
+                {(conflicts.warnings ?? []).map((item) => (
+                  <p key={item.policy_id} className="flex items-start gap-1.5">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>Conflicts with policy “{item.policy_name}” (warn) — approvers will see this.</span>
+                  </p>
+                ))}
+              </div>
+            ) : null}
             <div className="text-sm">
               <p className="label mb-1">Who approves</p>
               {routing.loading ? (

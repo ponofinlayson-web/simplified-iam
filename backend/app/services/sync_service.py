@@ -242,6 +242,22 @@ async def _verify_remediation_tasks(
         return {"detected": 0, "still_present": 0}
 
 
+async def _evaluate_policies(db: AsyncSession, source_id: int, *, actor: str) -> dict[str, int]:
+    """Sync-end hook for Phase I SoD + risk evaluation; never fails the sync itself."""
+    try:
+        from app.services.policy_hooks import sync_end
+
+        return await sync_end(db, source_id=source_id, actor=actor)
+    except Exception as exc:  # pragma: no cover - defensive: evaluation must not break sync
+        logger.warning("Policy evaluation after sync failed: %s", exc)
+        return {
+            "policies_evaluated": 0,
+            "violations_opened": 0,
+            "violations_resolved": 0,
+            "risk_evaluated": 0,
+        }
+
+
 async def run_sync(
     db: AsyncSession,
     source: DataSource,
@@ -288,6 +304,13 @@ async def run_sync(
             result.logs.append(
                 f"Verified {verification['detected']} remediation task(s) as removed, "
                 f"{verification['still_present']} still present"
+            )
+        # Phase I: policies and risk signals are re-evaluated when a sync ends (never fails it).
+        policy_counts = await _evaluate_policies(db, source.id, actor=actor)
+        if policy_counts["violations_opened"] or policy_counts["violations_resolved"]:
+            result.logs.append(
+                f"Policies: {policy_counts['violations_opened']} violation(s) opened or updated, "
+                f"{policy_counts['violations_resolved']} resolved"
             )
         if snapshot.bind_account_skipped:
             _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")

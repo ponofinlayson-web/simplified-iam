@@ -28,6 +28,22 @@ from app.services.catalog.queries import link_summaries
 router = APIRouter(prefix="/api/access-profiles", tags=["access-profiles"])
 
 
+async def _sod_block_names(
+    db: AsyncSession, profile: AccessProfile, identity_ids: list[int]
+) -> list[str]:
+    """Names of ``block`` policies any of these identities would trip by gaining the profile."""
+    from app.services.sod.preventive import check_additions
+
+    names: list[str] = []
+    entitlement_ids = {item.id for item in profile.entitlements}
+    for identity_id in identity_ids:
+        check = await check_additions(
+            db, identity_id=identity_id, added_entitlement_ids=entitlement_ids
+        )
+        names.extend(item["policy_name"] for item in check.blocking)
+    return sorted(set(names))
+
+
 def _client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
     return (
@@ -183,6 +199,12 @@ async def create_access_profile(
             .all()
         )
         profile.identities = list(identities)
+        blocked = await _sod_block_names(db, profile, payload.identity_ids)
+        if blocked:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{profile.name} cannot be assigned: it conflicts with {', '.join(blocked)}",
+            )
     db.add(profile)
     await db.flush()
     await append_audit(
@@ -200,6 +222,11 @@ async def create_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
+    if payload.identity_ids:
+        from app.services.policy_hooks import after_access_change
+
+        await after_access_change(db, identity_ids=set(payload.identity_ids))
+        await db.commit()
     return await _out(db, profile)
 
 
@@ -256,6 +283,12 @@ async def update_access_profile(
             .all()
         )
         profile.identities = list(identities)
+        blocked = await _sod_block_names(db, profile, payload.identity_ids)
+        if blocked:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{profile.name} cannot be assigned: it conflicts with {', '.join(blocked)}",
+            )
     await append_audit(
         db,
         actor=admin.username,
@@ -267,6 +300,11 @@ async def update_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
+    if payload.identity_ids is not None:
+        from app.services.policy_hooks import after_access_change
+
+        await after_access_change(db, identity_ids=set(payload.identity_ids))
+        await db.commit()
     return await _out(db, profile)
 
 
@@ -303,6 +341,8 @@ async def assign_access_profile(
     admin: AdminUser,
 ) -> AccessProfileOut:
     """Assign an access profile to an identity (manual in v1; no provisioning)."""
+    from app.services.sod.preventive import check_additions
+
     profile = await db.get(AccessProfile, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Access profile not found")
@@ -311,6 +351,19 @@ async def assign_access_profile(
         raise HTTPException(status_code=404, detail="Identity not found")
     if not profile.is_active:
         raise HTTPException(status_code=409, detail="Inactive access profiles cannot be assigned")
+    # Phase I: a ``block`` policy refuses the assignment; a ``warn`` one is returned.
+    sod = await check_additions(
+        db,
+        identity_id=identity.id,
+        added_entitlement_ids={item.id for item in profile.entitlements},
+    )
+    if sod.blocked:
+        names = ", ".join(sorted({item["policy_name"] for item in sod.blocking}))
+        raise HTTPException(
+            status_code=409,
+            detail=f"{identity.display_name or identity.username} cannot hold {profile.name}: "
+            f"it conflicts with {names}",
+        )
     if identity not in profile.identities:
         profile.identities.append(identity)
     await append_audit(
@@ -324,7 +377,14 @@ async def assign_access_profile(
     )
     await db.commit()
     await db.refresh(profile)
-    return await _out(db, profile)
+    # Phase I: re-evaluate the affected identity's violations and risk signals.
+    from app.services.policy_hooks import after_access_change
+
+    await after_access_change(db, identity_ids={identity.id})
+    await db.commit()
+    out = await _out(db, profile)
+    out.warnings = [{"policy_name": item["policy_name"]} for item in sod.warning]
+    return out
 
 
 @router.post("/{profile_id}/unassign", response_model=AccessProfileOut)

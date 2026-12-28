@@ -11,6 +11,9 @@ import {
   Layers,
   LayoutDashboard,
   Link2,
+  Gauge,
+  ShieldAlert,
+  ShieldCheck,
   Settings,
   Shield,
   Users,
@@ -66,6 +69,9 @@ const GROUPS: NavGroup[] = [
   {
     label: 'Compliance',
     items: [
+      { to: '/policies', label: 'Policies', icon: ShieldCheck, roles: ['admin', 'auditor'] },
+      { to: '/violations', label: 'Violations', icon: ShieldAlert, roles: ['admin', 'auditor'] },
+      { to: '/risk', label: 'Risk', icon: Gauge, roles: ['admin', 'auditor'] },
       { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck, roles: ['admin', 'auditor'] },
       { to: '/reviews', label: 'My Reviews', icon: Inbox },
       { to: '/my-tasks', label: 'My Tasks', icon: Wrench },

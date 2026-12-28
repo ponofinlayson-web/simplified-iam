@@ -121,6 +121,7 @@ async def pending_card_out(
         source_name=source.name if source else None,
         justification=request.justification,
         created_at=request.created_at,
+        policy_flags=request.policy_flags,
         entitlements=await entitlement_refs(profile),
     )
 

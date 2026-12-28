@@ -849,6 +849,39 @@ always requires it.
 **Access requests** page (KPI chips, filters, a drawer with approvals / overrides / comments /
 timeline, decide / reassign / cancel, CSV export). Identity detail lists the person's requests.
 
+## 10. Separation of duties policies
+
+A **policy** names two *sides* of access that must never sit on one identity. Each side is a list
+of **members**, and each member is one of:
+
+- an **entitlement** — a single group / role / permission on a source;
+- an **access profile** — the profile as a whole (it matches when the identity holds **every**
+  entitlement of the profile);
+- a **catalog role** — any entitlement linked to that shipped role (a disabled vendor or a
+  retired role is dormant and does not count; a custom role is referenced by its id).
+
+An identity **violates** a policy when it holds at least one member of side A *and* at least one
+member of side B through its **active** accounts. Each violation carries **evidence** that names
+the entitlements and the members through which each side is held — so you can explain the
+conflict as "held *X* through *members* and *Y* through *members*".
+
+- **Enforcement** — `block` refuses the grant at submit time (409 with the conflict list);
+  `warn` lets it through and records the conflict on the request (`policy_flags`) so the
+  requester and every approver see a banner, while the decision stays allowed.
+- **Evaluation** is idempotent and runs on every successful sync (scoped to the identities with
+  accounts on that source), on policy create/update, on a manual access-profile assignment, and
+  from *Evaluate now*. A violation is `open` when both sides are held, `acknowledged` after an
+  administrator records a note (optionally with an *until* date — past that date it reopens while
+  the conflict is still present), and `resolved` once access is removed. Nothing is auto-remediated:
+  acknowledgement and resolution are always a human decision.
+- **Scope** — a policy can apply to all sources or to a chosen list. The what-if check
+  (`POST /api/policies/check`, also the request modal's live preview) shows the conflicts a grant
+  *would* cause before anything is written.
+
+Shipped **example** policies are inactive and clearly marked; *Use example* activates one with
+your confirmation. They encode a reading of the vendor role sets, not a vendor mandate — check the
+sides against your own directories before you rely on them.
+
 ## 11. Email and notifications
 
 Certification notifications are delivered by mail, so email must be configured before the first
@@ -1056,3 +1089,38 @@ register with your auditor.
 
 SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
 Uploaded source files are stored in the database, so a single backup covers everything.
+
+## 13. Risk signals
+
+The risk engine computes five signals per identity from data already in the database — nothing is
+written back to any source. Each identity gets a cached **score** (`min(100, Σ signal weights)`)
+and a **level** (`none` / `low` / `medium` / `high` from the configured thresholds). The signals:
+
+| Signal | Fires when | Severity | Score |
+|---|---|---|---|
+| `dormant_account` | an active account's last activity is older than `dormant_after_days` | high when a dormant account holds a privileged entitlement, else medium | weight (+10 when privileged-dormant) |
+| `privileged_exposure` | distinct privileged entitlements ≥ `privileged_count_threshold` | high at ≥ 2× the threshold, else medium | weight + 5 per entitlement over the threshold (cap 40) |
+| `service_account_privileged` | a service account holds privileged entitlements | high | weight |
+| `service_account_dormant` | a service account has a dormant account | medium | weight |
+| `leaver_with_access` | lifecycle ∈ `inactive` / `terminated` or `is_active = false` while still holding access | high | weight |
+
+**Service accounts** are classified by the manual `account_type` flag (which wins) or by the
+configured name patterns (`^svc`, `^service[-_]`, `svc$` by default, matched case-insensitively
+against the username and the account names). The identity detail page has a *Service account*
+toggle (admin).
+
+**Activity data** is read from `Account.attributes` — a source's *Last activity attribute* names
+the attribute and *format* says how to parse it (`auto` tries ISO 8601, `YYYY-MM-DD`, Windows
+FILETIME and Unix seconds; an unreadable value is *unknown*, never "now"). Per-type defaults: Entra
+`lastSignInDateTime` (flattened from `signInActivity`), Google `lastLoginTime`; LDAP / SCIM / file
+and Web API start unset — an account with no activity data is *unknown* and never counted as
+dormant.
+
+**Limits.** The data is only as good as the last sync: the engine reads what the connectors
+persisted. Activity timestamps come from the source system's own clock; timezones are normalised
+to UTC. The score is a prioritisation aid, not a verdict — it is meant to bring the risky
+identities to the top of the list, never to make an access decision by itself.
+
+Evaluation runs on every successful sync, after an identity edit that changes lifecycle / active /
+account type, and on **Evaluate now**; the **Settings → Risk** modal adjusts the thresholds,
+weights, patterns and per-signal toggles (saving re-evaluates everyone).

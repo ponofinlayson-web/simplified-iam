@@ -2,12 +2,15 @@ export class ApiError extends Error {
   readonly status: number;
   /** Machine-readable code from the backend when it sent one (e.g. ``self_review_requires_override``). */
   readonly code: string | undefined;
+  /** The parsed response body (e.g. a 409 ``violations`` list on a policy conflict). */
+  readonly body: unknown;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -74,6 +77,7 @@ async function request<T>(method: string, path: string, options?: { query?: Quer
       body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string'
         ? (body as { code: string }).code
         : undefined,
+      body,
     );
   }
   return body as T;

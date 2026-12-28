@@ -19,6 +19,9 @@ import { IdentityProfiles } from './views/IdentityProfiles';
 import { Entitlements } from './views/Entitlements';
 import { AccessProfiles } from './views/AccessProfiles';
 import { RoleCatalog } from './views/RoleCatalog';
+import { Policies } from './views/Policies';
+import { Violations } from './views/Violations';
+import { Risk } from './views/Risk';
 import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
 import { MyReviews } from './views/MyReviews';
@@ -99,6 +102,30 @@ export function App() {
           <Route path="my-requests" element={<MyRequests />} />
           <Route path="my-requests/:id" element={<MyRequests />} />
           <Route path="catalog" element={<RoleCatalog />} />
+          <Route
+            path="policies"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <Policies />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="violations"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <Violations />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="risk"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <Risk />
+              </RequireAuth>
+            }
+          />
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
           <Route path="reviews" element={<MyReviews />} />
