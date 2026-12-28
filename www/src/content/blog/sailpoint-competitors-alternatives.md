@@ -5,10 +5,13 @@ pubDate: '2026-12-28'
 tags: [sailpoint, iga, identity-governance]
 ---
 
-Teams look beyond SailPoint for two reasons more than any other: the **cost model** (per-identity
-licensing adds up fast) and the **implementation weight** of a suite built for enterprises with a
-programme office to run it. This is a map of the alternatives, not a ranking — the "best" one
-depends on whether you want a managed SaaS tenant, a self-managed platform, or an open-source
+Teams look beyond SailPoint for two reasons more than any other: the **cost model** and the
+**implementation weight**. For a mid-to-large deployment, annual licensing and the initial
+implementation each commonly run into six figures — and the honest complaint you hear from the teams
+running it is that the **value for money is poor**. Per-identity pricing scales with headcount, a
+suite built for enterprises expects a programme office to run it, and a large share of what you pay
+for is weight many teams never use. This is a map of the alternatives, not a ranking — the "best"
+one depends on whether you want a managed SaaS tenant, a self-managed platform, or an open-source
 codebase you control.
 
 ## The two axes that matter
@@ -50,6 +53,26 @@ auditor without first asking a vendor for exports.
 | Lumos                 | SaaS                 | Per-seat          | SaaS-heavy orgs         | Thin on legacy directories      |
 | Zluri                 | SaaS                 | Per-seat          | SaaS discovery          | Not a full IGA loop             |
 | Simplified-IAM        | Self-hosted (Docker) | Open source (MIT) | Control + audit         | You run the container           |
+
+## What you're actually paying for
+
+The licence is only the first invoice. A full SailPoint-style rollout typically has three cost
+layers:
+
+1. **The licence** — per-identity pricing that scales with headcount, not with how much of the
+   platform you use. Add a few hundred identities and the renewal climbs with them.
+2. **The implementation** — a partner-led build of connectors, roles and campaigns. This is often a
+   multi-month project before a single access review runs, and it is usually six figures on its own.
+3. **The ongoing run** — administrators who understand the platform, upgrades you plan and test, and
+   connector and workflow maintenance that never stops.
+
+None of this is a secret; it is the model an enterprise IGA suite is built around. The question is
+whether the **value** matches the invoice, and the recurring complaint from teams running it is that
+it often does not: you pay enterprise money for a platform sized for an enterprise, then use a
+fraction of it while the licence, the partner and the admin cost run at full enterprise rate.
+
+That is the honest test to apply to every option on this page — not "is it cheaper", but "am I
+paying for capability I will actually use?".
 
 ## The self-hosted path, honestly
 
