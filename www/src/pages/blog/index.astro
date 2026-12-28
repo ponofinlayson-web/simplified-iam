@@ -1,0 +1,87 @@
+---
+import Base from '../../layouts/Base.astro';
+import CallToAction from '../../components/CallToAction.astro';
+import { getCollection } from 'astro:content';
+import { SITE_NAME, SITE_URL } from '../../data/site';
+import { formatDate } from '../../lib/content';
+
+const posts = (await getCollection('blog'))
+  .filter((post) => !post.data.draft)
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const blogLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Blog',
+  name: `${SITE_NAME} Blog`,
+  url: new URL('/blog', SITE_URL).href,
+  description:
+    'Guides and honest comparisons for IT governance, identity governance and access control — written by the people building Simplified-IAM.',
+  blogPost: posts.map((post) => ({
+    '@type': 'BlogPosting',
+    headline: post.data.title,
+    description: post.data.description,
+    datePublished: post.data.pubDate.toISOString(),
+    url: new URL(`/blog/${post.id}`, SITE_URL).href,
+  })),
+};
+---
+
+<Base
+  title={`Blog — ${SITE_NAME}`}
+  description="Guides and honest comparisons for IT governance, identity governance and access control — access reviews, RBAC, segregation of duties, SailPoint alternatives and more."
+  path="/blog"
+  jsonLd={blogLd}
+>
+  <section class="glow border-b border-line">
+    <div class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <p class="eyebrow mb-3">Blog</p>
+      <h1 class="max-w-3xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+        IT governance, explained without the vendor fog
+      </h1>
+      <p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+        Practical guides on access reviews, RBAC, segregation of duties and identity governance —
+        written for the people who have to prove it to an auditor, and for the ones evaluating IGA
+        tools. No paywall, no sign-up.
+      </p>
+      <p class="mt-4 text-[13px] text-fg-faint">
+        <a
+          href="/blog/rss.xml"
+          class="underline decoration-line-strong underline-offset-4 hover:text-fg"
+        >
+          Subscribe via RSS
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+    <div class="grid gap-5 sm:grid-cols-2">
+      {posts.map((post) => (
+        <a
+          href={`/blog/${post.id}`}
+          class="group flex flex-col gap-3 rounded-card border border-line bg-surface p-6 shadow-card transition-colors hover:border-brand-300 hover:shadow-frame dark:hover:border-brand-700"
+        >
+          <div class="flex flex-wrap gap-2">
+            {post.data.tags.map((tag) => (
+              <span class="rounded-full border border-line bg-surface-sunken px-2.5 py-0.5 font-mono text-[11px] font-medium text-fg-soft">
+                #{tag}
+              </span>
+            ))}
+          </div>
+          <h2 class="text-lg font-semibold tracking-tight text-fg transition-colors group-hover:text-brand-700 dark:group-hover:text-brand-300">
+            {post.data.title}
+          </h2>
+          <p class="text-sm leading-relaxed text-fg-muted">{post.data.description}</p>
+          <time datetime={post.data.pubDate.toISOString()} class="mt-auto text-xs text-fg-faint">
+            {formatDate(post.data.pubDate)}
+          </time>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <CallToAction
+    title="Govern access on your own infrastructure"
+    body="One container, your own directories, and an audit chain you can verify. Read the source, keep the control, and skip the per-identity licence."
+  />
+</Base>
