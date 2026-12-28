@@ -11,7 +11,7 @@ icon: images
   file.
 </Info>
 
-All 128 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
+All 139 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
 running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
@@ -122,6 +122,17 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 109 | `109-grant-task.png` | A grant task page: the entitlement checklist to tick once each is in place, then mark the task granted. |
 | 110 | `110-profile-route-editor.png` | The Edit access profile form: entitlements, Requestable, Override the approval route with role chips, and reminder override. |
 | 111 | `111-notification-bell.png` | The notification bell over My Requests: a pending-approvals row with **Open Approvals**, the unread notifications about Alice's own and others' requests (an approval needed, a request cancelled, an override approved) with their deep links, and **Mark all read**; the badge counts exactly the listed rows, and the list scrolls. |
+| 112 | `112-policies-list.png` | The Separation-of-duties policies list: the header and subtitle, the Evaluate now and New policy buttons, and the table (Policy, Severity, Enforcement, Side A, Side B, Open violations, Last evaluated) with one policy — 'admins vs devs' — severity high, enforcement warn, Side A 'admins', Side B 'devs' and one open violation. |
+| 113 | `113-policy-editor.png` | The New policy editor: the name and description fields, the severity and enforcement selects (enforcement's hint explains that Block refuses a grant and Warn shows the conflict to approvers), the empty Side A and Side B member boxes, and the member picker with its Entitlements / Access profiles / Catalog roles tabs and search. |
+| 114 | `114-policy-detail.png` | The 'admins vs devs' policy drawer: the severity (high) and warn badges, the Side A and Side B columns ('admins' / 'devs'), and the Violations list with Alice flagged open and the evidence Side A: admins · Side B: devs. |
+| 115 | `115-violations-page.png` | The Policy violations page: the open / acknowledged / resolved counts, the status and severity filters and search, and the table with Alice, the 'admins vs devs' policy, high severity and the open status. |
+| 116 | `116-risk-page.png` | The Identity risk page: the High-risk, Medium-risk and Low-risk identity stats, the Signals card with the per-signal bars, the filters, and the table (Identity, Score, Level, Signals, Department, Lifecycle, Account). |
+| 117 | `117-identity-risk-card.png` | Alice's identity detail page with the Risk card: the score and its level badge, the note that the score sums active signal weights, and the Leaver with access signal (high severity) fired because she is terminated while still holding access. |
+| 118 | `118-dashboard-cards.png` | The dashboard with the Policy violations and High-risk identities KPI cards (linking to the violations and risk pages) among the other governance KPIs. |
+| 119 | `119-request-conflict.png` | The Request access modal with the admins bundle profile selected and the amber conflict preview: Conflicts with policy 'admins vs devs' (warn) — approvers will see this. |
+| 120 | `120-request-blocked.png` | The Request access modal after the policy was switched to block: submitting the request is refused and the footer shows Blocked by separation-of-duties policy: admins vs devs. |
+| 121 | `121-approval-banner.png` | The Approvals page with a pending approval whose card carries the policy banner Conflicts with policy 'admins vs devs' (warn) — the decision stays allowed. |
+| 122 | `122-risk-settings.png` | The Risk settings modal: the Medium threshold, High threshold, Dormant after (days) and Privileged count threshold fields, with the note that saving re-evaluates every identity. |
 | 160 | `160-catalog-vendors.png` | The Role Catalog with the second batch of vendors enabled: Datadog, GitHub, Google, Microsoft, Okta and Slack as enabled cards. |
 | 161 | `161-catalog-enable-confirm.png` | The Enable vendor confirmation: how many native roles are imported and flagged privileged, with the audit note. |
 | 162 | `162-catalog-custom-role-modal.png` | The Add custom role modal: name, key, description, category, tier, privileged with a mandatory reason, default role, source URL and attributes. |
