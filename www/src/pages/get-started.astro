@@ -13,8 +13,8 @@ import ScreenshotFrame from '../components/ScreenshotFrame.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 import TableFrame from '../components/TableFrame.astro';
 
-const clone = `git clone ${REPO_URL.replace('https://github.com/', 'https://github.com/')}.git && cd simplified-iam
-cp .env.example .env          # optional - the defaults work for a local trial
+const clone = `git clone ${REPO_URL}.git
+cd simplified-iam
 docker compose up -d --build`;
 
 const production = `SIA_ENV=production
@@ -71,7 +71,7 @@ const withoutDocker = [
     id="install"
     eyebrow="Install"
     title="Local trial"
-    intro="Three lines. The defaults work without a .env file."
+    intro="Three commands, any terminal. The defaults work without a .env file — copy .env.example to .env only to customize."
   >
     <div class="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-start">
       <div class="min-w-0">

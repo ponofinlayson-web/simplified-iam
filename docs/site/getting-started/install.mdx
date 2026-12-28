@@ -10,10 +10,12 @@ virtualenv. SQLite is the default database; Postgres is one compose profile away
 ## Local trial
 
 ```bash docker
-git clone https://github.com/ponofinlayson-web/simplified-iam.git && cd simplified-iam
-cp .env.example .env          # optional — the defaults work for a local trial
+git clone https://github.com/ponofinlayson-web/simplified-iam.git
+cd simplified-iam
 docker compose up -d --build
 ```
+
+The defaults work without a `.env` file — copy `.env.example` to `.env` only to customize (see [Production](#production)).
 
 Open [http://localhost:8095](http://localhost:8095). On first boot in `dev` with no `SIA_BOOTSTRAP_ADMIN_PASSWORD`, the
 app creates `admin` / `admin` and asks you to change the password at first login. Then follow

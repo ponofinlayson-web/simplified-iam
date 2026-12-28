@@ -268,10 +268,12 @@ Engineering documents (not part of the public site):
 ### Docker (recommended)
 
 ```bash
-git clone <repo-url> simplified-iam && cd simplified-iam
-cp .env.example .env                  # optional — defaults work for a local trial
+git clone <repo-url> simplified-iam
+cd simplified-iam
 docker compose up -d --build
 ```
+
+The defaults work for a local trial — copy `.env.example` to `.env` only to customize (see [Configuration](#configuration)).
 
 Then try governance end to end:
 

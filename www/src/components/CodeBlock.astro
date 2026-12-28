@@ -1,8 +1,10 @@
 ---
 /**
- * A terminal / file block. Long lines wrap instead of scrolling: a visibly cut command reads
- * as broken on a marketing page (review 2026-12-26: "# optional - the defaults work for a lo").
- * The text content is unchanged, so a copy still yields the whole command.
+ * A terminal / file block with a copy button. Long lines wrap instead of scrolling: a visibly
+ * cut command reads as broken on a marketing page (review 2026-12-26: "# optional - the
+ * defaults work for a lo"). The copy button writes the exact text via the Clipboard API, so a
+ * paste cannot pick up trailing whitespace or a visually-wrapped line the way a manual
+ * selection can.
  */
 interface Props {
   code: string;
@@ -15,11 +17,77 @@ interface Props {
 const { code, label = 'Code block', class: className = '', compact = false } = Astro.props;
 ---
 
-<pre
-  aria-label={label}
-  class:list={[
-    'min-w-0 rounded-lg border border-line bg-surface-sunken font-mono leading-relaxed text-fg shadow-card whitespace-pre-wrap [overflow-wrap:anywhere] dark:bg-surface',
-    compact ? 'p-3 text-[12px]' : 'p-4 text-[13px]',
-    className,
-  ]}
-><code>{code}</code></pre>
+<div class="codeblock relative min-w-0">
+  <pre
+    aria-label={label}
+    class:list={[
+      'min-w-0 rounded-lg border border-line bg-surface-sunken font-mono leading-relaxed text-fg shadow-card whitespace-pre-wrap [overflow-wrap:anywhere] dark:bg-surface',
+      compact ? 'p-3 pr-16 text-[12px]' : 'p-4 pr-16 text-[13px]',
+      className,
+    ]}
+  ><code>{code}</code></pre>
+  <button
+    type="button"
+    class="copy-btn absolute top-2 right-2 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted shadow-sm transition-colors hover:border-line-strong hover:text-fg dark:bg-surface-subtle"
+    aria-label={`Copy ${label}`}
+    title="Copy to clipboard"
+  >
+    Copy
+  </button>
+</div>
+
+<script>
+  function copyBlock(btn: Element) {
+    const code = btn.closest('.codeblock')?.querySelector('code');
+    if (!code) return;
+    // textContent is the exact string that was rendered — no leading/trailing whitespace,
+    // and no line-break inserted by visual wrapping (whitespace-pre-wrap only affects paint).
+    const text = code.textContent ?? '';
+
+    const settle = (ok: boolean) => {
+      btn.textContent = ok ? 'Copied' : 'Failed';
+      const okCls = [
+        'text-brand-600',
+        'border-brand-600/50',
+        'dark:text-brand-300',
+        'dark:border-brand-400/50',
+      ];
+      const failCls = ['text-red-600', 'border-red-500/50', 'dark:text-red-400'];
+      btn.classList.add(...(ok ? okCls : failCls));
+      setTimeout(() => {
+        btn.textContent = 'Copy';
+        btn.classList.remove(...okCls, ...failCls);
+      }, 1600);
+    };
+
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      settle(ok);
+    };
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => settle(true), fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    const btn = target?.closest('.copy-btn');
+    if (btn) copyBlock(btn);
+  });
+</script>
