@@ -1,0 +1,26 @@
+# Dedicated scheduler worker: same image, no HTTP server. The worker runs migrations once (with
+# the Postgres advisory lock serialising against the app replicas) and then only the leased
+# scheduler loop; the app replicas have their scheduler switched off so ticks happen in exactly
+# one place. Scale the API independently:
+#
+#   docker compose -f docker-compose.yml -f compose.worker.yml up -d --scale app=2
+services:
+  app:
+    environment:
+      SIA_SCHEDULER_ENABLED: "false"
+  worker:
+    build: .
+    image: simplified-iam:local
+    container_name: simplified-iam-worker
+    restart: unless-stopped
+    environment:
+      SIA_ENV: ${SIA_ENV:-dev}
+      SIA_SECRET_KEY: ${SIA_SECRET_KEY:-}
+      SIA_BOOTSTRAP_ADMIN_USERNAME: ${SIA_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-}
+      SIA_DATABASE_URL: ${SIA_DATABASE_URL:-sqlite+aiosqlite:////app/data/simplified-iam.db}
+      SIA_SCHEDULER_ENABLED: "true"
+      SIA_RUN_MIGRATIONS: ${SIA_RUN_MIGRATIONS:-true}
+    volumes:
+      - sia-data:/app/data
+    command: ["/app/.venv/bin/python", "-m", "app.worker"]
