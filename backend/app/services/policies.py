@@ -721,7 +721,32 @@ async def _apply_policy(
         *recipients,
         *((None, admin) for admin in escalation_recipients or []),
     ]
+    # Phase K: a scoped rule overrides the template AND the policy, and adds extra recipients.
+    from app.services.email import rules as email_rules
+
+    scope = await email_rules.reference_scope(
+        db, reference_type=reference_type, reference_id=reference_id
+    )
+    rule = await email_rules.rule_for(
+        db,
+        event_key,
+        source_id=scope["source_id"],
+        access_profile_id=scope["access_profile_id"],
+        privileged=scope["privileged"],
+    )
+    if rule is not None:
+        if rule.subject:
+            subject_template = rule.subject
+        if rule.intro_text:
+            intro_template = rule.intro_text
+        targets = [
+            *targets,
+            *await email_rules.resolve_extra_recipients(
+                db, rule, reference_type=reference_type, reference_id=reference_id
+            ),
+        ]
     seen_users: set[int] = set()
+    seen_identities: set[int] = set()
     round_occurrence = 0
 
     async def send(
@@ -784,10 +809,16 @@ async def _apply_policy(
 
     for recipient_identity, recipient_user in targets:
         user_id = recipient_user.id if recipient_user is not None else None
+        identity_id = recipient_identity.id if recipient_identity is not None else None
+        if user_id is not None and user_id in seen_users:
+            continue
+        if identity_id is not None and identity_id in seen_identities:
+            continue
         if user_id is not None:
-            if user_id in seen_users:
-                continue
             seen_users.add(user_id)
+        if identity_id is not None:
+            seen_identities.add(identity_id)
+        if user_id is not None:
             state = await _reminder_state(
                 db,
                 event_key=event_key,
@@ -1268,84 +1299,125 @@ async def notify_event(
         campaign_id=campaign_id,
         base=context,
     )
-    user = recipient_user or await user_for_identity(
+    # Phase K: a scoped rule overrides the template (and policy) and adds extra recipients.
+    from app.services.email import rules as email_rules
+
+    scope = await email_rules.reference_scope(
+        db, reference_type=reference_type, reference_id=reference_id
+    )
+    rule = await email_rules.rule_for(
+        db,
+        event_key,
+        source_id=scope["source_id"],
+        access_profile_id=scope["access_profile_id"],
+        privileged=scope["privileged"],
+    )
+    if rule is not None:
+        if rule.subject:
+            subject_template = rule.subject
+        if rule.intro_text:
+            intro_template = rule.intro_text
+
+    primary_user = recipient_user or await user_for_identity(
         db, recipient_identity.id if recipient_identity else None
     )
-    # The greeting is rendered per recipient exactly as in ``_deliver``: the event context
-    # describes the subject of the event, never who is greeted (no "Hello ," first occurrence).
-    rendered = render_text(
-        subject_template,
-        intro_template,
-        {
-            **context,
-            "occurrence": 1,
-            "recipient_name": recipient_name(recipient_identity, user) or "there",
-        },
-    )
+    targets: list[tuple[Identity | None, User | None, str]] = [
+        (recipient_identity, primary_user, dedupe_extra or "occ1")
+    ]
+    if rule is not None:
+        targets.extend(
+            (identity, user, "extra")
+            for identity, user in await email_rules.resolve_extra_recipients(
+                db, rule, reference_type=reference_type, reference_id=reference_id
+            )
+        )
+
     results: list[NotifyResult] = []
-    target = user or recipient_identity
-    if target is not None:
-        results.append(
-            await notify(
-                db,
-                target,
-                "policy_message",
-                {
-                    **context,
-                    "intro": rendered.intro,
-                    "intro_html": rendered.intro_html,
-                    "subject": rendered.subject,
-                    "link": link,
-                    "occurrence": 1,
-                },
-                reference_type=reference_type,
-                reference_id=reference_id,
-                dedupe_extra=dedupe_extra or "occ1",
-                respect_settings=False,
-            )
+    seen_users: set[int] = set()
+    seen_identities: set[int] = set()
+    for identity, user, dedupe_key in targets:
+        if user is not None and user.id in seen_users:
+            continue
+        if identity is not None and identity.id in seen_identities:
+            continue
+        if user is not None:
+            seen_users.add(user.id)
+        if identity is not None:
+            seen_identities.add(identity.id)
+        # The greeting is rendered per recipient: the event context describes the subject of the
+        # event, never who is greeted (no "Hello ," first occurrence).
+        rendered = render_text(
+            subject_template,
+            intro_template,
+            {
+                **context,
+                "occurrence": 1,
+                "recipient_name": recipient_name(identity, user) or "there",
+            },
         )
-        counter["sent"] += 1
-    if user is not None:
-        await _in_app(
-            db,
-            user=user,
-            kind=event_key,
-            title=rendered.subject,
-            body=rendered.intro,
-            reference_type=reference_type,
-            reference_id=reference_id,
-            link=link,
-        )
-    if track and user is not None and policy.enabled:
-        existing = await db.scalar(
-            select(ReminderState).where(
-                ReminderState.event_key == event_key,
-                ReminderState.reference_type == reference_type,
-                ReminderState.reference_id == reference_id,
-                ReminderState.recipient_user_id == user.id,
-            )
-        )
-        now = utcnow()
-        if existing is None:
-            db.add(
-                ReminderState(
-                    event_key=event_key,
+        target = user or identity
+        if target is not None:
+            results.append(
+                await notify(
+                    db,
+                    target,
+                    "policy_message",
+                    {
+                        **context,
+                        "intro": rendered.intro,
+                        "intro_html": rendered.intro_html,
+                        "subject": rendered.subject,
+                        "link": link,
+                        "occurrence": 1,
+                    },
                     reference_type=reference_type,
                     reference_id=reference_id,
-                    recipient_user_id=user.id,
-                    first_sent_at=now,
-                    last_sent_at=now,
-                    occurrence=1,
-                    next_due_at=next_due(now, *_repeat_for(policy, repeat_override)),
+                    dedupe_extra=dedupe_key,
+                    respect_settings=False,
                 )
             )
-        elif existing.closed_at is not None:
-            existing.closed_at = None
-            existing.occurrence = 1
-            existing.first_sent_at = now
-            existing.last_sent_at = now
-            existing.escalated_at = None
-            existing.next_due_at = next_due(now, *_repeat_for(policy, repeat_override))
+            counter["sent"] += 1
+        if user is not None:
+            await _in_app(
+                db,
+                user=user,
+                kind=event_key,
+                title=rendered.subject,
+                body=rendered.intro,
+                reference_type=reference_type,
+                reference_id=reference_id,
+                link=link,
+            )
+        if track and user is not None and policy.enabled:
+            existing = await db.scalar(
+                select(ReminderState).where(
+                    ReminderState.event_key == event_key,
+                    ReminderState.reference_type == reference_type,
+                    ReminderState.reference_id == reference_id,
+                    ReminderState.recipient_user_id == user.id,
+                )
+            )
+            now = utcnow()
+            if existing is None:
+                db.add(
+                    ReminderState(
+                        event_key=event_key,
+                        reference_type=reference_type,
+                        reference_id=reference_id,
+                        recipient_user_id=user.id,
+                        first_sent_at=now,
+                        last_sent_at=now,
+                        occurrence=1,
+                        next_due_at=next_due(now, *_repeat_for(policy, repeat_override)),
+                    )
+                )
+            elif existing.closed_at is not None:
+                existing.closed_at = None
+                existing.occurrence = 1
+                existing.first_sent_at = now
+                existing.last_sent_at = now
+                existing.escalated_at = None
+                existing.next_due_at = next_due(now, *_repeat_for(policy, repeat_override))
     await db.flush()
     return results
 

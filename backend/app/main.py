@@ -45,6 +45,7 @@ from app.routers import (
     entra_auth,
     identities,
     identity_profiles,
+    notification_rules,
     notifications,
     overrides,
     policies,
@@ -295,6 +296,7 @@ app.include_router(overrides.router)
 app.include_router(request_approvals.router)
 app.include_router(requests.router)
 app.include_router(policies.router)
+app.include_router(notification_rules.router)
 app.include_router(notifications.router)
 app.include_router(sod.router)
 app.include_router(violations.router)

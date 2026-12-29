@@ -5,11 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models.notifications import POLICY_DEFAULTS
 from app.models.routing import ROUTE_ROLES
 
 RoleName = Literal["manager", "source_owner", "technician", "administrator", "other"]
+
+KNOWN_EVENT_KEYS = frozenset(row[0] for row in POLICY_DEFAULTS)
 RepeatUnit = Literal["minutes", "hours", "days", "weeks", "months"]
 
 EVENT_KEYS = (
@@ -323,6 +326,80 @@ class TemplateOut(BaseModel):
 class PlaceholderOut(BaseModel):
     name: str
     help: str
+
+
+# ------------------------------------------------------------------------------------------
+# Notification rules (scoped overrides)
+# ------------------------------------------------------------------------------------------
+
+
+class ExtraRecipientIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["role", "identity"]
+    role: RoleName | None = None
+    identity_id: int | None = None
+
+
+class RuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=255)
+    event_key: str = Field(min_length=1, max_length=64)
+    scope_kind: Literal["all", "source", "access_profile", "privileged_only"] = "all"
+    source_id: int | None = None
+    access_profile_id: int | None = None
+    extra_recipients: list[ExtraRecipientIn] = Field(default_factory=list)
+    subject: str | None = Field(default=None, max_length=255)
+    intro_text: str | None = None
+    enabled: bool = True
+
+    @field_validator("event_key")
+    @classmethod
+    def _known_event(cls, value: str) -> str:
+        if value not in KNOWN_EVENT_KEYS:
+            raise ValueError("Unknown notification event")
+        return value
+
+    @field_validator("subject")
+    @classmethod
+    def _no_line_breaks(cls, value: str | None) -> str | None:
+        if value is not None and ("\r" in value or "\n" in value):
+            raise ValueError("The subject must not contain line breaks")
+        return value
+
+    @model_validator(mode="after")
+    def _scope_and_recipients_consistent(self) -> RuleIn:
+        if self.scope_kind == "source" and self.source_id is None:
+            raise ValueError("source_id is required for a source-scoped rule")
+        if self.scope_kind == "access_profile" and self.access_profile_id is None:
+            raise ValueError("access_profile_id is required for an access-profile-scoped rule")
+        if self.scope_kind in ("all", "privileged_only") and (
+            self.source_id is not None or self.access_profile_id is not None
+        ):
+            raise ValueError("source_id / access_profile_id are not allowed for this scope")
+        for entry in self.extra_recipients:
+            if entry.type == "role":
+                if entry.role is None:
+                    raise ValueError("role is required for a role recipient")
+                if entry.role == "other" and entry.identity_id is None:
+                    raise ValueError("role 'other' needs identity_id")
+            elif entry.type == "identity" and entry.identity_id is None:
+                raise ValueError("identity_id is required for an identity recipient")
+        return self
+
+
+class RuleOut(BaseModel):
+    id: int
+    name: str | None
+    event_key: str
+    scope_kind: str
+    source_id: int | None
+    access_profile_id: int | None
+    extra_recipients: list[ExtraRecipientIn]
+    subject: str | None
+    intro_text: str | None
+    enabled: bool
 
 
 class NotificationItem(BaseModel):
