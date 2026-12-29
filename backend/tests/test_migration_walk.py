@@ -52,7 +52,7 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert version == "0012_campaign_templates_reports_scheduler"
+    assert version == "0013_k_email_rules"
 
 
 @pytest.mark.skipif(
@@ -89,4 +89,4 @@ def test_migration_walk_postgres(monkeypatch) -> None:
         finally:
             await connection.close()
 
-    assert asyncio.run(_read_version()) == "0012_campaign_templates_reports_scheduler"
+    assert asyncio.run(_read_version()) == "0013_k_email_rules"

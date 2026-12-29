@@ -1,7 +1,7 @@
 """Phase K: email templates & notification rules — scoped overrides, digest, branding.
 
-Revision ID: 0012_k_email_rules
-Revises: 0011_sod_risk
+Revision ID: 0013_k_email_rules
+Revises: 0012_campaign_templates_reports_scheduler
 Create Date: 2026-12-29 12:00:00.000000
 
 New tables:
@@ -23,8 +23,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0012_k_email_rules"
-down_revision = "0011_sod_risk"
+revision = "0013_k_email_rules"
+down_revision = "0012_campaign_templates_reports_scheduler"
 branch_labels = None
 depends_on = None
 

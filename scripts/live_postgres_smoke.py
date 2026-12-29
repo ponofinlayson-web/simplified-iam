@@ -28,7 +28,7 @@ from pathlib import Path
 BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:8095"
 USERNAME = os.environ.get("SIA_SMOKE_USERNAME", "admin")
 PASSWORD = os.environ.get("SIA_SMOKE_PASSWORD", "admin")
-HEAD = "0012_campaign_templates_reports_scheduler"
+HEAD = "0013_k_email_rules"
 RUN = datetime.now(UTC).strftime("%H%M%S")
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample-data" / "employees.csv"
