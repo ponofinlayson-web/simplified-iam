@@ -54,3 +54,9 @@ coverage.xml
 # Local scratch
 scratch/
 tmp/
+
+# Internal agent workspace files (local only, never committed)
+AGENTS-internal.md
+TASKS.md
+docs/briefs/
+docs/release-checklist.md
