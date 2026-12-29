@@ -128,11 +128,13 @@ def shot_mermaid(page: Page) -> None:
         "min-height:100vh;background:#ffffff'>"
         "<script type='module'>"
         "import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';"
-        "mermaid.initialize({startOnLoad:true, theme:'neutral'});"
+        "mermaid.initialize({startOnLoad:false, theme:'neutral'});"
+        f"mermaid.render('topology', {json.dumps(MERMAID_SOURCE)}).then((r) => "
+        "{ document.body.innerHTML = r.svg; });"
         "</script>"
-        f"<pre class='mermaid'>{html.escape(MERMAID_SOURCE)}</pre>"
         "</body></html>"
     )
+    page.goto("about:blank")
     page.set_content(doc)
     page.wait_for_selector("svg", timeout=30000)
     page.wait_for_timeout(500)
