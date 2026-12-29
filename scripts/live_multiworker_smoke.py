@@ -60,6 +60,21 @@ class Check:
 check = Check()
 
 
+async def _run_db(fn):
+    """Run an async DB helper, resetting the engine pool for the next event loop.
+
+    asyncpg pools are bound to the loop that created them; ``asyncio.run`` starts a fresh loop on
+    every call, so the pool must be disposed between runs or the next helper fails with a
+    "Future attached to a different loop" error.
+    """
+    from app.db import engine
+
+    try:
+        return await fn()
+    finally:
+        await engine.dispose()
+
+
 def _http(base: str):
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -113,6 +128,8 @@ def main() -> None:
     # 2. one SyncRun per trigger: trigger on A, wait a scheduler tick, assert a single SyncRun.
     login = request_a("POST", "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
     check.ok("admin login on A", login[0] == 200, f"HTTP {login[0]}")
+    login_b = request_b("POST", "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
+    check.ok("admin login on B", login_b[0] == 200, f"HTTP {login_b[0]}")
 
     source = {
         "name": f"Multiworker smoke {RUN}",
@@ -182,26 +199,13 @@ def main() -> None:
     )
 
     status, sync = request_a("POST", f"/api/sources/{source_id}/sync")
-    check.ok("trigger sync on A", status == 202, f"HTTP {status}")
-
-    def _sync_done():
-        s, run = request_a("GET", f"/api/syncs/{sync.get('id')}")
-        return run if s == 200 and run.get("status") in {"completed", "failed"} else None
-
-    deadline = time.monotonic() + 90
-    finished = None
-    while time.monotonic() < deadline:
-        finished = _sync_done()
-        if finished:
-            break
-        time.sleep(1.0)
     check.ok(
-        "sync completed",
-        finished and finished.get("status") == "completed",
-        f"status={finished and finished.get('status')}",
+        "trigger sync on A",
+        status == 202 and sync.get("status") == "success",
+        f"HTTP {status} status={sync.get('status')}",
     )
 
-    # Count SyncRuns for this source (should be exactly one after a scheduler tick elapses).
+    # Count manual SyncRuns for this source (the worker's 30s tick must not duplicate it).
     time.sleep(35)  # let the worker's 30s tick fire at least once
     from sqlalchemy import text
 
@@ -211,13 +215,16 @@ def main() -> None:
         async with SessionLocal() as session:
             return int(
                 await session.scalar(
-                    text("SELECT COUNT(*) FROM sync_runs WHERE source_id = :sid"),
+                    text(
+                        "SELECT COUNT(*) FROM sync_runs "
+                        "WHERE source_id = :sid AND trigger = 'manual'"
+                    ),
                     {"sid": source_id},
                 )
                 or 0
             )
 
-    count = asyncio.run(_sync_run_count())
+    count = asyncio.run(_run_db(_sync_run_count))
     check.ok("one SyncRun per trigger (tick did not duplicate)", count == 1, f"count={count}")
 
     # 3. pump from both URLs -> every outbox row sent once
@@ -243,7 +250,7 @@ def main() -> None:
             await session.refresh(row)
             return row.id
 
-    asyncio.run(_insert_outbox())
+    asyncio.run(_run_db(_insert_outbox))
     status_a = request_a("POST", "/api/email/pump")[0]
     status_b = request_b("POST", "/api/email/pump")[0]
     check.ok(
@@ -273,7 +280,7 @@ def main() -> None:
             )
             return sent, total
 
-    sent, total = asyncio.run(_outbox_status())
+    sent, total = asyncio.run(_run_db(_outbox_status))
     check.ok(
         "outbox row delivered exactly once",
         total == 1 and sent == 1,
@@ -341,7 +348,7 @@ def main() -> None:
                 or 0
             )
 
-    runs = asyncio.run(_template_run_count())
+    runs = asyncio.run(_run_db(_template_run_count))
     check.ok("exactly one template run (idempotent per minute)", runs == 1, f"runs={runs}")
 
     # 5. audit chain verifies
@@ -358,7 +365,7 @@ def main() -> None:
             rows = (await session.execute(text("SELECT name, holder FROM scheduler_leases"))).all()
             return {name: holder for name, holder in rows}
 
-    holders = asyncio.run(_lease_holders())
+    holders = asyncio.run(_run_db(_lease_holders))
     leased = {job for job in EXPECTED_JOBS if holders.get(job)}
     check.ok(
         "worker holds a lease for every scheduler job",

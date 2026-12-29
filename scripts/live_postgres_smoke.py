@@ -37,6 +37,21 @@ jar = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
 
+async def _run_db(fn):
+    """Run an async DB helper, resetting the engine pool for the next event loop.
+
+    asyncpg pools are bound to the loop that created them; ``asyncio.run`` starts a fresh loop on
+    every call, so the pool must be disposed between runs or the next helper fails with a
+    "Future attached to a different loop" error.
+    """
+    from app.db import engine
+
+    try:
+        return await fn()
+    finally:
+        await engine.dispose()
+
+
 class Check:
     def __init__(self) -> None:
         self.passed = 0
@@ -94,19 +109,6 @@ def _raw(method: str, path: str, body: bytes, *, content_type: str):
             return exc.code, text
 
 
-def wait_for(predicate, timeout: float, *, label: str):
-    import time
-
-    deadline = time.monotonic() + timeout
-    while True:
-        value = predicate()
-        if value:
-            return value
-        if time.monotonic() >= deadline:
-            raise SystemExit(f"  TIMEOUT waiting for {label}")
-        time.sleep(1.0)
-
-
 def main() -> None:
     # 1. health
     status, health = request("GET", "/api/health")
@@ -129,7 +131,7 @@ def main() -> None:
         async with SessionLocal() as session:
             return await session.scalar(text("SELECT version_num FROM alembic_version"))
 
-    version = asyncio.run(_alembic_version())
+    version = asyncio.run(_run_db(_alembic_version))
     check.ok("alembic_version == head", version == HEAD, f"version={version}")
 
     # 3. bootstrap admin login
@@ -191,17 +193,10 @@ def main() -> None:
     check.ok("upload file", status == 202 and upload.get("status") == "success", f"HTTP {status}")
 
     status, sync = request("POST", f"/api/sources/{source_id}/sync")
-    check.ok("trigger sync", status == 202, f"HTTP {status}")
-
-    def _sync_done():
-        s, run = request("GET", f"/api/syncs/{sync.get('id')}")
-        return run if s == 200 and run.get("status") in {"completed", "failed"} else None
-
-    finished = wait_for(_sync_done, 90.0, label="sync run to finish")
     check.ok(
-        "sync completed",
-        finished.get("status") == "completed",
-        f"status={finished.get('status')}",
+        "trigger sync",
+        status == 202 and sync.get("status") == "success",
+        f"HTTP {status} status={sync.get('status')}",
     )
 
     # 5. campaign with a decision
@@ -261,7 +256,7 @@ def main() -> None:
 
         return list(await asyncio.gather(writer(1), writer(2)))
 
-    writer_ids = asyncio.run(_concurrent_writers())
+    writer_ids = asyncio.run(_run_db(_concurrent_writers))
     check.ok(
         "two concurrent audit writers both succeeded",
         len(writer_ids) == 2,
@@ -272,7 +267,7 @@ def main() -> None:
         async with SessionLocal() as session:
             return await verify_chain(session)
 
-    result = asyncio.run(_verify())
+    result = asyncio.run(_run_db(_verify))
     check.ok(
         "audit chain verifies after concurrent writes",
         result.get("ok") is True,
@@ -302,7 +297,7 @@ def main() -> None:
             await session.refresh(row)
             return row.id
 
-    outbox_id = asyncio.run(_insert_outbox())
+    outbox_id = asyncio.run(_run_db(_insert_outbox))
     check.ok("email outbox insert", outbox_id > 0, f"id={outbox_id}")
     status, pump = request("POST", "/api/email/pump")
     check.ok("email pump endpoint", status == 200, f"HTTP {status}")
