@@ -219,6 +219,9 @@ class LDAPConfig(ActivityFields):
     group_filter: str = "(objectClass=group)"
     group_member_attr: str = "member"
     ignore_bind_account: bool = True
+    # Phase O2: delta aggregation. Off by default for LDAP until the mechanism (DirSync or
+    # modifyTimestamp filter) is proven against the directory in question.
+    delta_enabled: bool = False
     pta_username_attr: str | None = Field(default=None, max_length=255)
 
     @field_validator("scope")
@@ -346,6 +349,9 @@ class EntraConfig(ActivityFields):
     include_app_roles: bool = True
     include_directory_roles: bool = True
     user_select: str = Field(default=DEFAULT_ENTRA_USER_SELECT, max_length=4096)
+    # Phase O2: delta aggregation via the Graph ``/users/delta`` and ``/groups/delta``
+    # endpoints. On by default (the Graph delta contract is well defined).
+    delta_enabled: bool = True
 
     @field_validator("tenant_id", "client_id")
     @classmethod

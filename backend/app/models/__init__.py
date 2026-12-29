@@ -37,6 +37,7 @@ from app.models.saved_view import SavedView
 from app.models.scheduler import SchedulerLease
 from app.models.sod import PolicyViolation, SodPolicy
 from app.models.source import DataSource, SourceFile
+from app.models.source_delta import SourceDeltaState
 from app.models.sync import SyncRun
 from app.models.ui_settings import UiSettings
 from app.models.user import User
@@ -89,6 +90,7 @@ __all__ = [
     "SelfApprovalOverride",
     "SodPolicy",
     "PolicyViolation",
+    "SourceDeltaState",
     "SourceFile",
     "SyncRun",
     "UiSettings",

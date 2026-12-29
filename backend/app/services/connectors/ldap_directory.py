@@ -174,6 +174,13 @@ class LDAPSnapshot:
     entries_skipped: int = 0
     bind_account_skipped: int = 0
     pages: int = 0
+    # Phase O2: delta counters + the new watermark / cookie to persist.
+    delta: dict[str, Any] = field(default_factory=dict)
+
+
+DIRSYNC_CONTROL_OID = "1.2.840.113556.1.4.841"
+MODIFY_TIMESTAMP_ATTR = "modifyTimestamp"
+USN_CHANGED_ATTR = "uSNChanged"
 
 
 def _scope_value(scope: str) -> str:
@@ -330,6 +337,213 @@ def _fetch_accounts_sync(
     return records, skipped, bind_skipped, pages
 
 
+def _paged_search_entries(
+    connection: ldap3.Connection,
+    config: LDAPConfig,
+    search_filter: str,
+    attributes: list[str],
+) -> tuple[list[Any], int]:
+    """Run a paged search over the configured base/scope, returning (entries, pages)."""
+    settings = get_settings()
+    entries: list[Any] = []
+    pages = 0
+    cookie: str | None = None
+    while True:
+        pages += 1
+        connection.search(
+            search_base=config.base_dn,
+            search_filter=search_filter,
+            search_scope=_scope_value(config.scope),
+            attributes=attributes,
+            paged_size=config.page_size or None,
+            paged_cookie=cookie,
+        )
+        entries.extend(list(connection.entries))
+        cookie = _page_cookie(connection)
+        if not cookie:
+            break
+        if pages >= settings.ldap_max_pages:
+            logger.warning("LDAP paged search stopped after %s page(s) (ldap_max_pages)", pages)
+            break
+    return entries, pages
+
+
+def _records_from_entries(
+    entries: list[Any], config: LDAPConfig
+) -> tuple[list[MappedRecord], int, int]:
+    """Map search entries to account records (skipping non-accounts and the bind entry)."""
+    records: list[MappedRecord] = []
+    skipped = 0
+    bind_skipped = 0
+    for entry in entries:
+        record = _build_record(entry, config)
+        if record is None:
+            skipped += 1
+            continue
+        if config.ignore_bind_account and _is_bind_entry(entry, config):
+            bind_skipped += 1
+            continue
+        records.append(record)
+    return records, skipped, bind_skipped
+
+
+def _entry_timestamp(entry: Any, attribute: str) -> str | None:
+    """Read a single-valued operational timestamp attribute, normalized to a string."""
+    return _first(entry.entry_attributes_as_dict.get(attribute))
+
+
+def _watermark_from_entries(entries: list[Any], attribute: str) -> str | None:
+    """Highest value of an attribute across entries (string comparison on the lexicographic
+    GeneralizedTime / integer forms works because both are zero-padded)."""
+    values = [value for value in (_entry_timestamp(entry, attribute) for entry in entries) if value]
+    return max(values) if values else None
+
+
+def _delta_filter(config: LDAPConfig, attribute: str, watermark: str) -> str:
+    """``(&<effective>(<attr>>=<watermark>))`` — only changed/added entries since the mark."""
+    return f"(&{config.effective_filter()}({attribute}>={escape_filter_chars(watermark)}))"
+
+
+def _fetch_delta_sync(
+    config: LDAPConfig, password: str | None, watermark: str | None
+) -> tuple[list[MappedRecord], int, int, int, str | None, list[str], str]:
+    """Generic LDAP delta: modifyTimestamp (or uSNChanged) high-water filter + id-set read.
+
+    Returns ``(records, skipped, bind_skipped, pages, new_watermark, current_ids, mechanism)``.
+    A full read of *ids only* is always done so the caller can diff against the previous
+    run's accounts and feed the deletion guard; the changed-entry search carries the full
+    attributes only for the entries the directory reports changed.
+    """
+    connection = open_connection(config, password)
+    records: list[MappedRecord] = []
+    skipped = 0
+    bind_skipped = 0
+    pages = 0
+    current_ids: list[str] = []
+    new_watermark: str | None = watermark
+    try:
+        bind_connection(connection)
+        # 1. Cheap full read of just the id + timestamps: the current id set (for removals)
+        #    and the new high-water mark.
+        id_entries, id_pages = _paged_search_entries(
+            connection,
+            config,
+            config.effective_filter(),
+            [config.account_attr, MODIFY_TIMESTAMP_ATTR, USN_CHANGED_ATTR],
+        )
+        pages += id_pages
+        current_ids = [
+            value
+            for value in (_entry_account_value(entry, config.account_attr) for entry in id_entries)
+            if value
+        ]
+        usn_watermark = _watermark_from_entries(id_entries, USN_CHANGED_ATTR)
+        if usn_watermark is not None:
+            mechanism = "modify_timestamp_usn"
+            timestamp_attr = USN_CHANGED_ATTR
+            new_watermark = usn_watermark
+        else:
+            mechanism = "modify_timestamp"
+            timestamp_attr = MODIFY_TIMESTAMP_ATTR
+            new_watermark = _watermark_from_entries(id_entries, MODIFY_TIMESTAMP_ATTR)
+
+        # 2. Changed entries only (full attributes), or the whole directory on the first run.
+        if watermark is None or new_watermark is None:
+            changed_entries, changed_pages = _paged_search_entries(
+                connection,
+                config,
+                config.effective_filter(),
+                ["*", config.entitlements_attr],
+            )
+        else:
+            changed_entries, changed_pages = _paged_search_entries(
+                connection,
+                config,
+                _delta_filter(config, timestamp_attr, watermark),
+                ["*", config.entitlements_attr, MODIFY_TIMESTAMP_ATTR, USN_CHANGED_ATTR],
+            )
+        pages += changed_pages
+        records, skipped, bind_skipped = _records_from_entries(changed_entries, config)
+    finally:
+        _safe_unbind(connection)
+    return records, skipped, bind_skipped, pages, new_watermark, current_ids, mechanism
+
+
+def _rootdse_supports_dirsync(connection: ldap3.Connection) -> bool:
+    """True when the directory advertises the AD DirSync control in its rootDSE."""
+    try:
+        connection.search(
+            search_base="",
+            search_filter="(objectClass=*)",
+            search_scope=ldap3.BASE,
+            attributes=["supportedControl"],
+        )
+    except LDAPException:  # pragma: no cover - defensive; a missing rootDSE means "no"
+        return False
+    if not connection.entries:
+        return False
+    values = connection.entries[0].entry_attributes_as_dict.get("supportedControl") or []
+    return DIRSYNC_CONTROL_OID in _as_list(values)
+
+
+def _dirsync_cookie(connection: ldap3.Connection) -> str | None:
+    """Read the DirSync response control cookie from the last search, if any."""
+    controls = getattr(connection.result, "controls", None) or {}
+    control = controls.get(DIRSYNC_CONTROL_OID)
+    if not control:
+        return None
+    value = control.get("value") if isinstance(control, dict) else getattr(control, "value", None)
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="ignore") or None
+    return value or None
+
+
+def _fetch_dirsync_sync(
+    config: LDAPConfig, password: str | None, cookie: str | None
+) -> tuple[list[MappedRecord], list[str], int, int, str | None]:
+    """Active Directory DirSync read: only changed objects since the cookie.
+
+    Returns ``(records, removed_ids, skipped, bind_skipped, new_cookie)``. Deleted objects
+    arrive with ``isDeleted=TRUE`` and are returned as removed ids (never hard-deleted).
+    """
+    connection = open_connection(config, password)
+    records: list[MappedRecord] = []
+    removed_ids: list[str] = []
+    skipped = 0
+    bind_skipped = 0
+    new_cookie: str | None = cookie
+    try:
+        bind_connection(connection)
+        controls = [DIRSYNC_CONTROL_OID]
+        connection.search(
+            search_base=config.base_dn,
+            search_filter=config.effective_filter(),
+            search_scope=_scope_value(config.scope),
+            attributes=["*", config.entitlements_attr, "isDeleted"],
+            paged_size=config.page_size or None,
+            controls=controls,
+        )
+        for entry in connection.entries:
+            attributes = entry.entry_attributes_as_dict
+            if _first(attributes.get("isDeleted")) == "TRUE":
+                removed_id = _entry_account_value(entry, config.account_attr)
+                if removed_id:
+                    removed_ids.append(removed_id)
+                continue
+            record = _build_record(entry, config)
+            if record is None:
+                skipped += 1
+                continue
+            if config.ignore_bind_account and _is_bind_entry(entry, config):
+                bind_skipped += 1
+                continue
+            records.append(record)
+        new_cookie = _dirsync_cookie(connection) or cookie
+    finally:
+        _safe_unbind(connection)
+    return records, removed_ids, skipped, bind_skipped, new_cookie
+
+
 def _page_cookie(connection: ldap3.Connection) -> str | None:
     """Read the paged-results cookie from the last search, if any."""
     controls = getattr(connection.result, "controls", None) or {}
@@ -470,10 +684,20 @@ def _map_exception(exc: Exception) -> LDAPConnectorError:
     return LDAPConnectorError(f"LDAP error ({name}): {text}")
 
 
-async def fetch(config: dict[str, Any], secret: str | None) -> LDAPSnapshot:
-    """Fetch the full directory snapshot (paged), outside any DB transaction."""
+async def fetch(
+    config: dict[str, Any], secret: str | None, *, delta: dict[str, Any] | None = None
+) -> LDAPSnapshot:
+    """Fetch a directory snapshot (paged), outside any DB transaction.
+
+    With ``delta`` (and the config's ``delta_enabled``) the connector fetches only the
+    entries changed since the stored watermark / DirSync cookie; otherwise it is a full
+    read. Entitlements are always read in full — groups are usually few and the delta
+    contract for generic LDAP only covers the account filter.
+    """
     parsed = LDAPConfig.model_validate(config)
     try:
+        if parsed.delta_enabled and delta is not None:
+            return await _fetch_delta(parsed, secret, delta)
         records, skipped, bind_skipped, pages = await asyncio.to_thread(
             _fetch_accounts_sync, parsed, secret
         )
@@ -492,6 +716,82 @@ async def fetch(config: dict[str, Any], secret: str | None) -> LDAPSnapshot:
         pages=pages,
     )
     return snapshot
+
+
+async def _fetch_delta(
+    parsed: LDAPConfig, secret: str | None, delta: dict[str, Any]
+) -> LDAPSnapshot:
+    """Delta fetch: DirSync when advertised, otherwise the modifyTimestamp high-water filter."""
+    watermark = str(delta.get("watermark") or "") or None
+    cookie = str(delta.get("cookie") or "") or None
+    try:
+        groups = await asyncio.to_thread(_fetch_groups_sync, parsed, secret)
+        # Probe rootDSE once; if DirSync is advertised (AD), use it.
+        dirsync = await asyncio.to_thread(_supports_dirsync, parsed, secret)
+        if dirsync:
+            records, removed_ids, skipped, bind_skipped, new_cookie = await asyncio.to_thread(
+                _fetch_dirsync_sync, parsed, secret, cookie
+            )
+            pages = 1
+            snapshot = LDAPSnapshot(
+                accounts=records,
+                entitlements=groups,
+                entries_skipped=skipped,
+                bind_account_skipped=bind_skipped,
+                pages=pages,
+            )
+            snapshot.delta = {
+                "used_delta": cookie is not None,
+                "full": cookie is None,
+                "records_fetched": len(records) + len(removed_ids),
+                "removed_ids": removed_ids,
+                "current_ids": None,
+                "users_delta_link": None,
+                "groups_delta_link": None,
+                "cookie": new_cookie,
+                "watermark": None,
+                "mechanism": "dirsync",
+            }
+            return snapshot
+        records, skipped, bind_skipped, pages, new_watermark, current_ids, mechanism = (
+            await asyncio.to_thread(_fetch_delta_sync, parsed, secret, watermark)
+        )
+    except LDAPConnectorError:
+        raise
+    except LDAPException as exc:
+        raise _map_exception(exc) from exc
+    except (OSError, ValueError) as exc:
+        raise LDAPConnectorError(f"Could not read from the LDAP server: {exc}") from exc
+    snapshot = LDAPSnapshot(
+        accounts=records,
+        entitlements=groups,
+        entries_skipped=skipped,
+        bind_account_skipped=bind_skipped,
+        pages=pages,
+    )
+    snapshot.delta = {
+        "used_delta": watermark is not None and new_watermark is not None,
+        "full": watermark is None,
+        "records_fetched": len(records),
+        "removed_ids": [],
+        "current_ids": current_ids,
+        "users_delta_link": None,
+        "groups_delta_link": None,
+        "cookie": None,
+        "watermark": new_watermark,
+        "mechanism": mechanism,
+    }
+    return snapshot
+
+
+def _supports_dirsync(config: LDAPConfig, password: str | None) -> bool:
+    """Blocking rootDSE probe for the AD DirSync control."""
+    connection = open_connection(config, password)
+    try:
+        bind_connection(connection)
+        return _rootdse_supports_dirsync(connection)
+    finally:
+        _safe_unbind(connection)
 
 
 __all__ = [

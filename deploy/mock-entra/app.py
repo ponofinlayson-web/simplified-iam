@@ -164,6 +164,37 @@ DIRECTORY_ROLES: dict[str, list[dict[str, Any]]] = {
     ],
 }
 
+# Phase O2 delta aggregation: a change log per collection. The delta endpoint serves the
+# entries changed since the previous delta link, then clears the log; the link captures the
+# baseline. Removed objects are tracked so they are returned as ``@removed`` once.
+_USER_CHANGES: dict[str, str] = {}  # user_id -> "added" | "modified" | "removed"
+_GROUP_CHANGES: dict[str, str] = {}
+_NEXT_DELTA_TOKEN = 1
+_force_resync = False
+_users_delta_served = 0
+_groups_delta_served = 0
+
+
+def _next_delta_link(kind: str) -> str:
+    global _NEXT_DELTA_TOKEN
+    token = _NEXT_DELTA_TOKEN
+    _NEXT_DELTA_TOKEN += 1
+    return f"http://mock-entra:8080/v1.0/{kind}/delta?$deltatoken={token}"
+
+
+def _changed_objects(collection: list[dict[str, Any]], changes: dict[str, str]) -> list[dict[str, Any]]:
+    """Build the delta ``value`` array: removed entries become ``@removed`` objects."""
+    by_id = {entry["id"]: entry for entry in collection}
+    value: list[dict[str, Any]] = []
+    for object_id, kind in list(changes.items()):
+        if kind == "removed":
+            value.append({"@removed": {"reason": "deleted"}, "id": object_id})
+        elif object_id in by_id:
+            value.append(by_id[object_id])
+        changes.pop(object_id, None)
+    return value
+
+
 # Authorization codes issued by the stub consent page, keyed by code → nonce. The OIDC
 # token request does not carry the nonce, so the IdP has to remember it per code.
 _CODES: dict[str, str] = {}
@@ -318,6 +349,42 @@ async def groups(request: Request) -> dict[str, Any]:
     return {"value": GROUPS}
 
 
+@app.get("/v1.0/users/delta")
+async def users_delta(request: Request) -> Any:
+    global _force_resync, _users_delta_served
+    if not _bearer(request):
+        return _unauthorized()
+    if _force_resync and "$deltatoken" in request.query_params:
+        _force_resync = False
+        return JSONResponse(
+            status_code=410,
+            content={"error": {"code": "resyncRequired", "message": "delta link expired"}},
+        )
+    if "$deltatoken" in request.query_params:
+        value = _changed_objects(USERS, _USER_CHANGES)
+        _users_delta_served += len(value)
+    else:
+        value = list(USERS)
+        _USER_CHANGES.clear()
+        _users_delta_served += len(value)
+    return {"value": value, "@odata.deltaLink": _next_delta_link("users")}
+
+
+@app.get("/v1.0/groups/delta")
+async def groups_delta(request: Request) -> Any:
+    global _groups_delta_served
+    if not _bearer(request):
+        return _unauthorized()
+    if "$deltatoken" in request.query_params:
+        value = _changed_objects(GROUPS, _GROUP_CHANGES)
+        _groups_delta_served += len(value)
+    else:
+        value = list(GROUPS)
+        _GROUP_CHANGES.clear()
+        _groups_delta_served += len(value)
+    return {"value": value, "@odata.deltaLink": _next_delta_link("groups")}
+
+
 @app.get("/v1.0/groups/{group_id}/members")
 async def members(group_id: str, request: Request) -> dict[str, Any]:
     if not _bearer(request):
@@ -381,6 +448,58 @@ async def authorize(tenant: str, request: Request) -> Any:
         f'<p><a href="{target}">Continue</a></p>'
         "</body></html>"
     )
+
+
+# Phase O2: admin mutation + stats endpoints so the delta smoke can mutate the directory,
+# simulate an expired link and read the "objects served" counter. Demo/mock only.
+
+
+@app.post("/admin/users/{user_id}/touch")
+async def admin_touch_user(user_id: str, request: Request) -> dict[str, Any]:
+    body = await request.json()
+    for entry in USERS:
+        if entry["id"] == user_id:
+            for key, value in body.items():
+                entry[key] = value
+            _USER_CHANGES[user_id] = "modified"
+            return {"ok": True, "user_id": user_id}
+    return JSONResponse(status_code=404, content={"detail": "no such user"})
+
+
+@app.delete("/admin/users/{user_id}")
+async def admin_remove_user(user_id: str) -> dict[str, Any]:
+    for index, entry in enumerate(USERS):
+        if entry["id"] == user_id:
+            USERS.pop(index)
+            _USER_CHANGES[user_id] = "removed"
+            return {"ok": True, "user_id": user_id}
+    return JSONResponse(status_code=404, content={"detail": "no such user"})
+
+
+@app.post("/admin/users")
+async def admin_add_user(request: Request) -> dict[str, Any]:
+    body = await request.json()
+    USERS.append(body)
+    _USER_CHANGES[body["id"]] = "added"
+    return {"ok": True, "user_id": body["id"]}
+
+
+@app.post("/admin/resync-required")
+async def admin_resync_required() -> dict[str, Any]:
+    global _force_resync
+    _force_resync = True
+    return {"ok": True, "force_resync": True}
+
+
+@app.get("/admin/stats")
+async def admin_stats() -> dict[str, Any]:
+    return {
+        "users_delta_served": _users_delta_served,
+        "groups_delta_served": _groups_delta_served,
+        "user_changes": len(_USER_CHANGES),
+        "force_resync": _force_resync,
+        "users": len(USERS),
+    }
 
 
 if __name__ == "__main__":

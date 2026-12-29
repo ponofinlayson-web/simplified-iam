@@ -99,12 +99,21 @@ async def test_connection(
 
 
 async def fetch_snapshot(
-    source_type: str, connector_config: dict[str, Any], secret: str | None = None
+    source_type: str,
+    connector_config: dict[str, Any],
+    secret: str | None = None,
+    *,
+    delta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Fetch a full snapshot from a connector (never inside a DB transaction)."""
+    """Fetch a snapshot from a connector (never inside a DB transaction).
+
+    ``delta`` carries the stored delta state (link / watermark / cookie); when present the
+    connector fetches only changed records and returns the new state in the payload's
+    ``delta`` key. A ``delta`` of ``None`` means the connector never enters its delta path.
+    """
     if source_type == "ldap":
         try:
-            snapshot = await ldap_fetch(connector_config, secret)
+            snapshot = await ldap_fetch(connector_config, secret, delta=delta)
         except LDAPConnectorError as exc:
             raise ConnectorError(str(exc)) from exc
         return {
@@ -113,10 +122,11 @@ async def fetch_snapshot(
             "entries_skipped": snapshot.entries_skipped,
             "bind_account_skipped": snapshot.bind_account_skipped,
             "pages": snapshot.pages,
+            "delta": snapshot.delta,
         }
     if source_type == "entra":
         try:
-            snapshot = await entra_fetch(connector_config, secret)
+            snapshot = await entra_fetch(connector_config, secret, delta=delta)
         except EntraConnectorError as exc:
             raise ConnectorError(str(exc)) from exc
         except OutboundURLBlocked as exc:
@@ -130,6 +140,7 @@ async def fetch_snapshot(
             "directory_roles": snapshot.directory_roles,
             "membership_mode": snapshot.membership_mode,
             "membership_requests": snapshot.membership_requests,
+            "delta": snapshot.delta,
         }
     if source_type == "web_api":
         try:

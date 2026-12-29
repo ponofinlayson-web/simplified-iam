@@ -27,6 +27,8 @@ from app.models.identity_profile import IdentityProfile
 from app.models.source import DataSource
 from app.schemas.source import (
     CorrelationCriterion,
+    EntraConfig,
+    LDAPConfig,
     PreviewRecord,
     SourceCreate,
     SourceList,
@@ -37,6 +39,7 @@ from app.schemas.source import (
 )
 from app.services.connectors import ConnectorError, test_connection, validate_config
 from app.services.connectors import web_api as web_api_connector
+from app.services.delta_state import clear_delta_state, get_delta_state, state_summary
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
 
@@ -306,6 +309,13 @@ async def update_source(
     if "connector_secret" in data and data["connector_secret"]:
         source.connector_secret = data["connector_secret"]
         changes["connector_secret"] = "***"
+    # Phase O2: a config/secret edit can change what the directory returns, so the stored
+    # delta link / watermark is no longer valid — the next run is a full snapshot.
+    if source.source_type in ("ldap", "entra") and (
+        "connector_config" in changes or "connector_secret" in changes
+    ):
+        await clear_delta_state(db, source.id)
+        changes["delta_state"] = "reset"
     if "correlation_config" in data and data["correlation_config"] is not None:
         source.correlation_config = [
             CorrelationCriterion.model_validate(item).model_dump()
@@ -336,6 +346,52 @@ async def update_source(
     await db.commit()
     await db.refresh(source)
     return await to_out(db, source)
+
+
+def _delta_enabled(source: DataSource) -> bool:
+    if source.source_type == "ldap":
+        return LDAPConfig.model_validate(source.connector_config or {}).delta_enabled
+    if source.source_type == "entra":
+        return EntraConfig.model_validate(source.connector_config or {}).delta_enabled
+    return False
+
+
+@router.get("/{source_id}/delta")
+async def get_source_delta(
+    source_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user: ReadUser,
+) -> dict[str, Any]:
+    """Read a source's delta aggregation state (no raw token / cookie is returned)."""
+    source = await _get_source(db, source_id)
+    state = await get_delta_state(db, source.id)
+    summary = state_summary(state, delta_enabled=_delta_enabled(source))
+    return {"source_id": source.id, "source_type": source.source_type, **summary}
+
+
+@router.post("/{source_id}/delta/reset")
+async def reset_source_delta(
+    source_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> dict[str, Any]:
+    """Force a full sync on the next run by clearing the stored delta state."""
+    source = await _get_source(db, source_id)
+    await clear_delta_state(db, source.id)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="source.delta_reset",
+        entity_type="source",
+        entity_id=source.id,
+        details={"source_name": source.name, "reason": "force full sync"},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    state = await get_delta_state(db, source.id)
+    summary = state_summary(state, delta_enabled=_delta_enabled(source))
+    return {"source_id": source.id, "source_type": source.source_type, **summary}
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

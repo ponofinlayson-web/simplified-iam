@@ -55,6 +55,10 @@ class EntraConnectorError(ValueError):
     """Raised when an Entra connection, token or Graph request fails (user-facing message)."""
 
 
+class EntraResyncRequired(EntraConnectorError):
+    """Raised when a delta link has expired and Graph asks for a full resync."""
+
+
 @dataclass
 class EntraSnapshot:
     """Result of one Graph fetch."""
@@ -67,6 +71,8 @@ class EntraSnapshot:
     app_roles: int = 0
     directory_roles: int = 0
     membership_mode: str = "group_members"
+    # Phase O2: delta counters + the new link(s) to persist (empty for a plain full read).
+    delta: dict[str, Any] = field(default_factory=dict)
 
 
 _CachedToken = http_common.CachedToken
@@ -181,16 +187,20 @@ def _retry_after_seconds(response: httpx.Response) -> float:
 async def _http_error(response: httpx.Response, url: str) -> EntraConnectorError:
     """Map a Graph error payload to a readable message (never includes the token)."""
     message = ""
+    code = ""
     try:
         body = response.json()
         if isinstance(body, dict):
             error = body.get("error") or {}
             if isinstance(error, dict):
                 message = str(error.get("message") or "")
+                code = str(error.get("code") or "")
             elif isinstance(error, str):
                 message = error
     except ValueError:
         message = ""
+    if "resyncrequired" in code.lower() or "resyncrequired" in message.lower():
+        return EntraResyncRequired("Entra delta link expired; a full resync is required")
     if response.status_code == 401:
         return EntraConnectorError(
             "Entra rejected the access token (401): the app registration may be missing "
@@ -596,10 +606,18 @@ async def fetch(
     secret: str | None,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
+    delta: dict[str, Any] | None = None,
 ) -> EntraSnapshot:
-    """Fetch users, groups, memberships, app roles and directory roles from Microsoft Graph."""
+    """Fetch users, groups, memberships, app roles and directory roles from Microsoft Graph.
+
+    When ``delta`` is supplied (and the config enables delta aggregation), the connector
+    talks to ``/users/delta`` and ``/groups/delta`` instead of the full collections: a first
+    call returns a full snapshot plus a delta link, later calls return only changed objects.
+    """
     parsed = config if isinstance(config, EntraConfig) else EntraConfig.model_validate(config)
     assert_outbound_allowed(parsed)
+    if parsed.delta_enabled and delta is not None:
+        return await _fetch_with_delta(parsed, secret, transport, delta)
     snapshot = EntraSnapshot()
     try:
         async with _client(transport) as client:
@@ -666,6 +684,141 @@ async def fetch(
             f"Could not reach Microsoft Graph ({exc.__class__.__name__})"
         ) from exc
     _assemble_snapshot(snapshot, users, groups, membership, app_roles_per_user)
+    return snapshot
+
+
+async def _delta_paged(
+    client: httpx.AsyncClient,
+    token: str,
+    url: str,
+    *,
+    counter: dict[str, int],
+) -> tuple[list[dict[str, Any]], list[str], str | None]:
+    """Follow ``@odata.nextLink`` to exhaustion on a ``/delta`` collection.
+
+    Returns ``(changed_objects, removed_ids, delta_link)``. Removed objects arrive as
+    ``{"@removed": {...}, "id": ...}`` and are returned separately so the caller can feed
+    the deletion guard rather than silently hard-deleting them.
+    """
+    items: list[dict[str, Any]] = []
+    removed: list[str] = []
+    delta_link: str | None = None
+    next_url: str | None = url
+    while next_url:
+        counter["pages"] += 1
+        if counter["pages"] > MAX_PAGES:  # pragma: no cover - defensive
+            raise EntraConnectorError("Entra pagination exceeded the page limit")
+        _, payload = await _get_async(client, token, next_url)
+        value = payload.get("value") if isinstance(payload, dict) else None
+        for entry in value or []:
+            if not isinstance(entry, dict):
+                continue
+            if "@removed" in entry:
+                removed_id = _text(entry.get("id"))
+                if removed_id:
+                    removed.append(removed_id)
+                continue
+            items.append(entry)
+        if isinstance(payload, dict):
+            next_link = payload.get("@odata.nextLink")
+            delta_link = payload.get("@odata.deltaLink")
+        else:
+            next_link = None
+        next_url = str(next_link) if next_link else None
+    return items, removed, delta_link
+
+
+async def _fetch_with_delta(
+    parsed: EntraConfig,
+    secret: str | None,
+    transport: httpx.AsyncBaseTransport | None,
+    delta: dict[str, Any],
+) -> EntraSnapshot:
+    """Delta query for ``/users/delta`` + ``/groups/delta`` (full fallback on resyncRequired)."""
+    snapshot = EntraSnapshot()
+    snapshot.membership_mode = "user_member_of"
+    users_link = str(delta.get("users_delta_link") or "") or None
+    groups_link = str(delta.get("groups_delta_link") or "") or None
+    graph = parsed.graph_base
+    try:
+        async with _client(transport) as client:
+            token = await fetch_token(parsed, secret, client)
+            counter: dict[str, int] = {"pages": 0}
+            changed_users: list[dict[str, Any]]
+            removed_users: list[str]
+            new_users_link: str | None
+            used_users_delta = users_link is not None
+            try:
+                changed_users, removed_users, new_users_link = await _delta_paged(
+                    client, token, users_link or f"{graph}/users/delta", counter=counter
+                )
+            except EntraResyncRequired:
+                # Expired delta link: fall back to a full delta read (no stored link).
+                changed_users, removed_users, new_users_link = await _delta_paged(
+                    client, token, f"{graph}/users/delta", counter=counter
+                )
+                used_users_delta = False
+            snapshot.pages = counter["pages"]
+
+            changed_groups: list[dict[str, Any]] = []
+            new_groups_link: str | None = groups_link
+            if parsed.include_groups:
+                group_counter: dict[str, int] = {"pages": 0}
+                try:
+                    changed_groups, _, new_groups_link = await _delta_paged(
+                        client, token, groups_link or f"{graph}/groups/delta", counter=group_counter
+                    )
+                except EntraResyncRequired:
+                    changed_groups, _, new_groups_link = await _delta_paged(
+                        client, token, f"{graph}/groups/delta", counter=group_counter
+                    )
+                snapshot.pages += group_counter["pages"]
+
+            # Membership and role assignments are resolved per *changed* user only; unchanged
+            # users keep the memberships already aggregated on their accounts.
+            membership: dict[str, list[str]] = {}
+            if changed_users:
+                membership = await _memberships_from_users(
+                    client, parsed, secret, changed_users, parsed.page_size
+                )
+                snapshot.membership_requests = len(changed_users)
+            app_roles_per_user: dict[str, list[str]] = {}
+            if parsed.include_app_roles and changed_users:
+                app_roles_per_user, app_role_catalog, assigned = await _fetch_app_roles(
+                    client, parsed, secret, changed_users, parsed.page_size
+                )
+                snapshot.entitlements.extend(app_role_catalog)
+                snapshot.app_roles = assigned
+            if parsed.include_directory_roles and changed_users:
+                roles_per_user, role_catalog, assigned_roles = await _fetch_directory_roles(
+                    client, parsed, secret, changed_users, parsed.page_size
+                )
+                for user_id, names in roles_per_user.items():
+                    app_roles_per_user.setdefault(user_id, []).extend(names)
+                snapshot.entitlements.extend(role_catalog)
+                snapshot.directory_roles = assigned_roles
+
+            groups = changed_groups
+            _assemble_snapshot(snapshot, changed_users, groups, membership, app_roles_per_user)
+            fetched = len(changed_users) + len(changed_groups)
+            snapshot.delta = {
+                "used_delta": used_users_delta,
+                "full": not used_users_delta,
+                "records_fetched": fetched,
+                "removed_ids": removed_users,
+                "current_ids": None,
+                "users_delta_link": new_users_link,
+                "groups_delta_link": new_groups_link,
+                "watermark": None,
+                "cookie": None,
+                "mechanism": "graph_delta",
+            }
+    except EntraConnectorError:
+        raise
+    except httpx.HTTPError as exc:
+        raise EntraConnectorError(
+            f"Could not reach Microsoft Graph ({exc.__class__.__name__})"
+        ) from exc
     return snapshot
 
 
@@ -755,6 +908,7 @@ __all__ = [
     "DIRECTORY_ROLE_TYPE",
     "EntraConfig",
     "EntraConnectorError",
+    "EntraResyncRequired",
     "EntraSnapshot",
     "GRAPH_SCOPE",
     "clear_token_cache",

@@ -11,15 +11,17 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
+from app.models.account import Account
 from app.models.mixins import utcnow
 from app.models.source import DataSource, SourceFile
 from app.models.sync import EMPTY_STATS, SyncRun
-from app.schemas.source import DelimitedFileConfig, LDAPConfig
+from app.schemas.source import DelimitedFileConfig, EntraConfig, LDAPConfig
 from app.services.aggregation import AggregationError, apply_snapshot
 from app.services.connectors import ConnectorError, fetch_snapshot
+from app.services.connectors.delimited_file import MappedRecord, preview_file
 from app.services.connectors.delimited_file import parse_records as parse_file
-from app.services.connectors.delimited_file import preview_file
 from app.services.correlation import correlate_source
+from app.services.delta_state import get_delta_state, write_delta_state
 
 logger = logging.getLogger("simplified-iam.sync")
 
@@ -108,6 +110,8 @@ class SnapshotFetch:
     membership_mode: str | None = None
     # Phase O: connector-specific counters that land in the run stats / log.
     counters: dict[str, int] = field(default_factory=dict)
+    # Phase O2: delta aggregation metadata + the new state to persist on a successful run.
+    delta: dict[str, Any] = field(default_factory=dict)
 
 
 async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> SnapshotFetch:
@@ -118,23 +122,36 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
     leaves a half-applied run behind. File snapshots are read from the local database.
     """
     if source.source_type == "ldap":
+        config = LDAPConfig.model_validate(source.connector_config or {})
+        state = await get_delta_state(db, source.id)
+        delta_input = _delta_input(config.delta_enabled, state, kind="ldap")
         payload = await fetch_snapshot(
-            "ldap", dict(source.connector_config or {}), source.connector_secret
+            "ldap", dict(source.connector_config or {}), source.connector_secret, delta=delta_input
+        )
+        records, delta = await _finalize_delta_records(
+            db, source, list(payload["accounts"]), payload.get("delta") or {}
         )
         return SnapshotFetch(
-            records=list(payload["accounts"]),
+            records=records,
             label="directory",
             entitlement_catalog=list(payload["entitlements"]),
             entries_skipped=int(payload.get("entries_skipped", 0)),
             bind_account_skipped=int(payload.get("bind_account_skipped", 0)),
             pages=int(payload.get("pages", 0)),
+            delta=delta,
         )
     if source.source_type == "entra":
+        config = EntraConfig.model_validate(source.connector_config or {})
+        state = await get_delta_state(db, source.id)
+        delta_input = _delta_input(config.delta_enabled, state, kind="entra")
         payload = await fetch_snapshot(
-            "entra", dict(source.connector_config or {}), source.connector_secret
+            "entra", dict(source.connector_config or {}), source.connector_secret, delta=delta_input
+        )
+        records, delta = await _finalize_delta_records(
+            db, source, list(payload["accounts"]), payload.get("delta") or {}
         )
         return SnapshotFetch(
-            records=list(payload["accounts"]),
+            records=records,
             label="Microsoft Graph",
             entitlement_catalog=list(payload["entitlements"]),
             entries_skipped=int(payload.get("entries_skipped", 0)),
@@ -142,6 +159,7 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
             app_roles=int(payload.get("app_roles", 0)),
             directory_roles=int(payload.get("directory_roles", 0)),
             membership_mode=str(payload.get("membership_mode") or ""),
+            delta=delta,
         )
     if source.source_type == "web_api":
         payload = await fetch_snapshot(
@@ -191,6 +209,107 @@ async def fetch_source_snapshot(source: DataSource, db: AsyncSession) -> Snapsho
         )
     records, filename = await _load_snapshot(source, db)
     return SnapshotFetch(records=records, label=filename)
+
+
+def _delta_input(enabled: bool, state: Any, *, kind: str) -> dict[str, Any] | None:
+    """Build the delta state handed to a connector, or ``None`` when delta is disabled."""
+    if not enabled:
+        return None
+    if kind == "entra":
+        return {
+            "users_delta_link": getattr(state, "users_delta_link", None),
+            "groups_delta_link": getattr(state, "groups_delta_link", None),
+        }
+    return {
+        "watermark": getattr(state, "watermark", None),
+        "cookie": getattr(state, "cookie", None),
+    }
+
+
+def _account_to_record(account: Account) -> MappedRecord:
+    """Reconstruct a MappedRecord from a stored account (for the delta merge)."""
+    record = MappedRecord(native_id=account.native_id)
+    record.account_name = account.account_name
+    record.display_name = account.display_name
+    record.email = account.email
+    attributes = dict(account.attributes or {})
+    record.attributes = attributes
+    for attr_name in ("first_name", "last_name", "manager", "department", "title", "location"):
+        value = attributes.get(attr_name)
+        if value is not None:
+            setattr(record, attr_name, value)
+    record.entitlements = [entitlement.name for entitlement in account.entitlements]
+    return record
+
+
+async def _merge_delta_records(
+    db: AsyncSession,
+    source: DataSource,
+    records: list[MappedRecord],
+    *,
+    removed_ids: list[str],
+    current_ids: list[str] | None,
+) -> tuple[list[MappedRecord], int]:
+    """Merge a delta subset into the previous full snapshot (from the DB).
+
+    ``apply_snapshot`` is unchanged and expects a full account list; this rebuilds that list
+    from the stored accounts minus the removals, overlaid with the changed records. Returns
+    ``(full_records, removed_count)``.
+    """
+    existing = (
+        (await db.execute(select(Account).where(Account.source_id == source.id))).scalars().all()
+    )
+    by_id = {account.native_id: account for account in existing}
+    if current_ids is not None:
+        current = set(current_ids)
+        removed = [native_id for native_id in by_id if native_id not in current]
+    else:
+        removed = list(dict.fromkeys(removed_ids or []))
+    removed_set = set(removed)
+    merged: dict[str, MappedRecord] = {}
+    for native_id, account in by_id.items():
+        if native_id in removed_set:
+            continue
+        merged[native_id] = _account_to_record(account)
+    for record in records:
+        merged[record.native_id] = record
+    return list(merged.values()), len(removed)
+
+
+async def _finalize_delta_records(
+    db: AsyncSession, source: DataSource, records: list[MappedRecord], delta_payload: dict[str, Any]
+) -> tuple[list[MappedRecord], dict[str, Any]]:
+    """Normalise the connector's delta payload and merge when it was a true delta run.
+
+    Always returns the final ``records`` (full for apply_snapshot) and a ``delta`` dict that
+    carries the per-run counters and the state to persist.
+    """
+    if not delta_payload:
+        return records, {}
+    removed_count = 0
+    if delta_payload.get("used_delta"):
+        records, removed_count = await _merge_delta_records(
+            db,
+            source,
+            records,
+            removed_ids=list(delta_payload.get("removed_ids") or []),
+            current_ids=delta_payload.get("current_ids"),
+        )
+    records_fetched = int(delta_payload.get("records_fetched", len(records)))
+    return records, {
+        "used_delta": bool(delta_payload.get("used_delta")),
+        "full": bool(delta_payload.get("full", not delta_payload.get("used_delta"))),
+        "records_fetched": records_fetched,
+        "records_changed": (
+            records_fetched + removed_count if delta_payload.get("used_delta") else 0
+        ),
+        "removed": removed_count,
+        "users_delta_link": delta_payload.get("users_delta_link"),
+        "groups_delta_link": delta_payload.get("groups_delta_link"),
+        "watermark": delta_payload.get("watermark"),
+        "cookie": delta_payload.get("cookie"),
+        "mechanism": delta_payload.get("mechanism"),
+    }
 
 
 def _transport_details(source: DataSource) -> dict[str, Any]:
@@ -369,13 +488,43 @@ async def run_sync(
         )
         if summary:
             _append_log(run, f"Collected {summary}")
+        if snapshot.delta:
+            if snapshot.delta.get("used_delta"):
+                _append_log(
+                    run,
+                    f"Delta sync: fetched {snapshot.delta.get('records_fetched', 0)} changed "
+                    f"record(s), {snapshot.delta.get('removed', 0)} removed "
+                    f"(mechanism {snapshot.delta.get('mechanism')})",
+                )
+            else:
+                fetched = snapshot.delta.get("records_fetched", len(snapshot.records))
+                _append_log(
+                    run,
+                    f"Full sync: fetched {fetched} record(s) "
+                    f"(mechanism {snapshot.delta.get('mechanism')})",
+                )
         run.stats = result.as_stats()
         run.stats["pages_fetched"] = snapshot.pages
         run.stats["records_mapped"] = len(snapshot.records)
         run.stats.update(snapshot.counters)
+        if snapshot.delta:
+            run.stats["delta"] = bool(snapshot.delta.get("used_delta"))
+            run.stats["full"] = bool(snapshot.delta.get("full"))
+            run.stats["records_fetched"] = int(snapshot.delta.get("records_fetched", 0))
+            run.stats["records_changed"] = int(snapshot.delta.get("records_changed", 0))
         for line in result.logs:
             _append_log(run, line)
         await _finish(db, run, status="success")
+        if snapshot.delta:
+            await write_delta_state(
+                db,
+                source.id,
+                users_delta_link=snapshot.delta.get("users_delta_link"),
+                groups_delta_link=snapshot.delta.get("groups_delta_link"),
+                watermark=snapshot.delta.get("watermark"),
+                cookie=snapshot.delta.get("cookie"),
+                mechanism=snapshot.delta.get("mechanism"),
+            )
         source.last_sync_at = utcnow()
         source.next_sync_at = (
             utcnow() + timedelta(minutes=source.sync_interval_minutes)
