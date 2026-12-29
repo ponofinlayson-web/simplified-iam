@@ -13,7 +13,7 @@ from app.core.auth import AdminUser, ReadUser
 from app.core.settings import get_settings
 from app.core.version import get_version
 from app.db import get_db
-from app.schemas.system import SettingsIn, SettingsOut
+from app.schemas.system import SchedulerJobOut, SchedulerOut, SettingsIn, SettingsOut
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -45,6 +45,34 @@ async def read_settings(
 ) -> SettingsOut:
     """Return the effective application settings."""
     return _settings_out()
+
+
+@router.get("/scheduler", response_model=SchedulerOut)
+async def read_scheduler(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+) -> SchedulerOut:
+    """The scheduler's effective configuration and per-job health (admin/auditor)."""
+    from app.core import scheduler as scheduler_module
+
+    settings = get_settings()
+    stats = scheduler_module.job_stats()
+    holders = await scheduler_module.lease_holders(db)
+    jobs = [
+        SchedulerJobOut(
+            name=name,
+            last_run_at=stats[name]["last_run_at"],
+            duration=stats[name]["duration"],
+            last_error=stats[name]["last_error"],
+            holder=holders.get(name),
+        )
+        for name in scheduler_module.JOB_NAMES
+    ]
+    return SchedulerOut(
+        enabled=settings.scheduler_enabled,
+        tick_seconds=settings.scheduler_tick_seconds,
+        jobs=jobs,
+    )
 
 
 @router.put("", response_model=SettingsOut)

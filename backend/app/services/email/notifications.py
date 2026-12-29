@@ -12,10 +12,12 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import append_audit
 from app.models.campaign import Campaign, CampaignItem
+from app.models.campaign_template import CampaignTemplate
 from app.models.identity import Identity
 from app.models.mixins import utcnow
 from app.models.user import User
@@ -243,11 +245,79 @@ async def _reminder_days_this_instance(
     return out
 
 
+async def _templates_for(db: AsyncSession, campaign_ids: list[int]) -> dict[int, CampaignTemplate]:
+    """Templates behind the given campaigns (campaigns without a template are absent)."""
+    if not campaign_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(CampaignTemplate)
+            .join(Campaign, Campaign.template_id == CampaignTemplate.id)
+            .where(Campaign.id.in_(campaign_ids))
+        )
+    ).scalars()
+    return {row.id: row for row in rows}
+
+
+async def _auto_approve_campaign(
+    db: AsyncSession, campaign: Campaign, template: CampaignTemplate, moment: datetime
+) -> int:
+    """Decide every pending item of a due campaign once, then complete it (Phase J).
+
+    Returns the number of items decided. A second scan is a no-op because the campaign leaves
+    the active set the moment it completes.
+    """
+    count = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(CampaignItem)
+            .where(
+                CampaignItem.campaign_id == campaign.id,
+                CampaignItem.decision == "pending",
+            )
+        )
+        or 0
+    )
+    if count:
+        comment = f"Auto-approved at the due date ({template.name})"
+        await db.execute(
+            update(CampaignItem)
+            .where(
+                CampaignItem.campaign_id == campaign.id,
+                CampaignItem.decision == "pending",
+            )
+            .values(
+                decision="approved",
+                comment=comment,
+                decided_at=moment,
+                decided_by="system:auto-approve",
+            )
+        )
+    campaign.status = "completed"
+    campaign.completed_at = moment
+    await db.flush()
+    await append_audit(
+        db,
+        actor="system:auto-approve",
+        action="campaign.auto_approve",
+        entity_type="campaign",
+        entity_id=campaign.id,
+        details={"count": count, "template": template.name},
+    )
+    return count
+
+
+def _on_due_for(template: CampaignTemplate | None) -> str:
+    return template.on_due if template is not None else "none"
+
+
 async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
-    """Queue reminders, overdue notices and completion mail for active campaigns.
+    """Queue reminders, overdue notices, due-date actions and completion mail.
 
     One grouped query for active campaigns and one grouped pending-count query; reminders are
-    deduplicated per ``(campaign, recipient, day)`` so a second tick queues nothing new.
+    deduplicated per ``(campaign, recipient, day)`` so a second tick queues nothing new. Phase J
+    due-date actions run here: ``auto_approve`` decides the pending items once, ``escalate``
+    overrides the global escalation toggle.
     """
     moment = now or utcnow()
     settings = await notification_settings(db)
@@ -266,6 +336,13 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
     campaign_ids = [campaign.id for campaign in active]
     pending = await _pending_counts(db, campaign_ids)
     already = await _reminder_days_this_instance(db, active)
+    # Map campaign id → its template (a campaign without a template keeps today's behaviour).
+    template_rows = await _templates_for(db, campaign_ids)
+    templates_by_campaign = {
+        campaign.id: template_rows[campaign.template_id]
+        for campaign in active
+        if campaign.template_id is not None and campaign.template_id in template_rows
+    }
     for campaign in active:
         reviewer = await _reviewer_identity(db, campaign)
         if reviewer is None:
@@ -281,8 +358,13 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
             "pending_count": count,
             "days_before": max(0, days_left),
         }
+        reminder_days = (
+            campaign.reminder_days_before
+            if campaign.reminder_days_before is not None
+            else settings.reminder_days_before
+        )
         if days_left >= 0 and settings.campaign_reminder:
-            for day in settings.reminder_days_before or []:
+            for day in reminder_days or []:
                 if days_left == day and day not in already.get(campaign.id, set()):
                     result = await notify(
                         db,
@@ -297,20 +379,28 @@ async def scan_campaigns(db: AsyncSession, *, now: datetime | None = None) -> di
                     )
                     if not result.duplicate:
                         created["reminder"] += 1
-        if days_left < 0 and settings.campaign_overdue:
-            result = await notify(
-                db,
-                reviewer,
-                TEMPLATE_OVERDUE,
-                {**context, "days_before": 0},
-                reference_type="campaign",
-                reference_id=campaign.id,
-                dedupe_extra=f"{_instance_key(campaign)}#overdue",
-                respect_settings=False,
-            )
-            if not result.duplicate:
-                created["overdue"] += 1
-            if settings.overdue_escalate_to_admins:
+        if days_left < 0:
+            on_due = _on_due_for(templates_by_campaign.get(campaign.id))
+            if on_due == "auto_approve":
+                await _auto_approve_campaign(
+                    db, campaign, templates_by_campaign[campaign.id], moment
+                )
+                continue
+            escalate = on_due == "escalate"
+            if settings.campaign_overdue:
+                result = await notify(
+                    db,
+                    reviewer,
+                    TEMPLATE_OVERDUE,
+                    {**context, "days_before": 0},
+                    reference_type="campaign",
+                    reference_id=campaign.id,
+                    dedupe_extra=f"{_instance_key(campaign)}#overdue",
+                    respect_settings=False,
+                )
+                if not result.duplicate:
+                    created["overdue"] += 1
+            if settings.overdue_escalate_to_admins or escalate:
                 admins = await admin_recipients(db)
                 for admin in admins:
                     admin_result = await notify(

@@ -4,6 +4,7 @@ from app.models.access_profile import AccessProfile
 from app.models.account import Account, AccountEntitlement
 from app.models.audit import AuditChainHead, AuditEntry
 from app.models.campaign import Campaign, CampaignItem
+from app.models.campaign_template import CampaignTemplate, CampaignTemplateRun
 from app.models.catalog import (
     CatalogMeta,
     CatalogRole,
@@ -24,9 +25,11 @@ from app.models.notifications import (
     ReminderState,
 )
 from app.models.remediation import RemediationTask
+from app.models.report import ReportRun, ScheduledReport
 from app.models.requests import AccessRequest, AccessRequestApproval, AccessRequestComment
 from app.models.risk import RiskSettings, RiskSignal
 from app.models.routing import RoutingSettings, SelfApprovalOverride
+from app.models.scheduler import SchedulerLease
 from app.models.sod import PolicyViolation, SodPolicy
 from app.models.source import DataSource, SourceFile
 from app.models.sync import SyncRun
@@ -43,6 +46,8 @@ __all__ = [
     "AuditEntry",
     "Campaign",
     "CampaignItem",
+    "CampaignTemplate",
+    "CampaignTemplateRun",
     "CatalogMeta",
     "CatalogRole",
     "CatalogRoleOverride",
@@ -62,9 +67,12 @@ __all__ = [
     "NotificationTemplate",
     "ReminderState",
     "RemediationTask",
+    "ReportRun",
+    "ScheduledReport",
     "RiskSettings",
     "RiskSignal",
     "RoutingSettings",
+    "SchedulerLease",
     "SelfApprovalOverride",
     "SodPolicy",
     "PolicyViolation",

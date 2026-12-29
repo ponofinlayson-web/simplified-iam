@@ -21,6 +21,7 @@ TEMPLATE_KEYS = (
     "campaign_completed",
     "campaign_cancelled",
     "policy_message",
+    "report_ready",
     "test_message",
 )
 
@@ -335,6 +336,60 @@ def policy_message(context: dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
+def report_ready(context: dict[str, Any]) -> tuple[str, str, str]:
+    """A scheduled report is ready: a summary table and a link (no attachment)."""
+    name = context.get("report_name", "Report")
+    row_count = int(context.get("row_count", 0))
+    columns = context.get("columns") or []
+    rows = context.get("rows") or []
+    generated = format_utc(context.get("generated_at"))
+    link = str(context.get("link") or _base_url())
+    subject = f"Report ready: {name}"
+
+    table_html = '<table style="border-collapse:collapse;font-size:13px;margin:8px 0 16px">'
+    table_html += (
+        "<tr>"
+        + "".join(
+            f'<th style="padding:6px 12px;text-align:left;border-bottom:2px solid #e2e8f0">'
+            f"{_e(column)}</th>"
+            for column in columns
+        )
+        + "</tr>"
+    )
+    for row in rows:
+        table_html += (
+            "<tr>"
+            + "".join(
+                f'<td style="padding:6px 12px;border-bottom:1px solid #f1f5f9">{_e(value)}</td>'
+                for value in row
+            )
+            + "</tr>"
+        )
+    if row_count > len(rows):
+        table_html += (
+            f'<tr><td colspan="{len(columns) or 1}" style="padding:6px 12px;color:#64748b">'
+            f"… and {row_count - len(rows)} more row(s)</td></tr>"
+        )
+    table_html += "</table>"
+
+    lines: list[str] = [f"{row_count} row(s) generated."]
+    for row in rows[:10]:
+        lines.append("  " + " | ".join("" if value is None else str(value) for value in row))
+
+    intro = (
+        f"A scheduled report ({_e(name)}) is ready. It has {row_count} "
+        f"row{'s' if row_count != 1 else ''}. Open the link to download it."
+    )
+    html_out = _layout(subject, intro, table_html, button_label="Open the report", button_url=link)
+    text_out = _text_layout(
+        subject,
+        [intro, "", f"Generated: {generated}", "", *lines],
+        button_label="Download it here",
+        button_url=link,
+    )
+    return subject, text_out, html_out
+
+
 def test_message(context: dict[str, Any]) -> tuple[str, str, str]:
     """Admin test message: proves the whole path end to end."""
     app = _app_name()
@@ -375,6 +430,7 @@ TEMPLATES = {
     "campaign_completed": campaign_completed,
     "campaign_cancelled": campaign_cancelled,
     "policy_message": policy_message,
+    "report_ready": report_ready,
     "test_message": test_message,
 }
 

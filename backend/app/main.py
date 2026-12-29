@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.bootstrap import admin_count, bootstrap_admin
+from app.core.scheduler import start_scheduler
 from app.core.settings import get_settings
 from app.core.version import get_version
 from app.db import SessionLocal, engine, ping
@@ -28,6 +29,7 @@ from app.routers import (
     auth,
     campaign_export,
     campaign_items,
+    campaign_templates,
     campaigns,
     catalog,
     catalog_admin,
@@ -42,6 +44,7 @@ from app.routers import (
     policies,
     precedence,
     remediation,
+    reports,
     request_approvals,
     requests,
     reviews,
@@ -59,7 +62,6 @@ from app.routers import (
 from app.routers import settings as settings_router
 from app.services.campaign_errors import CampaignError
 from app.services.precedence import repair_scalar_columns
-from app.services.sync_service import start_scheduler
 
 logger = logging.getLogger("simplified-iam")
 
@@ -190,6 +192,8 @@ app.include_router(access_profiles.router)
 app.include_router(campaigns.router)
 app.include_router(campaign_items.router)
 app.include_router(campaign_export.router)
+app.include_router(campaign_templates.router)
+app.include_router(reports.router)
 app.include_router(catalog.router)
 app.include_router(catalog_admin.router)
 app.include_router(reviews.router)

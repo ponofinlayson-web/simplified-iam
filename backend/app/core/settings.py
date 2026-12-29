@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     lockout_duration_minutes: int = 15
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30
+    # Phase J: comma-separated subset of scheduler jobs for dedicated workers (empty = all).
+    scheduler_jobs: Annotated[list[str], NoDecode, BeforeValidator(_csv_list)] = Field(
+        default_factory=list
+    )
+    # Phase J: scheduled report runs/files are deleted after this many days.
+    report_retention_days: int = 90
     delete_guard_percent: int = 10
     allow_private_urls: bool = False
     max_upload_mb: int = 50

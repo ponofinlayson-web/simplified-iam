@@ -15,6 +15,7 @@ from app.models.access_profile import AccessProfile
 from app.models.account import Account
 from app.models.audit import AuditEntry
 from app.models.campaign import Campaign, CampaignItem
+from app.models.campaign_template import CampaignTemplate
 from app.models.catalog import CatalogRole, CatalogVendor, EntitlementCatalogLink
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
@@ -31,6 +32,7 @@ from app.schemas.system import (
     TopAccessProfile,
     TopEntitlement,
     UpcomingCampaign,
+    UpcomingReview,
 )
 from app.services.catalog.queries import effective_entitlement_privileged
 from app.services.policies import next_due, policy_for
@@ -164,6 +166,7 @@ async def dashboard(
     open_remediation = int(remediation_counts.get("open", 0))
     overdue_tasks = await overdue_count(db, older_than=await _remediation_overdue_window(db))
     upcoming = await _upcoming_campaigns(db, limit=5)
+    upcoming_reviews = await _upcoming_reviews(db)
 
     recent = (
         (await db.execute(select(AuditEntry).order_by(AuditEntry.id.desc()).limit(8)))
@@ -242,6 +245,7 @@ async def dashboard(
         recent_audit=recent_audit,
         policy_violations=policy_violations,
         risk=risk_counts,
+        upcoming_reviews=upcoming_reviews,
     )
 
 
@@ -421,3 +425,35 @@ async def _upcoming_campaigns(db: AsyncSession, limit: int = 5) -> list[Upcoming
             )
         )
     return upcoming
+
+
+async def _upcoming_reviews(db: AsyncSession) -> list[UpcomingReview]:
+    """Active templates whose next run is within the next 14 days."""
+    now = utcnow()
+    horizon = now + timedelta(days=14)
+    rows = (
+        (
+            await db.execute(
+                select(CampaignTemplate)
+                .where(
+                    CampaignTemplate.is_active.is_(True),
+                    CampaignTemplate.next_run_at.is_not(None),
+                    CampaignTemplate.next_run_at <= horizon,
+                )
+                .order_by(CampaignTemplate.next_run_at, CampaignTemplate.id)
+                .limit(5)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        UpcomingReview(
+            id=row.id,
+            name=row.name,
+            recurrence=row.recurrence,
+            next_run_at=row.next_run_at,
+            reviewer_mode=row.reviewer_mode,
+        )
+        for row in rows
+    ]

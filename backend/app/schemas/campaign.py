@@ -11,11 +11,16 @@ from app.schemas.catalog import CatalogLinkSummary
 
 
 class CampaignScope(BaseModel):
-    """What a campaign certifies: every source, or a subset, optionally by entitlement type."""
+    """What a campaign certifies: every source, or a subset, optionally by entitlement type.
+
+    ``identity_ids`` (Phase J) pins the review to a fixed set of identities — templates use it
+    for manager-grouped campaigns; the manual campaign creator leaves it empty.
+    """
 
     all_sources: bool = True
     source_ids: list[int] = Field(default_factory=list)
     entitlement_types: list[str] = Field(default_factory=list)
+    identity_ids: list[int] = Field(default_factory=list)
 
     def source_id_set(self) -> set[int] | None:
         """Return the selected source ids, or None when every source is in scope."""

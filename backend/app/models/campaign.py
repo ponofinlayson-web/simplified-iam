@@ -50,6 +50,15 @@ class Campaign(Base, TimestampMixin):
     )
     allow_self_review: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     reminder_policy: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Phase J: a campaign created from a template carries its provenance and its per-campaign
+    # reminder override (None = the global notification setting).
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("campaign_templates.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    template_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("campaign_template_runs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    reminder_days_before: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
 
     reviewer: Mapped[Identity | None] = relationship(  # noqa: F821
         foreign_keys=[reviewer_identity_id], viewonly=True

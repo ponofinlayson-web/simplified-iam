@@ -105,6 +105,34 @@ class PrivilegedByVendor(BaseModel):
     privileged_count: int
 
 
+class SchedulerJobOut(BaseModel):
+    """One scheduler job's process-local run stats."""
+
+    name: str
+    last_run_at: str | None
+    duration: float | None
+    last_error: str | None
+    holder: str | None
+
+
+class SchedulerOut(BaseModel):
+    """The scheduler's effective configuration and job health."""
+
+    enabled: bool
+    tick_seconds: int
+    jobs: list[SchedulerJobOut]
+
+
+class UpcomingReview(BaseModel):
+    """A template whose next run is within the next 14 days (dashboard card)."""
+
+    id: int
+    name: str
+    recurrence: str
+    next_run_at: datetime | None
+    reviewer_mode: str
+
+
 class DashboardOut(BaseModel):
     """Dashboard payload."""
 
@@ -122,3 +150,5 @@ class DashboardOut(BaseModel):
     # Phase I: separation-of-duties / risk counts (the compliance KPI cards).
     policy_violations: dict[str, int] = Field(default_factory=dict)
     risk: dict[str, Any] = Field(default_factory=dict)
+    # Phase J: templates due in the next 14 days.
+    upcoming_reviews: list[UpcomingReview] = Field(default_factory=list)

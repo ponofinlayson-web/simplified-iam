@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -517,7 +516,7 @@ async def list_runs(
     return list(rows), total
 
 
-async def scheduler_tick(db: AsyncSession) -> int:
+async def run_due_sources(db: AsyncSession) -> int:
     """Enqueue and run due scheduled sources. Returns the number of runs started."""
     now = utcnow()
     due = (
@@ -543,51 +542,17 @@ async def scheduler_tick(db: AsyncSession) -> int:
             logger.warning("Scheduled sync for source %s skipped: %s", source.id, exc)
     if started == 0:
         await db.rollback()
-    await email_tick(db)
     return started
 
 
-async def email_tick(db: AsyncSession) -> dict[str, int]:
-    """Phase G: scan campaigns for due/overdue mail and pump the outbox.
+async def scheduler_tick(db: AsyncSession) -> int:
+    """Thin wrapper: run the scheduler's registered jobs on this session.
 
-    Runs inside the same scheduler tick; both steps are cheap when nothing is due (one
-    grouped campaign query and one indexed claim), and failures are logged rather than raised
-    so a mail problem never blocks a sync.
+    Kept so existing callers and tests work after the scheduler moved to ``app.core.scheduler``.
     """
-    try:
-        from app.services.email.notifications import scan_campaigns, sweep_completed_campaigns
-        from app.services.email.outbox import pump_with_lock
-        from app.services.policies import notification_scan
+    from app.core.scheduler import run_jobs_on_session
 
-        await scan_campaigns(db)
-        await sweep_completed_campaigns(db)
-        # Phase H: apply the notification policies (repeats, stop, escalate, in-app rows).
-        await notification_scan(db)
-        await db.commit()
-        return await pump_with_lock(db)
-    except Exception as exc:  # pragma: no cover - defensive
-        logger.warning("Email tick failed: %s", exc)
-        await db.rollback()
-        return {}
-
-
-async def _scheduler_loop(interval_seconds: int) -> None:
-    from app.db import SessionLocal
-
-    while True:
-        try:
-            async with SessionLocal() as session:
-                await scheduler_tick(session)
-        except asyncio.CancelledError:  # pragma: no cover - shutdown path
-            raise
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.error("Scheduler tick failed: %s", exc)
-        await asyncio.sleep(max(5, interval_seconds))
-
-
-def start_scheduler(interval_seconds: int) -> asyncio.Task:
-    """Start the background scheduler task."""
-    return asyncio.create_task(_scheduler_loop(interval_seconds))
+    return await run_jobs_on_session(db)
 
 
 async def due_sources(db: AsyncSession) -> list[DataSource]:

@@ -129,13 +129,14 @@ async def estimate_items(db: AsyncSession, scope: CampaignScope) -> dict[str, An
     if not scoped:
         return {"total": 0, "identities": 0, "sources": 0}
 
-    junction = (
-        await db.execute(
-            select(Account.identity_id, Entitlement.id, Entitlement.source_id)
-            .join(Account.entitlements)
-            .where(Account.identity_id.is_not(None), Entitlement.id.in_(scoped))
-        )
-    ).all()
+    junction_query = (
+        select(Account.identity_id, Entitlement.id, Entitlement.source_id)
+        .join(Account.entitlements)
+        .where(Account.identity_id.is_not(None), Entitlement.id.in_(scoped))
+    )
+    if scope.identity_ids:
+        junction_query = junction_query.where(Account.identity_id.in_(scope.identity_ids))
+    junction = (await db.execute(junction_query)).all()
     pairs = {(int(identity_id), int(entitlement_id)) for identity_id, entitlement_id, _ in junction}
     identities = {identity_id for identity_id, _ in pairs}
     sources = {int(source_id) for _, _, source_id in junction}
@@ -165,13 +166,14 @@ async def generate_items(
         return {"generated": 0, "total": 0, "replaced_pending": 0}
 
     # One query over the junction instead of per-account lookups: no N+1 during generation.
-    junction = (
-        await db.execute(
-            select(Account.identity_id, Entitlement.id)
-            .join(Account.entitlements)
-            .where(Account.identity_id.is_not(None), Entitlement.id.in_(scoped))
-        )
-    ).all()
+    junction_query = (
+        select(Account.identity_id, Entitlement.id)
+        .join(Account.entitlements)
+        .where(Account.identity_id.is_not(None), Entitlement.id.in_(scoped))
+    )
+    if scope.identity_ids:
+        junction_query = junction_query.where(Account.identity_id.in_(scope.identity_ids))
+    junction = (await db.execute(junction_query)).all()
     pairs = {(int(identity_id), int(entitlement_id)) for identity_id, entitlement_id in junction}
 
     existing = {
