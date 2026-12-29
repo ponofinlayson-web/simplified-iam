@@ -3,6 +3,39 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [1.1.0] - 2026-12-29
+
+### Email templates & notification rules
+
+- **Role variables** — templates can now address and name the people in an event: reviewer,
+  manager, source owner, technician, requester, approver(s), decider and assignee (each with a
+  `_name` / `_email` variant), resolved from the event's reference (campaign item, remediation
+  task, override, access request). A missing `*_name` renders the literal "not set"; a missing
+  `*_email` (and every other placeholder) renders empty.
+- **Structured variables & counts** — `{sources}` (comma list of the sources in scope),
+  `{entitlements_table}` (an HTML table "Entitlement | Source | Identity | Privileged" with a
+  plain-text fallback, capped at 20 rows + "and N more"), and `{total_count}`, `{decided_count}`,
+  `{completion_percent}` plus `{open_campaign_count}` for digests. Rendering is medium-aware: the
+  table is HTML in the HTML body and a text list in the text body, never HTML in plain text.
+- **Scoped notification rules** — `notification_rules` override a message's subject/intro and add
+  extra recipients (role or explicit identity) for a matching event, most-specific-wins
+  (`privileged_only` > `access_profile` > `source` > `all`; equal specificity resolves to the
+  lowest id). `GET/POST /api/notifications/rules` and `PUT/DELETE .../{id}` with RBAC, validation
+  and audit.
+- **Per-event digests** — a policy-level `digest` toggle collapses a repeating event into one mail
+  per recipient per interval listing every open item, with `{open_campaign_count}`. Tracked via a
+  `ReminderState` sentinel (`reference_type="digest"`, `reference_id=0`), so occurrence, escalation
+  and `max_repeats` still apply.
+- **Conditional frequency** — `repeat_while_pending_gt` (default 0) stops a repeating event once
+  only that many items remain open (0 = today's behaviour).
+- **Optional email branding** — a singleton `email_branding` with signature, logo URL/alt and a
+  `#rrggbb` brand colour, applied to every outbound mail and degrading to the default look when
+  empty. `GET/PUT /api/notifications/branding`; the logo is fetched by the mail client, never the
+  server (scheme validation, not SSRF).
+- **UI** — the Email settings modal gains an expanded placeholder catalogue with a live preview
+  ("not set" for missing role names), digest + "repeat only while pending > N" fields on each
+  policy row, a new Notification rules tab with an editor, and a Branding tab with a live preview.
+
 ## [1.0.0] - 2026-12-29
 
 ### Production readiness (deployable for real)
