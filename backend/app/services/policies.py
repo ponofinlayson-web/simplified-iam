@@ -831,6 +831,12 @@ async def _apply_policy(
                     continue
                 if policy.max_repeats is not None and state.occurrence >= int(policy.max_repeats):
                     continue
+                if int(context.get("pending_count", 1)) <= int(
+                    policy.repeat_while_pending_gt or 0
+                ):
+                    # Nothing (more than N) is pending: stop repeating this reference. The state
+                    # stays open so a later rise above N resumes the cadence.
+                    continue
                 occurrence = state.occurrence + 1
             elif state is not None:
                 continue

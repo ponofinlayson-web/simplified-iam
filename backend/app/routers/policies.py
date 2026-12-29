@@ -11,14 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import append_audit
 from app.core.auth import AdminUser, CurrentUser, ReadUser
 from app.db import get_db
+from app.models.email import EmailBranding
 from app.models.notifications import (
     NotificationPolicy,
     NotificationTemplate,
     default_intro,
     default_subject,
 )
+from app.schemas.email import BrandingIn, BrandingOut
 from app.schemas.governance import PlaceholderOut, PolicyIn, PolicyOut, TemplateIn, TemplateOut
 from app.services import policies as service
+from app.services.email import branding as branding_service
 
 router = APIRouter(prefix="/api/notifications", tags=["notification-policies"])
 
@@ -41,6 +44,12 @@ def _label(policy: NotificationPolicy) -> PolicyOut:
         if policy.escalate_after_repeats is not None
         else "Never escalate"
     )
+    pending_gt = int(policy.repeat_while_pending_gt or 0)
+    repeat_while_label = (
+        "Repeat only while pending > 0"
+        if pending_gt == 0
+        else f"Repeat only while pending > {pending_gt}"
+    )
     return PolicyOut(
         event_key=policy.event_key,
         label=service.label_for(policy.event_key),
@@ -52,6 +61,9 @@ def _label(policy: NotificationPolicy) -> PolicyOut:
         max_label=max_label,
         escalate_after_repeats=policy.escalate_after_repeats,
         escalate_label=escalate_label,
+        digest=bool(policy.digest),
+        repeat_while_pending_gt=pending_gt,
+        repeat_while_label=repeat_while_label,
         subject=policy.subject,
         intro_text=policy.intro_text,
         default_subject=default_subject(policy.event_key),
@@ -107,6 +119,8 @@ async def update_policy(
     row.repeat_unit = payload.repeat_unit
     row.max_repeats = payload.max_repeats
     row.escalate_after_repeats = payload.escalate_after_repeats
+    row.digest = payload.digest
+    row.repeat_while_pending_gt = payload.repeat_while_pending_gt
     row.subject = payload.subject
     row.intro_text = payload.intro_text
     await db.flush()
@@ -138,6 +152,8 @@ async def reset_all_policies(
         row.repeat_unit = str(seeded["repeat_unit"])
         row.max_repeats = seeded["max_repeats"]
         row.escalate_after_repeats = seeded["escalate_after_repeats"]
+        row.digest = bool(seeded["digest"])
+        row.repeat_while_pending_gt = int(seeded["repeat_while_pending_gt"])
         row.subject = str(seeded["subject"])
         row.intro_text = str(seeded["intro_text"])
     await db.flush()
@@ -168,6 +184,8 @@ async def reset_policy(
     row.repeat_unit = str(seeded["repeat_unit"])
     row.max_repeats = seeded["max_repeats"]
     row.escalate_after_repeats = seeded["escalate_after_repeats"]
+    row.digest = bool(seeded["digest"])
+    row.repeat_while_pending_gt = int(seeded["repeat_while_pending_gt"])
     row.subject = str(seeded["subject"])
     row.intro_text = str(seeded["intro_text"])
     await db.flush()
@@ -310,6 +328,74 @@ async def preview_text(payload: TemplateIn, _user: CurrentUser) -> dict[str, Any
         "occurrence": 2,
         "link": "http://localhost:8095/reviews",
         "pending_count": 3,
+        "reviewer_name": "Alex Example",
+        "reviewer_email": "alex@example.com",
+        "manager_name": None,
+        "manager_email": None,
+        "source_owner_name": "Sam Owner",
+        "source_owner_email": "sam@example.com",
+        "technician_name": None,
+        "technician_email": None,
+        "requester_name": "Pat Example",
+        "requester_email": "pat@example.com",
+        "approver_names": "Alex Example, Sam Owner",
+        "approver_emails": "alex@example.com, sam@example.com",
+        "decided_by": None,
+        "assignee_name": "Alex Example",
+        "assignee_email": "alex@example.com",
+        "sources": "HR CSV, Active Directory",
+        "entitlements_table": (
+            "Entitlement — Source — Identity — Privileged\n"
+            "Admin Portal — HR CSV — Pat Example — Yes"
+        ),
+        "entitlements_table_html": (
+            "<table><tr><th>Entitlement</th><th>Source</th><th>Identity</th>"
+            "<th>Privileged</th></tr><tr><td>Admin Portal</td><td>HR CSV</td>"
+            "<td>Pat Example</td><td>Yes</td></tr></table>"
+        ),
+        "total_count": 12,
+        "decided_count": 8,
+        "completion_percent": 67,
+        "open_campaign_count": 2,
     }
     rendered = service.render_text(payload.subject, payload.intro_text, sample)
-    return {"subject": rendered.subject, "intro": rendered.intro}
+    return {"subject": rendered.subject, "intro": rendered.intro, "intro_html": rendered.intro_html}
+
+
+def _branding_out(row: EmailBranding | None) -> BrandingOut:
+    return BrandingOut(
+        signature=row.signature if row else None,
+        logo_url=row.logo_url if row else None,
+        logo_alt=row.logo_alt if row else None,
+        brand_color=row.brand_color if row else None,
+        updated_by=row.updated_by if row else None,
+        updated_at=row.updated_at if row else None,
+    )
+
+
+@router.get("/branding", response_model=BrandingOut)
+async def get_branding(
+    db: Annotated[AsyncSession, Depends(get_db)], _user: CurrentUser
+) -> BrandingOut:
+    return _branding_out(await db.get(EmailBranding, 1))
+
+
+@router.put("/branding", response_model=BrandingOut)
+async def update_branding(
+    payload: BrandingIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> BrandingOut:
+    row = await branding_service.apply_branding(db, payload.model_dump(), actor=admin.username)
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="email.branding_update",
+        entity_type="email_branding",
+        entity_id=row.id,
+        details=payload.model_dump(),
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    return _branding_out(row)

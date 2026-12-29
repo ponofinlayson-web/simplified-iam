@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
@@ -18,6 +19,8 @@ from pydantic.networks import validate_email as _validate_email
 from app.models.email import DEFAULT_REMINDER_DAYS
 
 SecurityMode = Literal["none", "starttls", "ssl"]
+
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 AuthMode = Literal["none", "password", "oauth2_client"]
 DevSink = Literal["none", "outbox_only"]
 
@@ -308,3 +311,39 @@ class ResendOut(BaseModel):
     id: int
     status: str
     attempts: int
+
+
+class BrandingIn(BaseModel):
+    """Optional email branding. All fields optional; empty = today's look."""
+
+    signature: str | None = Field(default=None, max_length=255)
+    logo_url: str | None = Field(default=None, max_length=500)
+    logo_alt: str | None = Field(default=None, max_length=120)
+    brand_color: str | None = Field(default=None, max_length=7)
+
+    @field_validator("brand_color")
+    @classmethod
+    def _color(cls, value: str | None) -> str | None:
+        if value is not None and not COLOR_RE.match(value):
+            raise ValueError("brand_color must be a #rrggbb hex colour")
+        return value
+
+    @field_validator("logo_url")
+    @classmethod
+    def _logo(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if "\r" in value or "\n" in value:
+            raise ValueError("logo_url must not contain line breaks")
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("logo_url must be an http(s) URL")
+        return value
+
+
+class BrandingOut(BaseModel):
+    signature: str | None
+    logo_url: str | None
+    logo_alt: str | None
+    brand_color: str | None
+    updated_by: str | None
+    updated_at: datetime | None

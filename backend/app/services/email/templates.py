@@ -51,42 +51,83 @@ def _app_name() -> str:
     return get_settings().app_name or "Simplified-IAM"
 
 
-def _button(url: str, label: str) -> str:
+def _branding(context: dict[str, Any]) -> dict[str, Any] | None:
+    return context.get("branding") or None
+
+
+def _button(url: str, label: str, *, branding: dict[str, Any] | None = None) -> str:
+    accent = (branding or {}).get("brand_color") or "#4f46e5"
     safe_url = _e(url)
     safe_label = _e(label)
     return (
         f'<p style="margin:24px 0 8px">'
-        f'<a href="{safe_url}" style="background:#4f46e5;border-radius:8px;color:#ffffff;'
+        f'<a href="{safe_url}" style="background:{accent};border-radius:8px;color:#ffffff;'
         f'display:inline-block;font-weight:600;padding:10px 18px;text-decoration:none">'
         f"{safe_label}</a></p>"
     )
 
 
-def _layout(title: str, intro: str, body_html: str, *, button_label: str, button_url: str) -> str:
+def _layout(
+    title: str,
+    intro: str,
+    body_html: str,
+    *,
+    button_label: str,
+    button_url: str,
+    branding: dict[str, Any] | None = None,
+) -> str:
     """Shared HTML shell: header, body, one primary button, footer."""
+    brand = branding or {}
+    accent = brand.get("brand_color") or "#4f46e5"
     app = _e(_app_name())
+    logo = ""
+    if brand.get("logo_url"):
+        alt = _e(brand.get("logo_alt") or _app_name())
+        logo = (
+            f'<div style="margin-bottom:12px">'
+            f'<img src="{_e(brand["logo_url"])}" alt="{alt}" '
+            f'style="max-height:40px;max-width:200px;border:0"></div>'
+        )
+    signature = ""
+    if brand.get("signature"):
+        signature = (
+            f'<p style="font-size:12px;color:#94a3b8;margin-top:16px">'
+            f"&mdash; {_e(brand['signature'])}</p>"
+        )
     return (
         '<!doctype html><html><body style="margin:0;padding:0;background:#f8fafc;'
         'font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif">'
         f'<div style="max-width:560px;margin:0 auto;padding:24px">'
+        f"{logo}"
         f'<div style="font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:'
-        f'uppercase;color:#4f46e5">{app}</div>'
+        f'uppercase;color:{accent}">{app}</div>'
         f'<h1 style="font-size:20px;line-height:1.3;margin:12px 0 8px;color:#0f172a">'
         f"{_e(title)}</h1>"
         f'<p style="font-size:14px;line-height:1.6;color:#334155;margin:0 0 16px">{intro}</p>'
         f"{body_html}"
-        f"{_button(button_url, button_label)}"
+        f"{_button(button_url, button_label, branding=brand)}"
         f'<p style="font-size:12px;color:#94a3b8;margin-top:24px">'
         f"This message was sent by {_e(_app_name())}, your identity governance system. "
         f"If you were not expecting it, contact your administrator.</p>"
+        f"{signature}"
         f"</div></body></html>"
     )
 
 
-def _text_layout(title: str, lines: list[str], *, button_label: str, button_url: str) -> str:
+def _text_layout(
+    title: str,
+    lines: list[str],
+    *,
+    button_label: str,
+    button_url: str,
+    branding: dict[str, Any] | None = None,
+) -> str:
     app = _app_name()
+    signature = ""
+    if (branding or {}).get("signature"):
+        signature = f"\n— {branding['signature']}"
     footer = (
-        f"\n-- \n{app} — identity governance\n"
+        f"\n-- \n{app} — identity governance{signature}\n"
         "If you were not expecting this message, contact your administrator.\n"
     )
     body = "\n".join(line for line in lines if line)
@@ -154,6 +195,7 @@ def campaign_launched(context: dict[str, Any]) -> tuple[str, str, str]:
         body_html,
         button_label="Open my review queue",
         button_url=link,
+        branding=_branding(context),
     )
     text_out = _text_layout(
         subject,
@@ -168,6 +210,7 @@ def campaign_launched(context: dict[str, Any]) -> tuple[str, str, str]:
         ],
         button_label="Review it here",
         button_url=link,
+        branding=_branding(context),
     )
     return subject, text_out, html_out
 
@@ -195,7 +238,12 @@ def campaign_reminder(context: dict[str, Any]) -> tuple[str, str, str]:
     )
     link = _campaign_link(campaign_id, reviewer=True)
     html_out = _layout(
-        subject, intro, body_html, button_label="Review pending items", button_url=link
+        subject,
+        intro,
+        body_html,
+        button_label="Review pending items",
+        button_url=link,
+        branding=_branding(context),
     )
     text_out = _text_layout(
         subject,
@@ -208,6 +256,7 @@ def campaign_reminder(context: dict[str, Any]) -> tuple[str, str, str]:
         ],
         button_label="Review it here",
         button_url=link,
+        branding=_branding(context),
     )
     return subject, text_out, html_out
 
@@ -233,7 +282,14 @@ def campaign_overdue(context: dict[str, Any]) -> tuple[str, str, str]:
         "</table>"
     )
     link = _campaign_link(campaign_id, reviewer=True)
-    html_out = _layout(subject, intro, body_html, button_label="Clear the backlog", button_url=link)
+    html_out = _layout(
+        subject,
+        intro,
+        body_html,
+        button_label="Clear the backlog",
+        button_url=link,
+        branding=_branding(context),
+    )
     text_out = _text_layout(
         subject,
         [
@@ -244,6 +300,7 @@ def campaign_overdue(context: dict[str, Any]) -> tuple[str, str, str]:
         ],
         button_label="Review it here",
         button_url=link,
+        branding=_branding(context),
     )
     return subject, text_out, html_out
 
@@ -263,13 +320,19 @@ def _campaign_closed(
     )
     link = _campaign_link(campaign_id)
     html_out = _layout(
-        f"Campaign {title_verb}", intro, stats_html, button_label=button_label, button_url=link
+        f"Campaign {title_verb}",
+        intro,
+        stats_html,
+        button_label=button_label,
+        button_url=link,
+        branding=_branding(context),
     )
     text_out = _text_layout(
         subject,
         [f"Hello {creator},", "", f'"{name}" has been {verb}.', ""] + stats_lines,
         button_label=button_label,
         button_url=link,
+        branding=_branding(context),
     )
     return subject, text_out, html_out
 
@@ -331,10 +394,24 @@ def policy_message(context: dict[str, Any]) -> tuple[str, str, str]:
         + "</table>"
     )
     link = str(context.get("link") or _base_url())
+    branding = _branding(context)
     return (
         subject,
-        _text_layout(title, [line for line in lines if line], button_label="Open", button_url=link),
-        _layout(title, intro_html, detail_html, button_label="Open", button_url=link),
+        _text_layout(
+            title,
+            [line for line in lines if line],
+            button_label="Open",
+            button_url=link,
+            branding=branding,
+        ),
+        _layout(
+            title,
+            intro_html,
+            detail_html,
+            button_label="Open",
+            button_url=link,
+            branding=branding,
+        ),
     )
 
 
@@ -410,6 +487,7 @@ def test_message(context: dict[str, Any]) -> tuple[str, str, str]:
         body_html,
         button_label="Open the delivery log",
         button_url=f"{_base_url()}/settings/email",
+        branding=_branding(context),
     )
     text_out = _text_layout(
         subject,
@@ -421,6 +499,7 @@ def test_message(context: dict[str, Any]) -> tuple[str, str, str]:
         ],
         button_label="Delivery log",
         button_url=f"{_base_url()}/settings/email",
+        branding=_branding(context),
     )
     return subject, text_out, html_out
 

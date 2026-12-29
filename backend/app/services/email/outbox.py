@@ -165,6 +165,12 @@ async def notify(
     if not address and not isinstance(recipient, str):
         address = await resolve_recipient(db, recipient)
     merged = {**identity_context, **context}
+    # Optional branding (Phase K) rides in the render context; templates degrade without it.
+    from app.services.email.branding import load_branding
+
+    branding = await load_branding(db)
+    if branding:
+        merged["branding"] = branding
     reference = str(reference_id) if reference_id is not None else None
     dedupe = _dedupe_key(
         template_key, reference_type, reference, address or _recipient_ref(recipient), dedupe_extra

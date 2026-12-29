@@ -276,6 +276,8 @@ class PolicyIn(BaseModel):
     repeat_unit: RepeatUnit
     max_repeats: int | None = Field(default=None, ge=1, le=365)
     escalate_after_repeats: int | None = Field(default=None, ge=1, le=365)
+    digest: bool = False
+    repeat_while_pending_gt: int = Field(default=0, ge=0, le=100000)
     subject: str = Field(min_length=1, max_length=255)
     intro_text: str = Field(min_length=1)
 
@@ -298,6 +300,9 @@ class PolicyOut(BaseModel):
     max_label: str
     escalate_after_repeats: int | None
     escalate_label: str
+    digest: bool
+    repeat_while_pending_gt: int
+    repeat_while_label: str
     subject: str
     intro_text: str
     default_subject: str
