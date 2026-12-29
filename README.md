@@ -276,6 +276,35 @@ Engineering documents (not part of the public site):
   password minimum, and a Settings → **Production readiness** card scoring twelve checks with a
   `deploy/Caddyfile` for automatic HTTPS.
 
+### Email templates & notification rules (Phase K, v1.1.0)
+
+- **Role variables** — templates address and name the people in an event: reviewer, manager,
+  source owner, technician, requester, approver(s), decider and assignee, each with `_name` /
+  `_email` variants, resolved from the event's reference (campaign item, remediation task,
+  override, access request). A missing `*_name` renders "not set", a missing `*_email` renders
+  empty.
+- **Structured variables & counts** — `{sources}` (comma list of the sources in scope),
+  `{entitlements_table}` (HTML table "Entitlement | Source | Identity | Privileged" with a
+  plain-text fallback, capped at 20 rows + "and N more"), and `{total_count}`, `{decided_count}`,
+  `{completion_percent}`, plus `{open_campaign_count}` for digests. Rendering is medium-aware —
+  the table is HTML in the HTML body and text in the text body, never HTML in plain text.
+- **Scoped notification rules** — a rule overrides an event's subject/intro and adds extra
+  recipients (role or explicit identity) for a matching scope, most-specific-wins
+  (`privileged_only` > `access_profile` > `source` > `all`; lowest id breaks ties).
+  `GET/POST /api/notifications/rules`, `PUT/DELETE .../{id}`.
+- **Per-event digests** — a policy `digest` toggle collapses a repeating event into one mail per
+  recipient per interval listing every open item (`{open_campaign_count}`), tracked by a
+  `ReminderState` sentinel so repeats, escalation and `max_repeats` still apply.
+- **Conditional frequency** — `repeat_while_pending_gt` (default 0) stops a repeating event once
+  only that many items remain open (0 = today's behaviour).
+- **Optional email branding** — a singleton `email_branding` (signature, logo URL/alt, `#rrggbb`
+  colour) applied to every outbound mail and degrading to the default look when empty; the logo
+  is fetched by the mail client, never the server. `GET/PUT /api/notifications/branding`.
+- **UI** — the Email settings modal gains an expanded placeholder catalogue with a live preview
+  ("not set" for missing role names), digest + "repeat only while pending > N" fields per policy
+  row, a Notification rules tab with an editor, and a Branding tab with a live preview.
+  Screenshots `150-…` to `159-…`, captured by `scripts/phase_k_screenshots.py`.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -302,6 +331,7 @@ Engineering documents (not part of the public site):
 ### Roadmap
 
 - **Shipped** — Phases A–J run 2 (v1.0.0, production readiness). See [TASKS.md](TASKS.md).
+- Email templates & notification rules (Phase K)
 
 ## Quick start
 
@@ -556,6 +586,9 @@ source.
 
 ## Status
 
+v1.1.0 — Phase K complete: email templates & notification rules (role variables, structured
+variables and counts, scoped notification rules with most-specific-wins, per-event digests,
+conditional "repeat only while pending > N" frequency and optional email branding) on top of
 v1.0.0 — Phase J run 2 complete: Postgres fully supported (test parity, migration walk,
 `READ COMMITTED` + pooling, live smoke), more than one app process (migration lock, scheduler
 worker, `--scale app=2`, multi-worker smoke), secrets encrypted at rest (AES-256-GCM, rotation),

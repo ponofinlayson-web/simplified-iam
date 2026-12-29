@@ -204,6 +204,8 @@ refuses anyone who is not the assignee or an admin. |
 
 | Method | Path | Operation | Role |
 |---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>branding</code> | get branding | Any signed-in user |
+| `PUT` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>branding</code> | update branding | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>placeholders</code> | The placeholder catalogue the templates render with, so the UI never hard-codes it. | Any signed-in user |
 | `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies</code> | list policies | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>policies/<wbr/>reset</code> | reset all policies | Admin |
@@ -215,6 +217,15 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates</code> | list templates | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates/<wbr/>reset</code> | reset templates | Admin |
 | `PUT` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>templates/<wbr/>&#123;event_<wbr/>key&#125;</code> | update template | Admin |
+
+## `notification-rules`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>rules</code> | list rules | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>rules</code> | create rule | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | delete rule | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>notifications/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | update rule | Admin |
 
 ## `notifications`
 

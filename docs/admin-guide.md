@@ -994,11 +994,21 @@ administrators (plus Connection and Notifications):
 - **Reminders &amp; escalation** — the policies: one row per event with **Enabled**, **Repeat
   every** (number + unit: minutes, hours, days, weeks, months), **Max repeats** (`max_repeats`;
   empty = until acted upon), **Escalate after** (number of repeats; empty = never — escalation
-  mails the administrators). **Reset all to defaults** restores every row; each row also has its
-  own **Reset**. The subject and intro text are edited on the templates tab.
-- **Message templates** — the subject and intro text per event with a live preview and the list
-  of placeholders. Placeholders are filled from the event; an unknown placeholder is left visible
-  and a subject containing a line break is refused.
+  mails the administrators), **Digest** (one mail per recipient per interval listing every open
+  item, instead of one mail per item) and **Repeat only while pending &gt; N** (`repeat_while_pending_gt`;
+  0 = today's behaviour: repeat while anything is pending). **Reset all to defaults** restores
+  every row; each row also has its own **Reset**. The subject and intro text are edited on the
+  templates tab.
+- **Message templates** — the subject and intro text per event with a live preview and the full
+  placeholder catalogue. Placeholders are filled from the event; a missing role *name* renders the
+  literal "not set", a missing role *email* (or any other value) renders empty, and a subject
+  containing a line break is refused. The live preview resolves the placeholders with sample data,
+  including the structured `{entitlements_table}` (HTML in the HTML body, a text list in the text
+  body).
+- **Notification rules** — scoped overrides that replace the subject/intro and add recipients for
+  a matching event (see below).
+- **Branding** — an optional colour, logo and signature applied to every outbound mail (see
+  below).
 
 | Event (`event_key`) | Default schedule | Stop / escalate | Sent to |
 |---|---|---|---|
@@ -1028,6 +1038,72 @@ Minutes are an allowed unit for demonstrations and tests; the defaults are in da
 certification is not urgent on the minute. A campaign can carry its own `reminder_policy`
 (`repeat_every`, `repeat_unit`, `max_repeats`, `escalate_after_repeats`, `enabled`) which
 overrides the global row for that campaign only.
+
+### Role, structured and count variables
+
+Templates are not limited to the item's name and count. Every event's reference resolves the
+people involved, the scope and the totals, so a subject or intro can read naturally:
+
+| Placeholder | Meaning | Empty / absent |
+|---|---|---|
+| `{reviewer_name}` / `{reviewer_email}` | the campaign reviewer (or the item's effective assignee) | "not set" / empty |
+| `{manager_name}` / `{manager_email}` | the identity-under-review's manager | "not set" / empty |
+| `{source_owner_name}` / `{source_owner_email}` | the source's owner | "not set" / empty |
+| `{technician_name}` / `{technician_email}` | the source's technician, else the default technician | "not set" / empty |
+| `{requester_name}` / `{requester_email}` | who requested (access request or override) | "not set" / empty |
+| `{approver_names}` / `{approver_emails}` | the pending approvers, comma-separated | "not set" / empty |
+| `{decided_by}` | the login/name of whoever decided the item | "not set" |
+| `{assignee_name}` / `{assignee_email}` | the current assignee of the item/task | "not set" / empty |
+| `{sources}` | comma-separated names of the sources in scope | empty |
+| `{entitlements_table}` | the in-scope entitlements (see below) | empty |
+| `{total_count}` / `{decided_count}` / `{completion_percent}` | the campaign's totals (1 / 0 or 100 for a single task or request) | 0 |
+| `{open_campaign_count}` | digests only — the number of open campaigns listed | 0 |
+
+`{entitlements_table}` renders as an HTML table with the columns **Entitlement | Source | Identity
+| Privileged** in the HTML body and as one "Entitlement — Source — Identity — Privileged" line per
+row in the plain-text body; it is capped at 20 rows with "and N more" appended. The existing
+`{campaign_name}`, `{identity_name}`, `{item_name}`, `{source_name}`, `{pending_count}`,
+`{due_date}`, `{link}` and `{occurrence}` placeholders are unchanged.
+
+### Scoped notification rules
+
+A **notification rule** overrides what an event says and adds recipients, but only for a matching
+scope. A rule is "event + scope + optional subject/intro + extra recipients":
+
+- **Scope** — **All** (every match), **A specific source**, **A specific access profile**, or
+  **Privileged items only** (references whose entitlements include a privileged one).
+- **Extra recipients** — a role (`manager`, `source_owner`, `technician`, `administrators`, or
+  **Other** with a specific identity) or an explicit identity. Each is *added* to the event's
+  normal recipients, deduped; a rule naming `administrators` (or an unresolvable role) falls back
+  to the administrators exactly as escalation does.
+- **Template override** — the rule's subject and intro (when set) win over both the policy's own
+  text and the template row.
+
+When more than one rule matches a reference, the **most specific scope wins**:
+`privileged_only` &gt; `access_profile` &gt; `source` &gt; `all`; at equal specificity the lowest
+id wins. Create, edit and delete rules on the **Notification rules** tab; every write is audited
+(`notification.rule_create|update|delete`).
+
+### Digest
+
+Setting a policy's **Digest** toggle on collapses a repeating event into **one mail per recipient
+per interval** that lists every open item, instead of one mail per item. The digest is sent on
+the policy's own `repeat_every`/`repeat_unit` cadence and lists each open campaign (name +
+`pending_count` + due date + link), task (identity + item + source) or request (identity +
+profile + approvers) with its action link. `{open_campaign_count}` is the number of open campaigns
+listed. A recipient with no open items gets no digest; acting on the underlying items closes the
+digest for that recipient. `repeat_while_pending_gt` still applies to a digest (for example
+"repeat only while pending &gt; 0" stops once nothing is open).
+
+### Email branding
+
+The **Branding** tab carries an optional organisation identity applied to every outbound mail:
+a **brand colour** (`#rrggbb`), a **logo URL** (with alt text) and a **signature**. The colour
+recolours the header and button accents, the logo appears as an image in the HTML header, and the
+signature is appended to the footer. Blank fields keep the default look. The logo is fetched by
+the recipient's mail client (never the server — the URL is only checked for a valid `http(s)`
+scheme with no line breaks), and the signature is plain text, HTML-escaped at render. Save is
+audited (`email.branding_update`).
 
 **In-app notifications.** Every recipient who has a login also gets a row in the **bell** (unread
 count in the top bar; **Mark all read**). Email goes to the linked login's address when there is

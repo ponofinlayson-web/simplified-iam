@@ -811,3 +811,37 @@ One line per notable choice, with rationale. Newest last.
   a drop-in re-export of the same v6-style API (`Routes`/`Route`/`Link`/`useNavigate`/`Outlet`),
   and the app uses no removed API. A version bump of an existing dependency, not a new one — it
   takes `npm audit --audit-level=high` from two findings to zero.
+
+Phase K (email templates & notification rules):
+
+- **Rich variables render per medium with an `_html` sibling.** `entitlements_table` carries a
+  plain-text value under the normal key and a template-generated HTML fragment under
+  `entitlements_table_html`. `safe_format` gains a `medium` argument (`"text"` default, `"html"`);
+  HTML rendering inserts the `_html` sibling unescaped (it is trusted, template-built markup)
+  while operator text in the same intro stays escaped. The subject is always text — no rich
+  variables in subjects, so no HTML leaks into the Subject header.
+- **Missing role names say "not set", missing emails are empty.** A `*_name` placeholder renders
+  the literal "not set" when the resolver returns `None` (so a mail never reads "Hello , …"), but
+  a `*_email` placeholder renders empty (an empty To/CC or a bare "mailto:" is worse than nothing).
+  A `ROLE_NAME_PLACEHOLDERS` set drives this so the catalogue, preview and renderer agree.
+- **Digest cadence = the policy repeat interval, tracked with a sentinel state.** A digest-enabled
+  event sends one mail per recipient per interval; a `ReminderState` row with
+  `reference_type="digest"` and `reference_id=0` records the cadence so `occurrence`,
+  `next_due_at`, `max_repeats`, escalation and `repeat_while_pending_gt` apply unchanged without a
+  second state model. Acting on every underlying item closes the sentinel for that event/recipient.
+- **Rule specificity is by scope kind alone, lowest id breaks ties.** `privileged_only` >
+  `access_profile` > `source` > `all`; within equal specificity the lowest id wins. No
+  "most-recently-created" tiebreak: it is non-deterministic under concurrent creation and the
+  brief pins lowest id.
+- **A rule overrides the template and the policy, then adds recipients.** The winning rule's
+  subject/intro (when set) win over both the policy-level default/subject and the template row;
+  its `extra_recipients` are *added* to (never replace) the primary recipients and are deduped.
+  A rule naming `administrator` (or an unresolvable role) falls back to the administrators exactly
+  as the reminder escalation does.
+- **The branding logo is an `<img>` the mail client fetches — the server never does.** `logo_url`
+  validation is scheme/header-injection only (must be `http(s)` with no CR/LF); there is no
+  server-side fetch, so this is not an SSRF surface. The signature is plain text, HTML-escaped at
+  render, and no secret ever appears in the branding payload or its audit entry.
+- **Version targeted at 1.1.0, reconcile at rejoin.** Phase J runs 0.11.0 → 1.0.0 in parallel
+  against the same `main`; K was written at 1.1.0 and must be reconciled with the owner (and the
+  migration chain re-based onto J's `0012_*` if it has merged) at rejoin.
