@@ -10,6 +10,8 @@ import type {
 import { useAsync } from '../../hooks/useAsync';
 import { errorMessage } from '../../hooks/useAsync';
 import { ReminderPolicyPanel, TemplatePanel } from '../notifications/NotificationPolicyPanels';
+import { NotificationRulesPanel } from '../notifications/NotificationRulesPanel';
+import { BrandingPanel } from '../notifications/BrandingPanel';
 import {
   Badge,
   Button,
@@ -188,7 +190,9 @@ export function EmailSettingsModal({
   const [sentMessage, setSentMessage] = useState<{ id: number; status: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyError, setBusyError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'connection' | 'notifications' | 'reminders' | 'templates'>('connection');
+  const [tab, setTab] = useState<'connection' | 'notifications' | 'reminders' | 'templates' | 'rules' | 'branding'>(
+    'connection',
+  );
   const [notifications, setNotifications] = useState<EmailNotificationSettings | null>(null);
   const [savingNotifications, setSavingNotifications] = useState(false);
 
@@ -386,6 +390,8 @@ export function EmailSettingsModal({
               { key: 'notifications', label: 'Notifications' },
               { key: 'reminders', label: 'Reminders & escalation' },
               { key: 'templates', label: 'Message templates' },
+              { key: 'rules', label: 'Notification rules' },
+              { key: 'branding', label: 'Branding' },
             ]}
             defaultTab={tab}
             onChange={(key) => setTab(key)}
@@ -396,6 +402,12 @@ export function EmailSettingsModal({
         ) : null}
         {tab === 'templates' ? (
           <TemplatePanel />
+        ) : null}
+        {tab === 'rules' ? (
+          <NotificationRulesPanel />
+        ) : null}
+        {tab === 'branding' ? (
+          <BrandingPanel />
         ) : null}
         {tab === 'notifications' ? (
           <NotificationsPanel

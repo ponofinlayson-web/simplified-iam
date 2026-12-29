@@ -48,6 +48,8 @@ export function ReminderPolicyPanel() {
         repeat_unit: row.repeat_unit,
         max_repeats: row.max_repeats,
         escalate_after_repeats: row.escalate_after_repeats,
+        digest: row.digest,
+        repeat_while_pending_gt: row.repeat_while_pending_gt,
         subject: row.subject,
         intro_text: row.intro_text,
       });
@@ -110,15 +112,17 @@ export function ReminderPolicyPanel() {
       {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-        <table className="w-full min-w-[820px] table-fixed text-sm">
-          {/* Fixed widths: the six columns always fit the modal body (no horizontal scroll). */}
+        <table className="w-full min-w-[1080px] table-fixed text-sm">
+          {/* Fixed widths: the eight columns always fit the modal body (no horizontal scroll). */}
           <colgroup>
             <col />
             <col className="w-[72px]" />
             <col className="w-[184px]" />
-            <col className="w-[104px]" />
-            <col className="w-[104px]" />
-            <col className="w-[148px]" />
+            <col className="w-[96px]" />
+            <col className="w-[88px]" />
+            <col className="w-[60px]" />
+            <col className="w-[128px]" />
+            <col className="w-[136px]" />
           </colgroup>
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
             <tr>
@@ -127,6 +131,8 @@ export function ReminderPolicyPanel() {
               <th className="px-2 py-2">Repeat every</th>
               <th className="whitespace-nowrap px-2 py-2" title="Stop after this many reminders (blank = until acted upon)">Stop after</th>
               <th className="whitespace-nowrap px-2 py-2" title="Escalate to the administrators after this many reminders (blank = never)">Escalate</th>
+              <th className="px-2 py-2" title="Send one digest per recipient per interval instead of one mail per item">Digest</th>
+              <th className="whitespace-nowrap px-2 py-2" title="Keep repeating only while more than this many items are still open (0 = always repeat on schedule)">Repeat while &gt; N</th>
               <th className="px-2 py-2 text-right">Actions</th>
             </tr>
           </thead>
@@ -138,7 +144,9 @@ export function ReminderPolicyPanel() {
                 draft.repeat_every !== row.repeat_every ||
                 draft.repeat_unit !== row.repeat_unit ||
                 draft.max_repeats !== row.max_repeats ||
-                draft.escalate_after_repeats !== row.escalate_after_repeats;
+                draft.escalate_after_repeats !== row.escalate_after_repeats ||
+                draft.digest !== row.digest ||
+                draft.repeat_while_pending_gt !== row.repeat_while_pending_gt;
               return (
                 <tr key={row.event_key} className="border-t border-slate-200 dark:border-slate-800" data-testid={`policy-row-${row.event_key}`}>
                   <td className="px-2 py-2 align-top">
@@ -209,6 +217,27 @@ export function ReminderPolicyPanel() {
                     />
                   </td>
                   <td className="px-2 py-2 align-top">
+                    <Toggle
+                      checked={draft.digest}
+                      onChange={(checked) => patch(row.event_key, { digest: checked })}
+                      label={`Digest ${row.label}`}
+                    />
+                  </td>
+                  <td className="px-2 py-2 align-top">
+                    <Input
+                      type="number"
+                      min={0}
+                      className="w-24"
+                      value={draft.repeat_while_pending_gt}
+                      onChange={(event) =>
+                        patch(row.event_key, {
+                          repeat_while_pending_gt: Math.max(0, Number(event.target.value)),
+                        })
+                      }
+                      data-testid={`policy-repeat-while-${row.event_key}`}
+                    />
+                  </td>
+                  <td className="px-2 py-2 align-top">
                     <div className="flex justify-end gap-2">
                       <Button
                         variant="secondary"
@@ -231,8 +260,10 @@ export function ReminderPolicyPanel() {
         </table>
       </div>
       <p className="text-xs text-slate-400 dark:text-slate-500">
-        An empty max repeats repeats until acted upon; an empty escalation never escalates. Subjects and
-        intro text are edited on the Message templates tab.
+        An empty max repeats repeats until acted upon; an empty escalation never escalates. Digest sends
+        one mail per recipient per interval instead of one per open item; repeat while &gt; N stops a
+        digest once only that many items remain open. Subjects and intro text are edited on the Message
+        templates tab.
       </p>
     </div>
   );
@@ -245,6 +276,11 @@ export function TemplatePanel() {
   const [drafts, setDrafts] = useState<Record<string, NotificationTemplate>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ subject: string; intro: string; intro_html: string } | null>(
+    null,
+  );
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   const load = async () => {
     setError(null);
@@ -261,6 +297,22 @@ export function TemplatePanel() {
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    if (!activeKey) return;
+    const draft = drafts[activeKey];
+    if (!draft) return;
+    const timer = setTimeout(() => {
+      policiesApi
+        .preview({ subject: draft.subject, intro_text: draft.intro_text })
+        .then((result) => {
+          setPreview(result);
+          setPreviewKey(activeKey);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [activeKey, drafts]);
 
   const patch = (key: string, changes: Partial<NotificationTemplate>) =>
     setDrafts((current) => ({ ...current, [key]: { ...current[key], ...changes } }));
@@ -326,7 +378,38 @@ export function TemplatePanel() {
             </Badge>
           ))}
         </div>
+        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          A missing name renders &ldquo;not set&rdquo;; a missing email or other value renders empty.
+        </p>
       </Card>
+
+      {preview && previewKey === activeKey ? (
+        <Card className="p-3" data-testid="template-live-preview">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Live preview</p>
+            <span className="text-[11px] text-slate-400">
+              {rows.find((row) => row.event_key === activeKey)?.label ?? ''}
+            </span>
+          </div>
+          <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">Subject</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">{preview.subject}</p>
+          <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">Intro (plain text)</p>
+          <pre className="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 p-2 font-sans text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {preview.intro}
+          </pre>
+          <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">Intro (HTML)</p>
+          <div
+            className="mt-1 rounded-md bg-slate-50 p-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            // The preview is server-rendered for the admin's own template; the table is escaped.
+            // eslint-disable-next-line react/no-danger
+            dangerouslySetInnerHTML={{ __html: preview.intro_html }}
+          />
+        </Card>
+      ) : (
+        <p className="text-xs text-slate-400 dark:text-slate-500">
+          Focus a subject or intro field to preview the rendered result with sample data.
+        </p>
+      )}
 
       {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
 
@@ -344,6 +427,7 @@ export function TemplatePanel() {
                 <Input
                   value={draft.subject}
                   onChange={(event) => patch(row.event_key, { subject: event.target.value })}
+                  onFocus={() => setActiveKey(row.event_key)}
                   data-testid={`template-subject-${row.event_key}`}
                 />
               </Field>
@@ -352,6 +436,7 @@ export function TemplatePanel() {
                   rows={2}
                   value={draft.intro_text}
                   onChange={(event) => patch(row.event_key, { intro_text: event.target.value })}
+                  onFocus={() => setActiveKey(row.event_key)}
                   data-testid={`template-intro-${row.event_key}`}
                 />
               </Field>

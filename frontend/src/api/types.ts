@@ -1183,6 +1183,9 @@ export interface NotificationPolicy {
   max_label: string;
   escalate_after_repeats: number | null;
   escalate_label: string;
+  digest: boolean;
+  repeat_while_pending_gt: number;
+  repeat_while_label: string;
   subject: string;
   intro_text: string;
   default_subject: string;
@@ -1195,8 +1198,65 @@ export interface NotificationPolicyPayload {
   repeat_unit: RepeatUnit;
   max_repeats: number | null;
   escalate_after_repeats: number | null;
+  digest: boolean;
+  repeat_while_pending_gt: number;
   subject: string;
   intro_text: string;
+}
+
+export type RuleScopeKind = 'all' | 'source' | 'access_profile' | 'privileged_only';
+export type RecipientRole = 'manager' | 'source_owner' | 'technician' | 'administrator' | 'other';
+
+export interface ExtraRecipient {
+  type: 'role' | 'identity';
+  role: RecipientRole | null;
+  identity_id: number | null;
+}
+
+export interface NotificationRule {
+  id: number;
+  name: string | null;
+  event_key: string;
+  scope_kind: RuleScopeKind;
+  source_id: number | null;
+  access_profile_id: number | null;
+  extra_recipients: ExtraRecipient[];
+  subject: string | null;
+  intro_text: string | null;
+  enabled: boolean;
+}
+
+export interface NotificationRuleList {
+  items: NotificationRule[];
+  total: number;
+}
+
+export interface NotificationRulePayload {
+  name: string | null;
+  event_key: string;
+  scope_kind: RuleScopeKind;
+  source_id: number | null;
+  access_profile_id: number | null;
+  extra_recipients: ExtraRecipient[];
+  subject: string | null;
+  intro_text: string | null;
+  enabled: boolean;
+}
+
+export interface EmailBranding {
+  signature: string | null;
+  logo_url: string | null;
+  logo_alt: string | null;
+  brand_color: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface EmailBrandingPayload {
+  signature: string | null;
+  logo_url: string | null;
+  logo_alt: string | null;
+  brand_color: string | null;
 }
 
 export interface NotificationTemplate {

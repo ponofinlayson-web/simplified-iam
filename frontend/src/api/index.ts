@@ -56,7 +56,12 @@ import type {
   NotificationPlaceholder,
   NotificationPolicy,
   NotificationPolicyPayload,
+  NotificationRule,
+  NotificationRuleList,
+  NotificationRulePayload,
   NotificationTemplate,
+  EmailBranding,
+  EmailBrandingPayload,
   OverrideList,
   OverrideRequest,
   PendingApprovals,
@@ -653,11 +658,26 @@ export const policiesApi = {
   updateTemplate: (eventKey: string, body: { subject: string; intro_text: string }) =>
     api.put<NotificationTemplate>(`/api/notifications/templates/${eventKey}`, body),
   resetTemplates: () => api.post<NotificationTemplate[]>('/api/notifications/templates/reset'),
+  preview: (body: { subject: string; intro_text: string }) =>
+    api.post<{ subject: string; intro: string; intro_html: string }>(
+      '/api/notifications/preview',
+      body as unknown as Record<string, unknown>,
+    ),
+  rules: () => api.get<NotificationRuleList>('/api/notifications/rules'),
+  createRule: (body: NotificationRulePayload) =>
+    api.post<NotificationRule>('/api/notifications/rules', body as unknown as Record<string, unknown>),
+  updateRule: (id: number, body: NotificationRulePayload) =>
+    api.put<NotificationRule>(
+      `/api/notifications/rules/${id}`,
+      body as unknown as Record<string, unknown>,
+    ),
+  deleteRule: (id: number) => api.delete<void>(`/api/notifications/rules/${id}`),
+  branding: () => api.get<EmailBranding>('/api/notifications/branding'),
+  updateBranding: (body: EmailBrandingPayload) =>
+    api.put<EmailBranding>('/api/notifications/branding', body as unknown as Record<string, unknown>),
   states: (params?: { event_key?: string; open?: boolean; limit?: number; offset?: number }) =>
     api.get<ReminderStateList>('/api/notifications/states', params),
   scan: () => api.post<ScanResult>('/api/notifications/scan'),
-  preview: (body: { subject: string; intro_text: string }) =>
-    api.post<{ subject: string; intro: string }>('/api/notifications/preview', body),
 };
 
 export const notificationsApi = {
