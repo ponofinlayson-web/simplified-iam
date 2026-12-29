@@ -236,6 +236,24 @@ Engineering documents (not part of the public site):
   card's request defaults. Screenshots `100-…` to `111-…`, captured by
   `scripts/phase_h2_screenshots.py`.
 
+### Available in Phase J (v0.11.0)
+
+- **Campaign templates** — reusable certification campaigns with a fixed reviewer or "each
+  manager reviews their own team" (grouped by manager, one campaign per manager, orphans to the
+  fallback reviewer), a due-in-days window, reminders, and a due-date action (`none` /
+  `auto_approve` / `escalate`). Recurrence (`none` / weekly / monthly / quarterly / yearly) with
+  a pure next-run computation and idempotent runs (unique `scheduled_for`); disable to stop
+  future runs without touching running campaigns.
+- **Due-date actions** — a campaign past its due date can auto-approve its pending items once
+  (`decided_by = "system:auto-approve"`, audited, then complete) or escalate to admins even when
+  the global escalation toggle is off.
+- **Scheduled reports** — six built-in governance reports, exportable on demand to a CSV or
+  scheduled (`daily` / `weekly` / `monthly`) to recipients by email with a download link (no
+  attachments); retention sweeps runs and files older than `report_retention_days`.
+- **One scheduler** — a registry of leased jobs (`sync_due`, `email_pump`, `notification_scan`,
+  `templates_due`, `reports_due`, `cancel_stale_runs`, `report_retention`), each isolated in its
+  own session so a failure never stops the others, with a Settings → Scheduler health card.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -261,7 +279,7 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- SoD policies and risk signals (Phase I)
+- Production readiness (Phase J run 2, v1.0.0)
 
 ## Quick start
 
@@ -464,7 +482,10 @@ Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_scre
 
 ## Status
 
-v0.10.0 — Phase I complete: separation-of-duties policies (block/warn, violations with evidence,
+v0.11.0 — Phase J run 1 complete: campaign templates and recurrence (fixed or manager reviewers,
+due-date actions, idempotent runs), scheduled reports (six built-ins, on-demand export, email
+links without attachments, retention), and one leased scheduler — on top of v0.10.0 — Phase I
+complete: separation-of-duties policies (block/warn, violations with evidence,
 preventive checks on requests and profile assignment) and identity risk signals (dormant,
 privileged exposure, service-account and leaver access) on top of v0.9.1 — Phase H run 2,
 polish pass 1 (the Users page lists the accounts, a dialog keeps the

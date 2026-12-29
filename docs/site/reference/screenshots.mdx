@@ -11,7 +11,7 @@ icon: images
   file.
 </Info>
 
-All 139 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
+All 149 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
 running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
@@ -133,6 +133,16 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 120 | `120-request-blocked.png` | The Request access modal after the policy was switched to block: submitting the request is refused and the footer shows Blocked by separation-of-duties policy: admins vs devs. |
 | 121 | `121-approval-banner.png` | The Approvals page with a pending approval whose card carries the policy banner Conflicts with policy 'admins vs devs' (warn) — the decision stays allowed. |
 | 122 | `122-risk-settings.png` | The Risk settings modal: the Medium threshold, High threshold, Dormant after (days) and Privileged count threshold fields, with the note that saving re-evaluates every identity. |
+| 130 | `130-campaign-templates.png` | The Campaign templates list: a manager one-off, the one-shot 'Q1 access review' (due Dec 31) and a monthly 'Quarterly review' with auto-approve next Jan 1. |
+| 131 | `131-template-editor.png` | The new-template editor: reviewer mode (fixed), reviewer identity, recurrence, due-in-days, reminder days before and on-due-date action. |
+| 132 | `132-template-runs.png` | The 'Runs · Quarterly review' drawer showing one completed run (Run now, Edit, Delete) that produced one campaign. |
+| 133 | `133-reports.png` | The Reports page: the scheduled-reports list (Weekly access review, daily, active) and the built-in reports section. |
+| 134 | `134-schedule-editor.png` | The new-schedule editor: report key, name, cadence (daily), time of day, recipients and the Active toggle. |
+| 135 | `135-scheduler.png` | The Settings Scheduler card: status, tick interval and the per-job health table (sync_due, notification_scan, email_pump, templates_due, …). |
+| 136 | `136-dashboard-upcoming-reviews.png` | The dashboard 'Upcoming reviews' card listing the templates due in the next 14 days ('Q1 access review', 'Quarterly review') with their reviewers. |
+| 137 | `137-report-runs.png` | The Reports run history with a completed run and its CSV download link. |
+| 138 | `138-auditor-templates.png` | The Campaign templates list as an auditor — read-only, with no New template button. |
+| 139 | `139-auditor-reports.png` | The Reports page as an auditor — read-only, with no New schedule button. |
 | 160 | `160-catalog-vendors.png` | The Role Catalog with the second batch of vendors enabled: Datadog, GitHub, Google, Microsoft, Okta and Slack as enabled cards. |
 | 161 | `161-catalog-enable-confirm.png` | The Enable vendor confirmation: how many native roles are imported and flagged privileged, with the audit note. |
 | 162 | `162-catalog-custom-role-modal.png` | The Add custom role modal: name, key, description, category, tier, privileged with a mandatory reason, default role, source URL and attributes. |

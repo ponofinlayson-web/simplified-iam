@@ -69,6 +69,18 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>options</code> | Public auth capabilities for the login screen (kept for older clients). | Public |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>providers</code> | Public: which sign-in methods this instance offers (drives the login page). | Public |
 
+## `campaign-templates`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates</code> | All campaign templates. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates</code> | Create a campaign template. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates/<wbr/>&#123;template_<wbr/>id&#125;</code> | Delete a template (running campaigns are untouched; their provenance is nulled). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates/<wbr/>&#123;template_<wbr/>id&#125;</code> | One campaign template. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates/<wbr/>&#123;template_<wbr/>id&#125;</code> | Update a campaign template (the schedule is recomputed). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates/<wbr/>&#123;template_<wbr/>id&#125;/<wbr/>run</code> | Run a template now (idempotent per minute). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaign-<wbr/>templates/<wbr/>&#123;template_<wbr/>id&#125;/<wbr/>runs</code> | Runs of one template, newest first. | Admin, Auditor |
+
 ## `campaigns`
 
 | Method | Path | Operation | Role |
@@ -233,6 +245,22 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>done</code> | mark done | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>reassign</code> | reassign task | Any signed-in user |
 
+## `reports`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>reports</code> | The built-in reports available to schedule or export. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>reports/<wbr/>runs</code> | Recent report runs, optionally filtered by report key. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>reports/<wbr/>runs/<wbr/>&#123;run_<wbr/>id&#125;</code> | Metadata for one report run. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>reports/<wbr/>runs/<wbr/>&#123;run_<wbr/>id&#125;/<wbr/>download</code> | Serve the CSV for a completed report run. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules</code> | Scheduled reports. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules</code> | Create a scheduled report. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules/<wbr/>&#123;schedule_<wbr/>id&#125;</code> | Delete a scheduled report (past runs are kept). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules/<wbr/>&#123;schedule_<wbr/>id&#125;</code> | One scheduled report. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules/<wbr/>&#123;schedule_<wbr/>id&#125;</code> | Update a scheduled report (the next run is recomputed). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>reports/<wbr/>schedules/<wbr/>&#123;schedule_<wbr/>id&#125;/<wbr/>run</code> | Run a schedule once, now (idempotent per ``scheduled_for``). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>reports/<wbr/>&#123;report_<wbr/>key&#125;/<wbr/>export</code> | Run a report on demand and return its download metadata. | Admin |
+
 ## `request-approvals`
 
 | Method | Path | Operation | Role |
@@ -291,6 +319,7 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `GET` | <code>/<wbr/>api/<wbr/>settings</code> | Return the effective application settings. | Admin, Auditor |
 | `PUT` | <code>/<wbr/>api/<wbr/>settings</code> | Update runtime settings (applies to the running process and is audited). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>scheduler</code> | The scheduler's effective configuration and per-job health (admin/auditor). | Admin, Auditor |
 
 ## `setup`
 

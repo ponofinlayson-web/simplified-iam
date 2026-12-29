@@ -720,3 +720,33 @@ One line per notable choice, with rationale. Newest last.
   (`is_example: true`) policies built on Phase F catalog roles with a one-paragraph rationale;
   the migration loads them idempotently and the UI offers "Use example". They encode a *reading*
   of the vendor role sets, not a claim that the vendor mandates a specific split.
+
+## Phase J — Campaign templates, recurrence, scheduled reports and the scheduler (v0.11.0)
+
+- **Manager templates create one campaign per manager, not one per reviewer item.** A "each
+  manager reviews their own team" template groups the in-scope identities by
+  `manager_identity_id` and starts a campaign per manager whose `scope.identity_ids` is that
+  team, the manager as reviewer. Per-item reviewers would produce hundreds of near-empty
+  campaigns and break the campaign-level reviewer/due-date model; one campaign per manager keeps
+  the Phase E campaign lifecycle intact. Identities without a manager go to the fallback
+  reviewer's campaign (skipped and listed in the run summary when no fallback is set); zero-item
+  campaigns are not started because `start_campaign` already refuses them.
+- **Scheduler leases complement, never replace, row-level claims.** A per-job lease (CAS on
+  `scheduler_leases`, 2 × tick TTL, renewed on completion) only prevents two app processes from
+  running the *same tick job*; the sync claim, the outbox CAS claim and the unique
+  `scheduled_for` keys still guarantee *rows*. Leases cannot make row creation idempotent (a
+  process can crash after running a job but before releasing), so every job keeps its own
+  idempotency key.
+- **Report mail links, never attachments.** The Phase G sender stays `text/html` only, so a
+  scheduled report's recipients get the row count, the first ten rows as a table and a link to
+  `GET /api/reports/runs/{id}/download` — no CSV attachment. This keeps one mail path (no MIME
+  multipart in the outbox) and one authorisation model (the link requires an authenticated
+  admin/auditor session, where a mailed attachment would leak the CSV to a forwarded mailbox).
+- **Schedules are stored and computed in UTC, shown in the browser's local time.** `time_of_day`
+  is a UTC "HH:MM"; `next_run_at` is computed in UTC and the UI renders it with
+  `toLocaleString()`. Storing wall-clock local time would drift across DST and make the
+  idempotency key (a UTC instant) ambiguous; the browser owns display-timezone conversion.
+- **One-shot templates reuse `next_run_at`.** `recurrence = none` sets `next_run_at` to null, so
+  a one-shot is run via "Run now" or by setting `next_run_at` in the editor (a single scheduled
+  date). A separate `first_run_at` field would be a second "when" to reconcile against the
+  recurrence math.

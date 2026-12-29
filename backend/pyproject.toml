@@ -1,6 +1,6 @@
 [project]
 name = "simplified-iam-backend"
-version = "0.10.0"
+version = "0.11.0"
 description = "Simplified-IAM - self-hosted identity governance & administration API"
 requires-python = ">=3.12"
 license = { text = "MIT" }

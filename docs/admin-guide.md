@@ -1124,3 +1124,90 @@ identities to the top of the list, never to make an access decision by itself.
 Evaluation runs on every successful sync, after an identity edit that changes lifecycle / active /
 account type, and on **Evaluate now**; the **Settings → Risk** modal adjusts the thresholds,
 weights, patterns and per-signal toggles (saving re-evaluates everyone).
+
+## 14. Campaign templates and recurrence
+
+A **campaign template** runs the same certification on a schedule instead of creating it by hand
+each time. Open **Campaign templates** (admins and auditors; admins can edit).
+
+- **Scope** is the same as the campaign creator: all sources, a chosen subset, and optional
+  entitlement types.
+- **Reviewer mode** is *Fixed reviewer* (one identity reviews every item) or *Manager* — "each
+  manager reviews their own team".
+- **Due in days** sets the campaign's due date; **Reminder days before** is a comma list of days
+  before the due date to nudge the reviewer (an empty list uses the global notification default).
+- **On due date** chooses what happens when the campaign passes its due date: *Keep pending*
+  (`none`), *Auto-approve pending decisions* (`auto_approve`), or *Escalate to administrators*
+  (`escalate`).
+- **Recurrence** is *One-off*, *Weekly*, *Monthly*, *Quarterly* or *Yearly*; the monthly family
+  takes a *Day of month* (1–28). A one-shot can also set a single *Next run* date in the editor.
+- **Start campaigns immediately** starts each generated campaign; when off, the campaign is left
+  as a draft.
+
+### Manager reviews
+
+With **Manager** reviewer mode, a run groups the in-scope identities by `manager_identity_id` and
+starts **one campaign per manager** — "Q1 access review — Alice Anderson's team" — with
+`scope.identity_ids` set to that manager's team and the manager as reviewer. Identities without a
+manager go to the **fallback reviewer**'s campaign; when no fallback is set they are skipped and
+listed in the run summary. A manager's campaign that ends up with zero review items is not started
+(`start_campaign` refuses an empty campaign) and is noted in the run summary.
+
+### Idempotent runs
+
+Each run records `scheduled_for = next_run_at` before it starts, and that pair is unique, so a
+second scheduler tick in the same window is a no-op. **Run now** is also idempotent per minute.
+`next_run_at` is recomputed after each run (or set from the editor on create); disabling a
+template (`Active` off) stops future runs but never touches campaigns that are already running.
+Deleting a template nulls the `template_id` on its campaigns but leaves them alone.
+
+### Due-date actions
+
+The notification scan extends Phase G's `scan_campaigns`. A campaign past `due_at` with
+`on_due = auto_approve` decides its pending items once — `decision = approved`, `decided_by =
+"system:auto-approve"`, comment "Auto-approved at the due date (<template>)" — writes one
+`campaign.auto_approve` audit entry with the count, and completes the campaign (the completion
+mail follows). A second scan changes nothing. `escalate` sends the overdue escalation to admins
+even when the global escalation toggle is off; `none` leaves today's behaviour. The per-campaign
+reminder override wins over the global `reminder_days_before`. Manual **Complete** stays available
+for every mode.
+
+## 15. Reports
+
+Open **Reports** (admins and auditors). Six built-in reports cover the most common governance
+questions; each is a function over the live database, so a report always reflects the current
+state.
+
+| Report | Contents |
+|---|---|
+| `access_review_status` | open campaigns: name, reviewer, due, items, decided, pending % |
+| `violations_open` | unresolved separation-of-duties violations |
+| `risk_high` | identities at high/medium risk with their signals |
+| `requests_30d` | access requests from the last 30 days, by status and profile |
+| `privileged_entitlements` | privileged entitlements: source, holders, catalog name, basis |
+| `sync_health_30d` | sync runs from the last 30 days: source, runs, failures, last duration, uncorrelated |
+
+### Export on demand
+
+**Export** runs the report now and writes a UTF-8 CSV (RFC 4180 — the same writer as the campaign
+export) under the data directory, then shows it in **Run history** with a **CSV** download link.
+`GET /api/reports/runs/{id}/download` serves the file with a `text/csv` content type and an
+attachment disposition; it requires an authenticated admin/auditor session.
+
+### Schedules
+
+**New schedule** picks a report, a cadence (*Daily* / *Weekly* / *Monthly* with weekday / day of
+month), a time of day, and recipients — app users with an email address plus extra addresses
+(comma-separated). A run is created once per scheduled window (unique on `schedule_id` +
+`scheduled_for`). The delivered mail carries the row count, the first ten rows as a table and a
+link to the run — **no attachments** (the sender stays text/html only). **Run now** queues a run
+for a schedule immediately.
+
+### Retention
+
+Runs and files older than `report_retention_days` (default **90**, set by `SIA_REPORT_RETENTION_DAYS`)
+are deleted by the scheduler's `report_retention` job. Times are stored in UTC and shown in the
+browser's local time.
+
+Every write is audited: `report.export`, `report.schedule_create`, `.schedule_update`,
+`.schedule_delete`, `.schedule_run`.

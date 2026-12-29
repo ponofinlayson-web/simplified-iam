@@ -3,6 +3,37 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [0.11.0] - 2026-12-29
+
+### Governance automation and scheduled reports
+
+- **Campaign templates** — reusable certification campaigns with a fixed reviewer or "each
+  manager reviews their own team", a due-in-days window, reminders, and a due-date action
+  (`none` / `auto_approve` / `escalate`). Recurrence (`none` / weekly / monthly / quarterly /
+  yearly) schedules the next run; a run is idempotent per scheduled time so a second tick never
+  duplicates a campaign. Manager mode groups in-scope identities by manager and creates one
+  campaign per manager (orphans go to the fallback reviewer's campaign); zero-item campaigns are
+  not started.
+- **Due-date actions** — in the notification scan, a campaign past its due date with
+  `on_due = auto_approve` decides its pending items once with `decided_by = "system:auto-approve"`
+  and an audit entry, then completes (the completion mail follows); `escalate` sends the overdue
+  escalation to admins even when the global escalation toggle is off; `none` keeps today's
+  behaviour. A per-campaign reminder override wins over the global setting.
+- **Scheduled reports** — six built-in reports (`access_review_status`, `violations_open`,
+  `risk_high`, `requests_30d`, `privileged_entitlements`, `sync_health_30d`), exportable on demand
+  to a CSV under the data directory, or scheduled (`daily` / `weekly` / `monthly`) with a list of
+  recipient users and extra email addresses. Mail carries the summary, the first ten rows and a
+  download link — no attachments. Runs and files older than `report_retention_days` (default 90)
+  are swept by the scheduler.
+- **One scheduler** — a job registry (`sync_due`, `email_pump`, `notification_scan`,
+  `templates_due`, `reports_due`, `cancel_stale_runs`, `report_retention`) where each job runs in
+  its own session with its own error handling, and a per-job lease (compare-and-set on
+  `scheduler_leases`) makes a second app process harmless. `GET /api/settings/scheduler` exposes
+  the enabled state, tick interval and per-job health.
+- **UI** — `/campaign-templates` (list, editor, run detail) and `/reports` (built-ins, schedules,
+  run history with download) for admins and auditors, a Settings → Scheduler card, and a dashboard
+  "Upcoming reviews" card.
+
 ## [0.10.0] - 2026-12-27
 
 ### Separation of duties and risk

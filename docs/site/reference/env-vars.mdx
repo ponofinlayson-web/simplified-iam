@@ -48,6 +48,8 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 |---|---|
 | <code>SIA_<wbr/>SCHEDULER_<wbr/>ENABLED</code> | bool · default `true` · `.env.example` <code>true</code>. Background scheduler: syncs sources that are due and pumps the mail outbox every tick. |
 | <code>SIA_<wbr/>SCHEDULER_<wbr/>TICK_<wbr/>SECONDS</code> | int · default <code>30</code> · `.env.example` <code>30</code>. Interval between scheduler runs (30 s). |
+| <code>SIA_<wbr/>SCHEDULER_<wbr/>JOBS</code> | list · default `[]` · `.env.example` (unset). Comma-separated subset of scheduler jobs a dedicated worker runs; empty runs all of them. |
+| <code>SIA_<wbr/>REPORT_<wbr/>RETENTION_<wbr/>DAYS</code> | int · default <code>90</code> · `.env.example` (unset). How long completed/failed report runs and their CSV files are kept. |
 | <code>SIA_<wbr/>DELETE_<wbr/>GUARD_<wbr/>PERCENT</code> | int · default <code>10</code> · `.env.example` <code>10</code>. Default deletion guard for new sources: abort a run when more than this share of accounts disappears. Per-source override on the source settings. |
 | <code>SIA_<wbr/>MAX_<wbr/>UPLOAD_<wbr/>MB</code> | int · default <code>50</code> · `.env.example` (unset). Largest delimited-file upload a source accepts (MB). |
 
