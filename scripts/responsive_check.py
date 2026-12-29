@@ -2,12 +2,14 @@
 email modal's connection-security labels fit their select at both widths.
 
 Run with the throwaway Playwright env against a live stack (admin/admin):
-    /tmp/pw/bin/python scripts/responsive_check.py
+    /tmp/pw/bin/python scripts/responsive_check.py http://localhost:8098
 """
+
+import sys
 
 from playwright.sync_api import sync_playwright
 
-BASE = "http://localhost:8095"
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8095").rstrip("/")
 errors = []
 SELECT_FITS = """
 () => {
@@ -31,7 +33,15 @@ with sync_playwright() as p:
         page.fill("input[type=password]", "admin")
         page.keyboard.press("Enter")
         page.wait_for_selector("text=Dashboard", timeout=20000)
-        for path in ("/campaigns", "/access-profiles", "/catalog", "/audit", "/users"):
+        for path in (
+            "/campaigns",
+            "/access-profiles",
+            "/catalog",
+            "/audit",
+            "/users",
+            "/campaign-templates",
+            "/reports",
+        ):
             page.goto(f"{BASE}{path}")
             page.wait_for_timeout(900)
             overflow = page.evaluate(

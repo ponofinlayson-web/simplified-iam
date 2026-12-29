@@ -101,6 +101,15 @@ ENV_GROUPS: dict[str, list[tuple[str, str]]] = {
         ),
         ("scheduler_tick_seconds", "Interval between scheduler runs (30 s)."),
         (
+            "scheduler_jobs",
+            "Comma-separated subset of scheduler jobs a dedicated worker runs; empty runs "
+            "all of them.",
+        ),
+        (
+            "report_retention_days",
+            "How long completed/failed report runs and their CSV files are kept.",
+        ),
+        (
             "delete_guard_percent",
             "Default deletion guard for new sources: abort a run when more than this share "
             "of accounts disappears. Per-source override on the source settings.",
