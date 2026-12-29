@@ -1,0 +1,52 @@
+"""Scheduler leases: compare-and-set acquisition, expiry and stats (Phase J)."""
+
+from __future__ import annotations
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.scheduler import (
+    JOB_NAMES,
+    acquire_lease,
+    job_stats,
+    lease_holders,
+    renew_lease,
+)
+
+
+async def test_job_registry_has_the_seven_jobs() -> None:
+    assert JOB_NAMES == (
+        "sync_due",
+        "notification_scan",
+        "email_pump",
+        "templates_due",
+        "reports_due",
+        "cancel_stale_runs",
+        "report_retention",
+    )
+
+
+async def test_lease_compare_and_set(db: AsyncSession) -> None:
+    assert await acquire_lease(db, "sync_due", "holder-a", 60) is True
+    # A second holder cannot steal a live lease.
+    assert await acquire_lease(db, "sync_due", "holder-b", 60) is False
+    holders = await lease_holders(db)
+    assert holders["sync_due"] == "holder-a"
+    # Renewing from a different holder does not move it.
+    await renew_lease(db, "sync_due", "holder-b", 60)
+    holders = await lease_holders(db)
+    assert holders["sync_due"] == "holder-a"
+
+
+async def test_lease_expiry_allows_a_new_holder(db: AsyncSession) -> None:
+    assert await acquire_lease(db, "email_pump", "holder-a", ttl_seconds=-1) is True
+    # The lease is already expired, so the next holder can claim it.
+    assert await acquire_lease(db, "email_pump", "holder-b", 60) is True
+    holders = await lease_holders(db)
+    assert holders["email_pump"] == "holder-b"
+
+
+async def test_job_stats_shape() -> None:
+    stats = job_stats()
+    assert set(stats) == set(JOB_NAMES)
+    for name in JOB_NAMES:
+        assert set(stats[name]) == {"last_run_at", "duration", "last_error"}
