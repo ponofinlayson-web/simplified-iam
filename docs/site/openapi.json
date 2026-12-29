@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Simplified-IAM",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "paths": {
     "/api/auth/login": {
@@ -8813,6 +8813,220 @@
         }
       }
     },
+    "/api/notifications/branding": {
+      "get": {
+        "tags": [
+          "notification-policies"
+        ],
+        "summary": "Get Branding",
+        "operationId": "get_branding_api_notifications_branding_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandingOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "notification-policies"
+        ],
+        "summary": "Update Branding",
+        "operationId": "update_branding_api_notifications_branding_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/rules": {
+      "get": {
+        "tags": [
+          "notification-rules"
+        ],
+        "summary": "List Rules",
+        "operationId": "list_rules_api_notifications_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notification-rules"
+        ],
+        "summary": "Create Rule",
+        "operationId": "create_rule_api_notifications_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/rules/{rule_id}": {
+      "put": {
+        "tags": [
+          "notification-rules"
+        ],
+        "summary": "Update Rule",
+        "operationId": "update_rule_api_notifications_rules__rule_id__put",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "notification-rules"
+        ],
+        "summary": "Delete Rule",
+        "operationId": "delete_rule_api_notifications_rules__rule_id__delete",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Rule Api Notifications Rules  Rule Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications/inbox": {
       "get": {
         "tags": [
@@ -10833,6 +11047,142 @@
           "file"
         ],
         "title": "Body_upload_source_file_api_sources__source_id__upload_post"
+      },
+      "BrandingIn": {
+        "properties": {
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "logo_alt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Alt"
+          },
+          "brand_color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 7
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Color"
+          }
+        },
+        "type": "object",
+        "title": "BrandingIn",
+        "description": "Optional email branding. All fields optional; empty = today's look."
+      },
+      "BrandingOut": {
+        "properties": {
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "logo_alt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Alt"
+          },
+          "brand_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Color"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signature",
+          "logo_url",
+          "logo_alt",
+          "brand_color",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "BrandingOut"
       },
       "CampaignCreate": {
         "properties": {
@@ -14370,6 +14720,53 @@
         "title": "EstimateOut",
         "description": "Estimated review item count for a scope."
       },
+      "ExtraRecipientIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "role",
+              "identity"
+            ],
+            "title": "Type"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "manager",
+                  "source_owner",
+                  "technician",
+                  "administrator",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "ExtraRecipientIn"
+      },
       "GenerateOut": {
         "properties": {
           "campaign_id": {
@@ -16280,6 +16677,18 @@
             ],
             "title": "Escalate After Repeats"
           },
+          "digest": {
+            "type": "boolean",
+            "title": "Digest",
+            "default": false
+          },
+          "repeat_while_pending_gt": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Repeat While Pending Gt",
+            "default": 0
+          },
           "subject": {
             "type": "string",
             "maxLength": 255,
@@ -16364,6 +16773,18 @@
             "type": "string",
             "title": "Escalate Label"
           },
+          "digest": {
+            "type": "boolean",
+            "title": "Digest"
+          },
+          "repeat_while_pending_gt": {
+            "type": "integer",
+            "title": "Repeat While Pending Gt"
+          },
+          "repeat_while_label": {
+            "type": "string",
+            "title": "Repeat While Label"
+          },
           "subject": {
             "type": "string",
             "title": "Subject"
@@ -16393,6 +16814,9 @@
           "max_label",
           "escalate_after_repeats",
           "escalate_label",
+          "digest",
+          "repeat_while_pending_gt",
+          "repeat_while_label",
           "subject",
           "intro_text",
           "default_subject",
@@ -19705,6 +20129,219 @@
           "max_open_per_identity"
         ],
         "title": "RoutingSettingsOut"
+      },
+      "RuleIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "event_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Event Key"
+          },
+          "scope_kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "source",
+              "access_profile",
+              "privileged_only"
+            ],
+            "title": "Scope Kind",
+            "default": "all"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "access_profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Profile Id"
+          },
+          "extra_recipients": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraRecipientIn"
+            },
+            "type": "array",
+            "title": "Extra Recipients"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "intro_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Text"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_key"
+        ],
+        "title": "RuleIn"
+      },
+      "RuleList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "RuleList"
+      },
+      "RuleOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "event_key": {
+            "type": "string",
+            "title": "Event Key"
+          },
+          "scope_kind": {
+            "type": "string",
+            "title": "Scope Kind"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "access_profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Profile Id"
+          },
+          "extra_recipients": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraRecipientIn"
+            },
+            "type": "array",
+            "title": "Extra Recipients"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "intro_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Text"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "event_key",
+          "scope_kind",
+          "source_id",
+          "access_profile_id",
+          "extra_recipients",
+          "subject",
+          "intro_text",
+          "enabled"
+        ],
+        "title": "RuleOut"
       },
       "SchedulerJobOut": {
         "properties": {
