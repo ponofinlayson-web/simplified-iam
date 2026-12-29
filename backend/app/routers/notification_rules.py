@@ -68,9 +68,7 @@ async def _load(db: AsyncSession, rule_id: int) -> NotificationRule:
 
 
 @router.get("", response_model=RuleList)
-async def list_rules(
-    db: Annotated[AsyncSession, Depends(get_db)], user: CurrentUser
-) -> RuleList:
+async def list_rules(db: Annotated[AsyncSession, Depends(get_db)], user: CurrentUser) -> RuleList:
     rows = (await db.execute(select(NotificationRule).order_by(NotificationRule.id))).scalars()
     items = [_out(row) for row in rows]
     # Non-admin/auditor readers see the list, but the override text and recipients are masked.

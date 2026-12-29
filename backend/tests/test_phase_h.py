@@ -1710,6 +1710,7 @@ async def test_templates_render_reset_and_update(client: AsyncClient):
     assert preview.json() == {
         "subject": "Reminder 2: Admin Portal",
         "intro": "http://localhost:8095/reviews",
+        "intro_html": "http://localhost:8095/reviews",
     }
     reset = await client.post("/api/notifications/templates/reset")
     assert reset.status_code == 200

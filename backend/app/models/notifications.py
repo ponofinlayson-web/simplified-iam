@@ -202,9 +202,7 @@ class NotificationRule(Base, TimestampMixin):
     extra recipients + an optional subject/intro override. Most-specific scope wins."""
 
     __tablename__ = "notification_rules"
-    __table_args__ = (
-        Index("ix_notification_rules_event_scope", "event_key", "scope_kind"),
-    )
+    __table_args__ = (Index("ix_notification_rules_event_scope", "event_key", "scope_kind"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)

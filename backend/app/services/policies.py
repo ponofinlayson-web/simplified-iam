@@ -845,9 +845,7 @@ async def _apply_policy(
                     continue
                 if policy.max_repeats is not None and state.occurrence >= int(policy.max_repeats):
                     continue
-                if int(context.get("pending_count", 1)) <= int(
-                    policy.repeat_while_pending_gt or 0
-                ):
+                if int(context.get("pending_count", 1)) <= int(policy.repeat_while_pending_gt or 0):
                     # Nothing (more than N) is pending: stop repeating this reference. The state
                     # stays open so a later rise above N resumes the cadence.
                     continue
@@ -1288,9 +1286,7 @@ async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, in
         )
 
 
-def _digest_recipient_key(
-    identity: Identity | None, user: User | None
-) -> tuple[str, int]:
+def _digest_recipient_key(identity: Identity | None, user: User | None) -> tuple[str, int]:
     if user is not None:
         return ("user", user.id)
     if identity is not None:
@@ -1316,28 +1312,23 @@ async def _collect_digest_items(
 
     if event_key in ("certification_review_pending", "certification_overdue"):
         campaigns = (
-            (await db.execute(select(Campaign).where(Campaign.status == "active")))
-            .scalars()
-            .all()
+            (await db.execute(select(Campaign).where(Campaign.status == "active"))).scalars().all()
         )
         for campaign in campaigns:
             rows = (
-                (
-                    await db.execute(
-                        select(
-                            CampaignItem.identity_id,
-                            CampaignItem.assignee_identity_id,
-                            func.count(CampaignItem.id),
-                        )
-                        .where(
-                            CampaignItem.campaign_id == campaign.id,
-                            CampaignItem.decision == "pending",
-                        )
-                        .group_by(CampaignItem.identity_id, CampaignItem.assignee_identity_id)
+                await db.execute(
+                    select(
+                        CampaignItem.identity_id,
+                        CampaignItem.assignee_identity_id,
+                        func.count(CampaignItem.id),
                     )
+                    .where(
+                        CampaignItem.campaign_id == campaign.id,
+                        CampaignItem.decision == "pending",
+                    )
+                    .group_by(CampaignItem.identity_id, CampaignItem.assignee_identity_id)
                 )
-                .all()
-            )
+            ).all()
             if not rows:
                 continue
             overdue = campaign.due_at is not None and campaign.due_at < utcnow()
@@ -1366,9 +1357,7 @@ async def _collect_digest_items(
                     "due": due,
                 }
                 out.append((identity, user, item))
-                out.extend(
-                    await _digest_extra(db, event_key, "campaign", campaign.id, item)
-                )
+                out.extend(await _digest_extra(db, event_key, "campaign", campaign.id, item))
         return out
 
     if event_key == "remediation_open":
@@ -1410,9 +1399,7 @@ async def _collect_digest_items(
                 if assignee is None and user is None:
                     continue
                 out.append((assignee, user, item))
-            out.extend(
-                await _digest_extra(db, event_key, "remediation_task", task.id, item)
-            )
+            out.extend(await _digest_extra(db, event_key, "remediation_task", task.id, item))
         return out
 
     if event_key == "access_request_approval_pending":
@@ -1466,9 +1453,7 @@ async def _collect_digest_items(
                 if approver is not None:
                     approver_names.append(approver.display_name or approver.username)
             detail = (
-                f"Approvers: {', '.join(approver_names)}"
-                if approver_names
-                else "Approvers pending"
+                f"Approvers: {', '.join(approver_names)}" if approver_names else "Approvers pending"
             )
             for row in rows:
                 if row.assignee_identity_id is None:
@@ -1486,11 +1471,7 @@ async def _collect_digest_items(
                     "due": "—",
                 }
                 out.append((approver, user, item))
-                out.extend(
-                    await _digest_extra(
-                        db, event_key, "access_request", request.id, item
-                    )
-                )
+                out.extend(await _digest_extra(db, event_key, "access_request", request.id, item))
         return out
 
     if event_key == "access_request_fulfilment_pending":
@@ -1550,9 +1531,7 @@ async def _collect_digest_items(
                 if assignee is None and user is None:
                     continue
                 out.append((assignee, user, item))
-            out.extend(
-                await _digest_extra(db, event_key, "remediation_task", task.id, item)
-            )
+            out.extend(await _digest_extra(db, event_key, "remediation_task", task.id, item))
         return out
 
     # self_approval_override_pending: the administrators.
@@ -1583,11 +1562,7 @@ async def _collect_digest_items(
         }
         for admin in admin_list:
             out.append((None, admin, item))
-        out.extend(
-            await _digest_extra(
-                db, event_key, "self_approval_override", override.id, item
-            )
-        )
+        out.extend(await _digest_extra(db, event_key, "self_approval_override", override.id, item))
     return out
 
 
@@ -1669,30 +1644,32 @@ async def _scan_digests(db: AsyncSession, now: datetime, counter: dict[str, int]
         )
 
         for identity, user, item_list in grouped.values():
-            if user is None:
-                continue
             n = len(item_list)
             if n <= int(policy.repeat_while_pending_gt or 0):
                 continue
-            state = await _reminder_state(
-                db,
-                event_key=event_key,
-                reference_type="digest",
-                reference_id=0,
-                user_id=user.id,
-            )
-            if state is not None and state.closed_at is None:
-                if state.next_due_at > now:
+            # Identity-only recipients (no local login) still receive the digest once via
+            # dedupe; only logged-in users get a reminder state, so they repeat per interval.
+            recipient = user or identity
+            state = None
+            occurrence = 1
+            if user is not None:
+                state = await _reminder_state(
+                    db,
+                    event_key=event_key,
+                    reference_type="digest",
+                    reference_id=0,
+                    user_id=user.id,
+                )
+                if state is not None and state.closed_at is None:
+                    if state.next_due_at > now:
+                        continue
+                    if policy.max_repeats is not None and state.occurrence >= int(
+                        policy.max_repeats
+                    ):
+                        continue
+                    occurrence = state.occurrence + 1
+                elif state is not None:
                     continue
-                if policy.max_repeats is not None and state.occurrence >= int(
-                    policy.max_repeats
-                ):
-                    continue
-                occurrence = state.occurrence + 1
-            elif state is not None:
-                continue
-            else:
-                occurrence = 1
             open_campaign_count = (
                 n if event_key in ("certification_review_pending", "certification_overdue") else 0
             )
@@ -1705,9 +1682,7 @@ async def _scan_digests(db: AsyncSession, now: datetime, counter: dict[str, int]
                     item_list[0].get("identity_name", "") if n == 1 else f"{n} identities"
                 ),
                 "item_name": item_list[0]["title"] if n == 1 else f"{n} items",
-                "source_name": (
-                    item_list[0].get("source_name", "") if n == 1 else f"{n} sources"
-                ),
+                "source_name": (item_list[0].get("source_name", "") if n == 1 else f"{n} sources"),
                 "due_date": item_list[0].get("due", "—"),
                 "pending_count": n,
                 "open_campaign_count": open_campaign_count,
@@ -1715,7 +1690,7 @@ async def _scan_digests(db: AsyncSession, now: datetime, counter: dict[str, int]
             rendered = render_text(subject_template, intro_template, ctx)
             await notify(
                 db,
-                user,
+                recipient,
                 "digest",
                 {
                     **ctx,
@@ -1732,6 +1707,8 @@ async def _scan_digests(db: AsyncSession, now: datetime, counter: dict[str, int]
                 respect_settings=False,
             )
             counter["sent"] += 1
+            if user is None:
+                continue
             now_ts = utcnow()
             if state is None:
                 state = ReminderState(

@@ -153,9 +153,7 @@ async def _campaign_pending_items(
         (
             await db.execute(
                 select(CampaignItem)
-                .where(
-                    CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending"
-                )
+                .where(CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending")
                 .order_by(CampaignItem.id)
             )
         )
@@ -215,9 +213,7 @@ async def _campaign_item_roles(
     ctx["sources"] = source.name if source else None
 
 
-async def _task_roles(
-    db: AsyncSession, ctx: dict[str, str | None], task: RemediationTask
-) -> None:
+async def _task_roles(db: AsyncSession, ctx: dict[str, str | None], task: RemediationTask) -> None:
     subject = await _identity(db, task.identity_id)
     await _fill_manager(db, ctx, subject)
     source = await _source(db, task.source_id)
@@ -366,9 +362,9 @@ async def count_context(
             campaign_id = item.campaign_id
         total = int(
             await db.scalar(
-                select(func.count()).select_from(CampaignItem).where(
-                    CampaignItem.campaign_id == campaign_id
-                )
+                select(func.count())
+                .select_from(CampaignItem)
+                .where(CampaignItem.campaign_id == campaign_id)
             )
             or 0
         )
@@ -525,7 +521,9 @@ async def entitlements_table(
 ) -> tuple[str, str]:
     """Return ``(html, text)`` for the entitlements in scope, capped at 20 rows + "and N more"."""
     rows = await _entitlement_rows(
-        db, reference_type=reference_type, reference_id=reference_id,
+        db,
+        reference_type=reference_type,
+        reference_id=reference_id,
         assignee_identity_id=assignee_identity_id,
     )
     more = len(rows) - TABLE_CAP

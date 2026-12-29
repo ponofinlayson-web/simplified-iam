@@ -482,6 +482,47 @@ async def test_digest_closes_when_nothing_open_and_respects_pending_n(db: AsyncS
     assert state is not None and state.closed_at is not None
 
 
+async def test_digest_reaches_identity_only_reviewer(db: AsyncSession) -> None:
+    """A digest reaches an identity-only reviewer (no local login), delivered once via dedupe."""
+    await notification_scan(db)
+    reviewer = await _identity(db, "id-only-rev", email="idonly@example.com")
+    subject = await _identity(db, "subj2")
+    source = await _source(db)
+    entitlement = await _entitlement(db, source, "admins")
+    await _campaign(db, reviewer, [(subject, entitlement, "pending")], name="Solo")
+    await _enable_digest(db)
+
+    assert (await notification_scan(db))["sent"] == 1
+    messages = list((await db.execute(select(EmailMessage))).scalars().all())
+    digest = [m for m in messages if m.template_key == "digest"]
+    assert len(digest) == 1
+    assert "idonly@example.com" in digest[0].to
+    assert "Solo" in (digest[0].body_html or digest[0].body_text)
+
+    # A second scan must not duplicate the mail (dedupe) and must not track state (no user id).
+    await notification_scan(db)
+    assert (
+        len(
+            list(
+                (
+                    await db.execute(
+                        select(EmailMessage).where(EmailMessage.template_key == "digest")
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        )
+        == 1
+    )
+    states = list(
+        (await db.execute(select(ReminderState).where(ReminderState.reference_type == "digest")))
+        .scalars()
+        .all()
+    )
+    assert states == []
+
+
 # --------------------------------------------------------------------------------------------
 # Branding
 # -------------------------------------------------------------------------------------------

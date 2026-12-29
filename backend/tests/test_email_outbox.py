@@ -353,6 +353,8 @@ async def test_template_keys_cover_the_brief() -> None:
         "test_message",
         # Phase J: a scheduled report's recipients get a link, never an attachment.
         "report_ready",
+        # Phase K: one digest listing every open item for a digest-enabled repeating event.
+        "digest",
     }
     subject, text, html = TEMPLATES["campaign_reminder"](
         {"campaign_name": "C", "campaign_id": 1, "days_before": 3, "pending_count": 2}
