@@ -147,21 +147,30 @@ async def _fill_manager(
 
 
 async def _campaign_pending_items(
-    db: AsyncSession, campaign_id: int, assignee_identity_id: int | None
+    db: AsyncSession, campaign: Campaign, assignee_identity_id: int | None
 ) -> list[CampaignItem]:
     items = (
         (
             await db.execute(
                 select(CampaignItem)
-                .where(CampaignItem.campaign_id == campaign_id, CampaignItem.decision == "pending")
+                .where(
+                    CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending"
+                )
                 .order_by(CampaignItem.id)
             )
         )
         .scalars()
         .all()
     )
-    if assignee_identity_id is not None:
-        items = [item for item in items if item.assignee_identity_id == assignee_identity_id]
+    # The effective assignee is the per-item assignee when set, else the campaign reviewer —
+    # the same rule ``campaign_service._assignee_matches`` applies to the review queue.
+    effective = assignee_identity_id or campaign.reviewer_identity_id
+    if effective is not None:
+        items = [
+            item
+            for item in items
+            if (item.assignee_identity_id or campaign.reviewer_identity_id) == effective
+        ]
     return list(items)
 
 
@@ -177,7 +186,7 @@ async def _campaign_roles(
     ctx["reviewer_email"] = _email(reviewer)
     ctx["assignee_name"] = _name(reviewer)
     ctx["assignee_email"] = _email(reviewer)
-    items = await _campaign_pending_items(db, campaign.id, effective)
+    items = await _campaign_pending_items(db, campaign, effective)
     if items:
         first = items[0]
         subject = await _identity(db, first.identity_id)
@@ -437,7 +446,7 @@ async def _entitlement_rows(
                 campaign.reviewer_identity_id if campaign else None
             )
             items = (
-                await _campaign_pending_items(db, reference_id, effective)
+                await _campaign_pending_items(db, campaign, effective)
                 if campaign is not None
                 else []
             )

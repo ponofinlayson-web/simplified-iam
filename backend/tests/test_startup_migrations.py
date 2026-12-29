@@ -64,6 +64,25 @@ async def test_startup_migrations_are_idempotent(startup_engine) -> None:
 
 
 @pytest.mark.asyncio
+async def test_phase_k_migration_creates_rules_branding_and_policy_columns(
+    startup_engine,
+) -> None:
+    """Migration 0012 adds notification_rules + email_branding and the Phase K policy columns."""
+    await _apply_migrations(startup_engine)
+    async with startup_engine.connect() as connection:
+        tables = await connection.run_sync(
+            lambda sync_conn: set(inspect(sync_conn).get_table_names())
+        )
+        assert {"notification_rules", "email_branding"} <= tables
+        policy_columns = await connection.run_sync(
+            lambda sync_conn: {
+                column["name"] for column in inspect(sync_conn).get_columns("notification_policies")
+            }
+        )
+        assert {"digest", "repeat_while_pending_gt"} <= policy_columns
+
+
+@pytest.mark.asyncio
 async def test_chain_head_seeded_from_existing_tail_on_upgrade(tmp_path: Path) -> None:
     """An upgraded deployment with audit rows gets a head that continues the chain.
 
