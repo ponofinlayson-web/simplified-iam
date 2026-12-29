@@ -83,6 +83,21 @@ export interface LdapConfig {
   group_filter?: string;
   group_member_attr?: string;
   ignore_bind_account?: boolean;
+  /** Phase O2: delta aggregation (default off until proven). */
+  delta_enabled?: boolean;
+}
+
+/** Phase O2: a source's delta aggregation state (no raw token / cookie is returned). */
+export interface SourceDeltaState {
+  source_id: number;
+  source_type: string;
+  delta_enabled: boolean;
+  has_state: boolean;
+  mechanism: string | null;
+  seen_at: string | null;
+  watermark: string | null;
+  has_delta_link: boolean;
+  has_cookie: boolean;
 }
 
 export interface LdapTestResult {

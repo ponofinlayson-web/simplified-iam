@@ -40,6 +40,7 @@ export interface LdapConnectionState {
   tlsCaPem: string;
   tlsVerify: boolean;
   pageSize: string;
+  deltaEnabled: boolean;
 }
 
 export const initialLdapState: LdapConnectionState = {
@@ -61,6 +62,7 @@ export const initialLdapState: LdapConnectionState = {
   tlsCaPem: '',
   tlsVerify: true,
   pageSize: '1000',
+  deltaEnabled: false,
 };
 
 export const DEFAULT_PORT: Record<LdapEncryption, string> = { none: '389', start_tls: '389', ldaps: '636' };
@@ -79,6 +81,7 @@ export function buildLdapConfig(state: LdapConnectionState): LdapConfig {
     group_member_attr: state.groupMemberAttr,
     ignore_bind_account: state.ignoreBindAccount,
     tls_verify: state.tlsVerify,
+    delta_enabled: state.deltaEnabled,
   };
   if (state.encryption === 'start_tls') config.start_tls = true;
   if (state.groupBaseDn.trim()) config.group_base_dn = state.groupBaseDn.trim();
@@ -112,6 +115,7 @@ export function ldapStateFromConfig(config: Record<string, unknown>): LdapConnec
     tlsCaPem: str('tls_ca_pem', ''),
     tlsVerify: config.tls_verify !== false,
     pageSize: String(config.page_size ?? 1000),
+    deltaEnabled: config.delta_enabled === true,
   };
 }
 
@@ -297,6 +301,18 @@ export function LdapConnectionFields({
         <Input value={state.filter} onChange={(event) => onChange({ filter: event.target.value })} className="font-mono text-sm" />
         {errors.filter ? <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.filter}</p> : null}
       </Field>
+
+      <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Delta aggregation</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Re-syncs filter on <code className="font-mono text-[11px]">modifyTimestamp</code> (or <code className="font-mono text-[11px]">uSNChanged</code> on Active Directory) so only changed entries are fetched.
+            </p>
+          </div>
+          <Toggle checked={state.deltaEnabled} onChange={(value) => onChange({ deltaEnabled: value })} label="Delta aggregation" />
+        </div>
+      </div>
     </div>
   );
 }

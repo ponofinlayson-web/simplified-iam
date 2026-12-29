@@ -1,0 +1,19 @@
+# Demo overlay: a fake LDAPv3 directory (deploy/mock-ldap) for the Phase O2 delta smoke.
+#
+#   docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml up -d --build
+#   python3 scripts/live_delta_smoke.py   (run inside the app container; see the script header)
+#
+# The mock populates ``modifyTimestamp`` on every entry so the connector's generic LDAP
+# delta filter can be proven live (glauth does not populate that attribute). LDAP is not
+# subject to the HTTP SSRF guard, so no ``SIA_ALLOW_PRIVATE_URLS`` override is needed here —
+# the mock-entra overlay supplies it for the Entra connector. Never use this overlay for a
+# real deployment.
+services:
+  app:
+    environment:
+      # Explicit dev password: an operator-supplied bootstrap password is NOT flagged for a
+      # forced change (only the built-in default is), so demo logins and smoke tests can rely
+      # on admin / admin. Honours an SIA_BOOTSTRAP_ADMIN_PASSWORD set in .env.
+      SIA_BOOTSTRAP_ADMIN_PASSWORD: ${SIA_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+  mock-ldap:
+    profiles: []

@@ -6,8 +6,10 @@ Simplified-IAM connector and the single sign-on flow end to end:
 - ``POST /{tenant}/oauth2/v2.0/token`` — client-credentials and authorization-code grants
 - ``GET  /{tenant}/v2.0/.well-known/openid-configuration`` and ``/discovery/v2.0/keys``
 - ``GET  /v1.0/users`` and ``/v1.0/groups`` with ``@odata.nextLink`` paging, plus
-  ``/groups/{id}/members``, ``/users/{id}/appRoleAssignments`` and
+  ``/groups/{id}/members``, ``/users/{id}/memberOf``, ``/users/{id}/appRoleAssignments`` and
   ``/users/{id}/transitiveMemberOf/microsoft.graph.directoryRole``
+- ``GET  /v1.0/users/delta`` and ``/v1.0/groups/delta`` with a stored ``$deltatoken`` link
+  that returns only changed objects (and ``@removed`` tombstones), plus a resyncRequired path
 - ``GET  /{tenant}/oauth2/v2.0/authorize`` — a stub consent page that immediately redirects
   back with a code for the demo user ``alice@contoso.example``
 
@@ -18,6 +20,7 @@ authorize page never asks for a password. It must never be reachable from the pu
 from __future__ import annotations
 
 import base64
+import copy
 import time
 import urllib.parse
 from datetime import UTC, datetime, timedelta
@@ -173,6 +176,31 @@ _NEXT_DELTA_TOKEN = 1
 _force_resync = False
 _users_delta_served = 0
 _groups_delta_served = 0
+
+# A pristine snapshot of the seeded directory, so ``/admin/reset`` can restore it between
+# smoke runs (the smoke mutates USERS / GROUPS in place).
+_INITIAL_USERS = copy.deepcopy(USERS)
+_INITIAL_GROUPS = copy.deepcopy(GROUPS)
+_INITIAL_MEMBERS = copy.deepcopy(MEMBERS)
+_INITIAL_APP_ROLES = copy.deepcopy(APP_ROLES)
+_INITIAL_DIRECTORY_ROLES = copy.deepcopy(DIRECTORY_ROLES)
+
+
+def _reset_directory() -> None:
+    global USERS, GROUPS, MEMBERS, APP_ROLES, DIRECTORY_ROLES
+    global _USER_CHANGES, _GROUP_CHANGES, _NEXT_DELTA_TOKEN, _force_resync
+    global _users_delta_served, _groups_delta_served
+    USERS = copy.deepcopy(_INITIAL_USERS)
+    GROUPS = copy.deepcopy(_INITIAL_GROUPS)
+    MEMBERS = copy.deepcopy(_INITIAL_MEMBERS)
+    APP_ROLES = copy.deepcopy(_INITIAL_APP_ROLES)
+    DIRECTORY_ROLES = copy.deepcopy(_INITIAL_DIRECTORY_ROLES)
+    _USER_CHANGES = {}
+    _GROUP_CHANGES = {}
+    _NEXT_DELTA_TOKEN = 1
+    _force_resync = False
+    _users_delta_served = 0
+    _groups_delta_served = 0
 
 
 def _next_delta_link(kind: str) -> str:
@@ -397,6 +425,21 @@ async def members(group_id: str, request: Request) -> dict[str, Any]:
     }
 
 
+@app.get("/v1.0/users/{user_id}/memberOf")
+async def user_member_of(user_id: str, request: Request) -> dict[str, Any]:
+    """Reverse-map of ``MEMBERS`` for the delta path's per-user membership resolution."""
+    if not _bearer(request):
+        return _unauthorized()
+    group_names = {group["id"]: group["displayName"] for group in GROUPS}
+    return {
+        "value": [
+            {"id": group_id, "displayName": group_names.get(group_id, group_id)}
+            for group_id, member_ids in MEMBERS.items()
+            if user_id in member_ids
+        ]
+    }
+
+
 @app.get("/v1.0/users/{user_id}/appRoleAssignments")
 async def app_roles(user_id: str, request: Request) -> dict[str, Any]:
     if not _bearer(request):
@@ -489,6 +532,12 @@ async def admin_resync_required() -> dict[str, Any]:
     global _force_resync
     _force_resync = True
     return {"ok": True, "force_resync": True}
+
+
+@app.post("/admin/reset")
+async def admin_reset() -> dict[str, Any]:
+    _reset_directory()
+    return {"ok": True, "users": len(USERS), "groups": len(GROUPS)}
 
 
 @app.get("/admin/stats")

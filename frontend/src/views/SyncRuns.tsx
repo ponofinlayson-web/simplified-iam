@@ -14,6 +14,23 @@ function duration(run: SyncRun): string {
   return `${((new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000).toFixed(2)}s`;
 }
 
+/** Phase O2: ``delta`` / ``full`` land in the run stats as JSON booleans. */
+function deltaMode(run: SyncRun): string {
+  const stats = run.stats as Record<string, unknown> | undefined;
+  const delta = stats?.delta;
+  const full = stats?.full;
+  if (delta === true || delta === 1) return 'delta';
+  if (full === true || full === 1) return 'full';
+  return '';
+}
+
+function DeltaModeBadge({ run }: { run: SyncRun }) {
+  const mode = deltaMode(run);
+  if (mode === 'delta') return <Badge tone="emerald" testId={`run-mode-${run.id}`}>Delta</Badge>;
+  if (mode === 'full') return <Badge tone="slate" testId={`run-mode-${run.id}`}>Full</Badge>;
+  return <span className="text-slate-400">—</span>;
+}
+
 export function SyncRuns() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -41,6 +58,7 @@ export function SyncRuns() {
     },
     { key: 'status', header: 'Status', sortValue: (row) => row.status, render: (row) => <Badge tone={statusTone(row.status)} dot>{row.status}</Badge> },
     { key: 'trigger', header: 'Trigger', sortValue: (row) => row.trigger, render: (row) => <span className="capitalize">{row.trigger}</span> },
+    { key: 'mode', header: 'Mode', sortValue: (row) => deltaMode(row), render: (row) => <DeltaModeBadge run={row} /> },
     { key: 'started', header: 'Started', sortValue: (row) => row.started_at ?? '', render: (row) => (row.started_at ? formatDateTime(row.started_at) : '—') },
     { key: 'duration', header: 'Duration', render: (row) => duration(row) },
     { key: 'seen', header: 'Seen', render: (row) => row.stats?.accounts_seen ?? 0 },

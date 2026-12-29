@@ -19,9 +19,7 @@ from app.models.source_delta import SourceDeltaState
 
 async def get_delta_state(db: AsyncSession, source_id: int) -> SourceDeltaState | None:
     """Return the stored delta state for a source, or None when it has never synced."""
-    return await db.scalar(
-        select(SourceDeltaState).where(SourceDeltaState.source_id == source_id)
-    )
+    return await db.scalar(select(SourceDeltaState).where(SourceDeltaState.source_id == source_id))
 
 
 async def write_delta_state(

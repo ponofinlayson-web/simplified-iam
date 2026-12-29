@@ -42,6 +42,7 @@ import type {
   PreviewOut,
   SetupStatus,
   Source,
+  SourceDeltaState,
   SourceList,
   SourcePresetList,
   ReviewCounts,
@@ -239,6 +240,10 @@ export const sourcesApi = {
     api.get<{ total: number; matched: number; unmatched: number }>(
       `/api/sources/${id}/correlation-preview`,
     ),
+  /** Phase O2: read a source's delta aggregation state (no raw token / cookie). */
+  delta: (id: number) => api.get<SourceDeltaState>(`/api/sources/${id}/delta`),
+  /** Phase O2: force a full sync on the next run by clearing the stored delta state. */
+  resetDelta: (id: number) => api.post<SourceDeltaState>(`/api/sources/${id}/delta/reset`),
 };
 
 export const accountsApi = {

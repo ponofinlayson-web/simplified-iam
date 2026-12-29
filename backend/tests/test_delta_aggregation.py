@@ -11,7 +11,8 @@ import app.services.connectors.ldap_directory as ldap_module
 from app.models.account import Account
 from app.models.source import DataSource
 from app.services.connectors.delimited_file import MappedRecord
-from app.services.connectors.entra import EntraResyncRequired, fetch as entra_fetch
+from app.services.connectors.entra import EntraResyncRequired
+from app.services.connectors.entra import fetch as entra_fetch
 from app.services.connectors.ldap_directory import fetch as ldap_fetch
 from app.services.sync_service import _finalize_delta_records, _merge_delta_records
 
@@ -280,7 +281,9 @@ async def test_ldap_delta_second_run_fetches_changed_only(monkeypatch: pytest.Mo
     connection = FakeDeltaConnection(entries)
     _install_ldap(monkeypatch, connection)
 
-    snapshot = await ldap_fetch(LDAP_CONFIG, "secret", delta={"watermark": "20240102000000Z", "cookie": None})
+    snapshot = await ldap_fetch(
+        LDAP_CONFIG, "secret", delta={"watermark": "20240102000000Z", "cookie": None}
+    )
 
     assert snapshot.delta["used_delta"] is True
     assert snapshot.delta["records_fetched"] == 1
@@ -314,7 +317,9 @@ async def test_ldap_dirsync_returns_changed_and_removed(monkeypatch: pytest.Monk
     connection = FakeDeltaConnection(entries, dirsync=True, dirsync_cookie="cookie-2")
     _install_ldap(monkeypatch, connection)
 
-    snapshot = await ldap_fetch(LDAP_CONFIG, "secret", delta={"watermark": None, "cookie": "cookie-1"})
+    snapshot = await ldap_fetch(
+        LDAP_CONFIG, "secret", delta={"watermark": None, "cookie": "cookie-1"}
+    )
 
     assert snapshot.delta["mechanism"] == "dirsync"
     assert snapshot.delta["used_delta"] is True
@@ -364,9 +369,7 @@ async def test_merge_delta_rebuilds_full_snapshot(db):
 
 async def test_merge_delta_drops_removed_ids(db):
     source = await _seed_source(db, _account("a"), _account("b"))
-    full, removed = await _merge_delta_records(
-        db, source, [], removed_ids=["b"], current_ids=None
-    )
+    full, removed = await _merge_delta_records(db, source, [], removed_ids=["b"], current_ids=None)
     assert removed == 1
     assert {record.native_id for record in full} == {"a"}
 

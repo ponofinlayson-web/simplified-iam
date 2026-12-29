@@ -10,6 +10,7 @@ import {
   Network,
   Play,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import type {
   Account,
   CorrelationCriterion,
   Source,
+  SourceDeltaState,
   SyncRun,
   UncorrelatedAccount,
   WebApiConfig,
@@ -84,6 +86,113 @@ function duration(run: SyncRun): string {
   if (!run.started_at || !run.finished_at) return '—';
   const seconds = (new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000;
   return `${seconds.toFixed(2)}s`;
+}
+
+/** ``delta`` / ``full`` land in the run stats as JSON booleans (true/false). */
+function deltaMode(run: SyncRun): string {
+  const stats = run.stats as Record<string, unknown> | undefined;
+  const delta = stats?.delta;
+  const full = stats?.full;
+  if (delta === true || delta === 1) return 'delta';
+  if (full === true || full === 1) return 'full';
+  return '';
+}
+
+function DeltaModeBadge({ run }: { run: SyncRun }) {
+  const mode = deltaMode(run);
+  if (mode === 'delta') return <Badge tone="emerald" testId={`run-mode-${run.id}`}>Delta</Badge>;
+  if (mode === 'full') return <Badge tone="slate" testId={`run-mode-${run.id}`}>Full</Badge>;
+  return <span className="text-slate-400">—</span>;
+}
+
+const DELTA_MECHANISM_LABEL: Record<string, string> = {
+  graph_delta: 'Microsoft Graph delta query',
+  dirsync: 'Active Directory DirSync control',
+  modify_timestamp: 'modifyTimestamp filter',
+  modify_timestamp_usn: 'modifyTimestamp + uSNChanged filter',
+};
+
+function DeltaStateCard({
+  state,
+  sourceType,
+  onReset,
+  resetting,
+  canReset,
+}: {
+  state: SourceDeltaState | null;
+  sourceType: string;
+  onReset: () => void;
+  resetting: boolean;
+  canReset: boolean;
+}) {
+  const mechanism = state?.mechanism ? (DELTA_MECHANISM_LABEL[state.mechanism] ?? state.mechanism) : '—';
+  const isLdap = sourceType === 'ldap';
+  const label = state?.mechanism
+    ? (DELTA_MECHANISM_LABEL[state.mechanism] ?? state.mechanism)
+    : isLdap
+      ? 'modifyTimestamp filter (or DirSync when advertised)'
+      : 'Microsoft Graph delta query';
+  return (
+    <Card
+      title="Delta aggregation"
+      description="Only the records the directory reports changed since the last run are fetched on a re-sync."
+      data-testid="card-delta-state"
+      actions={
+        <Button
+          variant="secondary"
+          icon={<RotateCcw className="h-4 w-4" />}
+          onClick={onReset}
+          loading={resetting}
+          disabled={!canReset}
+          data-testid="delta-force-full"
+        >
+          Force full sync
+        </Button>
+      }
+    >
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Enabled</dt>
+          <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-enabled">
+            {state?.delta_enabled ? 'On — re-syncs fetch only changes' : 'Off — every run is a full snapshot'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Mechanism</dt>
+          <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-mechanism">{label}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">State</dt>
+          <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-has-state">
+            {state?.has_state ? 'Stored — the next run re-uses it' : 'None yet — the next run is a full snapshot'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Last captured</dt>
+          <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-seen-at">{formatTime(state?.seen_at ?? null)}</dd>
+        </div>
+        {isLdap ? (
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Watermark</dt>
+            <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200" data-testid="delta-watermark">
+              {state?.watermark ?? '—'}
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Delta link</dt>
+            <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-link">
+              {state?.has_delta_link ? 'Stored' : 'Not stored'}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Mechanism on last run</dt>
+          <dd className="mt-0.5 text-slate-800 dark:text-slate-200" data-testid="delta-last-mechanism">{mechanism}</dd>
+        </div>
+      </dl>
+    </Card>
+  );
 }
 
 /**
@@ -175,6 +284,7 @@ export function SourceDetail() {
   const [syncing, setSyncing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [criteriaDraft, setCriteriaDraft] = useState<CorrelationCriterion[] | null>(null);
+  const [resettingDelta, setResettingDelta] = useState(false);
 
   const source = useAsync(() => sourcesApi.get(sourceId), [sourceId]);
   const runs = useAsync(() => syncsApi.list({ source_id: sourceId, limit: 50 }), [sourceId]);
@@ -182,6 +292,10 @@ export function SourceDetail() {
   const uncorrelated = useAsync(() => sourcesApi.uncorrelated(sourceId), [sourceId]);
   const correlation = useAsync(() => sourcesApi.correlationPreview(sourceId), [sourceId]);
   const entitlements = useAsync(() => entitlementsApi.list({ source_id: sourceId, limit: 200 }), [sourceId]);
+  const isDeltaType = source.data?.source_type === 'ldap' || source.data?.source_type === 'entra';
+  const deltaState = useAsync<SourceDeltaState>(() => sourcesApi.delta(sourceId), [sourceId], {
+    enabled: isDeltaType,
+  });
 
   const reloadAll = useCallback(() => {
     void source.reload();
@@ -190,7 +304,21 @@ export function SourceDetail() {
     void uncorrelated.reload();
     void correlation.reload();
     void entitlements.reload();
-  }, [source, runs, accounts, uncorrelated, correlation, entitlements]);
+    void deltaState.reload();
+  }, [source, runs, accounts, uncorrelated, correlation, entitlements, deltaState]);
+
+  const onResetDelta = async () => {
+    setResettingDelta(true);
+    try {
+      await sourcesApi.resetDelta(sourceId);
+      toast('success', 'Delta state cleared', 'The next sync will run a full snapshot.');
+      void deltaState.reload();
+    } catch (err) {
+      toast('error', 'Reset failed', err instanceof Error ? err.message : 'Unexpected error');
+    } finally {
+      setResettingDelta(false);
+    }
+  };
 
   const onUpload = async (selected: File) => {
     setUploading(true);
@@ -653,6 +781,16 @@ export function SourceDetail() {
         )
       ) : null}
 
+      {tab === 'overview' && isDeltaType ? (
+        <DeltaStateCard
+          state={deltaState.data ?? null}
+          sourceType={data.source_type}
+          onReset={() => void onResetDelta()}
+          resetting={resettingDelta}
+          canReset={isAdmin}
+        />
+      ) : null}
+
       {tab === 'accounts' ? (
         <DataTable
           columns={accountColumns}
@@ -761,6 +899,7 @@ export function SourceDetail() {
               { key: 'id', header: 'Run', render: (row) => <span className="font-mono text-xs">#{row.id}</span> },
               { key: 'status', header: 'Status', sortValue: (row) => row.status, render: (row) => <Badge tone={statusTone(row.status)} dot>{row.status}</Badge> },
               { key: 'trigger', header: 'Trigger', sortValue: (row) => row.trigger, render: (row) => <span className="capitalize">{row.trigger}</span> },
+              { key: 'mode', header: 'Mode', sortValue: (row) => deltaMode(row), render: (row) => <DeltaModeBadge run={row} /> },
               { key: 'started', header: 'Started', sortValue: (row) => row.started_at ?? '', render: (row) => formatTime(row.started_at) },
               { key: 'duration', header: 'Duration', render: (row) => duration(row) },
               { key: 'seen', header: 'Seen', render: (row) => row.stats?.accounts_seen ?? 0 },

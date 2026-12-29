@@ -12,6 +12,7 @@ export type EntraState = {
   pageSize: string;
   includeGroups: boolean;
   includeAppRoles: boolean;
+  deltaEnabled: boolean;
   groupTypes: string[];
 };
 
@@ -25,6 +26,7 @@ export const initialEntraState: EntraState = {
   pageSize: '100',
   includeGroups: true,
   includeAppRoles: true,
+  deltaEnabled: true,
   groupTypes: [],
 };
 
@@ -41,6 +43,7 @@ export function buildEntraConfig(state: EntraState): Record<string, unknown> {
     page_size: state.pageSize ? Number(state.pageSize) : 100,
     include_groups: state.includeGroups,
     include_app_roles: state.includeAppRoles,
+    delta_enabled: state.deltaEnabled,
     group_types: state.groupTypes,
   };
 }
@@ -178,6 +181,18 @@ export function EntraConnectionFields({
             </p>
           </div>
           <Toggle checked={state.includeAppRoles} onChange={(value) => onChange({ includeAppRoles: value })} label="Sync app roles" />
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Delta aggregation</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Re-syncs fetch only changed, added and removed objects via the Graph <code className="font-mono text-[11px]">/delta</code> endpoints instead of a full snapshot.
+            </p>
+          </div>
+          <Toggle checked={state.deltaEnabled} onChange={(value) => onChange({ deltaEnabled: value })} label="Delta aggregation" />
         </div>
       </div>
 

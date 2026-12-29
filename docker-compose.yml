@@ -157,6 +157,27 @@ services:
       retries: 5
       start_period: 10s
 
+  mock-ldap:
+    # Demo-only LDAPv3 directory (deploy/mock-ldap) for the Phase O2 delta-aggregation smoke.
+    # It serves a fake tree whose entries carry ``modifyTimestamp`` so the connector's generic
+    # delta filter can be proven live (glauth does not populate that attribute). Not in the
+    # default profile and not published on any host port: the app reaches it over the compose
+    # network only. LDAP binds on 389, the admin API on 8080.
+    profiles: ["mock-ldap"]
+    build: ./deploy/mock-ldap
+    image: simplified-iam/mock-ldap:local
+    container_name: simplified-iam-mock-ldap
+    restart: unless-stopped
+    expose:
+      - "389"
+      - "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   sia-data:
   sia-pg:

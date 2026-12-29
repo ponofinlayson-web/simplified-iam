@@ -753,9 +753,15 @@ async def _fetch_delta(
                 "mechanism": "dirsync",
             }
             return snapshot
-        records, skipped, bind_skipped, pages, new_watermark, current_ids, mechanism = (
-            await asyncio.to_thread(_fetch_delta_sync, parsed, secret, watermark)
-        )
+        (
+            records,
+            skipped,
+            bind_skipped,
+            pages,
+            new_watermark,
+            current_ids,
+            mechanism,
+        ) = await asyncio.to_thread(_fetch_delta_sync, parsed, secret, watermark)
     except LDAPConnectorError:
         raise
     except LDAPException as exc:
