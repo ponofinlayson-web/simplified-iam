@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.catalog import CatalogLinkSummary
+from app.schemas.common import NaiveUTC
 
 
 class CampaignScope(BaseModel):
@@ -35,7 +36,7 @@ class CampaignBase(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     description: str | None = None
     reviewer_identity_id: int
-    due_at: datetime | None = None
+    due_at: NaiveUTC | None = None
     scope: CampaignScope = Field(default_factory=CampaignScope)
     revoke_route: list[str] | None = None
     route_other_identity_id: int | None = None
@@ -53,7 +54,7 @@ class CampaignUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     reviewer_identity_id: int | None = None
-    due_at: datetime | None = None
+    due_at: NaiveUTC | None = None
     scope: CampaignScope | None = None
     # Phase H: routing overrides (null = use the routing-settings default route).
     revoke_route: list[str] | None = None

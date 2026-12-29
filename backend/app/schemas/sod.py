@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.sod import MEMBER_TYPES
+from app.schemas.common import NaiveUTC
 
 PolicySeverity = Literal["medium", "high"]
 PolicyEnforcement = Literal["block", "warn"]
@@ -158,7 +159,7 @@ class ViolationList(BaseModel):
 class ViolationAckIn(BaseModel):
     ids: list[int] = Field(min_length=1)
     note: str = Field(min_length=1, max_length=4000)
-    until: datetime | None = None
+    until: NaiveUTC | None = None
 
 
 class ViolationReopenIn(BaseModel):

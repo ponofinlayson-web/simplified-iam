@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.campaign import CampaignScope
+from app.schemas.common import NaiveUTC
 
 ReviewerMode = Literal["fixed", "manager"]
 OnDue = Literal["none", "auto_approve", "escalate"]
@@ -32,7 +33,7 @@ class CampaignTemplateIn(BaseModel):
     recurrence_day: int | None = None
     start_enabled: bool = True
     is_active: bool = True
-    next_run_at: datetime | None = None
+    next_run_at: NaiveUTC | None = None
 
     @field_validator("recurrence_day")
     @classmethod
