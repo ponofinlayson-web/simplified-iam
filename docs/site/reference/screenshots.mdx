@@ -11,7 +11,7 @@ icon: images
   file.
 </Info>
 
-All 149 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
+All 154 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
 running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
@@ -143,6 +143,11 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 137 | `137-report-runs.png` | The Reports run history with a completed run and its CSV download link. |
 | 138 | `138-auditor-templates.png` | The Campaign templates list as an auditor — read-only, with no New template button. |
 | 139 | `139-auditor-reports.png` | The Reports page as an auditor — read-only, with no New schedule button. |
+| 140 | `140-readiness-card.png` | The Production readiness card: twelve pass/warn checks (secret key, secrets at rest, production mode, Postgres, admin password, private URLs, LDAP plaintext, single scheduler, metrics token, HSTS, request HTTPS, recent backup), each with a note. |
+| 141 | `141-scheduler-card.png` | The Settings Scheduler card in the production build: Enabled status, the 30s tick interval and the job health table (sync_due, notification_scan, email_pump, templates_due) with last run, duration and holder. |
+| 142 | `142-settings-security.png` | The Settings Security section: the secret-key source (SIA_SECRET_KEY environment, install secret.key file, or not set) and the encrypted columns (connector secrets · SMTP · OAuth2). |
+| 143 | `143-metrics.png` | The GET /metrics Prometheus text exposition — sia_build_info, sia_http_requests_total and the scrape-time gauges — rendered verbatim. |
+| 144 | `144-topology.png` | The production topology diagram: Caddy reverse proxy in front of two app replicas and the scheduler worker, all reading and claiming leases from Postgres. |
 | 160 | `160-catalog-vendors.png` | The Role Catalog with the second batch of vendors enabled: Datadog, GitHub, Google, Microsoft, Okta and Slack as enabled cards. |
 | 161 | `161-catalog-enable-confirm.png` | The Enable vendor confirmation: how many native roles are imported and flagged privileged, with the audit note. |
 | 162 | `162-catalog-custom-role-modal.png` | The Add custom role modal: name, key, description, category, tier, privileged with a mandatory reason, default role, source URL and attributes. |
