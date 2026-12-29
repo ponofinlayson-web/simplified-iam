@@ -103,9 +103,14 @@ async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None
     config.set_main_option("sqlalchemy.url", str(target.url).replace("sqlite+aiosqlite", "sqlite"))
     async with target.connect() as connection:
         if connection.dialect.name == "postgresql":
+            # pg_advisory_lock is session-scoped, but execute() autobegins a transaction that
+            # would stay open and wrap the run_sync migration transaction below (then be rolled
+            # back when the connection context exits, wiping the whole upgrade). Commit the lock
+            # SELECT so the migration transaction below is independent.
             await connection.execute(
                 text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY}
             )
+            await connection.commit()
         try:
             await connection.run_sync(partial(_upgrade_sync, config))
         finally:
@@ -113,6 +118,7 @@ async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None
                 await connection.execute(
                     text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY}
                 )
+                await connection.commit()
 
 
 def _upgrade_sync(config: Config, connection) -> None:  # noqa: ANN001

@@ -79,7 +79,8 @@ def _seed_catalog() -> None:
     session = Session(bind=op.get_bind())
     try:
         load_catalog_sync(session, actor="migration")
-        session.commit()
+        # Flush only (see 0006): the alembic transaction owns the commit.
+        session.flush()
     finally:
         session.close()
 

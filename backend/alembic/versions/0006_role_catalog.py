@@ -152,7 +152,10 @@ def seed_catalog() -> None:
     session = Session(bind=op.get_bind())
     try:
         load_catalog_sync(session, actor="migration")
-        session.commit()
+        # Flush only: the alembic transaction owns the commit. Committing here would end the
+        # migration transaction early and, under the app's pg_advisory_lock startup path, roll
+        # the whole upgrade back on Postgres.
+        session.flush()
     finally:
         session.close()
 
