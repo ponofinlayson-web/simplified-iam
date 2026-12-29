@@ -402,6 +402,11 @@ class RuleOut(BaseModel):
     enabled: bool
 
 
+class RuleList(BaseModel):
+    items: list[RuleOut]
+    total: int
+
+
 class NotificationItem(BaseModel):
     id: int
     kind: str

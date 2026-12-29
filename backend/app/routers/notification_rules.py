@@ -20,7 +20,7 @@ from app.models.access_profile import AccessProfile
 from app.models.identity import Identity
 from app.models.notifications import NotificationRule
 from app.models.source import DataSource
-from app.schemas.governance import RuleIn, RuleOut
+from app.schemas.governance import RuleIn, RuleList, RuleOut
 
 router = APIRouter(prefix="/api/notifications/rules", tags=["notification-rules"])
 
@@ -67,12 +67,19 @@ async def _load(db: AsyncSession, rule_id: int) -> NotificationRule:
     return rule
 
 
-@router.get("", response_model=list[RuleOut])
+@router.get("", response_model=RuleList)
 async def list_rules(
-    db: Annotated[AsyncSession, Depends(get_db)], _user: CurrentUser
-) -> list[RuleOut]:
+    db: Annotated[AsyncSession, Depends(get_db)], user: CurrentUser
+) -> RuleList:
     rows = (await db.execute(select(NotificationRule).order_by(NotificationRule.id))).scalars()
-    return [_out(row) for row in rows]
+    items = [_out(row) for row in rows]
+    # Non-admin/auditor readers see the list, but the override text and recipients are masked.
+    if user.role not in ("admin", "auditor"):
+        for item in items:
+            item.subject = None
+            item.intro_text = None
+            item.extra_recipients = []
+    return RuleList(items=items, total=len(items))
 
 
 @router.post("", response_model=RuleOut)
@@ -89,7 +96,9 @@ async def create_rule(
         scope_kind=payload.scope_kind,
         source_id=payload.source_id,
         access_profile_id=payload.access_profile_id,
-        extra_recipients=[entry.model_dump(exclude_none=True) for entry in payload.extra_recipients],
+        extra_recipients=[
+            entry.model_dump(exclude_none=True) for entry in payload.extra_recipients
+        ],
         subject=payload.subject,
         intro_text=payload.intro_text,
         enabled=payload.enabled,

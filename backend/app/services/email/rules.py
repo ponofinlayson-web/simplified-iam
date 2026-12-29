@@ -61,9 +61,9 @@ async def rule_for(
         if best is None:
             best = rule
             continue
-        if SCOPE_RANK.get(rule.scope_kind, -1) > SCOPE_RANK.get(best.scope_kind, -1):
-            best = rule
-        elif SCOPE_RANK.get(rule.scope_kind, -1) == SCOPE_RANK.get(best.scope_kind, -1) and rule.id < best.id:
+        rule_rank = SCOPE_RANK.get(rule.scope_kind, -1)
+        best_rank = SCOPE_RANK.get(best.scope_kind, -1)
+        if rule_rank > best_rank or (rule_rank == best_rank and rule.id < best.id):
             best = rule
     return best
 
@@ -87,7 +87,11 @@ async def _user_for_identity(db: AsyncSession, identity_id: int | None) -> User 
 async def reference_scope(
     db: AsyncSession, *, reference_type: str, reference_id: int
 ) -> dict[str, Any]:
-    """The matching inputs of a reference: source/access-profile id, identity, source, privileged."""
+    """The matching inputs of a reference: source/access-profile id, identity, source, privileged.
+
+    "source" / "access_profile" ids and the identity + source objects feed both the rule match
+    and the extra-recipient role resolution.
+    """
     source_id: int | None = None
     access_profile_id: int | None = None
     identity: Identity | None = None
@@ -141,7 +145,9 @@ async def reference_scope(
         "access_profile_id": access_profile_id,
         "identity": identity,
         "source": source,
-        "privileged": await _reference_privileged(db, reference_type=reference_type, reference_id=reference_id),
+        "privileged": await _reference_privileged(
+            db, reference_type=reference_type, reference_id=reference_id
+        ),
     }
 
 
@@ -184,7 +190,9 @@ async def _reference_privileged(
         if request is None:
             return False
         profile = await db.get(AccessProfile, request.access_profile_id)
-        return bool(profile and any(entitlement.is_privileged for entitlement in profile.entitlements))
+        return bool(
+            profile and any(entitlement.is_privileged for entitlement in profile.entitlements)
+        )
     return False
 
 

@@ -133,7 +133,9 @@ async def _fill_source_roles(
     ctx["technician_email"] = _email(technician)
 
 
-async def _fill_manager(db: AsyncSession, ctx: dict[str, str | None], identity: Identity | None) -> None:
+async def _fill_manager(
+    db: AsyncSession, ctx: dict[str, str | None], identity: Identity | None
+) -> None:
     manager = await _identity(db, identity.manager_identity_id) if identity else None
     ctx["manager_name"] = _name(manager)
     ctx["manager_email"] = _email(manager)
@@ -164,7 +166,10 @@ async def _campaign_pending_items(
 
 
 async def _campaign_roles(
-    db: AsyncSession, ctx: dict[str, str | None], campaign: Campaign, assignee_identity_id: int | None
+    db: AsyncSession,
+    ctx: dict[str, str | None],
+    campaign: Campaign,
+    assignee_identity_id: int | None,
 ) -> None:
     effective = assignee_identity_id or campaign.reviewer_identity_id
     reviewer = await _identity(db, effective)
@@ -178,7 +183,8 @@ async def _campaign_roles(
         subject = await _identity(db, first.identity_id)
         await _fill_manager(db, ctx, subject)
         entitlement = await db.get(Entitlement, first.entitlement_id)
-        await _fill_source_roles(db, ctx, await _source(db, entitlement.source_id) if entitlement else None)
+        source = await _source(db, entitlement.source_id) if entitlement else None
+        await _fill_source_roles(db, ctx, source)
     ctx["sources"] = await _campaign_sources(db, campaign)
 
 
@@ -427,7 +433,9 @@ async def _entitlement_rows(
             campaign = await db.get(Campaign, item.campaign_id) if item is not None else None
         else:
             campaign = await db.get(Campaign, reference_id)
-            effective = assignee_identity_id or (campaign.reviewer_identity_id if campaign else None)
+            effective = assignee_identity_id or (
+                campaign.reviewer_identity_id if campaign else None
+            )
             items = (
                 await _campaign_pending_items(db, reference_id, effective)
                 if campaign is not None
@@ -454,7 +462,8 @@ async def _entitlement_rows(
                         )
                     )
             else:
-                await add_entitlement(await db.get(Entitlement, task.entitlement_id), identity, source)
+                entitlement = await db.get(Entitlement, task.entitlement_id)
+                await add_entitlement(entitlement, identity, source)
     elif reference_type in ("access_request", "access_request_approval"):
         request = await db.get(AccessRequest, reference_id)
         if request is not None:
