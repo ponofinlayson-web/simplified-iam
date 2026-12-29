@@ -2,8 +2,8 @@
 # SQLite. Use with `--profile postgres`. SIA_ENV is intentionally left to the operator so the
 # production-mode validations (trusted hosts, secret key, bootstrap password) stay their choice.
 #
-#   docker compose --profile postgres -f docker-compose.yml -f compose.postgres-app.yml \
-#     -f compose.worker.yml up -d --build --scale app=2
+#   docker compose --profile postgres -f docker-compose.yml -f compose.worker.yml \
+#     -f compose.postgres-app.yml up -d --build --scale app=2
 services:
   app:
     environment:

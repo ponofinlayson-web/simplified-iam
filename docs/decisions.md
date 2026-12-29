@@ -782,9 +782,20 @@ One line per notable choice, with rationale. Newest last.
   runs inside FastAPI, not the dev proxy.
 - **The migration lock is `pg_advisory_lock` on Postgres and nothing on SQLite.** Two replicas
   booting at once could both run Alembic; Postgres serialises them on a constant advisory-lock
-  key. SQLite needs no explicit lock — its own file lock plus `PRAGMA busy_timeout` makes the
-  second booter wait, and `alembic_version` is already idempotent. `SIA_RUN_MIGRATIONS=false`
+  key. `execute()` autobegins a transaction, so the lock SELECT must be **committed** before
+  `run_sync` — otherwise the open transaction wraps the migration transaction and the connection
+  context's exit rolls it back, silently wiping the whole upgrade (the "relation does not exist"
+  first boot). SQLite needs no explicit lock — its own file lock plus `PRAGMA busy_timeout` makes
+  the second booter wait, and `alembic_version` is already idempotent. `SIA_RUN_MIGRATIONS=false`
   lets an operator leave migrations to the worker.
+- **Client-supplied datetimes are normalised to naive UTC at the schema boundary (`NaiveUTC`).**
+  The columns are `DateTime` (SQLite) / `timestamp without time zone` (Postgres), and asyncpg
+  rejects a tz-aware value with "can't subtract offset-naive and offset-aware datetimes". Rather
+  than change every column to `timestamptz` (a schema migration), the handful of client-editable
+  datetime fields (`campaign.due_at`, `template.next_run_at`, `sod.until`) are typed
+  `Annotated[datetime, AfterValidator(_naive_utc)]` so an aware ISO string is converted to UTC and
+  stripped to naive on the way in; naive input passes through unchanged. Server-set timestamps
+  already use the naive `utcnow()` helper, so both dialects store the same value.
 - **A backup is the database plus uploads, never the key.** The secret key (or the install
   `secret.key`) is deliberately excluded so a leaked backup does not also leak the decryption key;
   the restore docs call this out. SQLite backup uses `VACUUM INTO` for a transactionally

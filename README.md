@@ -362,7 +362,7 @@ replicas**, behind a reverse proxy that terminates HTTPS:
 
 ```bash
 docker compose --profile postgres \
-  -f docker-compose.yml -f compose.postgres-app.yml -f compose.worker.yml \
+  -f docker-compose.yml -f compose.worker.yml -f compose.postgres-app.yml \
   up -d --build --scale app=2
 ```
 
