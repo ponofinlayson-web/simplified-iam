@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.core.security as security_module
@@ -17,6 +19,17 @@ from app.main import app
 from app.models.user import User
 
 TEST_DB_PATH: Path | None = None
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> str | None:
+    """Postgres parity: run the whole suite against ``SIA_TEST_DATABASE_URL`` when set.
+
+    The URL must name a *dedicated throwaway database* (``sia_test`` in the verification block),
+    never the app's own database — the ``engine`` fixture drops and recreates every table per
+    test. Unset → the SQLite file database as before.
+    """
+    return os.environ.get("SIA_TEST_DATABASE_URL")
 
 
 @pytest.fixture(autouse=True)
@@ -53,8 +66,20 @@ def test_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest_asyncio.fixture
-async def engine(test_db_path: Path):
-    """Fresh engine + schema per test."""
+async def engine(test_db_path: Path, test_database_url: str | None):
+    """Fresh engine + schema per test (SQLite file, or the throwaway Postgres database)."""
+    if test_database_url:
+        engine = create_engine_for(test_database_url)
+        async with engine.begin() as conn:
+            # ``drop_all`` cannot order a DROP across the app's foreign-key cycles on Postgres
+            # (the circular FKs are unnamed), so reset the whole schema instead — also faster
+            # than dropping/recreating ~40 tables per test.
+            await conn.execute(text("DROP SCHEMA public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+            await conn.run_sync(Base.metadata.create_all)
+        yield engine
+        await engine.dispose()
+        return
     test_db_path.unlink(missing_ok=True)
     engine = create_engine_for(f"sqlite+aiosqlite:///{test_db_path}")
     async with engine.begin() as conn:

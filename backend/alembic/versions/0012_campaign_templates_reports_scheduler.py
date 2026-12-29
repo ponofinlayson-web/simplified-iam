@@ -261,6 +261,13 @@ def upgrade() -> None:
 def downgrade() -> None:
     existing = _tables()
     if "campaigns" in existing:
+        # The two provenance indexes are created *outside* batch mode in ``_alter_campaigns``
+        # (SQLite cannot create a ForeignKey column index inside a batch), so the batch table
+        # recreation would otherwise try to recreate them against the columns it is dropping.
+        indexes = {index["name"] for index in sa.inspect(op.get_bind()).get_indexes("campaigns")}
+        for index in ("ix_campaigns_template_id", "ix_campaigns_template_run_id"):
+            if index in indexes:
+                op.drop_index(index, table_name="campaigns")
         with op.batch_alter_table("campaigns") as batch_op:
             batch_op.drop_column("reminder_days_before")
             batch_op.drop_column("template_run_id")

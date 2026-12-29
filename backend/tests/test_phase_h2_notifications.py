@@ -42,7 +42,7 @@ async def _set_policy(ac: AsyncClient, event_key: str, **fields: Any) -> None:
 
 
 async def _backdate_states(minutes: float = 2, *, reference_id: int | None = None) -> None:
-    moment = datetime.now(UTC) - timedelta(minutes=minutes)
+    moment = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=minutes)
     async with app_db.SessionLocal() as db:
         query = select(ReminderState)
         if reference_id is not None:

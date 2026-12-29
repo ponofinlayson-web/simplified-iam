@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -580,6 +580,18 @@ async def _reminder_state(
     )
 
 
+def _naive_utc(moment: datetime) -> datetime:
+    """Normalize any datetime to naive UTC (the columns are ``TIMESTAMP WITHOUT TIME ZONE``).
+
+    SQLite stores datetimes without timezone info, so the app's DateTime columns are naive UTC
+    everywhere; Postgres rejects an offset-aware value into such a column. Callers (including the
+    reminder tests' frozen clocks) may pass an aware UTC datetime, so collapse it here.
+    """
+    if moment.tzinfo is None:
+        return moment
+    return moment.astimezone(UTC).replace(tzinfo=None)
+
+
 async def _apply_policy(
     db: AsyncSession,
     *,
@@ -605,6 +617,7 @@ async def _apply_policy(
     """
     if not policy.enabled:
         return
+    now = _naive_utc(now)
     subject_template, intro_template = await template_for(db, event_key)
     # A policy's own subject/intro win over the template row when they differ from the default.
     if policy.subject and policy.subject != default_subject(event_key):
@@ -733,7 +746,7 @@ async def notification_scan(db: AsyncSession, *, now: datetime | None = None) ->
     Returns counters: ``sent`` (notices/reminders queued), ``campaigns``, ``tasks``,
     ``overrides`` (references examined).
     """
-    moment = now or utcnow()
+    moment = _naive_utc(now or utcnow())
     counter = {
         "sent": 0,
         "campaigns": 0,

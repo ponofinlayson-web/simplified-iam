@@ -392,7 +392,7 @@ def _seed_defaults(existing: set[str]) -> None:
                 "default_fulfilment_route, default_technician_identity_id, fallback_to_admins, "
                 "allow_self_review, allow_on_behalf, require_justification, max_open_per_identity, "
                 "updated_by, created_at, updated_at) VALUES "
-                "(1, :revoke, :approval, :fulfilment, NULL, 1, 0, 1, 0, 5, 'system', :now, :now)"
+                "(1, :revoke, :approval, :fulfilment, NULL, TRUE, FALSE, TRUE, FALSE, 5, 'system', :now, :now)"
             ),
             {
                 "revoke": json.dumps(["technician", "source_owner", "administrator"]),
@@ -405,7 +405,7 @@ def _seed_defaults(existing: set[str]) -> None:
     if bind.execute(sa.text("SELECT COUNT(*) FROM identity_settings")).scalar() == 0:
         rows = (
             bind.execute(
-                sa.text("SELECT id FROM data_sources WHERE is_authoritative = 1 ORDER BY id")
+                sa.text("SELECT id FROM data_sources WHERE is_authoritative = TRUE ORDER BY id")
             )
             .scalars()
             .all()
@@ -484,8 +484,31 @@ def upgrade() -> None:
     _seed_defaults(existing)
 
 
+def _drop_index_if_exists(index: str, table: str) -> None:
+    indexes = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes(table)}
+    if index in indexes:
+        op.drop_index(index, table_name=table)
+
+
 def downgrade() -> None:
     existing = _tables()
+    # Drop ``campaign_items``'s FK columns *before* the tables they reference: ``override_id``
+    # points at ``self_approval_overrides``, and SQLite's batch table recreation reflects the FK
+    # target, so it must still exist while the column is dropped. The index on ``assignee_identity_id``
+    # must be dropped first, or the batch recreation recreates it against the dropped column.
+    if "campaign_items" in existing:
+        _drop_index_if_exists("ix_campaign_items_assignee", "campaign_items")
+        with op.batch_alter_table("campaign_items") as batch:
+            for column in (
+                "override_id",
+                "reassignment_reason",
+                "reassigned_at",
+                "reassigned_by",
+                "reassigned_from_identity_id",
+                "self_review_locked",
+                "assignee_identity_id",
+            ):
+                batch.drop_column(column)
     for table in (
         "notifications",
         "reminder_states",
@@ -498,17 +521,6 @@ def downgrade() -> None:
     ):
         if table in existing:
             op.drop_table(table)
-    with op.batch_alter_table("campaign_items") as batch:
-        for column in (
-            "override_id",
-            "reassignment_reason",
-            "reassigned_at",
-            "reassigned_by",
-            "reassigned_from_identity_id",
-            "self_review_locked",
-            "assignee_identity_id",
-        ):
-            batch.drop_column(column)
     with op.batch_alter_table("campaigns") as batch:
         for column in (
             "reminder_policy",
@@ -519,6 +531,7 @@ def downgrade() -> None:
             batch.drop_column(column)
     with op.batch_alter_table("data_sources") as batch:
         batch.drop_column("technician_identity_id")
+    _drop_index_if_exists("ix_identities_attribute_source_id", "identities")
     with op.batch_alter_table("identities") as batch:
         batch.drop_column("manager_locked")
         batch.drop_column("attribute_source_id")

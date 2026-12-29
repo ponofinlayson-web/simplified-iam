@@ -260,8 +260,8 @@ def _load_starter_policies() -> None:
                 "INSERT INTO sod_policies (name, description, severity, enforcement, is_active, "
                 "owner_identity_id, side_a, side_b, source_scope, is_example, created_by, "
                 "created_at, updated_at) "
-                "VALUES (:name, :description, :severity, :enforcement, 0, NULL, :side_a, :side_b, "
-                "NULL, 1, 'system', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:name, :description, :severity, :enforcement, FALSE, NULL, :side_a, :side_b, "
+                "NULL, TRUE, 'system', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "name": item["name"],

@@ -1628,7 +1628,7 @@ async def _policy_rows(client: AsyncClient) -> dict[str, dict[str, Any]]:
 
 async def _backdate_states(minutes: float = 2) -> None:
     """Make every open reminder state due now (frozen clock instead of sleeping)."""
-    moment = datetime.now(UTC) - timedelta(minutes=minutes)
+    moment = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=minutes)
     async with app_db.SessionLocal() as db:
         for row in (await db.execute(select(ReminderState))).scalars():
             row.next_due_at = moment
@@ -1879,7 +1879,7 @@ async def test_campaign_reminders_per_assignee_and_policy_override(client: Async
     assert f"/reviews?campaign_id={campaign['id']}" in detail["body_text"]
     assert "Hello Bob" in detail["body_text"]
     # Past due → certification_overdue (escalate after 1 → administrators too).
-    now = datetime.now(UTC)
+    now = datetime.now(UTC).replace(tzinfo=None)
     async with app_db.SessionLocal() as db:
         row = await db.get(Campaign, campaign["id"])
         assert row is not None

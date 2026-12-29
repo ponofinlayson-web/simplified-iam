@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from httpx import AsyncClient
 
@@ -186,6 +188,10 @@ async def test_start_survives_a_stale_launch_mail_dedupe_key(admin_client: Async
     assert fresh[0]["status"] == "pending"
 
 
+@pytest.mark.skipif(
+    "SIA_TEST_DATABASE_URL" in os.environ,
+    reason="SQLite reuses a freed numeric id; Postgres sequences never do",
+)
 async def test_a_reused_campaign_id_gets_its_own_launch_mail(admin_client: AsyncClient) -> None:
     """Deleting a campaign frees its numeric id; the next one must still get launch mail."""
     await seed_two_sources(admin_client)

@@ -138,7 +138,7 @@ def upgrade() -> None:
         sa.text(
             "INSERT INTO catalog_settings "
             "(id, auto_link_enabled, sync_privileged, naming_patterns, updated_at) "
-            "SELECT 1, 1, 1, '{}', CURRENT_TIMESTAMP "
+            "SELECT 1, TRUE, TRUE, '{}', CURRENT_TIMESTAMP "
             "WHERE NOT EXISTS (SELECT 1 FROM catalog_settings WHERE id = 1)"
         )
     )
