@@ -21,8 +21,9 @@ import os
 import re
 import shlex
 import sys
+from urllib.parse import urlparse
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 BASE = (ARGS[0] if ARGS else "http://localhost:8095").rstrip("/")
@@ -53,17 +54,27 @@ def _browser_args() -> list[str]:
 
 BROWSER_ARGS = _browser_args()
 
-ACTIVE_JS = """() => {
-  const a = document.activeElement;
-  if (!a) return 'none';
-  const label = a.getAttribute('aria-label') || '';
-  const text = (a.textContent || '').trim().slice(0, 24);
-  return a.tagName.toLowerCase() + (label ? `[${label}]` : '') + (text ? `(${text})` : '');
-}"""
+
+def _wait_idle(page: Page) -> None:
+    """Wait for the skeleton-loader pass to finish.
+
+    ``page.evaluate``/``wait_for_function`` are blocked by the app's hardened CSP
+    (``script-src 'self'``, no ``unsafe-eval``), so poll with a locator assertion instead:
+    locators run in Playwright's isolated world and are not subject to the page CSP.
+    """
+    expect(page.locator(".animate-pulse")).to_have_count(0, timeout=30_000)
 
 
 def active(page: Page) -> str:
-    return page.evaluate(ACTIVE_JS)
+    """Describe the focused element without page.evaluate (CSP-safe)."""
+    if page.locator("textarea:focus").count() > 0:
+        return "textarea"
+    focused = page.locator(":focus")
+    if focused.count() == 0:
+        return "none"
+    label = focused.first.get_attribute("aria-label") or ""
+    text = (focused.first.inner_text() or "").strip()[:24]
+    return "element" + (f"[{label}]" if label else "") + (f"({text})" if text else "")
 
 
 def main() -> int:
@@ -75,33 +86,23 @@ def main() -> int:
         page.fill("input[autocomplete=username]", USER)
         page.fill("input[autocomplete=current-password]", PASSWORD)
         page.keyboard.press("Enter")
-        page.wait_for_function("(u) => !location.pathname.startsWith('/login')", arg=BASE)
-        page.wait_for_function(
-            "document.querySelectorAll('.animate-pulse').length === 0", timeout=30_000
-        )
+        page.wait_for_url(lambda url: not urlparse(url).path.startswith("/login"))
+        _wait_idle(page)
 
         revoke = page.get_by_role("button", name=re.compile(r"^Revoke"))
         opened = "/reviews"
         page.goto(f"{BASE}/reviews")
-        page.wait_for_function(
-            "document.querySelectorAll('.animate-pulse').length === 0", timeout=30_000
-        )
+        _wait_idle(page)
         if revoke.count() == 0:
             # No queue for this account: any campaign detail with a pending item has the button.
             page.goto(f"{BASE}/campaigns")
-            page.wait_for_function(
-                "document.querySelectorAll('.animate-pulse').length === 0",
-                timeout=30_000,
-            )
+            _wait_idle(page)
             links = page.locator('a[href^="/campaigns/"]')
             opened = ""
             for index in range(links.count()):
                 href = links.nth(index).get_attribute("href") or ""
                 page.goto(f"{BASE}{href}")
-                page.wait_for_function(
-                    "document.querySelectorAll('.animate-pulse').length === 0",
-                    timeout=30_000,
-                )
+                _wait_idle(page)
                 if revoke.count():
                     opened = href
                     break
@@ -110,11 +111,7 @@ def main() -> int:
         revoke.first.click()
         page.wait_for_selector('[role="dialog"]')
         area = page.locator('[role="dialog"] textarea').first
-        page.wait_for_function(
-            "() => { const a = document.activeElement; "
-            "return !!a && a.tagName === 'TEXTAREA' && !!a.closest('[role=dialog]'); }",
-            timeout=5_000,
-        )
+        page.wait_for_selector('[role="dialog"] textarea:focus', timeout=5_000)
         print("after open: active =", active(page))
         typed = "abc"
         area.press_sequentially(typed, delay=120)
