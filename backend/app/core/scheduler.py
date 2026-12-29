@@ -43,6 +43,11 @@ LEGACY_TICK_JOBS = ("sync_due", "notification_scan", "email_pump")
 
 Job = Callable[[AsyncSession], Any]
 
+# Process-stable holder: a job re-acquires its own lease every tick so it runs at the
+# configured interval. A fresh random holder per run would be refused its own unexpired
+# lease and skip every tick until the lease lapsed (email pump ran ~2-3x the interval).
+_HOLDER = secrets.token_hex(16)
+
 # Process-local run stats for the settings API (last run / duration / last error).
 _STATS: dict[str, dict[str, Any]] = {
     name: {"last_run_at": None, "duration": None, "last_error": None} for name in JOB_NAMES
@@ -117,6 +122,13 @@ async def acquire_lease(db: AsyncSession, name: str, holder: str, ttl_seconds: i
         db.add(SchedulerLease(name=name, holder=holder, acquired_at=now, expires_at=expires))
         await db.commit()
         return True
+    if row.holder == holder:
+        # The current holder re-acquires (renews) its own lease each tick, so a job runs at the
+        # configured interval. A different holder is still refused while the lease is live.
+        row.acquired_at = now
+        row.expires_at = expires
+        await db.commit()
+        return True
     if row.expires_at is None or row.expires_at < now:
         row.holder = holder
         row.acquired_at = now
@@ -156,7 +168,7 @@ async def _run_job_once(name: str, tick_seconds: int) -> None:
     """Run one leased job in its own session, recording timing and any error."""
     from app.db import SessionLocal
 
-    holder = secrets.token_hex(8)
+    holder = _HOLDER
     started = monotonic()
     error: str | None = None
     try:

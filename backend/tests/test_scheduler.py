@@ -37,6 +37,18 @@ async def test_lease_compare_and_set(db: AsyncSession) -> None:
     assert holders["sync_due"] == "holder-a"
 
 
+async def test_lease_same_holder_runs_every_tick(db: AsyncSession) -> None:
+    """The current holder re-acquires its own lease each tick (regression: the email pump must
+    run every tick, not only after the lease lapses and slows delivery 2-3x)."""
+    assert await acquire_lease(db, "email_pump", "holder-a", 60) is True
+    # Same holder on the next tick: still allowed (renews the lease).
+    assert await acquire_lease(db, "email_pump", "holder-a", 60) is True
+    # A different holder is still refused while the lease is live.
+    assert await acquire_lease(db, "email_pump", "holder-b", 60) is False
+    holders = await lease_holders(db)
+    assert holders["email_pump"] == "holder-a"
+
+
 async def test_lease_expiry_allows_a_new_holder(db: AsyncSession) -> None:
     assert await acquire_lease(db, "email_pump", "holder-a", ttl_seconds=-1) is True
     # The lease is already expired, so the next holder can claim it.
