@@ -484,6 +484,23 @@ Gotchas learned in the Phase O run 2 host-review fixes (polish pass 1, worktree 
   the commit does not, and no process is left to wait for. Give the step a long `timeout` when
   pytest is refreshing the index in the same tree.
 
+Gotchas learned in Phase O2 (delta aggregation, worktree `-o2-delta`):
+- BER INTEGER is **signed** two's complement. `deploy/mock-ldap/app.py`'s `_integer` /
+  `_enumerated` originally used `value.to_bytes(..., signed=False)`, so the first messageId
+  whose high bit is set (128) was encoded as `02 01 80` — which the peer reads as **-128** —
+  instead of `02 02 00 80`. ldap3's per-process messageId counter reaches 128 after ~31
+  two-search connections, so every delta smoke/screenshot that ran more than a handful of
+  LDAP syncs failed with "LDAP server unreachable: invalid messageId received" while a single
+  fresh search still worked. Fix: `length = max(1, (value.bit_length() + 8) // 8)` +
+  `to_bytes(length, "big", signed=True)` (the `+8` reserves the sign byte).
+- The first LDAP delta run (no stored state) still goes through the **delta path**, not the
+  full path: `_delta_input` returns `{"watermark": None, "cookie": None}` when `enabled` and
+  no state exists, so `ldap_fetch` runs `_fetch_delta` with a `None` watermark, which does the
+  cheap id+timestamp read to capture the watermark *and* the full attribute read. That is
+  correct (the watermark must be established on run 1), just don't expect `delta=false` on the
+  first LDAP sync unless the state row is absent — the connector reports `used_delta=False` /
+  `full=True` but still read `modifyTimestamp`.
+
 ## Code conventions
 
 - Commit messages carry the phase scope (`feat(j): ...`, `fix(j): ...`, `docs(j): ...`);

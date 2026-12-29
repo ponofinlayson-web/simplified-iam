@@ -286,6 +286,46 @@ change, no new dependency.
   its note and the footer.
 
 
+### Phase O - connector pack (run 2 - delta aggregation)
+
+Delta aggregation for the two directory connectors: a re-sync fetches only the records the
+directory reports changed instead of a full snapshot. One migration (`0012_o2_delta`), no new
+dependency, no version bump (the 1.5.0 version is assigned at merge time).
+
+#### Added
+
+- **Delta aggregation state** — a per-source `source_delta_states` row (kept out of the
+  admin-owned `connector_config`) holding the Entra Graph `@odata.deltaLink` or the LDAP
+  high-water `watermark` / DirSync `cookie`, written on every successful sync and cleared on a
+  connector config/secret edit or the explicit reset.
+- **Microsoft Entra delta** — `/users/delta` + `/groups/delta` with the stored `deltaLink`: the
+  first run is a full snapshot and captures the link; later runs receive only changed/added/
+  removed objects; `@removed` tombstones map to the deletion guard (account flagged inactive,
+  never hard-deleted); `@odata.nextLink` is followed to exhaustion and an expired link /
+  `resyncRequired` (410) falls back to a full read with a fresh link.
+- **LDAP delta** — Active Directory's DirSync control (OID `1.2.840.113556.1.4.841`, cookie
+  watermark) when the server advertises it, else a `modifyTimestamp` / `uSNChanged >= watermark`
+  high-water filter over the existing ldap3 connection, plus a cheap id-only read whose diff
+  feeds the deletion guard for removed entries. `delta_enabled` defaults on for Entra, off for
+  LDAP.
+- **Per-run delta stats** — `records_fetched`, `records_changed`, `delta` and `full` on the run
+  stats and a run-log line (`Delta sync: fetched N changed record(s) …`) so a delta run is
+  visibly smaller; the source detail and the Sync runs page show a Delta/Full **Mode** badge and
+  a delta state card with a **Force full sync** action (`POST /api/sources/{id}/delta/reset`).
+- **Mock + live smoke** — `deploy/mock-ldap` (a fake LDAPv3 directory whose entries carry
+  `modifyTimestamp`) and `deploy/mock-entra` `/users/delta` + `/groups/delta` with a served-object
+  counter and `resyncRequired`; `scripts/live_delta_smoke.py` (44 checks) proves full → mutate →
+  delta (only the changed subset fetched) → removal → missing-account report → `resyncRequired`
+  fallback for both connectors, plus audit and no-secret-echo.
+
+#### Changed
+
+- `sync_service` threads the stored delta state into the connector fetch and the new link /
+  watermark back out; a true delta run rebuilds the full account list (stored accounts minus
+  removals, overlaid with the changed subset) so `apply_snapshot`, correlation and the deletion
+  guard are unchanged. The other connector types (delimited file, Web API, SCIM, Google) are
+  untouched and green.
+
 ### Documentation site - polish pass 1
 
 Review items on `docs/site` (twelve page items including the RBAC table paths), the walkthrough

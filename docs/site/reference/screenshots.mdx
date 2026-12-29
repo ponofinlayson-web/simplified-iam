@@ -11,7 +11,7 @@ icon: images
   file.
 </Info>
 
-All 190 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
+All 200 screenshots were captured with Playwright, 1440 px wide and 900 to 1800 px tall (a taller frame keeps a whole page, modal or drawer in view), from the
 running demo stack (`scripts/*screenshots*.py`). The site copies them to
 `docs/site/images/` so every page can show them.
 
@@ -207,3 +207,13 @@ running demo stack (`scripts/*screenshots*.py`). The site copies them to
 | 204 | `204-timezone-picker.png` | The Settings page with the Default time zone picker (grouped by UTC offset and searchable) and the Default language picker. |
 | 205 | `205-language-menu.png` | The user menu with the Language switcher (English) and the Sign out item. |
 | 206 | `206-global-search-dark.png` | The global search dropdown in dark mode, showing the Entitlements group for the query "eng". |
+| o2 | `o2-180-entra-delta-sync.png` | The Entra source's Sync tab, Newest first: the latest run carries a Delta Mode badge and the earlier run a Full badge, with the changed count and per-run stats in the row. |
+| o2 | `o2-181-sync-runs-delta-full.png` | The global Sync runs page: the Mode column distinguishes a Delta run from a Full run alongside the Trigger column. |
+| o2 | `o2-182-delta-toggle.png` | The Entra connection step's Delta aggregation panel: the toggle On with the hint that re-syncs fetch only changed, added and removed objects via the Graph /delta endpoints instead of a full snapshot, and Continue. |
+| o2 | `o2-183-entra-delta-state.png` | The Entra source's Overview Delta aggregation card: Enabled 'On — re-syncs fetch only changes', mechanism 'Microsoft Graph delta query', the Delta link Stored and the Force full sync action. |
+| o2 | `o2-184-ldap-delta-state.png` | The LDAP source's Overview Delta aggregation card: mechanism 'modifyTimestamp filter (or DirSync when advertised)', the Watermark value from the last sync, and the Force full sync action. |
+| o2 | `o2-185-run-log-records-fetched.png` | A delta run's log drawer: the records fetched / records changed / delta run stats and the log line 'Delta sync: fetched N changed record(s) … (mechanism graph_delta)'. |
+| o2 | `o2-186-ldap-delta-toggle.png` | The LDAP connection step's Delta aggregation panel: the toggle Off with the hint that re-syncs filter on modifyTimestamp (or uSNChanged on Active Directory) so only changed entries are fetched, and Continue. |
+| o2 | `o2-187-ldap-sync-mode-badges.png` | The LDAP source's Sync tab, Newest first: Delta and Full Mode badges on the run rows. |
+| o2 | `o2-188-delta-after-reset.png` | The Delta aggregation card after Force full sync: State 'None yet — the next run is a full snapshot' and the Force full sync action. |
+| o2 | `o2-189-delta-dark.png` | The Entra source's Delta aggregation card in dark mode: mechanism 'Microsoft Graph delta query', the Delta link Stored and the Force full sync action. |

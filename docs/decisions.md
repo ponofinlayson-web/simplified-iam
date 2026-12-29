@@ -971,3 +971,42 @@ Phase L (lifecycle events & bounded automation rules):
   correlation lookups). A committed seed generator + load harness prove p95 latencies under target
   (list < 200 ms, search < 300 ms, dashboard < 500 ms) at 100k identities. SQLite stays "correct,
   not tuned for 100k".
+
+## Phase O2 — Delta aggregation (Entra + LDAP directory connectors)
+
+- **Delta state lives in a dedicated `source_delta_states` table, never in
+  `connector_config`.** `connector_config` is admin-owned and edit-compared for change
+  detection; the delta link / watermark / cookie is connector-written on every successful run and
+  reset on config changes. Putting the two in one document would conflate "what the admin asked
+  for" with "what the connector saw last", and the edit-diff that invalidates the state would also
+  clobber the admin's own fields.
+- **Entra delta is the Microsoft Graph `/delta` query.** First run (no stored `@odata.deltaLink`)
+  is a full snapshot and captures the link; later runs send the link and receive only
+  changed/added/removed objects. `{"@removed": ..., "id": ...}` tombstones are mapped to the
+  deletion guard (the account is flagged `is_active=false`), never a silent hard delete. An
+  expired link / `resyncRequired` (410) falls back to a full read and captures a fresh link.
+- **LDAP delta is DirSync when the server advertises it, else a high-water filter.** AD's DirSync
+  control (OID `1.2.840.113556.1.4.841`) returns only changed objects with an opaque cookie; the
+  generic fallback filters on `modifyTimestamp >= watermark` (or `uSNChanged >= watermark` on AD)
+  over the existing ldap3 connection. A cheap full read of *ids only* always runs so the previous
+  run's account set can be diffed for removals — the generic filter cannot report a deletion.
+- **The LDAP filter uses `>=`, not `>`.** With one-second `modifyTimestamp` granularity a strict
+  `>` could miss an entry modified in the same second as the watermark; `>=` re-fetches the entry
+  that *set* the watermark (idempotent, harmless) rather than risk a missed change.
+- **The watermark is the highest timestamp seen, taken from the id-only read.** It advances even
+  on a delta run, because the id read is always the full directory. `uSNChanged` wins over
+  `modifyTimestamp` when both are present (AD has a monotonic integer; the generic directory may
+  not populate either, in which case delta is a no-op full read).
+- **Editing `connector_config` or the secret invalidates the stored state.** `PUT /api/sources/{id}`
+  compares the incoming config against the stored one and clears the delta row when the fields that
+  shape what the directory returns change (base DN / filter / page size / credential), so the next
+  run is a full snapshot instead of a stale delta. The explicit `POST /api/sources/{id}/delta/reset`
+  is the operator-facing "force full sync".
+- **The apply path is not forked.** The connector produces the same `SnapshotFetch` shape; a true
+  delta run rebuilds the full account list from the stored accounts minus the removals, overlaid
+  with the changed subset, and `apply_snapshot` is unchanged. `records_fetched` /
+  `records_changed` / `delta` / `full` ride in the run stats and the run log so a delta run is
+  visibly smaller.
+- **Migration `0012_o2_delta` is phase-scoped.** Phase J and Phase K each claim their own `0012`
+  from the same `0011_sod_risk` base; a bare `0012` would collide. `down_revision = "0011_sod_risk"`
+  and the rejoin reconciles the chain.

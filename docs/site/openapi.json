@@ -626,6 +626,96 @@
         }
       }
     },
+    "/api/sources/{source_id}/delta": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Get Source Delta",
+        "description": "Read a source's delta aggregation state (no raw token / cookie is returned).",
+        "operationId": "get_source_delta_api_sources__source_id__delta_get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Source Delta Api Sources  Source Id  Delta Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/{source_id}/delta/reset": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Reset Source Delta",
+        "description": "Force a full sync on the next run by clearing the stored delta state.",
+        "operationId": "reset_source_delta_api_sources__source_id__delta_reset_post",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reset Source Delta Api Sources  Source Id  Delta Reset Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sources/{source_id}/test": {
       "post": {
         "tags": [

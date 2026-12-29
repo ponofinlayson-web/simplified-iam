@@ -248,6 +248,18 @@ write-only: API returns `has_secret: true/false`, never the value.
 - Correlation: after apply, for each unlinked account evaluate the source's ordered criteria
   (`account_attr == identity_attr`, case-insensitive default). First match links. Existing links
   are never rewritten by sync (only manual relink or config change + re-run).
+- **Delta aggregation (Phase O2, directory connectors)**: instead of re-fetching a full snapshot
+  every run, a delta run fetches only changed/added/removed records and merges them into the
+  previous full snapshot so the apply path is unchanged. Entra uses the Microsoft Graph
+  `/users/delta` + `/groups/delta` query with a stored `@odata.deltaLink` (`@removed` tombstones
+  feed the deletion guard, never a silent delete; an expired link / `resyncRequired` falls back to
+  a full read). LDAP uses Active Directory's DirSync control (OID `1.2.840.113556.1.4.841`, cookie
+  watermark) when advertised, else a `modifyTimestamp` / `uSNChanged >= watermark` high-water filter
+  over the existing connection plus a cheap id-only read to diff removals. `delta_enabled` defaults
+  on for Entra, off for LDAP; editing the connector config/secret or the explicit "force full sync"
+  action resets the stored state so the next run is full. Per-run `records_fetched` /
+  `records_changed` / `delta` / `full` counters make a delta run visibly smaller. Optimized
+  aggregation (full read, fewer writes) is orthogonal: the write path is shared and unchanged.
 - Identities: if the source is authoritative with an identity profile, upsert identities from
   accounts via `attribute_mappings`; create missing identities, update mapped attributes.
 - **Inactive accounts (Phase O)**: a connector that sees a disabled/suspended user keeps the

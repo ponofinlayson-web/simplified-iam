@@ -452,6 +452,32 @@ missing, entitlements created, identities created/updated, accounts linked.
 python3 scripts/acceptance_evidence.py
 ```
 
+### Delta aggregation (directory sources)
+
+A full re-sync reads every record from the directory on every run. Delta aggregation (the
+**Delta aggregation** toggle on an Entra or LDAP source, and the **Mode** column on the Sync tab)
+fetches only what changed since the previous run, so a re-sync of a large directory is much
+faster and smaller.
+
+- **Microsoft Entra ID** — on by default. The first sync is always a full snapshot and stores the
+  Graph `@odata.deltaLink`; later syncs send that link to `/users/delta` and `/groups/delta` and
+  receive only changed, added and removed objects. A removed object (an `@removed` tombstone)
+  deactivates the account through the deletion guard — it is never hard-deleted.
+- **LDAP / Active Directory** — off by default. When enabled, the connector uses the AD DirSync
+  control when the server advertises it; otherwise it filters on `modifyTimestamp` (or `uSNChanged`
+  on AD) since the last high-water mark, and still does a cheap read of every id so it can spot
+  removed entries. Enable it only once you have confirmed your directory maintains those
+  attributes; glauth (the demo directory) does **not** populate `modifyTimestamp`, so the live
+  smoke proves the filter path against the bundled mock directory instead.
+- **When delta helps** — the directory is large and each run changes only a small subset. It does
+  not change what is applied: the changed subset is merged into the previous snapshot and the same
+  aggregation / correlation / deletion-guard path runs, so a delta and a full sync produce the
+  same result.
+- **Force a full sync** — the source overview's delta card has a **Force full sync** action (and
+  the API `POST /api/sources/{id}/delta/reset`) that clears the stored link / watermark, so the
+  next run is a full snapshot. Editing the connector configuration or its secret does the same
+  automatically, because a config change can change what the directory returns.
+
 ## 4. Correlation
 
 - Authoritative sources create **identities** through their identity profile (attribute mappings

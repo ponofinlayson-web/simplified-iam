@@ -416,6 +416,8 @@ refuses anyone who is not the assignee or an admin. |
 | `PUT` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;</code> | Update a source; connector config is re-validated when present. | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>accounts</code> | List accounts aggregated from a source. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>correlation-<wbr/>preview</code> | Estimate how many accounts would link with the current criteria. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>delta</code> | Read a source's delta aggregation state (no raw token / cookie is returned). | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>delta/<wbr/>reset</code> | Force a full sync on the next run by clearing the stored delta state. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>preview</code> | Parse an uploaded file against the source mapping and return a sample. | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>sync</code> | Re-run aggregation from the stored file. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;/<wbr/>test</code> | Validate the stored configuration for a source (uses the stored secret). | Admin, Auditor |

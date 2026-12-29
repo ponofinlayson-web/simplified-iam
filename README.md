@@ -105,6 +105,16 @@ Engineering documents (not part of the public site):
   location / manager) whose `employment_status` drives the lifecycle: leavers become inactive,
   never deleted. Admin-only **presets** pre-fill a Web API source for Workday RaaS and SAP
   SuccessFactors (endpoint, mapping, paging — never credentials).
+- **Delta aggregation (directory sources)** — Entra ID and LDAP sources can re-sync with only the
+  records the directory reports changed instead of a full snapshot: Entra follows the Microsoft
+  Graph `/users/delta` + `/groups/delta` query with a stored `@odata.deltaLink` (`@removed`
+  tombstones feed the deletion guard, an expired link / `resyncRequired` falls back to a full
+  read), LDAP uses Active Directory's DirSync control when advertised or a `modifyTimestamp` /
+  `uSNChanged` high-water filter plus an id-set diff to spot removals. On by default for Entra,
+  opt-in for LDAP; a **Force full sync** action (or any connector config/secret edit) resets the
+  stored state. A delta run merges the changed subset into the previous snapshot so the apply /
+  correlation path is unchanged, and per-run `records_fetched` / `records_changed` counters make
+  a delta run visibly smaller.
 - **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of **ten vendors**
   (Microsoft Entra ID, Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog,
   Zendesk, AWS IAM job functions; 250 roles, five vendors enabled by default and the rest one
