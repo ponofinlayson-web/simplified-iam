@@ -23,4 +23,12 @@ services:
       SIA_RUN_MIGRATIONS: ${SIA_RUN_MIGRATIONS:-true}
     volumes:
       - sia-data:/app/data
+    # The image HEALTHCHECK curls 8095, which the worker never listens on; replace it with a
+    # liveness check on the scheduler heartbeat the loop writes each tick.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p='/app/data/scheduler.ping'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 120 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     command: ["/app/.venv/bin/python", "-m", "app.worker"]

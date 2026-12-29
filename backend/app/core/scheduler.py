@@ -219,7 +219,22 @@ async def _scheduler_loop(interval_seconds: int) -> None:
     while True:
         for name in _enabled_jobs():
             await _run_job_once(name, interval_seconds)
+        _touch_heartbeat()
         await asyncio.sleep(max(5, interval_seconds))
+
+
+def _touch_heartbeat() -> None:
+    """Update the liveness file the compose worker healthcheck watches (best-effort).
+
+    The worker serves no HTTP, so the image's default 8095 healthcheck cannot prove it is alive;
+    the loop writes a timestamp here after each tick and the worker overlay's healthcheck asserts
+    the file is fresh. A missing or stale file means the loop has stopped (hung or crashed).
+    """
+    path = get_settings().data_dir / "scheduler.ping"
+    try:
+        path.write_text(utcnow().isoformat(), encoding="utf-8")
+    except OSError:
+        logger.warning("scheduler heartbeat write failed: %s", path, exc_info=True)
 
 
 def start_scheduler(interval_seconds: int) -> asyncio.Task:
