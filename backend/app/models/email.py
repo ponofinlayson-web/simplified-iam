@@ -71,6 +71,24 @@ class EmailSettings(Base, TimestampMixin):
         return bool(self.oauth2_client_secret)
 
 
+class EmailBranding(Base, TimestampMixin):
+    """Optional brand look for every mail: signature, logo and accent colour (``id = 1``).
+
+    Every field is optional; an empty/absent row degrades to the default look. The logo is an
+    ``<img>`` the *recipient's* mail client fetches — the server never downloads it (so the URL
+    is validated for scheme/header-injection, not fetched like an SSRF guard).
+    """
+
+    __tablename__ = "email_branding"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    signature: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    logo_alt: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    brand_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
 class NotificationSettings(Base, TimestampMixin):
     """Singleton row of per-event mail toggles (``id = 1``)."""
 

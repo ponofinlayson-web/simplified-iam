@@ -13,7 +13,7 @@ from app.models.catalog import (
     CatalogVendor,
     EntitlementCatalogLink,
 )
-from app.models.email import EmailMessage, EmailSettings, NotificationSettings
+from app.models.email import EmailBranding, EmailMessage, EmailSettings, NotificationSettings
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
@@ -21,6 +21,7 @@ from app.models.identity_settings import IdentitySettings
 from app.models.notifications import (
     Notification,
     NotificationPolicy,
+    NotificationRule,
     NotificationTemplate,
     ReminderState,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "CatalogSettings",
     "CatalogVendor",
     "DataSource",
+    "EmailBranding",
     "EmailMessage",
     "EmailSettings",
     "Entitlement",
@@ -63,6 +65,7 @@ __all__ = [
     "IdentitySettings",
     "Notification",
     "NotificationPolicy",
+    "NotificationRule",
     "NotificationSettings",
     "NotificationTemplate",
     "ReminderState",

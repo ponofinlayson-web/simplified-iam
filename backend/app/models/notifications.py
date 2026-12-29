@@ -30,6 +30,12 @@ from app.models.mixins import TimestampMixin, utcnow
 
 REPEAT_UNITS = ("minutes", "hours", "days", "weeks", "months")
 
+# Scoped override scope kinds (Phase K): most-specific-wins over a policy/template.
+SCOPE_KINDS = ("all", "source", "access_profile", "privileged_only")
+
+# Roles an extra recipient of a scoped rule may name (the same vocabulary as routing).
+EXTRA_RECIPIENT_ROLES = ("manager", "source_owner", "technician", "administrator", "other")
+
 # (event_key, enabled, repeat_every, repeat_unit, max_repeats, escalate_after_repeats, subject,
 #  intro_text) — the seeded defaults. ``None`` means "until acted upon" / "never escalate".
 # ``reassignment`` is a one-shot: no repeat, no escalation.
@@ -165,6 +171,8 @@ def default_policy(event_key: str) -> dict[str, Any]:
                 "escalate_after_repeats": escalate,
                 "subject": subject,
                 "intro_text": intro,
+                "digest": False,
+                "repeat_while_pending_gt": 0,
             }
     raise KeyError(event_key)
 
@@ -183,6 +191,35 @@ class NotificationPolicy(Base, TimestampMixin):
     escalate_after_repeats: Mapped[int | None] = mapped_column(Integer, nullable=True)
     subject: Mapped[str] = mapped_column(String(255), nullable=False)
     intro_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # Phase K: digest one mail per recipient per interval instead of one per item.
+    digest: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Phase K: stop repeating a reference once its pending count is <= N (0 = today's behaviour).
+    repeat_while_pending_gt: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class NotificationRule(Base, TimestampMixin):
+    """A scoped override: event + scope (all | source | access profile | privileged-only) +
+    extra recipients + an optional subject/intro override. Most-specific scope wins."""
+
+    __tablename__ = "notification_rules"
+    __table_args__ = (
+        Index("ix_notification_rules_event_scope", "event_key", "scope_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    event_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    scope_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="all")
+    source_id: Mapped[int | None] = mapped_column(
+        ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=True
+    )
+    access_profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("access_profiles.id", ondelete="CASCADE"), nullable=True
+    )
+    extra_recipients: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    intro_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
 class NotificationTemplate(Base, TimestampMixin):
