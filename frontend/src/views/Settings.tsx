@@ -136,6 +136,8 @@ export function Settings() {
         </div>
       </Card>
 
+      <SchedulerCard />
+
       <Card title="Instance">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
           <div>
@@ -160,6 +162,66 @@ export function Settings() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function SchedulerCard() {
+  const { data, loading, error, reload } = useAsync(() => settingsApi.scheduler(), []);
+  return (
+    <Card
+      title="Scheduler"
+      description="Background job health. A leased job runs on one worker at a time."
+      actions={
+        <Button variant="secondary" onClick={() => void reload()} icon={<span className="text-xs">↻</span>}>
+          Refresh
+        </Button>
+      }
+    >
+      {loading && !data ? (
+        <Skeleton className="h-16" />
+      ) : error ? (
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+      ) : data ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-slate-400">Status</dt>
+              <dd className="mt-1">
+                <Badge tone={data.enabled ? 'emerald' : 'slate'} dot testId="scheduler-status">
+                  {data.enabled ? 'Enabled' : 'Disabled'}
+                </Badge>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-slate-400">Tick interval</dt>
+              <dd className="mt-1 text-slate-700 dark:text-slate-300">{data.tick_seconds}s</dd>
+            </div>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="table-base">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Last run</th>
+                  <th>Duration</th>
+                  <th>Holder</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.jobs.map((job) => (
+                  <tr key={job.name}>
+                    <td className="font-mono text-xs">{job.name}</td>
+                    <td>{job.last_run_at ? new Date(job.last_run_at).toLocaleTimeString() : '—'}</td>
+                    <td>{job.duration != null ? `${(job.duration * 1000).toFixed(0)}ms` : '—'}</td>
+                    <td>{job.holder ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 

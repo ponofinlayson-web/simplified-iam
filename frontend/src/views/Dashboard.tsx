@@ -124,6 +124,7 @@ export function Dashboard() {
   }
   const health = data.campaign_health;
   const upcoming = data.upcoming_campaigns ?? [];
+  const upcomingReviews = data.upcoming_reviews ?? [];
   const topProfiles = data.top_access_profiles ?? [];
 
   const kpi = (key: string, fallback: number) => data.kpis?.[key]?.value ?? fallback;
@@ -418,6 +419,35 @@ export function Dashboard() {
               </ul>
             ) : (
               <p className="text-sm text-slate-500 dark:text-slate-400">No open campaigns.</p>
+            )}
+          </Card>
+
+          <Card title="Upcoming reviews" description="Campaign templates due in the next 14 days">
+            {upcomingReviews.length > 0 ? (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {upcomingReviews.map((review) => (
+                  <li key={review.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <Link
+                        to="/campaign-templates"
+                        className="block truncate text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        {review.name}
+                      </Link>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {review.reviewer_mode === 'manager' ? 'Manager review' : 'Fixed reviewer'}
+                      </p>
+                    </div>
+                    <Badge tone="slate">
+                      {review.next_run_at
+                        ? new Date(review.next_run_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                        : '—'}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">No upcoming template runs.</p>
             )}
           </Card>
 

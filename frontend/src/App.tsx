@@ -24,6 +24,8 @@ import { Violations } from './views/Violations';
 import { Risk } from './views/Risk';
 import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
+import { CampaignTemplates } from './views/CampaignTemplates';
+import { Reports } from './views/Reports';
 import { MyReviews } from './views/MyReviews';
 import { Approvals } from './views/Approvals';
 import { AccessRequests } from './views/AccessRequests';
@@ -128,6 +130,22 @@ export function App() {
           />
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
+          <Route
+            path="campaign-templates"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <CampaignTemplates />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <Reports />
+              </RequireAuth>
+            }
+          />
           <Route path="reviews" element={<MyReviews />} />
           <Route path="my-tasks" element={<MyTasksPage />} />
           <Route path="remediation" element={<Remediation />} />

@@ -520,6 +520,15 @@ export interface Dashboard {
   privileged_by_vendor?: PrivilegedByVendor[];
   policy_violations?: { open: number; high: number };
   risk?: { high: number; medium: number; low: number; by_signal: Record<string, number> };
+  upcoming_reviews?: UpcomingReview[];
+}
+
+export interface UpcomingReview {
+  id: number;
+  name: string;
+  recurrence: string;
+  next_run_at: string | null;
+  reviewer_mode: string;
 }
 
 export interface PrivilegedByVendor {
@@ -688,6 +697,7 @@ export interface CampaignScope {
   all_sources?: boolean;
   source_ids?: number[] | null;
   entitlement_types?: string[] | null;
+  identity_ids?: number[] | null;
 }
 
 export interface CampaignMetrics {
@@ -1600,5 +1610,119 @@ export interface RiskSettings {
   default_patterns: string[];
   default_thresholds: Record<string, number>;
   signal_labels: Record<string, string>;
+}
+
+// --- Phase J: campaign templates, scheduled reports and the scheduler -------------------------
+
+export type ReviewerMode = 'fixed' | 'manager';
+export type OnDueAction = 'none' | 'auto_approve' | 'escalate';
+export type TemplateRecurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+
+export interface CampaignTemplate {
+  id: number;
+  name: string;
+  description: string | null;
+  scope: CampaignScope;
+  reviewer_mode: ReviewerMode;
+  reviewer_identity_id: number | null;
+  reviewer_name: string | null;
+  fallback_reviewer_identity_id: number | null;
+  fallback_reviewer_name: string | null;
+  due_in_days: number;
+  reminder_days_before: number[] | null;
+  on_due: OnDueAction;
+  recurrence: TemplateRecurrence;
+  recurrence_day: number | null;
+  start_enabled: boolean;
+  is_active: boolean;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface CampaignTemplateList {
+  items: CampaignTemplate[];
+  total: number;
+}
+
+export interface CampaignTemplateRun {
+  id: number;
+  template_id: number;
+  scheduled_for: string;
+  started_at: string | null;
+  finished_at: string | null;
+  status: string;
+  summary: { campaigns?: unknown[]; skipped_identities?: number[]; error?: string };
+}
+
+export interface CampaignTemplateRunList {
+  items: CampaignTemplateRun[];
+  total: number;
+}
+
+export interface ReportRegistryItem {
+  key: string;
+  name: string;
+  description: string;
+}
+
+export type ReportCadence = 'daily' | 'weekly' | 'monthly';
+
+export interface ScheduledReport {
+  id: number;
+  report_key: string;
+  name: string;
+  cadence: ReportCadence;
+  weekday: number | null;
+  day_of_month: number | null;
+  time_of_day: string;
+  recipient_user_ids: number[];
+  extra_recipients: string[];
+  is_active: boolean;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  created_by: string | null;
+  created_at: string | null;
+}
+
+export interface ScheduledReportList {
+  items: ScheduledReport[];
+  total: number;
+}
+
+export interface ReportRun {
+  id: number;
+  report_key: string;
+  schedule_id: number | null;
+  requested_by: string | null;
+  scheduled_for: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  status: string;
+  row_count: number;
+  file_size: number;
+  error: string | null;
+  created_at: string | null;
+}
+
+export interface ReportRunList {
+  items: ReportRun[];
+  total: number;
+}
+
+export interface SchedulerJob {
+  name: string;
+  last_run_at: string | null;
+  duration: number | null;
+  last_error: string | null;
+  holder: string | null;
+}
+
+export interface SchedulerOut {
+  enabled: boolean;
+  tick_seconds: number;
+  jobs: SchedulerJob[];
 }
 

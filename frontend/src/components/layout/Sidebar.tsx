@@ -19,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { Inbox, ListChecks, Wrench } from 'lucide-react';
+import { Inbox, ListChecks, Wrench, CalendarClock, FileText } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import type { Role } from '../../api/types';
 
@@ -73,6 +73,8 @@ const GROUPS: NavGroup[] = [
       { to: '/violations', label: 'Violations', icon: ShieldAlert, roles: ['admin', 'auditor'] },
       { to: '/risk', label: 'Risk', icon: Gauge, roles: ['admin', 'auditor'] },
       { to: '/campaigns', label: 'Campaigns', icon: ClipboardCheck, roles: ['admin', 'auditor'] },
+      { to: '/campaign-templates', label: 'Campaign Templates', icon: CalendarClock, roles: ['admin', 'auditor'] },
+      { to: '/reports', label: 'Reports', icon: FileText, roles: ['admin', 'auditor'] },
       { to: '/reviews', label: 'My Reviews', icon: Inbox },
       { to: '/my-tasks', label: 'My Tasks', icon: Wrench },
       { to: '/remediation', label: 'Remediation', icon: ListChecks, roles: ['admin', 'auditor'] },

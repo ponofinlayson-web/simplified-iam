@@ -86,6 +86,16 @@ import type {
   RiskSettings,
   RiskSummary,
   TaskList,
+  CampaignTemplate,
+  CampaignTemplateList,
+  CampaignTemplateRun,
+  CampaignTemplateRunList,
+  ReportRegistryItem,
+  ReportRun,
+  ReportRunList,
+  ScheduledReport,
+  ScheduledReportList,
+  SchedulerOut,
 } from './types';
 
 export interface ListParams extends Query {
@@ -331,6 +341,35 @@ export const campaignsApi = {
   exportCsv: (id: number) => window.open(`/api/campaigns/${id}/export`, '_blank'),
 };
 
+export const campaignTemplatesApi = {
+  list: () => api.get<CampaignTemplateList>('/api/campaign-templates'),
+  get: (id: number) => api.get<CampaignTemplate>(`/api/campaign-templates/${id}`),
+  create: (body: Record<string, unknown>) =>
+    api.post<CampaignTemplate>('/api/campaign-templates', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    api.put<CampaignTemplate>(`/api/campaign-templates/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/campaign-templates/${id}`),
+  run: (id: number) => api.post<CampaignTemplateRun>(`/api/campaign-templates/${id}/run`),
+  runs: (id: number, params?: { limit?: number; offset?: number }) =>
+    api.get<CampaignTemplateRunList>(`/api/campaign-templates/${id}/runs`, params),
+};
+
+export const reportsApi = {
+  list: () => api.get<ReportRegistryItem[]>('/api/reports'),
+  export: (key: string) => api.post<ReportRun>(`/api/reports/${key}/export`),
+  runs: (params?: { report_key?: string; limit?: number; offset?: number }) =>
+    api.get<ReportRunList>('/api/reports/runs', params),
+  run: (id: number) => api.get<ReportRun>(`/api/reports/runs/${id}`),
+  downloadUrl: (id: number) => `/api/reports/runs/${id}/download`,
+  schedules: () => api.get<ScheduledReportList>('/api/reports/schedules'),
+  createSchedule: (body: Record<string, unknown>) =>
+    api.post<ScheduledReport>('/api/reports/schedules', body),
+  updateSchedule: (id: number, body: Record<string, unknown>) =>
+    api.put<ScheduledReport>(`/api/reports/schedules/${id}`, body),
+  deleteSchedule: (id: number) => api.delete<void>(`/api/reports/schedules/${id}`),
+  runSchedule: (id: number) => api.post<ReportRun>(`/api/reports/schedules/${id}/run`),
+};
+
 export const reviewsApi = {
   queue: (params?: { campaign_id?: number; limit?: number; offset?: number }) =>
     api.get<ReviewQueue>('/api/reviews/queue', params),
@@ -368,6 +407,7 @@ export const usersApi = {
 export const settingsApi = {
   get: () => api.get<AppSettings>('/api/settings'),
   update: (body: Record<string, unknown>) => api.put<AppSettings>('/api/settings', body),
+  scheduler: () => api.get<SchedulerOut>('/api/settings/scheduler'),
 };
 
 export const dashboardApi = {
