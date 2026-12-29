@@ -17,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.secrets import EncryptedText
 from app.db import Base
 from app.models.mixins import TimestampMixin, utcnow
 
@@ -49,7 +50,9 @@ class DataSource(Base, TimestampMixin):
     is_authoritative: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     connector_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
-    connector_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    connector_secret: Mapped[str | None] = mapped_column(
+        EncryptedText("data_sources:connector_secret"), nullable=True
+    )
     account_schema: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     correlation_config: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, nullable=False

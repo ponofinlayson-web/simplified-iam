@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import JSON, Boolean, DateTime, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.secrets import EncryptedText
 from app.db import Base
 from app.models.mixins import TimestampMixin, utcnow
 
@@ -35,10 +36,14 @@ class EmailSettings(Base, TimestampMixin):
     security: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
     auth: Mapped[str] = mapped_column(String(24), default="none", nullable=False)
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    secret: Mapped[str | None] = mapped_column(
+        EncryptedText("email_settings:secret"), nullable=True
+    )
     oauth2_tenant: Mapped[str | None] = mapped_column(String(255), nullable=True)
     oauth2_client_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    oauth2_client_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    oauth2_client_secret: Mapped[str | None] = mapped_column(
+        EncryptedText("email_settings:oauth2_client_secret"), nullable=True
+    )
     oauth2_scope: Mapped[str | None] = mapped_column(String(500), nullable=True)
     oauth2_token_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     from_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
