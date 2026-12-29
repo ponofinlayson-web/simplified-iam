@@ -100,6 +100,16 @@ EVENT_LABELS = {
     "request_fulfilled": "Access request fulfilled",
 }
 
+# The repeating reminder events that may be digested into one mail per recipient per interval.
+DIGEST_EVENTS = (
+    "certification_review_pending",
+    "certification_overdue",
+    "remediation_open",
+    "access_request_approval_pending",
+    "access_request_fulfilment_pending",
+    "self_approval_override_pending",
+)
+
 PLACEHOLDER_HELP = {
     "{app_name}": "Application name",
     "{recipient_name}": "Who receives the message",
@@ -711,6 +721,10 @@ async def _apply_policy(
     if not policy.enabled:
         return
     now = _naive_utc(now)
+    if policy.digest:
+        # Digest-enabled events are delivered by ``_scan_digests`` as one mail per recipient per
+        # interval; the per-reference reminder path is suppressed.
+        return
     subject_template, intro_template = await template_for(db, event_key)
     # A policy's own subject/intro win over the template row when they differ from the default.
     if policy.subject and policy.subject != default_subject(event_key):
@@ -890,6 +904,7 @@ async def notification_scan(db: AsyncSession, *, now: datetime | None = None) ->
     await _scan_tasks(db, moment, counter)
     await _scan_requests(db, moment, counter)
     await _scan_overrides(db, moment, counter)
+    await _scan_digests(db, moment, counter)
     await db.flush()
     return counter
 
@@ -1271,6 +1286,471 @@ async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, in
             now=now,
             counter=counter,
         )
+
+
+def _digest_recipient_key(
+    identity: Identity | None, user: User | None
+) -> tuple[str, int]:
+    if user is not None:
+        return ("user", user.id)
+    if identity is not None:
+        return ("identity", identity.id)
+    return ("none", 0)
+
+
+async def _collect_digest_items(
+    db: AsyncSession, event_key: str
+) -> list[tuple[Identity | None, User | None, dict[str, str]]]:
+    """Every open reference of one digest event as (recipient, item) triples.
+
+    The item dict carries ``title`` / ``detail`` / ``link`` (the digest list rows) plus the
+    aggregate summary keys ``identity_name`` / ``source_name`` / ``due``. Each reference also
+    folds in its scoped rule's extra recipients (resolved by ``resolve_extra_recipients``).
+    """
+    from app.models.access_profile import AccessProfile
+    from app.models.entitlement import Entitlement
+    from app.models.requests import AccessRequest, AccessRequestApproval
+    from app.models.source import DataSource
+
+    out: list[tuple[Identity | None, User | None, dict[str, str]]] = []
+
+    if event_key in ("certification_review_pending", "certification_overdue"):
+        campaigns = (
+            (await db.execute(select(Campaign).where(Campaign.status == "active")))
+            .scalars()
+            .all()
+        )
+        for campaign in campaigns:
+            rows = (
+                (
+                    await db.execute(
+                        select(
+                            CampaignItem.identity_id,
+                            CampaignItem.assignee_identity_id,
+                            func.count(CampaignItem.id),
+                        )
+                        .where(
+                            CampaignItem.campaign_id == campaign.id,
+                            CampaignItem.decision == "pending",
+                        )
+                        .group_by(CampaignItem.identity_id, CampaignItem.assignee_identity_id)
+                    )
+                )
+                .all()
+            )
+            if not rows:
+                continue
+            overdue = campaign.due_at is not None and campaign.due_at < utcnow()
+            if event_key == "certification_overdue" and not overdue:
+                continue
+            if event_key == "certification_review_pending" and overdue:
+                continue
+            pending_total = sum(int(row[2]) for row in rows)
+            due = format_utc(campaign.due_at) if campaign.due_at else "—"
+            seen: set[int | None] = set()
+            for _identity_id, assignee_id, _count in rows:
+                assignee = assignee_id or campaign.reviewer_identity_id
+                if assignee in seen:
+                    continue
+                seen.add(assignee)
+                identity = await db.get(Identity, assignee) if assignee else None
+                user = await user_for_identity(db, assignee)
+                if identity is None and user is None:
+                    continue
+                item = {
+                    "title": campaign.name,
+                    "detail": f"{pending_total} item(s) · Due {due}",
+                    "link": action_link("campaign", campaign.id),
+                    "identity_name": "",
+                    "source_name": "",
+                    "due": due,
+                }
+                out.append((identity, user, item))
+                out.extend(
+                    await _digest_extra(db, event_key, "campaign", campaign.id, item)
+                )
+        return out
+
+    if event_key == "remediation_open":
+        tasks = (
+            (
+                await db.execute(
+                    select(RemediationTask).where(
+                        RemediationTask.status == "open", RemediationTask.kind != "grant"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for task in tasks:
+            identity = await db.get(Identity, task.identity_id)
+            entitlement = await db.get(Entitlement, task.entitlement_id)
+            item_name = entitlement.name if entitlement else "access"
+            identity_label = (identity.display_name or identity.username) if identity else ""
+            source_name = ""
+            if task.source_id is not None:
+                source = await db.get(DataSource, task.source_id)
+                if source is not None:
+                    source_name = source.name
+            item = {
+                "title": f"Remove {item_name} from {identity_label}",
+                "detail": source_name,
+                "link": action_link("remediation_task", task.id),
+                "identity_name": identity_label,
+                "source_name": source_name,
+                "due": "—",
+            }
+            if task.assignee_identity_id is None:
+                for admin in await admins(db):
+                    out.append((None, admin, item))
+            else:
+                assignee = await db.get(Identity, task.assignee_identity_id)
+                user = await user_for_identity(db, task.assignee_identity_id)
+                if assignee is None and user is None:
+                    continue
+                out.append((assignee, user, item))
+            out.extend(
+                await _digest_extra(db, event_key, "remediation_task", task.id, item)
+            )
+        return out
+
+    if event_key == "access_request_approval_pending":
+        requests = (
+            (
+                await db.execute(
+                    select(AccessRequest).where(
+                        AccessRequest.status.in_(("pending", "pending_override"))
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        profiles = (
+            {
+                profile.id: profile
+                for profile in (
+                    await db.execute(
+                        select(AccessProfile).where(
+                            AccessProfile.id.in_({r.access_profile_id for r in requests})
+                        )
+                    )
+                ).scalars()
+            }
+            if requests
+            else {}
+        )
+        for request in requests:
+            identity = await db.get(Identity, request.identity_id)
+            identity_label = (identity.display_name or identity.username) if identity else ""
+            profile = profiles.get(request.access_profile_id)
+            profile_name = profile.name if profile else "access"
+            rows = (
+                (
+                    await db.execute(
+                        select(AccessRequestApproval).where(
+                            AccessRequestApproval.request_id == request.id,
+                            AccessRequestApproval.status == "pending",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            approver_names = []
+            for row in rows:
+                if row.assignee_identity_id is None:
+                    continue
+                approver = await db.get(Identity, row.assignee_identity_id)
+                if approver is not None:
+                    approver_names.append(approver.display_name or approver.username)
+            detail = (
+                f"Approvers: {', '.join(approver_names)}"
+                if approver_names
+                else "Approvers pending"
+            )
+            for row in rows:
+                if row.assignee_identity_id is None:
+                    continue
+                approver = await db.get(Identity, row.assignee_identity_id)
+                user = await user_for_identity(db, row.assignee_identity_id)
+                if approver is None and user is None:
+                    continue
+                item = {
+                    "title": f"{identity_label} — {profile_name}",
+                    "detail": detail,
+                    "link": action_link("access_request_approval", request.id),
+                    "identity_name": identity_label,
+                    "source_name": profile_name,
+                    "due": "—",
+                }
+                out.append((approver, user, item))
+                out.extend(
+                    await _digest_extra(
+                        db, event_key, "access_request", request.id, item
+                    )
+                )
+        return out
+
+    if event_key == "access_request_fulfilment_pending":
+        requests = (
+            (
+                await db.execute(
+                    select(AccessRequest).where(
+                        AccessRequest.status == "approved",
+                        AccessRequest.fulfilment_task_id.isnot(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        profiles = (
+            {
+                profile.id: profile
+                for profile in (
+                    await db.execute(
+                        select(AccessProfile).where(
+                            AccessProfile.id.in_({r.access_profile_id for r in requests})
+                        )
+                    )
+                ).scalars()
+            }
+            if requests
+            else {}
+        )
+        for request in requests:
+            task = await db.get(RemediationTask, request.fulfilment_task_id)
+            if task is None or task.status != "open":
+                continue
+            identity = await db.get(Identity, request.identity_id)
+            identity_label = (identity.display_name or identity.username) if identity else ""
+            profile = profiles.get(request.access_profile_id)
+            profile_name = profile.name if profile else "access"
+            source_name = ""
+            if task.source_id is not None:
+                source = await db.get(DataSource, task.source_id)
+                if source is not None:
+                    source_name = source.name
+            item = {
+                "title": f"{identity_label} — {profile_name}",
+                "detail": source_name,
+                "link": action_link("remediation_task", task.id),
+                "identity_name": identity_label,
+                "source_name": source_name,
+                "due": "—",
+            }
+            if task.assignee_identity_id is None:
+                for admin in await admins(db):
+                    out.append((None, admin, item))
+            else:
+                assignee = await db.get(Identity, task.assignee_identity_id)
+                user = await user_for_identity(db, task.assignee_identity_id)
+                if assignee is None and user is None:
+                    continue
+                out.append((assignee, user, item))
+            out.extend(
+                await _digest_extra(db, event_key, "remediation_task", task.id, item)
+            )
+        return out
+
+    # self_approval_override_pending: the administrators.
+    overrides = (
+        (
+            await db.execute(
+                select(SelfApprovalOverride).where(SelfApprovalOverride.status == "pending")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    admin_list = await admins(db)
+    for override in overrides:
+        identity = (
+            await db.get(Identity, override.requested_for_identity_id)
+            if override.requested_for_identity_id
+            else None
+        )
+        identity_label = (identity.display_name or identity.username) if identity else ""
+        item = {
+            "title": f"Override #{override.id} — {identity_label}",
+            "detail": "Self-approval override",
+            "link": action_link("self_approval_override", override.id),
+            "identity_name": identity_label,
+            "source_name": "",
+            "due": "—",
+        }
+        for admin in admin_list:
+            out.append((None, admin, item))
+        out.extend(
+            await _digest_extra(
+                db, event_key, "self_approval_override", override.id, item
+            )
+        )
+    return out
+
+
+async def _digest_extra(
+    db: AsyncSession,
+    event_key: str,
+    reference_type: str,
+    reference_id: int,
+    item: dict[str, str],
+) -> list[tuple[Identity | None, User | None, dict[str, str]]]:
+    """The rule extra-recipients for one reference (digest recipients, not subject overrides)."""
+    from app.services.email import rules as email_rules
+
+    scope = await email_rules.reference_scope(
+        db, reference_type=reference_type, reference_id=reference_id
+    )
+    rule = await email_rules.rule_for(
+        db,
+        event_key,
+        source_id=scope["source_id"],
+        access_profile_id=scope["access_profile_id"],
+        privileged=scope["privileged"],
+    )
+    if rule is None:
+        return []
+    extras = await email_rules.resolve_extra_recipients(
+        db, rule, reference_type=reference_type, reference_id=reference_id
+    )
+    return [(identity, user, item) for identity, user in extras]
+
+
+async def _close_stale_digest_states(
+    db: AsyncSession, event_key: str, active_user_ids: set[int]
+) -> None:
+    """Close a digest sentinel state once a recipient has no open items for the event."""
+    states = (
+        (
+            await db.execute(
+                select(ReminderState).where(
+                    ReminderState.event_key == event_key,
+                    ReminderState.reference_type == "digest",
+                    ReminderState.reference_id == 0,
+                    ReminderState.closed_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for state in states:
+        if state.recipient_user_id not in active_user_ids:
+            state.closed_at = utcnow()
+
+
+async def _scan_digests(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
+    """One digest mail per recipient per interval for each digest-enabled repeating event."""
+    for event_key in DIGEST_EVENTS:
+        policy = await policy_for(db, event_key)
+        if not policy.enabled or not policy.digest:
+            continue
+        items = await _collect_digest_items(db, event_key)
+        subject_template, intro_template = await template_for(db, event_key)
+        if policy.subject and policy.subject != default_subject(event_key):
+            subject_template = policy.subject
+        if policy.intro_text and policy.intro_text != default_intro(event_key):
+            intro_template = policy.intro_text
+
+        grouped: dict[
+            tuple[str, int], tuple[Identity | None, User | None, list[dict[str, str]]]
+        ] = {}
+        for identity, user, item in items:
+            key = _digest_recipient_key(identity, user)
+            if key not in grouped:
+                grouped[key] = (identity, user, [])
+            grouped[key][2].append(item)
+
+        await _close_stale_digest_states(
+            db, event_key, {key[1] for key, value in grouped.items() if value[1] is not None}
+        )
+
+        for identity, user, item_list in grouped.values():
+            if user is None:
+                continue
+            n = len(item_list)
+            if n <= int(policy.repeat_while_pending_gt or 0):
+                continue
+            state = await _reminder_state(
+                db,
+                event_key=event_key,
+                reference_type="digest",
+                reference_id=0,
+                user_id=user.id,
+            )
+            if state is not None and state.closed_at is None:
+                if state.next_due_at > now:
+                    continue
+                if policy.max_repeats is not None and state.occurrence >= int(
+                    policy.max_repeats
+                ):
+                    continue
+                occurrence = state.occurrence + 1
+            elif state is not None:
+                continue
+            else:
+                occurrence = 1
+            open_campaign_count = (
+                n if event_key in ("certification_review_pending", "certification_overdue") else 0
+            )
+            ctx = {
+                "app_name": get_settings().app_name or "Simplified-IAM",
+                "recipient_name": recipient_name(identity, user) or "there",
+                "event_label": EVENT_LABELS.get(event_key, event_key),
+                "campaign_name": item_list[0]["title"] if n == 1 else f"{n} campaigns",
+                "identity_name": (
+                    item_list[0].get("identity_name", "") if n == 1 else f"{n} identities"
+                ),
+                "item_name": item_list[0]["title"] if n == 1 else f"{n} items",
+                "source_name": (
+                    item_list[0].get("source_name", "") if n == 1 else f"{n} sources"
+                ),
+                "due_date": item_list[0].get("due", "—"),
+                "pending_count": n,
+                "open_campaign_count": open_campaign_count,
+            }
+            rendered = render_text(subject_template, intro_template, ctx)
+            await notify(
+                db,
+                user,
+                "digest",
+                {
+                    **ctx,
+                    "subject": rendered.subject,
+                    "intro": rendered.intro,
+                    "intro_html": rendered.intro_html,
+                    "items": item_list,
+                    "link": item_list[0]["link"],
+                    "occurrence": occurrence,
+                },
+                reference_type="digest",
+                reference_id=0,
+                dedupe_extra=f"occ{occurrence}",
+                respect_settings=False,
+            )
+            counter["sent"] += 1
+            now_ts = utcnow()
+            if state is None:
+                state = ReminderState(
+                    event_key=event_key,
+                    reference_type="digest",
+                    reference_id=0,
+                    recipient_user_id=user.id,
+                    first_sent_at=now_ts,
+                    occurrence=occurrence,
+                )
+                db.add(state)
+            elif state.closed_at is not None:
+                state.closed_at = None
+                state.first_sent_at = now_ts
+                state.escalated_at = None
+            state.occurrence = occurrence
+            state.last_sent_at = now_ts
+            state.next_due_at = next_due(now_ts, policy.repeat_every, policy.repeat_unit)
+    await db.flush()
 
 
 async def notify_event(

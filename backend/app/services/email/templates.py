@@ -22,6 +22,7 @@ TEMPLATE_KEYS = (
     "campaign_cancelled",
     "policy_message",
     "report_ready",
+    "digest",
     "test_message",
 )
 
@@ -504,6 +505,58 @@ def test_message(context: dict[str, Any]) -> tuple[str, str, str]:
     return subject, text_out, html_out
 
 
+def digest(context: dict[str, Any]) -> tuple[str, str, str]:
+    """A per-recipient digest listing every open item of one event (Phase K).
+
+    The subject/intro are already rendered by the policy layer (the event's effective template,
+    aggregated over the listed items); this template appends the item list below them and keeps a
+    plain-text alternative. ``items`` entries carry ``title`` / ``detail`` / ``link``.
+    """
+    subject = str(context.get("subject") or "Notification")
+    intro = str(context.get("intro") or "")
+    intro_html = str(context.get("intro_html") or _e(intro))
+    items = context.get("items") or []
+    branding = _branding(context)
+    accent = (branding or {}).get("brand_color") or "#4f46e5"
+    link = str(context.get("link") or _base_url())
+
+    lines: list[str] = [intro] if intro else []
+    for item in items:
+        lines.append(f"• {item['title']}")
+        if item.get("detail"):
+            lines.append(f"  {item['detail']}")
+    text_out = _text_layout(
+        subject,
+        [line for line in lines if line],
+        button_label="Open",
+        button_url=link,
+        branding=branding,
+    )
+
+    items_html = "<ul style='margin:16px 0;padding-left:20px'>"
+    for item in items:
+        href = _e(item.get("link") or link)
+        detail = _e(item.get("detail") or "")
+        items_html += (
+            f"<li style='margin:8px 0'>"
+            f"<a href='{href}' style='color:{accent};text-decoration:none;font-weight:600'>"
+            f"{_e(item['title'])}</a>"
+        )
+        if detail:
+            items_html += f"<div style='color:#475569;font-size:13px'>{detail}</div>"
+        items_html += "</li>"
+    items_html += "</ul>"
+    html_out = _layout(
+        subject,
+        intro_html,
+        items_html,
+        button_label="Open",
+        button_url=link,
+        branding=branding,
+    )
+    return subject, text_out, html_out
+
+
 TEMPLATES = {
     "campaign_launched": campaign_launched,
     "campaign_reminder": campaign_reminder,
@@ -512,6 +565,7 @@ TEMPLATES = {
     "campaign_cancelled": campaign_cancelled,
     "policy_message": policy_message,
     "report_ready": report_ready,
+    "digest": digest,
     "test_message": test_message,
 }
 
