@@ -112,6 +112,18 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 | <code>SIA_<wbr/>CORS_<wbr/>ORIGINS</code> | list · default `[]` · `.env.example` (unset). Comma-separated allowed origins; empty = no CORS (fine behind a reverse proxy). |
 | <code>SIA_<wbr/>TRUSTED_<wbr/>HOSTS</code> | list · default `[]` · `.env.example` (unset). Comma-separated allowed Host headers; empty = allow all. |
 
+## Production / operations
+
+| Variable | Type · default · `.env.example` — purpose |
+|---|---|
+| <code>SIA_<wbr/>RUN_<wbr/>MIGRATIONS</code> | bool · default `true` · `.env.example` <code>true</code>. Run Alembic at startup (default `true`). Set `false` to let only the worker migrate. |
+| <code>SIA_<wbr/>METRICS_<wbr/>ENABLED</code> | bool · default `true` · `.env.example` <code>true</code>. Serve `GET /metrics` (Prometheus text; default `true`). |
+| <code>SIA_<wbr/>METRICS_<wbr/>TOKEN</code> | str or empty · default — · `.env.example` —. Optional bearer token required to read `/metrics`; empty = open. |
+| <code>SIA_<wbr/>HSTS_<wbr/>ENABLED</code> | bool or empty · default — · `.env.example` —. Send `Strict-Transport-Security` on HTTPS; empty = production only. |
+| <code>SIA_<wbr/>POOL_<wbr/>SIZE</code> | int · default <code>5</code> · `.env.example` <code>5</code>. asyncpg connection pool size (Postgres only). |
+| <code>SIA_<wbr/>POOL_<wbr/>MAX_<wbr/>OVERFLOW</code> | int · default <code>10</code> · `.env.example` <code>10</code>. asyncpg pool overflow connections (Postgres only). |
+| <code>SIA_<wbr/>POOL_<wbr/>PRE_<wbr/>PING</code> | bool · default `true` · `.env.example` <code>true</code>. Ping a pooled connection before reuse (default `true`). |
+
 ## Settings that are not environment variables
 
 These are stored in the database and edited in the UI. Every change is audited.

@@ -254,6 +254,28 @@ Engineering documents (not part of the public site):
   `templates_due`, `reports_due`, `cancel_stale_runs`, `report_retention`), each isolated in its
   own session so a failure never stops the others, with a Settings → Scheduler health card.
 
+### Available in Phase J run 2 (v1.0.0)
+
+- **Postgres, fully supported** — Postgres is the production database (SQLite stays the default
+  for a single-machine install). The whole test suite runs on either via `SIA_TEST_DATABASE_URL`;
+  migrations apply from every earlier revision on both; asyncpg runs in `READ COMMITTED` with
+  connection pooling and `pool_pre_ping`.
+- **More than one app process** — a migration lock, a dedicated scheduler `worker` service
+  (`compose.worker.yml`) and `--scale app=2` for the API. The leased scheduler, the sync claim and
+  the outbox claim keep every row single-owner across replicas.
+- **Secrets encrypted at rest** — AES-256-GCM for connector credentials, the SMTP password and the
+  OAuth2 client secret, keyed by `SIA_SECRET_KEY`; legacy plaintext is re-encrypted on boot and a
+  rotation tool re-keys without data loss.
+- **Backup, restore, upgrade** — `scripts/backup.sh` / `scripts/restore.sh` with a manifest and
+  checksums for both databases, documented in the admin guide; forward-only migrations with
+  upgrade notes.
+- **Metrics** — `GET /metrics` (Prometheus text exposition) with bounded request labels and
+  scrape-time gauges, optionally behind a bearer token.
+- **Hardening and readiness** — security headers on every response, production-mode validations
+  that refuse to start when a secret / trusted host / real password is missing, a 12-character
+  password minimum, and a Settings → **Production readiness** card scoring twelve checks with a
+  `deploy/Caddyfile` for automatic HTTPS.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -279,7 +301,7 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- Production readiness (Phase J run 2, v1.0.0)
+- **Shipped** — Phases A–J run 2 (v1.0.0, production readiness). See [TASKS.md](TASKS.md).
 
 ## Quick start
 
@@ -315,11 +337,51 @@ and `compose.demo-api.yml` already default it to `admin`). If the password was a
 docker compose exec -e PYTHONPATH=/app app /app/.venv/bin/python -m app.reset_admin --password admin
 ```
 
-Postgres instead of SQLite:
+### Postgres
+
+SQLite is the zero-config default and is fine for a single-machine, small-team install. Use
+Postgres when you expect more than one app process, concurrent writers, or want the operations
+tooling (pooling, `pg_dump` backups) of a real database server:
 
 ```bash
-SIA_DATABASE_URL=postgresql+asyncpg://sia:sia@db:5432/simplified_iam \
-  docker compose --profile postgres up -d --build
+docker compose --profile postgres -f docker-compose.yml -f compose.postgres-app.yml up -d --build
+```
+
+The overlay points `app` at the `db` service (`SIA_DATABASE_URL=postgresql+asyncpg://…`); the
+Postgres data lives in the `sia-pg` volume and the port is **not** published to the host. Back up
+with `pg_dump` via `./scripts/backup.sh`. Connection pooling is controlled by `SIA_POOL_SIZE` /
+`SIA_POOL_MAX_OVERFLOW` (asyncpg), and `SIA_POOL_PRE_PING` (default on) replaces stale pooled
+connections. SQLite under multiple processes sets `PRAGMA busy_timeout` so a second writer waits
+for the file lock instead of failing. See [docs/admin-guide.md](docs/admin-guide.md) for the full
+backup/restore/upgrade story.
+
+### Production deployment
+
+The recommended production topology is **Postgres + a dedicated scheduler worker + two API
+replicas**, behind a reverse proxy that terminates HTTPS:
+
+```bash
+docker compose --profile postgres \
+  -f docker-compose.yml -f compose.postgres-app.yml -f compose.worker.yml \
+  up -d --build --scale app=2
+```
+
+`compose.worker.yml` runs the leased scheduler in a separate `worker` container and switches the
+app's scheduler off; `--scale app=2` scales the API. Only the app's port (or the proxy's 80/443)
+needs to be reachable — the Postgres and worker ports stay on the compose network. `deploy/Caddyfile`
+is a ready reverse proxy (automatic HTTPS, `X-Forwarded-*` headers). In production set at least
+`SIA_ENV=production`, `SIA_SECRET_KEY`, `SIA_TRUSTED_HOSTS` and `SIA_BOOTSTRAP_ADMIN_PASSWORD`
+(the app refuses to start without them); the Settings → **Production readiness** card tells you
+what is still unsafe.
+
+```mermaid
+flowchart LR
+    Browser["Browser"] --> Caddy["Caddy reverse proxy<br/>automatic HTTPS (80/443)"]
+    Caddy --> App["app :8095<br/>FastAPI + SPA · scale app=2"]
+    App --> PG[("Postgres<br/>db")]
+    Worker["worker<br/>python -m app.worker<br/>leased scheduler"] --> PG
+    PG -- "leases / claims" --> App
+    PG -- "leases / claims" --> Worker
 ```
 
 With the demo LDAP directory (glauth; optional):
@@ -468,6 +530,9 @@ pack — the wizard's type tiles with the HR quick-start, the SCIM connection an
 steps, SCIM preview rows, the Google service-account form, the HR preset mapping with its
 profile preview, the type-aware SCIM / Google source detail, the privileged badge and the
 Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_screenshots.py`.
+Phase J run 2 adds the production-readiness card, the scheduler card, the Settings security
+section, the metrics exposition and the Postgres + worker topology diagram: `140-…` to `144-…`,
+captured by `scripts/phase_j2_screenshots.py`.
 
 | | |
 |---|---|
@@ -479,25 +544,37 @@ Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_scre
 | ![Web API wizard](docs/screenshots/43-webapi-wizard-connection.png) | ![Web API test preview](docs/screenshots/45-webapi-wizard-preview.png) |
 | ![SCIM connection](docs/screenshots/171-scim-connection.png) | ![Google connection](docs/screenshots/173-google-connection.png) |
 | ![SCIM source detail](docs/screenshots/175-scim-detail-overview.png) | ![Privileged badge](docs/screenshots/176-scim-entitlements.png) |
+| ![Production readiness](docs/screenshots/140-readiness-card.png) | ![Scheduler card](docs/screenshots/141-scheduler-card.png) |
+
+## What is not included
+
+Mirroring [SPEC §9](docs/SPEC.md), v1.0.0 does **not** include: provisioning / write-back to
+source systems, SAML SSO, password management or MFA integrations, delta aggregation, a workflow
+engine, custom policy rules, AI features, multi-tenancy, or a SCIM server. Access profiles and
+remediation tasks are recorded and decided inside Simplified-IAM; nothing is written back to a
+source.
 
 ## Status
 
-v0.11.0 — Phase J run 1 complete: campaign templates and recurrence (fixed or manager reviewers,
-due-date actions, idempotent runs), scheduled reports (six built-ins, on-demand export, email
-links without attachments, retention), and one leased scheduler — on top of v0.10.0 — Phase I
-complete: separation-of-duties policies (block/warn, violations with evidence,
+v1.0.0 — Phase J run 2 complete: Postgres fully supported (test parity, migration walk,
+`READ COMMITTED` + pooling, live smoke), more than one app process (migration lock, scheduler
+worker, `--scale app=2`, multi-worker smoke), secrets encrypted at rest (AES-256-GCM, rotation),
+backup / restore / upgrade (manifests, scripts, docs), a Prometheus `/metrics` endpoint, and
+hardening with a production-readiness card, security headers, production-mode validations and a
+`deploy/Caddyfile` — on top of v0.11.0 — Phase J run 1 complete: campaign templates and recurrence
+(fixed or manager reviewers, due-date actions, idempotent runs), scheduled reports (six built-ins,
+on-demand export, email links without attachments, retention), and one leased scheduler — on top of
+v0.10.0 — Phase I complete: separation-of-duties policies (block/warn, violations with evidence,
 preventive checks on requests and profile assignment) and identity risk signals (dormant,
-privileged exposure, service-account and leaver access) on top of v0.9.1 — Phase H run 2,
-polish pass 1 (the Users page lists the accounts, a dialog keeps the
-focus while a reason is typed, the dashboard says when it cannot load, the documentation
-screenshots re-captured on the final bundle) on top of v0.9.0 — Phase H run 2 complete:
-access requests with parallel approvals, the strict
-self-approval rule (locked rows + admin-approved overrides), reassignment, grant tasks fulfilled
-by hand or detected by the next sync, and the request notifications — on top of Phase H run 1
-(authoritative precedence, manager / source owner / technician mappings, routing settings,
-reviewer independence, remediation tasks, notification policies), Phase G (email + outbox),
-Phase E (certification campaigns), Phase C (Entra ID + SSO), Phase B (LDAP + PTA) and Phase A
-(foundations). See [TASKS.md](TASKS.md) for the roadmap.
+privileged exposure, service-account and leaver access) — on top of v0.9.1 — Phase H run 2 polish
+(the Users page lists the accounts, a dialog keeps the focus while a reason is typed, the dashboard
+says when it cannot load) on top of v0.9.0 — Phase H run 2: access requests with parallel
+approvals, the strict self-approval rule (locked rows + admin-approved overrides), reassignment,
+grant tasks fulfilled by hand or detected by the next sync, and request notifications — on top of
+Phase H run 1 (authoritative precedence, manager / source owner / technician mappings, routing
+settings, reviewer independence, remediation tasks, notification policies), Phase G (email +
+outbox), Phase E (certification campaigns), Phase C (Entra ID + SSO), Phase B (LDAP + PTA) and
+Phase A (foundations). See [TASKS.md](TASKS.md) for the roadmap.
 
 ## License
 

@@ -96,6 +96,7 @@ import type {
   ScheduledReport,
   ScheduledReportList,
   SchedulerOut,
+  ReadinessItem,
 } from './types';
 
 export interface ListParams extends Query {
@@ -408,6 +409,7 @@ export const settingsApi = {
   get: () => api.get<AppSettings>('/api/settings'),
   update: (body: Record<string, unknown>) => api.put<AppSettings>('/api/settings', body),
   scheduler: () => api.get<SchedulerOut>('/api/settings/scheduler'),
+  readiness: () => api.get<ReadinessItem[]>('/api/settings/readiness'),
 };
 
 export const dashboardApi = {

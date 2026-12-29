@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Simplified-IAM",
-    "version": "0.11.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/auth/login": {
@@ -6813,6 +6813,33 @@
         }
       }
     },
+    "/api/settings/readiness": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Readiness",
+        "description": "Production-readiness checks (admin only).",
+        "operationId": "readiness_api_settings_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Readiness Api Settings Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/routing": {
       "get": {
         "tags": [
@@ -13082,7 +13109,6 @@
           "new_password": {
             "type": "string",
             "maxLength": 512,
-            "minLength": 8,
             "title": "New Password"
           }
         },
@@ -19887,6 +19913,10 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "secret_key_source": {
+            "type": "string",
+            "title": "Secret Key Source"
           }
         },
         "type": "object",
@@ -19899,7 +19929,8 @@
           "lockout_duration_minutes",
           "env",
           "database_url_masked",
-          "version"
+          "version",
+          "secret_key_source"
         ],
         "title": "SettingsOut",
         "description": "Current application settings."
@@ -19916,7 +19947,6 @@
           "password": {
             "type": "string",
             "maxLength": 512,
-            "minLength": 8,
             "title": "Password"
           },
           "email": {
@@ -22114,7 +22144,6 @@
           "password": {
             "type": "string",
             "maxLength": 512,
-            "minLength": 8,
             "title": "Password"
           },
           "role": {
@@ -22277,9 +22306,15 @@
           "password": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 512,
-                "minLength": 8
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "maxLength": 512
               },
               {
                 "type": "null"

@@ -204,6 +204,24 @@ ENV_GROUPS: dict[str, list[tuple[str, str]]] = {
         ),
         ("trusted_hosts", "Comma-separated allowed Host headers; empty = allow all."),
     ],
+    "Production / operations": [
+        (
+            "run_migrations",
+            "Run Alembic at startup (default `true`). Set `false` to let only the worker migrate.",
+        ),
+        ("metrics_enabled", "Serve `GET /metrics` (Prometheus text; default `true`)."),
+        (
+            "metrics_token",
+            "Optional bearer token required to read `/metrics`; empty = open.",
+        ),
+        (
+            "hsts_enabled",
+            "Send `Strict-Transport-Security` on HTTPS; empty = production only.",
+        ),
+        ("pool_size", "asyncpg connection pool size (Postgres only)."),
+        ("pool_max_overflow", "asyncpg pool overflow connections (Postgres only)."),
+        ("pool_pre_ping", "Ping a pooled connection before reuse (default `true`)."),
+    ],
 }
 
 # .env.example variables that are intentionally not Settings fields (compose / build only).

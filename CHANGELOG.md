@@ -3,6 +3,65 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [1.0.0] - 2026-12-29
+
+### Production readiness (deployable for real)
+
+- **Postgres, fully supported** — Postgres is the production database; SQLite stays the default
+  for a single-machine small-team install. Migrations apply on an empty Postgres and upgrade from
+  every earlier revision (a test walks `alembic downgrade`/`upgrade` one step at a time on both
+  databases); the whole test suite runs against a throwaway Postgres database via
+  `SIA_TEST_DATABASE_URL`. asyncpg runs in explicit `READ COMMITTED` isolation (the audit-chain
+  CAS relies on it) with `pool_pre_ping` and configurable `SIA_POOL_SIZE` / `SIA_POOL_MAX_OVERFLOW`;
+  SQLite gets `PRAGMA busy_timeout` for multi-process safety.
+- **More than one app process** — a migration lock (`pg_advisory_lock` on Postgres, SQLite's file
+  lock elsewhere) means two replicas booting at once do not both run Alembic (`SIA_RUN_MIGRATIONS`
+  lets an operator leave migrations to the worker). `compose.worker.yml` adds a dedicated scheduler
+  `worker` service and `--scale app=2` scales the API; the leased scheduler, the sync claim, the
+  outbox claim and the unique `scheduled_for` keys make every row single-owner.
+- **Secrets encrypted at rest** — AES-256-GCM via `cryptography` (no new dependency) with a
+  12-byte nonce and AAD bound to `table:column`; `SIA_SECRET_KEY` is the key (or an
+  install-generated `secret.key` outside production). `DataSource.connector_secret`,
+  `email_settings.secret` and `oauth2_client_secret` are encrypted on write and decrypted on read;
+  legacy plaintext rows decrypt as themselves and a startup sweep re-encrypts them. A wrong key
+  raises a clear error naming the column and the fix; `python -m app.rotate_secret_key` rotates
+  the key in one transaction.
+- **Backup, restore, upgrade** — `python -m app.backup create` takes a consistent SQLite snapshot
+  (`VACUUM INTO`) or prints the exact `pg_dump` command for Postgres; `scripts/backup.sh` wraps
+  both into `backups/<ts>/` with a `manifest.json` and `sha256sums.txt`. `scripts/restore.sh`
+  restores either database and verifies the audit chain afterwards. The admin guide documents
+  backup/restore (the secret key is **not** in a backup) and forward-only upgrades.
+- **Metrics** — `GET /metrics` (Prometheus text exposition, no client library) with bounded
+  request counters/histograms by route template and status class, scrape-time gauges (identities,
+  accounts, sync runs, outbox, review items, requests, violations, audit head, scheduler job age,
+  build info, process memory/gc/uptime). `SIA_METRICS_ENABLED` (default on) and an optional
+  `SIA_METRICS_TOKEN` bearer guard.
+- **Hardening and readiness** — security headers on every response (a self-only CSP, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`, `DENY` framing, HSTS when secure); production mode
+  (`SIA_ENV=production`) refuses to start without `SIA_SECRET_KEY`, `SIA_TRUSTED_HOSTS` and a real
+  bootstrap password, enforces a 12-character local password minimum, and warns on
+  `SIA_ALLOW_PRIVATE_URLS` / plaintext LDAP. `GET /api/settings/readiness` (admin) scores twelve
+  production-readiness checks (`pass` / `warn` / `fail`) rendered on the Settings → Production
+  readiness card; `deploy/Caddyfile` provides automatic-HTTPS reverse proxying.
+- **Docs and release** — README feature matrix through Phase J run 2, "What is not included",
+  Postgres and production-deployment guides, `docs/decisions.md` records the production choices,
+  the release checklist adds `pip-audit` / `npm audit` and the two-database + multi-worker smokes,
+  and the Dockerfile base images are pinned by digest.
+
+### Upgrade notes
+
+- **No migration is required** — 1.0.0 adds no schema change. Migrations remain forward-only:
+  back up first (`scripts/backup.sh`), `docker compose pull && docker compose up -d`, and restore
+  (`scripts/restore.sh`) is the rollback path.
+- **`SIA_TRUSTED_HOSTS` is now mandatory in production.** A production boot without it refuses to
+  start; set it to your public hostname(s) before upgrading.
+- **Production local passwords must be at least 12 characters**, and the bootstrap admin password
+  is held to the same minimum. An existing `admin`/`admin` still logs in on a **dev** stack, but
+  production readiness flags it as `fail` until the password is changed.
+- **Secrets are re-encrypted on first boot** after upgrade (audited as `secrets.reencrypt` with the
+  count only). Set the same `SIA_SECRET_KEY` as before the upgrade, or run the rotation tool with
+  `SIA_OLD_SECRET_KEY`.
+
 ## [0.11.0] - 2026-12-29
 
 ### Governance automation and scheduled reports

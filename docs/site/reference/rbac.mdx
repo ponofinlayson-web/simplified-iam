@@ -319,6 +319,7 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `GET` | <code>/<wbr/>api/<wbr/>settings</code> | Return the effective application settings. | Admin, Auditor |
 | `PUT` | <code>/<wbr/>api/<wbr/>settings</code> | Update runtime settings (applies to the running process and is audited). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>readiness</code> | Production-readiness checks (admin only). | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>scheduler</code> | The scheduler's effective configuration and per-job health (admin/auditor). | Admin, Auditor |
 
 ## `setup`

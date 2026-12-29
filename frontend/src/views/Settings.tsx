@@ -114,6 +114,25 @@ export function Settings() {
         </div>
       </Card>
 
+      <Card title="Security" description="Encryption and hardening for this instance. See the admin guide for production hardening.">
+        <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Secret key</dt>
+            <dd className="mt-1 text-slate-700 dark:text-slate-300">
+              {form.secret_key_source === 'environment'
+                ? 'SIA_SECRET_KEY'
+                : form.secret_key_source === 'install-file'
+                  ? 'Install secret.key file'
+                  : 'Not set'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wider text-slate-400">Encrypted columns</dt>
+            <dd className="mt-1 text-slate-700 dark:text-slate-300">Connector secrets · SMTP · OAuth2</dd>
+          </div>
+        </dl>
+      </Card>
+
       <Card title="Single sign-on" description="Microsoft Entra ID OIDC settings are read from the environment">
         <SSOStatus />
       </Card>
@@ -137,6 +156,8 @@ export function Settings() {
       </Card>
 
       <SchedulerCard />
+
+      {isAdmin && <ReadinessCard />}
 
       <Card title="Instance">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
@@ -221,6 +242,62 @@ function SchedulerCard() {
           </div>
         </div>
       ) : null}
+    </Card>
+  );
+}
+
+const READINESS_TONE: Record<string, 'emerald' | 'amber' | 'rose'> = {
+  pass: 'emerald',
+  warn: 'amber',
+  fail: 'rose',
+};
+
+function ReadinessCard() {
+  const { data, loading, error, reload } = useAsync(() => settingsApi.readiness(), []);
+  const counts = (data ?? []).reduce(
+    (acc, item) => ({ ...acc, [item.status]: (acc[item.status] ?? 0) + 1 }),
+    {} as Record<string, number>,
+  );
+  return (
+    <Card
+      title="Production readiness"
+      description="Checks for deploying this instance for real. See the admin guide for how to fix each one."
+      actions={
+        <Button variant="secondary" onClick={() => void reload()} icon={<span className="text-xs">↻</span>}>
+          Refresh
+        </Button>
+      }
+    >
+      {loading && !data ? (
+        <Skeleton className="h-16" />
+      ) : error ? (
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {(['pass', 'warn', 'fail'] as const).map((status) =>
+              counts[status] ? (
+                <Badge key={status} tone={READINESS_TONE[status]} dot testId={`readiness-${status}`}>
+                  {counts[status]} {status}
+                </Badge>
+              ) : null,
+            )}
+          </div>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {(data ?? []).map((item) => (
+              <li key={item.key} className="flex items-start justify-between gap-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{item.label}</p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.detail}</p>
+                </div>
+                <Badge tone={READINESS_TONE[item.status]} dot>
+                  {item.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

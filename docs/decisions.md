@@ -750,3 +750,53 @@ One line per notable choice, with rationale. Newest last.
   a one-shot is run via "Run now" or by setting `next_run_at` in the editor (a single scheduled
   date). A separate `first_run_at` field would be a second "when" to reconcile against the
   recurrence math.
+
+## Phase J run 2 — Production readiness → 1.0.0
+
+- **Postgres is the production database; SQLite stays the small-team default.** Two databases are
+  not two code paths: the model layer stays dialect-neutral, and the few dialect-specific needs
+  (audit id sequence on Postgres, JSON/boolean/datetime storage, partial-unique behaviour, the
+  batch-migration limitation on SQLite) live either in the service layer or behind
+  `dialect.name` checks in the migrations. SQLite remains the zero-config default for a
+  single-machine install, so a first-run operator gets a working app without standing up a second
+  service; the readiness card nudges SQLite (and Postgres+worker) to the recommended topology.
+- **Test parity via `SIA_TEST_DATABASE_URL`, per-test schema.** When the env var is set, the
+  session-scoped `engine` fixture points at a throwaway Postgres database and resets the whole
+  schema per test (`DROP SCHEMA public CASCADE` then `create_all`) — `drop_all` cannot order a DROP
+  across the app's unnamed circular foreign keys on Postgres, and recreating the schema is faster
+  than dropping/recreating ~40 tables. `create_all` is deliberate: the migration walk test already
+  proves Alembic, and re-running 13 migrations per test would dominate the suite runtime. Unset,
+  the fixture is the SQLite file it always was.
+- **AES-GCM with column-bound AAD.** `SIA_SECRET_KEY` (SHA-256 → the AES key) is already required
+  in production, so encryption reuses the operator's existing secret rather than a second one; the
+  AAD is the `table:column` context so a ciphertext cannot be moved between columns. The
+  `enc:v1:` prefix keeps legacy plaintext rows readable, and the startup sweep re-encrypts them —
+  no migration revision, because the columns do not change type.
+- **Metrics without a client library.** Prometheus text exposition is a small, well-specified
+  format; a hand-rolled renderer (counters, bounded-bucket histograms, gauges) is ~270 lines and
+  adds no dependency. Route labels are the route *template* (never a raw path), and status is
+  bucketed to `2xx`/`3xx`/`4xx`/`5xx`, so label cardinality is bounded by the route table.
+- **The CSP is self-only with `'unsafe-inline'` for styles only.** The built Vite bundle needs no
+  inline scripts or external origins (React's inline `style` attributes need the style exception);
+  `script-src 'self'` stays strict. Vite's dev server is untouched because the header middleware
+  runs inside FastAPI, not the dev proxy.
+- **The migration lock is `pg_advisory_lock` on Postgres and nothing on SQLite.** Two replicas
+  booting at once could both run Alembic; Postgres serialises them on a constant advisory-lock
+  key. SQLite needs no explicit lock — its own file lock plus `PRAGMA busy_timeout` makes the
+  second booter wait, and `alembic_version` is already idempotent. `SIA_RUN_MIGRATIONS=false`
+  lets an operator leave migrations to the worker.
+- **A backup is the database plus uploads, never the key.** The secret key (or the install
+  `secret.key`) is deliberately excluded so a leaked backup does not also leak the decryption key;
+  the restore docs call this out. SQLite backup uses `VACUUM INTO` for a transactionally
+  consistent copy while the app keeps serving; Postgres delegates to `pg_dump` in the db container
+  because that is the canonical, tested path and stays consistent without stopping the app.
+- **Production-mode validations refuse to start, readiness only scores.** Hard failures
+  (missing `SIA_SECRET_KEY`/`SIA_TRUSTED_HOSTS`, too-short bootstrap password) abort boot in
+  production because a deploy that starts insecure is worse than one that does not start; softer
+  risks (SQLite, plaintext LDAP, an unchanged `admin` password, a stale backup) are surfaced on
+  the Settings → Production readiness card with links to the admin guide.
+- **`react-router-dom` 6 → 7 to clear `npm audit`.** The 6.x line carries an open-redirect,
+  constructor-injection and ReDoS advisory with no patched 6.x release; `react-router-dom` v7 is
+  a drop-in re-export of the same v6-style API (`Routes`/`Route`/`Link`/`useNavigate`/`Outlet`),
+  and the app uses no removed API. A version bump of an existing dependency, not a new one — it
+  takes `npm audit --audit-level=high` from two findings to zero.

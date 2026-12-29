@@ -1085,10 +1085,66 @@ register with your auditor.
 | Data provenance | precedence order, `attribute_source` per identity, manual manager lock | audit `identity.precedence_update`, identity detail | Accuracy, completeness | A.9.2.1 | CC6.1 | AC-2 | 7.2.1 |
 | Audit integrity / periodic review | hash chain on every write, verified on demand; periodic certification campaigns | `/api/audit/verify`, campaign reports | Audit trail, ITGC logging | A.9.4.4 | CC7.2, CC7.3 | AC-2(4), AU-9 | 7.2.4 |
 
-## 12. Backups
+## 12. Backup, restore and upgrades
 
-SQLite: back up `data/simplified-iam.db` (volume `sia-data` in compose). Postgres: use `pg_dump`.
-Uploaded source files are stored in the database, so a single backup covers everything.
+### What is in a backup
+
+A backup contains the **database** (which includes every source, account, identity, campaign,
+request, audit entry and uploaded source file — uploads are stored in the database, not on disk)
+plus any extra files in the data directory. It does **not** contain the secret key: neither the
+`SIA_SECRET_KEY` environment variable nor the install-generated `secret.key` file is written into a
+backup. Keep the key somewhere safe separately — without it the encrypted columns in a restored
+backup cannot be read (see §12.3 for recovery).
+
+### Backing up
+
+Run `./scripts/backup.sh` (from the repository). It creates `backups/<timestamp>/` containing the
+database snapshot, a `manifest.json` (app version, database kind, row counts) and a
+`sha256sums.txt` so a copy can be verified later.
+
+- **SQLite** — the script runs `python -m app.backup create` inside the app container, which takes
+  a transactionally consistent copy with `VACUUM INTO` while the app keeps serving.
+- **Postgres** — the script runs `pg_dump --clean --if-exists` inside the `db` container and then
+  the same `manifest.json` / `sha256sums.txt`.
+
+The readiness card reads the `manifest.json` copy in the data directory and warns when the last
+backup is more than 7 days old.
+
+### Restoring
+
+Run `./scripts/restore.sh backups/<timestamp>`.
+
+- **SQLite** — the snapshot file replaces `data/simplified-iam.db`; the app is restarted.
+- **Postgres** — the dump is replayed into `simplified_iam` with `psql`.
+
+After the restart the script verifies the audit chain (`GET /api/audit/verify` equivalent) and
+prints the result. A restore is the **rollback path**: migrations are forward-only, so rolling
+back an upgrade means restoring the previous database snapshot, not downgrading. The secret key in
+use must be the one that created the backup.
+
+### Recovery when the secret key is lost
+
+The encrypted columns (`data_sources.connector_secret`, `email_settings.secret`,
+`email_settings.oauth2_client_secret`) are AES-256-GCM under `SIA_SECRET_KEY`. If the key is lost,
+the stored values cannot be recovered; re-enter the connector secrets / SMTP password after
+setting a new key. The rest of the database (identities, accounts, audit chain) is unaffected.
+To change the key without losing data, set `SIA_OLD_SECRET_KEY` to the previous key and run
+`python -m app.rotate_secret_key` inside the app container.
+
+### Upgrading
+
+Migrations are **forward-only** and run automatically at startup (one of the app replicas takes a
+Postgres advisory lock so two replicas never migrate at once; `SIA_RUN_MIGRATIONS=false` leaves
+migration to the worker). To upgrade:
+
+```bash
+./scripts/backup.sh                              # 1. back up first
+docker compose pull && docker compose up -d       # 2. pull the new image and recreate
+```
+
+Then check `/api/health` and the audit chain. If anything is wrong, stop the stack, run
+`./scripts/restore.sh backups/<latest>`, and start the previous image. The CHANGELOG's
+"Upgrade notes" lists anything an operator must do by hand.
 
 ## 13. Risk signals
 

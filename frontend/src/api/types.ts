@@ -687,6 +687,7 @@ export interface AppSettings {
   env: string;
   database_url_masked: string;
   version: string;
+  secret_key_source: string;
 }
 
 
@@ -1724,5 +1725,16 @@ export interface SchedulerOut {
   enabled: boolean;
   tick_seconds: number;
   jobs: SchedulerJob[];
+}
+
+// --- Phase J run 2: production readiness ------------------------------------------------
+
+export type ReadinessStatus = 'pass' | 'warn' | 'fail';
+
+export interface ReadinessItem {
+  key: string;
+  label: string;
+  status: ReadinessStatus;
+  detail: string;
 }
 
