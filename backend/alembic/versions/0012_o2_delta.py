@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0012_o2_delta"
-down_revision = "0011_sod_risk"
+down_revision = "0012_campaign_templates_reports_scheduler"
 branch_labels = None
 depends_on = None
 
