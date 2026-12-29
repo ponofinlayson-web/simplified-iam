@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
 from app.core.auth import AdminUser, ReadUser
+from app.core.secrets import key_source
 from app.core.settings import get_settings
 from app.core.version import get_version
 from app.db import get_db
 from app.schemas.system import SchedulerJobOut, SchedulerOut, SettingsIn, SettingsOut
+from app.services.readiness import collect_readiness
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -36,6 +38,7 @@ def _settings_out() -> SettingsOut:
         env=settings.env,
         database_url_masked=_mask_database_url(settings.database_url),
         version=APP_VERSION,
+        secret_key_source=key_source(),
     )
 
 
@@ -73,6 +76,16 @@ async def read_scheduler(
         tick_seconds=settings.scheduler_tick_seconds,
         jobs=jobs,
     )
+
+
+@router.get("/readiness")
+async def readiness(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: AdminUser,
+) -> list[dict]:
+    """Production-readiness checks (admin only)."""
+    return await collect_readiness(db, request)
 
 
 @router.put("", response_model=SettingsOut)

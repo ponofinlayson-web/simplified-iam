@@ -31,6 +31,7 @@ class SettingsOut(BaseModel):
     env: str
     database_url_masked: str
     version: str
+    secret_key_source: str
 
 
 class KPI(BaseModel):

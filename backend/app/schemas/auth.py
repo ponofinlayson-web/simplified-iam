@@ -3,10 +3,22 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
 
+from app.core.settings import get_settings
 from app.models.user import ROLES
+
+
+def _password_min_length(value: str | None) -> str | None:
+    """Enforce the production password policy (12+ chars in production, 8 elsewhere)."""
+    if value is None:
+        return None
+    minimum = get_settings().password_min_length
+    if len(value) < minimum:
+        raise ValueError(f"Password must be at least {minimum} characters")
+    return value
 
 
 class LoginRequest(BaseModel):
@@ -20,7 +32,7 @@ class ChangePasswordRequest(BaseModel):
     """Password change payload (requires the current password)."""
 
     current_password: str = Field(min_length=1, max_length=512)
-    new_password: str = Field(min_length=8, max_length=512)
+    new_password: Annotated[str, BeforeValidator(_password_min_length)] = Field(max_length=512)
 
 
 class UserOut(BaseModel):
@@ -44,7 +56,7 @@ class UserCreate(BaseModel):
 
     username: str = Field(min_length=2, max_length=255, pattern=r"^[A-Za-z0-9._@-]+$")
     email: EmailStr | None = None
-    password: str = Field(min_length=8, max_length=512)
+    password: Annotated[str, BeforeValidator(_password_min_length)] = Field(max_length=512)
     role: str = Field(default="auditor")
     must_change_password: bool = True
     identity_id: int | None = None
@@ -60,7 +72,9 @@ class UserUpdate(BaseModel):
     role: str | None = None
     is_active: bool | None = None
     must_change_password: bool | None = None
-    password: str | None = Field(default=None, min_length=8, max_length=512)
+    password: Annotated[str | None, BeforeValidator(_password_min_length)] | None = Field(
+        default=None, max_length=512
+    )
     identity_id: int | None = None
 
 
@@ -68,7 +82,7 @@ class SetupRequest(BaseModel):
     """One-time first-run admin creation."""
 
     username: str = Field(min_length=2, max_length=255, pattern=r"^[A-Za-z0-9._@-]+$")
-    password: str = Field(min_length=8, max_length=512)
+    password: Annotated[str, BeforeValidator(_password_min_length)] = Field(max_length=512)
     email: EmailStr | None = None
 
 

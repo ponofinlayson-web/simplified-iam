@@ -3,25 +3,31 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from alembic.config import Config
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.core.audit import append_audit
 from app.core.bootstrap import admin_count, bootstrap_admin
+from app.core.metrics import observe_request, route_template
+from app.core.metrics import render as render_metrics
 from app.core.scheduler import start_scheduler
+from app.core.secrets import reencrypt_plaintext
 from app.core.settings import get_settings
 from app.core.version import get_version
-from app.db import SessionLocal, engine, ping
+from app.db import SessionLocal, engine, get_db, ping
 from app.routers import (
     access_profiles,
     accounts,
@@ -67,14 +73,46 @@ logger = logging.getLogger("simplified-iam")
 
 APP_VERSION = get_version()
 
+# Packed "SIA_MIGR" as a bigint: the PostgreSQL advisory lock that serialises Alembic across
+# replicas starting at once. SQLite needs no explicit lock — its file lock plus the busy_timeout
+# pragma (see ``app/db``) already serialise writers.
+MIGRATION_LOCK_KEY = 0x5349415F4D494752
+
+# Tuned to the built SPA: no inline scripts, inline styles allowed (React), data: images for
+# icons, and same-origin API/static only. Vite's dev server is unaffected (the middleware only
+# runs inside FastAPI, not the Vite proxy).
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+def _is_secure(request: Request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
 
 async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None:
     """Run Alembic migrations to head at startup (idempotent, inside the running loop)."""
+    settings = get_settings()
+    if not settings.run_migrations:
+        logger.info("SIA_RUN_MIGRATIONS is false; skipping migrations")
+        return
     config = Config("alembic.ini")
     target = migration_engine or engine
     config.set_main_option("sqlalchemy.url", str(target.url).replace("sqlite+aiosqlite", "sqlite"))
     async with target.connect() as connection:
-        await connection.run_sync(partial(_upgrade_sync, config))
+        if connection.dialect.name == "postgresql":
+            await connection.execute(
+                text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY}
+            )
+        try:
+            await connection.run_sync(partial(_upgrade_sync, config))
+        finally:
+            if connection.dialect.name == "postgresql":
+                await connection.execute(
+                    text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY}
+                )
 
 
 def _upgrade_sync(config: Config, connection) -> None:  # noqa: ANN001
@@ -104,6 +142,21 @@ async def lifespan(app: FastAPI):
             await repair_scalar_columns(session)
         except Exception:  # noqa: BLE001 - a repair failure must never block boot
             logger.exception("Identity attribute repair on boot failed; continuing")
+        try:
+            reencrypted = await reencrypt_plaintext(session)
+            if reencrypted:
+                await append_audit(
+                    session,
+                    actor="system",
+                    action="secrets.reencrypt",
+                    entity_type="secrets",
+                    entity_id=None,
+                    details={"count": reencrypted},
+                )
+                await session.commit()
+        except Exception:  # noqa: BLE001 - a sweep failure must never block boot
+            logger.exception("Secret re-encryption sweep failed; continuing")
+            await session.rollback()
     settings.validate_secrets(admin_exists=admin_exists)
     scheduler = None
     if settings.scheduler_enabled:
@@ -134,6 +187,35 @@ if get_settings().cors_origins:
     )
 if get_settings().trusted_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().trusted_hosts)
+
+
+@app.middleware("http")
+async def metrics_middleware(request: Request, call_next):  # noqa: ANN001, ANN201
+    """Record one request metric (excludes the metrics endpoint itself)."""
+    started = time.monotonic()
+    response = await call_next(request)
+    if request.url.path != "/metrics":
+        observe_request(
+            request.method,
+            route_template(request),
+            response.status_code,
+            time.monotonic() - started,
+        )
+    return response
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):  # noqa: ANN001, ANN201
+    """Apply the hardening headers to every response."""
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-Frame-Options"] = "DENY"
+    if get_settings().hsts_on and _is_secure(request):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -219,6 +301,22 @@ async def health() -> dict[str, Any]:
     async with SessionLocal() as session:
         await ping(session)
     return {"status": "ok", "version": APP_VERSION, "app": get_settings().app_name}
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Prometheus text exposition (not part of the SPA; excluded from request metrics)."""
+    settings = get_settings()
+    if not settings.metrics_enabled:
+        raise HTTPException(status_code=404, detail="Not found")
+    if settings.metrics_token:
+        header = request.headers.get("authorization", "")
+        if header != f"Bearer {settings.metrics_token}":
+            raise HTTPException(status_code=401, detail="Unauthorized")
+    return Response(await render_metrics(db), media_type="text/plain; version=0.0.4")
 
 
 dist_dir = Path(get_settings().frontend_dist).resolve()

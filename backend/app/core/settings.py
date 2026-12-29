@@ -69,6 +69,14 @@ class Settings(BaseSettings):
     )
     # Phase J: scheduled report runs/files are deleted after this many days.
     report_retention_days: int = 90
+    # Phase J2 (1.0.0): production readiness.
+    run_migrations: bool = True
+    metrics_enabled: bool = True
+    metrics_token: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    hsts_enabled: Annotated[bool | None, BeforeValidator(_blank_to_none)] = None
+    pool_size: int = 5
+    pool_max_overflow: int = 10
+    pool_pre_ping: bool = True
     delete_guard_percent: int = 10
     allow_private_urls: bool = False
     max_upload_mb: int = 50
@@ -166,10 +174,16 @@ class Settings(BaseSettings):
         issues: list[str] = []
         if self.secret_key == DEFAULT_SECRET:
             issues.append("SIA_SECRET_KEY must be set to a strong random value in production")
+        if len(self.secret_key) < 16:
+            issues.append("SIA_SECRET_KEY must be at least 16 characters")
         if not self.bootstrap_admin_password and not admin_exists:
             issues.append(
                 "SIA_BOOTSTRAP_ADMIN_PASSWORD must be set (or create the first admin via setup)"
             )
+        if self.bootstrap_admin_password and len(self.bootstrap_admin_password) < 12:
+            issues.append("SIA_BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters")
+        if not self.trusted_hosts:
+            issues.append("SIA_TRUSTED_HOSTS must be set in production")
         if issues:
             raise RuntimeError("Invalid configuration: " + "; ".join(issues))
 
@@ -209,6 +223,30 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def data_dir(self) -> Path:
+        """The persistent data directory (SQLite file parent, else ``/app/data``).
+
+        Used for the install-generated secret key and the last-backup manifest copy.
+        """
+        if self.database_url.startswith("sqlite"):
+            path = self.database_url.split("///", 1)[1]
+            if path and path != ":memory:":
+                return Path(path).parent
+        return Path("/app/data")
+
+    @property
+    def hsts_on(self) -> bool:
+        """Whether to send ``Strict-Transport-Security`` (default: production only)."""
+        if self.hsts_enabled is None:
+            return self.is_production
+        return self.hsts_enabled
+
+    @property
+    def password_min_length(self) -> int:
+        """Minimum local password length (12 in production, 8 elsewhere)."""
+        return 12 if self.is_production else 8
 
 
 @lru_cache

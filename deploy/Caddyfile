@@ -1,0 +1,23 @@
+# Simplified-IAM reverse proxy: automatic HTTPS (Let's Encrypt) in front of the app container.
+#
+# Run it as part of a compose stack:
+#   caddy:
+#     image: caddy:2-alpine
+#     ports: ["80:80", "443:443"]
+#     volumes:
+#       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+#       - caddy-data:/data
+#       - caddy-config:/config
+#     depends_on: [app]
+#
+# Replace iam.example.com with your public hostname. Only ports 80/443 (or the app's 8095) need
+# to be open to the network; the Postgres and app ports stay on the compose network.
+iam.example.com {
+    encode gzip
+
+    reverse_proxy app:8095 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-For {remote_host}
+    }
+}

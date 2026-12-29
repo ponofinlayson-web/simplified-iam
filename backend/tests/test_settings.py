@@ -74,9 +74,20 @@ def test_production_requires_admin(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIA_ENV", "production")
     monkeypatch.setenv("SIA_SECRET_KEY", "a-strong-random-secret")
     monkeypatch.setenv("SIA_BOOTSTRAP_ADMIN_PASSWORD", "")
+    monkeypatch.setenv("SIA_TRUSTED_HOSTS", "iam.example.com")
     with pytest.raises(RuntimeError, match="SIA_BOOTSTRAP_ADMIN_PASSWORD"):
         Settings().validate_secrets(admin_exists=False)
     Settings().validate_secrets(admin_exists=True)
+
+
+def test_production_requires_trusted_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production refuses to start without a configured trusted-host list."""
+    monkeypatch.setenv("SIA_ENV", "production")
+    monkeypatch.setenv("SIA_SECRET_KEY", "a-strong-random-secret")
+    monkeypatch.setenv("SIA_BOOTSTRAP_ADMIN_PASSWORD", "a-strong-password")
+    monkeypatch.setenv("SIA_TRUSTED_HOSTS", "")
+    with pytest.raises(RuntimeError, match="SIA_TRUSTED_HOSTS"):
+        Settings().validate_secrets(admin_exists=True)
 
 
 _SSO_VARS = (
