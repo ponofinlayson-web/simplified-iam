@@ -210,6 +210,7 @@ async def notify_outcome(db: AsyncSession, request: AccessRequest, *, event_key:
                 {
                     **context,
                     "intro": rendered.intro,
+                    "intro_html": rendered.intro_html,
                     "subject": rendered.subject,
                     "link": link,
                     "occurrence": 1,

@@ -13,6 +13,7 @@ closes the state so no further reminder is sent.
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from app.models.routing import SelfApprovalOverride
 from app.models.user import User
 from app.services.email.outbox import NotifyResult, notify
 from app.services.email.templates import format_utc
+from app.services.email.variables import ROLE_NAME_PLACEHOLDERS
 
 logger = logging.getLogger("simplified-iam.policies")
 
@@ -54,6 +56,30 @@ PLACEHOLDERS = (
     "{occurrence}",
     "{link}",
     "{pending_count}",
+    # Role variables (Phase K)
+    "{reviewer_name}",
+    "{reviewer_email}",
+    "{manager_name}",
+    "{manager_email}",
+    "{source_owner_name}",
+    "{source_owner_email}",
+    "{technician_name}",
+    "{technician_email}",
+    "{requester_name}",
+    "{requester_email}",
+    "{approver_names}",
+    "{approver_emails}",
+    "{decided_by}",
+    "{assignee_name}",
+    "{assignee_email}",
+    # Structured variables
+    "{sources}",
+    "{entitlements_table}",
+    # Counts
+    "{total_count}",
+    "{decided_count}",
+    "{completion_percent}",
+    "{open_campaign_count}",
 )
 
 EVENT_LABELS = {
@@ -85,6 +111,27 @@ PLACEHOLDER_HELP = {
     "{occurrence}": "Reminder number (1 = first)",
     "{link}": "Absolute link to the action",
     "{pending_count}": "Items still waiting",
+    "{reviewer_name}": "The campaign reviewer (name)",
+    "{reviewer_email}": "The campaign reviewer (email)",
+    "{manager_name}": "The person's manager (name)",
+    "{manager_email}": "The person's manager (email)",
+    "{source_owner_name}": "The source owner (name)",
+    "{source_owner_email}": "The source owner (email)",
+    "{technician_name}": "The source technician (name)",
+    "{technician_email}": "The source technician (email)",
+    "{requester_name}": "Who requested (name)",
+    "{requester_email}": "Who requested (email)",
+    "{approver_names}": "Pending approvers (names)",
+    "{approver_emails}": "Pending approvers (emails)",
+    "{decided_by}": "Who decided the item",
+    "{assignee_name}": "Current assignee (name)",
+    "{assignee_email}": "Current assignee (email)",
+    "{sources}": "Sources in scope, comma-separated",
+    "{entitlements_table}": "The entitlements in scope (a table in HTML)",
+    "{total_count}": "Total items in scope",
+    "{decided_count}": "Items already decided",
+    "{completion_percent}": "Decision completion (0-100)",
+    "{open_campaign_count}": "Open campaigns listed in a digest",
 }
 
 
@@ -167,15 +214,29 @@ def humanize_interval(every: int, unit: str) -> str:
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
 
-def safe_format(template: str, context: dict[str, Any]) -> str:
-    """Render ``{placeholders}``; unknown placeholders become empty and never raise."""
+def safe_format(template: str, context: dict[str, Any], medium: str = "text") -> str:
+    """Render ``{placeholders}``; unknown placeholders become empty and never raise.
+
+    ``medium="text"`` (the default) uses the plain-text value. ``medium="html"`` uses the
+    ``{name}_html`` sibling when one exists and inserts it *unescaped* (template-generated,
+    trusted HTML — e.g. ``entitlements_table_html``); every other value is HTML-escaped so
+    operator text never injects markup. A ``*_name`` placeholder that resolves to ``None``
+    renders "not set"; every other missing value stays empty.
+    """
     values = dict(context)
 
     def replace(match: re.Match[str]) -> str:
-        value = values.get(match.group(1))
+        name = match.group(1)
+        if medium == "html":
+            html_value = values.get(f"{name}_html")
+            if html_value is not None:
+                return str(html_value)
+        value = values.get(name)
         if value is None:
-            return ""
+            return "not set" if name in ROLE_NAME_PLACEHOLDERS else ""
         text = str(value)
+        if medium == "html":
+            text = html.escape(text, quote=True)
         # A value that itself looks like a placeholder must not be re-expanded.
         return text.replace("{", "").replace("}", "")
 
@@ -262,15 +323,43 @@ async def template_for(db: AsyncSession, event_key: str) -> tuple[str, str]:
 class RenderedText:
     subject: str
     intro: str
+    intro_html: str
 
 
 def render_text(
     subject_template: str, intro_template: str, context: dict[str, Any]
 ) -> RenderedText:
-    """Render the subject and intro for a policy with a context (unknown placeholders → empty)."""
+    """Render the subject and intro for a policy with a context.
+
+    ``subject`` and ``intro`` are the plain-text renderings (the subject is never rich); the
+    extra ``intro_html`` is the HTML rendering with structured variables inserted unescaped.
+    """
     return RenderedText(
-        subject=safe_format(subject_template, context).strip() or "Notification",
-        intro=safe_format(intro_template, context).strip(),
+        subject=safe_format(subject_template, context, "text").strip() or "Notification",
+        intro=safe_format(intro_template, context, "text").strip(),
+        intro_html=safe_format(intro_template, context, "html").strip(),
+    )
+
+
+async def enrich_event_context(
+    db: AsyncSession,
+    *,
+    reference_type: str,
+    reference_id: int,
+    base: dict[str, Any],
+    campaign_id: int | None = None,
+    assignee_identity_id: int | None = None,
+) -> dict[str, Any]:
+    """Merge the role/structured/count variables into a builder's base context."""
+    from app.services.email.variables import build_event_context
+
+    return await build_event_context(
+        db,
+        reference_type=reference_type,
+        reference_id=reference_id,
+        campaign_id=campaign_id,
+        assignee_identity_id=assignee_identity_id,
+        base=base,
     )
 
 
@@ -409,15 +498,19 @@ async def _deliver(
     rendered = render_text(subject_template, intro_template, context)
     subject = rendered.subject
     intro = rendered.intro
+    intro_html = rendered.intro_html
     is_reminder = occurrence > 1
     if is_reminder:
         every, unit = repeat_override or (policy.repeat_every, policy.repeat_unit)
         interval = humanize_interval(every, unit)
+        prefix = f"This is reminder {occurrence - 1} ({interval}). "
         subject = f"Reminder {occurrence - 1}: {subject}"
-        intro = f"This is reminder {occurrence - 1} ({interval}). {intro}"
+        intro = prefix + intro
+        intro_html = html.escape(prefix) + intro_html
     body_context = {
         **context,
         "intro": intro,
+        "intro_html": intro_html,
         "subject": subject,
         "link": link,
         "occurrence": occurrence,
@@ -852,7 +945,7 @@ async def _campaign_context(
     *,
     assignee_identity_id: int | None = None,
 ) -> dict[str, Any]:
-    return {
+    base = {
         "app_name": get_settings().app_name or "Simplified-IAM",
         "campaign_name": campaign.name,
         "campaign_id": campaign.id,
@@ -862,6 +955,13 @@ async def _campaign_context(
         "recipient_name": await identity_name(db, assignee_identity_id),
         "identity_name": await identity_name(db, assignee_identity_id),
     }
+    return await enrich_event_context(
+        db,
+        reference_type="campaign",
+        reference_id=campaign.id,
+        assignee_identity_id=assignee_identity_id,
+        base=base,
+    )
 
 
 async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
@@ -910,7 +1010,7 @@ async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) 
             source = await db.get(DataSource, task.source_id)
             if source is not None:
                 source_name = source.name
-        context = {
+        base = {
             "app_name": get_settings().app_name or "Simplified-IAM",
             "identity_name": (identity.display_name or identity.username) if identity else "",
             "item_name": entitlement_name,
@@ -923,6 +1023,12 @@ async def _scan_tasks(db: AsyncSession, now: datetime, counter: dict[str, int]) 
             if assignee_identity
             else "",
         }
+        context = await enrich_event_context(
+            db,
+            reference_type="remediation_task",
+            reference_id=task.id,
+            base=base,
+        )
         await _apply_policy(
             db,
             event_key="remediation_open",
@@ -1058,17 +1164,22 @@ async def _request_context(
 
         source = await db.get(DataSource, request.source_id)
         source_name = source.name if source else ""
-    return {
-        "app_name": get_settings().app_name or "Simplified-IAM",
-        "identity_name": (identity.display_name or identity.username) if identity else "",
-        "item_name": profile.name if profile else "",
-        "source_name": source_name,
-        "campaign_name": "",
-        "due_date": "—",
-        "pending_count": 1,
-        "event_label": EVENT_LABELS["access_request_approval_pending"],
-        "reason": request.justification or "",
-    }
+    return await enrich_event_context(
+        db,
+        reference_type="access_request",
+        reference_id=request.id,
+        base={
+            "app_name": get_settings().app_name or "Simplified-IAM",
+            "identity_name": (identity.display_name or identity.username) if identity else "",
+            "item_name": profile.name if profile else "",
+            "source_name": source_name,
+            "campaign_name": "",
+            "due_date": "—",
+            "pending_count": 1,
+            "event_label": EVENT_LABELS["access_request_approval_pending"],
+            "reason": request.justification or "",
+        },
+    )
 
 
 async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, int]) -> None:
@@ -1095,17 +1206,22 @@ async def _scan_overrides(db: AsyncSession, now: datetime, counter: dict[str, in
             if override.requested_for_identity_id
             else None
         )
-        context = {
-            "app_name": get_settings().app_name or "Simplified-IAM",
-            "identity_name": (identity.display_name or identity.username) if identity else "",
-            "item_name": f"override #{override.id}",
-            "source_name": "",
-            "campaign_name": "",
-            "due_date": "—",
-            "pending_count": 1,
-            "event_label": EVENT_LABELS["self_approval_override_pending"],
-            "reason": override.reason,
-        }
+        context = await enrich_event_context(
+            db,
+            reference_type="self_approval_override",
+            reference_id=override.id,
+            base={
+                "app_name": get_settings().app_name or "Simplified-IAM",
+                "identity_name": (identity.display_name or identity.username) if identity else "",
+                "item_name": f"override #{override.id}",
+                "source_name": "",
+                "campaign_name": "",
+                "due_date": "—",
+                "pending_count": 1,
+                "event_label": EVENT_LABELS["self_approval_override_pending"],
+                "reason": override.reason,
+            },
+        )
         await _apply_policy(
             db,
             event_key="self_approval_override_pending",
@@ -1144,6 +1260,14 @@ async def notify_event(
     policy = await policy_for(db, event_key)
     counter = {"sent": 0}
     subject_template, intro_template = await template_for(db, event_key)
+    # Enrich the caller's context with the role/structured/count variables of this reference.
+    context = await enrich_event_context(
+        db,
+        reference_type=reference_type,
+        reference_id=reference_id,
+        campaign_id=campaign_id,
+        base=context,
+    )
     user = recipient_user or await user_for_identity(
         db, recipient_identity.id if recipient_identity else None
     )
@@ -1169,6 +1293,7 @@ async def notify_event(
                 {
                     **context,
                     "intro": rendered.intro,
+                    "intro_html": rendered.intro_html,
                     "subject": rendered.subject,
                     "link": link,
                     "occurrence": 1,

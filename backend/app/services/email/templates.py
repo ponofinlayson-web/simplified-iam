@@ -303,6 +303,8 @@ def policy_message(context: dict[str, Any]) -> tuple[str, str, str]:
     """
     subject = str(context.get("subject") or "Notification")
     intro = str(context.get("intro") or "")
+    # The HTML rendering (structured variables inserted unescaped), else the escaped text intro.
+    intro_html = str(context.get("intro_html") or _e(intro))
     occurrence = int(context.get("occurrence", 1) or 1)
     title = subject if occurrence <= 1 else subject.replace(f"Reminder {occurrence - 1}: ", "")
     lines = [intro]
@@ -332,7 +334,7 @@ def policy_message(context: dict[str, Any]) -> tuple[str, str, str]:
     return (
         subject,
         _text_layout(title, [line for line in lines if line], button_label="Open", button_url=link),
-        _layout(title, _e(intro), detail_html, button_label="Open", button_url=link),
+        _layout(title, intro_html, detail_html, button_label="Open", button_url=link),
     )
 
 
