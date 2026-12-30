@@ -3,6 +3,7 @@
 from app.models.access_profile import AccessProfile
 from app.models.account import Account, AccountEntitlement
 from app.models.audit import AuditChainHead, AuditEntry
+from app.models.automation import AutomationRule, AutomationRun
 from app.models.campaign import Campaign, CampaignItem
 from app.models.campaign_template import CampaignTemplate, CampaignTemplateRun
 from app.models.catalog import (
@@ -18,6 +19,7 @@ from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.identity_settings import IdentitySettings
+from app.models.lifecycle import LifecycleEvent
 from app.models.notifications import (
     Notification,
     NotificationPolicy,
@@ -45,6 +47,8 @@ __all__ = [
     "AccountEntitlement",
     "AuditChainHead",
     "AuditEntry",
+    "AutomationRule",
+    "AutomationRun",
     "Campaign",
     "CampaignItem",
     "CampaignTemplate",
@@ -63,6 +67,7 @@ __all__ = [
     "Identity",
     "IdentityProfile",
     "IdentitySettings",
+    "LifecycleEvent",
     "Notification",
     "NotificationPolicy",
     "NotificationRule",

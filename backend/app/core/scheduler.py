@@ -34,6 +34,7 @@ JOB_NAMES = (
     "reports_due",
     "cancel_stale_runs",
     "report_retention",
+    "automation_rules",
 )
 
 # The subset of jobs the pre-Phase-J ``scheduler_tick`` used to run on one session. The new
@@ -102,6 +103,12 @@ async def _job_report_retention(db: AsyncSession) -> int:
     return await retention_sweep(db)
 
 
+async def _job_automation_rules(db: AsyncSession) -> dict[str, int]:
+    from app.services.automation import evaluate_pending
+
+    return await evaluate_pending(db)
+
+
 JOBS: dict[str, Job] = {
     "sync_due": _job_sync_due,
     "email_pump": _job_email_pump,
@@ -110,6 +117,7 @@ JOBS: dict[str, Job] = {
     "reports_due": _job_reports_due,
     "cancel_stale_runs": _job_cancel_stale_runs,
     "report_retention": _job_report_retention,
+    "automation_rules": _job_automation_rules,
 }
 
 

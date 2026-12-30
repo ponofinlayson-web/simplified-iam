@@ -1601,6 +1601,9 @@ SEEDED = {
     "self_approval_override_pending": (2, "days", 10, 3),
     "access_request_approval_pending": (2, "days", 10, 3),
     "access_request_fulfilment_pending": (2, "days", 10, 3),
+    # Phase L: the lifecycle_event notification policy is seeded so an automation rule's
+    # ``notify`` action has a template + policy to render against.
+    "lifecycle_event": (1, "days", 1, None),
 }
 
 

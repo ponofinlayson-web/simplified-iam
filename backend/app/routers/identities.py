@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
@@ -384,38 +384,106 @@ async def identity_access_profiles(
     ]
 
 
+def _details_identity_clause(db: AsyncSession, identity_id: int):
+    """Audit entries whose ``details`` references the identity (``details.identity_id``).
+
+    Dialect-neutral: Postgres reads the JSON path, SQLite uses ``json_extract`` (the column is
+    stored as JSON text there).
+    """
+    from app.models.audit import AuditEntry
+
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        return AuditEntry.details["identity_id"].as_integer() == identity_id
+    return cast(func.json_extract(AuditEntry.details, "$.identity_id"), Integer) == identity_id
+
+
 @router.get("/{identity_id}/timeline")
 async def identity_timeline(
     identity_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
     _: ReadUser,
     limit: int = Query(default=50, ge=1, le=200),
-) -> list[dict[str, Any]]:
-    """Audit entries mentioning this identity."""
-    from app.models.audit import AuditEntry
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Merged lifecycle events + audit entries for this identity, newest first.
 
-    rows = (
+    Each item is tagged ``kind: "lifecycle_event" | "audit"``. Audit entries are those whose
+    ``entity_type``/``entity_id`` is the identity *or* whose ``details.identity_id`` points at it.
+    """
+    from app.models.audit import AuditEntry
+    from app.models.lifecycle import LifecycleEvent
+
+    events = (
+        (await db.execute(select(LifecycleEvent).where(LifecycleEvent.identity_id == identity_id)))
+        .scalars()
+        .all()
+    )
+    audit_rows = (
         (
             await db.execute(
-                select(AuditEntry)
-                .where(
-                    (AuditEntry.entity_type == "identity")
-                    & (AuditEntry.entity_id == str(identity_id))
+                select(AuditEntry).where(
+                    (
+                        (AuditEntry.entity_type == "identity")
+                        & (AuditEntry.entity_id == str(identity_id))
+                    )
+                    | _details_identity_clause(db, identity_id)
                 )
-                .order_by(AuditEntry.id.desc())
-                .limit(limit)
             )
         )
         .scalars()
         .all()
     )
-    return [
-        {
-            "id": row.id,
-            "action": row.action,
-            "actor": row.actor,
-            "details": row.details,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-        }
-        for row in rows
-    ]
+
+    source_ids = {event.source_id for event in events if event.source_id is not None}
+    source_names: dict[int, str] = {}
+    if source_ids:
+        rows = await db.execute(
+            select(DataSource.id, DataSource.name).where(DataSource.id.in_(source_ids))
+        )
+        source_names = {int(source_id): name for source_id, name in rows.all()}
+
+    items: list[dict[str, Any]] = []
+    for event in events:
+        items.append(
+            {
+                "kind": "lifecycle_event",
+                "id": event.id,
+                "occurred_at": event.occurred_at.isoformat() if event.occurred_at else None,
+                "event_type": event.event_type,
+                "source_name": source_names.get(event.source_id),
+                "privileged": bool((event.details or {}).get("privileged", False))
+                if event.event_type in ("access_granted", "access_removed")
+                else (
+                    bool((event.details or {}).get("held_privileged", False))
+                    if event.event_type == "leaver"
+                    else None
+                ),
+                "details": event.details,
+                "action": None,
+                "actor": None,
+                "audit_details": None,
+            }
+        )
+    for row in audit_rows:
+        items.append(
+            {
+                "kind": "audit",
+                "id": row.id,
+                "occurred_at": row.created_at.isoformat() if row.created_at else None,
+                "event_type": None,
+                "source_name": None,
+                "privileged": None,
+                "details": None,
+                "action": row.action,
+                "actor": row.actor,
+                "audit_details": row.details,
+            }
+        )
+
+    def _sort_key(item: dict[str, Any]):
+        stamp = item.get("occurred_at")
+        return stamp or ""
+
+    items.sort(key=_sort_key, reverse=True)
+    total = len(items)
+    return {"items": items[offset : offset + limit], "total": total}

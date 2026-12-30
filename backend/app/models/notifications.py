@@ -139,6 +139,17 @@ POLICY_DEFAULTS: tuple[tuple[Any, ...], ...] = (
         "Hello {recipient_name}, an access request for {identity_name} was approved and is "
         "waiting to be fulfilled.",
     ),
+    (
+        "lifecycle_event",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Identity event: {event_type} for {identity_name}",
+        "Hello {recipient_name}, {identity_name} ({username}) had a {event_type} event on "
+        "{source_name}.",
+    ),
 )
 
 

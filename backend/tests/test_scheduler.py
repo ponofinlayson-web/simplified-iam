@@ -13,7 +13,7 @@ from app.core.scheduler import (
 )
 
 
-async def test_job_registry_has_the_seven_jobs() -> None:
+async def test_job_registry_has_the_eight_jobs() -> None:
     assert JOB_NAMES == (
         "sync_due",
         "notification_scan",
@@ -22,6 +22,7 @@ async def test_job_registry_has_the_seven_jobs() -> None:
         "reports_due",
         "cancel_stale_runs",
         "report_retention",
+        "automation_rules",
     )
 
 

@@ -33,6 +33,7 @@ from app.routers import (
     accounts,
     audit,
     auth,
+    automation,
     campaign_export,
     campaign_items,
     campaign_templates,
@@ -45,6 +46,7 @@ from app.routers import (
     entra_auth,
     identities,
     identity_profiles,
+    lifecycle,
     notification_rules,
     notifications,
     overrides,
@@ -301,6 +303,8 @@ app.include_router(notifications.router)
 app.include_router(sod.router)
 app.include_router(violations.router)
 app.include_router(risk.router)
+app.include_router(lifecycle.router)
+app.include_router(automation.router)
 
 
 @app.get("/api/health")

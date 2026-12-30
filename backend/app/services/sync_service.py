@@ -257,6 +257,33 @@ async def _evaluate_policies(db: AsyncSession, source_id: int, *, actor: str) ->
         }
 
 
+async def _capture_lifecycle_state(db: AsyncSession, source_id: int) -> dict[int, dict[str, Any]]:
+    """Pre-sync lifecycle snapshot; a failure returns an empty snapshot (derivation is skipped)."""
+    try:
+        from app.services.lifecycle import capture_state
+
+        return await capture_state(db, source_id)
+    except Exception as exc:  # pragma: no cover - defensive: derivation must not break sync
+        logger.warning("Lifecycle state capture before sync failed: %s", exc)
+        return {}
+
+
+async def _derive_lifecycle_events(
+    db: AsyncSession,
+    source: DataSource,
+    run: SyncRun,
+    before: dict[int, dict[str, Any]],
+) -> dict[str, int]:
+    """Sync-end hook for Phase L lifecycle events; never fails the sync itself."""
+    try:
+        from app.services.lifecycle import derive_events
+
+        return await derive_events(db, source, run, before)
+    except Exception as exc:  # pragma: no cover - defensive: derivation must not break sync
+        logger.warning("Lifecycle event derivation after sync failed: %s", exc)
+        return {}
+
+
 async def run_sync(
     db: AsyncSession,
     source: DataSource,
@@ -286,6 +313,8 @@ async def run_sync(
             f"Parsed {len(snapshot.records)} records from {snapshot.label}"
             + (f" ({snapshot.pages} page(s))" if snapshot.pages else ""),
         )
+        # Phase L: snapshot the pre-sync state for the lifecycle-event derivation below.
+        before = await _capture_lifecycle_state(db, source_id)
         result = await apply_snapshot(
             db,
             source,
@@ -310,6 +339,13 @@ async def run_sync(
             result.logs.append(
                 f"Policies: {policy_counts['violations_opened']} violation(s) opened or updated, "
                 f"{policy_counts['violations_resolved']} resolved"
+            )
+        # Phase L: derive lifecycle events from the sync diff (never fails the sync).
+        lifecycle_counts = await _derive_lifecycle_events(db, source, run, before)
+        if any(lifecycle_counts.values()):
+            result.logs.append(
+                "Lifecycle events: "
+                + ", ".join(f"{count} {name}" for name, count in lifecycle_counts.items() if count)
             )
         if snapshot.bind_account_skipped:
             _append_log(run, f"Skipped {snapshot.bind_account_skipped} bind account entry")
