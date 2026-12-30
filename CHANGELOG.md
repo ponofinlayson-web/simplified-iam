@@ -15,10 +15,16 @@ All notable changes to Simplified-IAM are documented here. Format follows
 - **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
   lists only (no scripting, no expression language): conditions `always` / `source` /
   `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (via the
-  Phase K template, default `lifecycle_event`) / `create_remediation` / `create_access_request`
-  (both reusing Phase H) / `mark` (lifecycle state or active flag). `rule_for` is
-  most-specific-wins — explicit condition beats `always`, equal specificity resolves to the
-  lowest id — so exactly one rule wins per event.
+  Phase K template, default `lifecycle_event`, with recipient roles `manager` / `source_owner` /
+  `technician` / `reviewer` / `administrator` / `identity` and an admin fallback) / `task`
+  (`remove` / `grant` / `review`, reusing Phase H remediation) / `access_request` (reusing Phase H)
+  / `mark` (lifecycle state or active flag, which is applied **and then announced** via the notify
+  path). `rule_for` is most-specific-wins — explicit condition beats `always`, equal specificity
+  resolves to the lowest id — so exactly one rule wins per event.
+- **Seeded defaults + clone** — a fresh database seeds three enabled templates (joiner → `task
+  (review)`, mover → `task(review)`, leaver → `task(remove)`, all `always`); an operator can
+  clone any rule (`POST /api/automation/rules/{id}/clone`) into a new `enabled=false` draft with a
+  `"(copy)"`-suffixed name, then tune and dry-run it without touching the template.
 - **Fire-once engine on the scheduler** — a new leased `automation_rules` job evaluates each
   unprocessed event once (an `automation_runs` row is UNIQUE on `event_id`); one failing action is
   audited as `automation.rule_failed` without blocking the sweep, and `POST /api/automation/evaluate`

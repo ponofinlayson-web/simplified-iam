@@ -79,6 +79,7 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>dry-<wbr/>run</code> | Preview a draft rule (no id) or a saved ``rule_id`` — read-only, no side effects. | Admin, Auditor |
 | `DELETE` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | delete rule | Admin |
 | `PUT` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | update rule | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;/<wbr/>clone</code> | Duplicate a rule into a new disabled draft; the source rule is untouched. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;/<wbr/>dry-<wbr/>run</code> | Preview a saved rule over recent events — read-only. | Admin, Auditor |
 
 ## `campaign-templates`

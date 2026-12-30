@@ -10606,6 +10606,49 @@
         }
       }
     },
+    "/api/automation/rules/{rule_id}/clone": {
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Clone Rule",
+        "description": "Duplicate a rule into a new disabled draft; the source rule is untouched.",
+        "operationId": "clone_rule_api_automation_rules__rule_id__clone_post",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/automation/rules/dry-run": {
       "post": {
         "tags": [
@@ -11474,8 +11517,8 @@
             "type": "string",
             "enum": [
               "notify",
-              "create_remediation",
-              "create_access_request",
+              "task",
+              "access_request",
               "mark"
             ],
             "title": "Action"
@@ -14296,8 +14339,8 @@
                 "type": "string",
                 "enum": [
                   "notify",
-                  "create_remediation",
-                  "create_access_request",
+                  "task",
+                  "access_request",
                   "mark"
                 ]
               },

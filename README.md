@@ -315,9 +315,15 @@ Engineering documents (not part of the public site):
 - **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
   lists only (no scripting, no expression language): conditions `always` / `source` /
   `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (Phase K
-  template, default `lifecycle_event`) / `create_remediation` / `create_access_request` (both
-  reusing Phase H) / `mark` (lifecycle state or active flag). `rule_for` is most-specific-wins
+  template, default `lifecycle_event`, recipient roles `manager` / `source_owner` / `technician` /
+  `reviewer` / `administrator` / `identity` with an admin fallback) / `task` (`remove` / `grant` /
+  `review`, reusing Phase H) / `access_request` (reusing Phase H) / `mark` (lifecycle state or
+  active flag, applied **and** announced via the notify path). `rule_for` is most-specific-wins
   (explicit condition > `always`; lowest id breaks ties) — exactly one winner per event.
+- **Seeded defaults + clone** — a fresh database seeds three enabled templates (joiner/mover →
+  `task(review)`, leaver → `task(remove)`, all `always`); `POST /api/automation/rules/{id}/clone`
+  duplicates any rule into a new `enabled=false` draft with a `"(copy)"`-suffixed name to tune and
+  dry-run without touching the template.
 - **Fire-once engine on the scheduler** — a leased `automation_rules` job evaluates each
   unprocessed event once (`automation_runs` is UNIQUE on `event_id`); a failing action is audited
   without blocking the sweep, and `POST /api/automation/evaluate` runs it on demand.

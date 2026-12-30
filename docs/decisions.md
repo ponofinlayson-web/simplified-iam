@@ -863,9 +863,21 @@ Phase L (lifecycle events & bounded automation rules):
   events. The replayed `source_files` snapshot is the replay source.
 - **Automation rules are bounded enums — no scripting, no expression language.** `event_type`,
   `condition` and `action` are all string enums; `condition_value` / `action_config` are
-  validated JSON with a fixed key set per condition/action. A rule can only *notify*,
-  *create a remediation*, *create an access request*, or *mark* a lifecycle-state/active flag —
-  it cannot execute code.
+  validated JSON with a fixed key set per condition/action. A rule can only *notify*, *open a
+  task* (`remove`/`grant`/`review`), *create an access request*, or *mark* a lifecycle-state /
+  active flag — it cannot execute code.
+- **`mark` applies the state change and then announces it.** A lifecycle-state change must not be
+  silent: after setting `lifecycle_state` / `is_active` exactly as configured, `mark` sends the
+  `lifecycle_event` notification to the manager and the identity. It never touches
+  `manager_locked` / `account_type`.
+- **`notify` recipients are the routing roles plus two the owner named.** The recipient list
+  supports `manager`, `source_owner`, `technician` (the remediator), `reviewer` (the certification
+  reviewer), `administrator` and `identity`; an unresolvable role falls back to administrators.
+- **Seeded defaults are templates, and `clone` makes them tunable without code.** A fresh database
+  seeds joiner → `task(review)`, mover → `task(review)`, leaver → `task(remove)` (all `always`,
+  enabled, lowest id). `POST …/clone` copies a rule into an `enabled=false` draft with a
+  `(copy)`-suffixed name, so the operator tunes + dry-runs a bespoke rule and leaves the template
+  intact.
 - **One winner per event: explicit condition > `always`, then lowest id.** `rule_for` scores a
   matching rule by condition specificity and breaks ties by id; there is exactly one winning rule
   per event, so actions never compose unexpectedly.
@@ -875,8 +887,8 @@ Phase L (lifecycle events & bounded automation rules):
   audited as `automation.rule_failed` without blocking the rest of the sweep.
 - **`notify` reuses the Phase K `notify_event` path with `track=False`.** The automation
   notification is a one-off (no reminder state, no digest); it renders the `lifecycle_event`
-  template/policy seeded by `ensure_seeded`, and its recipients are the K roles (manager, source
-  owner, source technician/default, administrators).
+  template/policy seeded by `ensure_seeded`, and its recipients are chosen per-rule from the role
+  list above (defaulting to the event's manager).
 - **The dry-run shares the exact matcher and action-description builder.** `POST …/dry-run`
   evaluates the draft rule against unprocessed events with the same `_condition_matches` /
   `rule_for` / `action_description` the engine uses, and writes nothing — the preview *is* what

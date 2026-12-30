@@ -1385,11 +1385,27 @@ An automation rule is **one event → one condition → one action**, chosen fro
   type, true/false, or a list of lifecycle states) — no free-form expression.
 - **Action** —
   - **Notify** — send the `lifecycle_event` notification (see §11) through the normal email
-    pipeline, to the identity's manager, source owner, source technician and the administrators.
-    This is a one-shot mail, not a tracked reminder.
-  - **Create remediation** — open a remediation task (Phase H) for the event's entitlement.
-  - **Create access request** — raise an access request (Phase H) for an access profile.
-  - **Mark** — set the identity's `lifecycle_state` or `is_active` flag to a chosen value.
+    pipeline to a chosen set of roles — `manager`, `source owner`, `technician` (the remediator),
+    `reviewer` (the certification reviewer), `administrators`, or the event's identity. An
+    unresolvable role falls back to the administrators. This is a one-shot mail, not a tracked
+    reminder.
+  - **Open a task** — open a Phase H remediation task: **remove** the event's entitlement,
+    **grant** the event's entitlement, or **review** the identity. The task is routed through the
+    existing routing (reviewer for `review`; technician → source owner → administrators for
+    `remove`/`grant`), so its assignee is notified by the task's own machinery.
+  - **Create an access request** — raise an access request (Phase H) for an access profile.
+  - **Mark** — set the identity's `lifecycle_state` or `is_active` flag to a chosen value, then
+    **announce** the change through the `lifecycle_event` notification to the manager and the
+    identity (a lifecycle-state change is never silent).
+
+### Seeded templates & cloning
+
+A fresh installation ships three **enabled templates** — `joiner` → *Open a task (review)*,
+`mover` → *Open a task (review)*, `leaver` → *Open a task (remove)*, all with the `always`
+condition — so the reviewer (join/move) and the remediator (leave) get a task out of the box. Each
+rule row and the editor header carry a **Clone** action: cloning duplicates a rule into a new
+`disabled` draft with a `(copy)`-suffixed name, leaving the template untouched for the next clone.
+Tune the copy (condition, action, recipients), dry-run it, then enable it.
 
 When more than one enabled rule matches an event, **most-specific wins**: an explicit condition
 beats `always`, and equal specificity resolves to the lowest rule id — so exactly one rule wins
