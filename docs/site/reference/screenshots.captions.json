@@ -172,5 +172,14 @@
   "187-automation-editor-dryrun.png": "The live dry-run panel: how many unprocessed events this rule would match and the action each would take, without writing anything.",
   "188-identity-timeline.png": "An identity's Timeline tab: merged lifecycle events and audit entries in chronological order.",
   "189-lifecycle-events-dark.png": "The Lifecycle events page in dark mode.",
-  "190-admin-users.png": "The Users page: every login with its role, status, must-change-password flag, last sign-in and creation date, and the New user button."
+  "190-admin-users.png": "The Users page: every login with its role, status, must-change-password flag, last sign-in and creation date, and the New user button.",
+  "191-request-modal-window.png": "The request access modal with the Start and Expiry datetime fields for time-bound access - a future start schedules the request and an expiry auto-revokes it.",
+  "192-my-requests-deadlines.png": "My requests with the time-window deadline lines - a scheduled request showing 'Starts …' and an expired one 'Expired …' - alongside the Scheduled and Expired status badges.",
+  "193-request-drawer-scheduled.png": "The request detail drawer for a scheduled request: the Scheduled badge and the 'Starts …' deadline line showing the future activation time.",
+  "194-delegations-list.png": "The Delegations page listing an active delegation from Frank Tech to Grace Auditor with its window, reason and Cancel action, above the note that a new delegation ends the current one.",
+  "195-delegation-editor.png": "The New delegation editor: Delegator, Delegate, Starts (UTC), Ends (UTC) and Reason (required) fields.",
+  "196-approval-delegated.png": "An approval row on the request drawer with the 'For Frank Tech' delegated badge - the delegate Grace Auditor is the assignee, acting in place of Frank Tech.",
+  "197-bulk-request.png": "The Bulk request access modal: multi-select requestable profiles plus the Start (optional) and Expiry (optional) fields applied to every item.",
+  "198-requests-scheduled-expired.png": "The Access requests page with the Scheduled and Expired status badges, the Expiring 30 d stat and the deadline lines.",
+  "199-delegations-dark.png": "The Delegations page in dark mode."
 }

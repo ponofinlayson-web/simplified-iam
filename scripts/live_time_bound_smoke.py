@@ -618,7 +618,7 @@ check.ok(
     status == 200 and body.get("status") == "cancelled",
     f"HTTP {status} {_detail(body)}",
 )
-status, back_req = submit(sessions["bob"], P_DELEGATE["id"], justification="smoke: back to frank")
+status, back_req = submit(sessions["alice"], P_DELEGATE["id"], justification="smoke: back to frank")
 back_row = back_req.get("approvals", [{}])[0] if status == 201 else {}
 check.ok(
     "after cancel a new request routes back to Frank",
@@ -650,7 +650,7 @@ status, second = sessions["frank"].request(
     },
 )
 status, listing = admin.request(
-    "GET", "/api/delegations?delegator={frank['id']}&active_only=true&limit=50".format(frank=frank)
+    "GET", f"/api/delegations?delegator={frank['id']}&active_only=true&limit=50"
 )
 active_rows = [d for d in listing.get("items", []) if d.get("status") == "active"]
 check.ok(

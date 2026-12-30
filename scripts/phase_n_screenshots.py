@@ -220,6 +220,12 @@ def seed() -> dict:
     grace = identity_by_email(f"grace@{DOMAIN}")
     assert all((alice, bob, cara, frank, grace)), "seeded identities missing"
 
+    # Link the admin login to Cara (the source owner — never an approver, recipient or
+    # technician here) so the on-behalf submit_for below has an actor identity without
+    # tripping the self-approval / self-remediation guards on Alice's, Grace's or Bob's rows.
+    status, _ = api("PUT", "/api/users/1", {"identity_id": cara["id"]})
+    assert status == 200, f"link admin to cara: {status}"
+
     status, _ = api(
         "PUT",
         f"/api/sources/{source_id}",
@@ -231,6 +237,7 @@ def seed() -> dict:
     window = make_profile("N window", source_id, ents["n-window"]["id"], ["manager"])
     delegate = make_profile("N delegate", source_id, ents["n-delegate"]["id"], ["technician"])
     expire = make_profile("N expire", source_id, ents["n-expire"]["id"], ["manager"])
+    expiring_profile = make_profile("N expiring", source_id, ents["finance"]["id"], ["manager"])
 
     # An active delegation Frank → Grace (so a technician-routed approval lands on Grace).
     status, delegation = api(
@@ -262,7 +269,7 @@ def seed() -> dict:
     # An expiring request (future expiry → "Expires … in N days").
     expiring = submit_for(
         bob["id"],
-        window["id"],
+        expiring_profile["id"],
         expires_at=now_iso(timedelta(days=30)),
         justification="expires in 30 days",
     )
@@ -403,19 +410,19 @@ def main() -> None:
             "191-request-modal-window",
             ["Start (optional)", "Expiry (optional)", "Who approves", "N window"],
         )
-        page.get_by_role("button", name="Cancel").click()
+        page.locator('[role="dialog"]').get_by_role("button", name="Cancel").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
 
         # --- 192. my-requests deadline badges (as Bob) -------------------------------------
         login(page, "n-shots-bob", SMOKE_PASSWORD)
         page.goto(f"{BASE}/my-requests")
         page.wait_for_selector('[data-testid="my-request-deadline"]', timeout=20_000)
-        page.wait_for_selector("text=Scheduled", timeout=20_000)
-        page.wait_for_selector("text=Expired", timeout=20_000)
+        page.wait_for_selector('[data-testid="my-request-status"]:has-text("Scheduled")', timeout=20_000)
+        page.wait_for_selector('[data-testid="my-request-status"]:has-text("Expired")', timeout=20_000)
         shot(
             page,
             "192-my-requests-deadlines",
-            ["My requests", "Scheduled", "Expired", "Starts"],
+            ["My requests", "Starts"],
         )
 
         # --- 193. request drawer time window (scheduled) -----------------------------------
@@ -423,11 +430,11 @@ def main() -> None:
         page.goto(f"{BASE}/requests/{seeded['scheduled_id']}")
         page.wait_for_selector('[data-testid="request-detail"]', timeout=20_000)
         page.wait_for_selector('[data-testid="request-deadline"]', timeout=20_000)
-        page.wait_for_selector("text=Scheduled", timeout=20_000)
+        page.wait_for_selector('[data-testid="request-detail-status"]:has-text("Scheduled")', timeout=20_000)
         shot(
             page,
             "193-request-drawer-scheduled",
-            ["Starts", "Scheduled"],
+            ["Starts"],
         )
         page.goto(f"{BASE}/requests")
 
@@ -463,7 +470,7 @@ def main() -> None:
                 "Reason (required)",
             ],
         )
-        page.get_by_role("button", name="Cancel").click()
+        page.locator('[role="dialog"]').get_by_role("button", name="Cancel").click()
         page.wait_for_selector('[role="dialog"]', state="detached")
 
         # --- 196. request drawer with the delegated banner ---------------------------------
@@ -489,20 +496,20 @@ def main() -> None:
             "197-bulk-request",
             ["Bulk request access", "Start (optional)", "Expiry (optional)"],
         )
-        page.get_by_role("button", name="Cancel").click()
+        page.keyboard.press("Escape")
         page.wait_for_selector('[role="dialog"]', state="detached")
 
         # --- 198. requests page scheduled / expired chips (admin) ---------------------------
         login(page, "admin", ADMIN_PASSWORD)
         page.goto(f"{BASE}/requests")
-        page.wait_for_selector("text=Scheduled", timeout=20_000)
+        page.wait_for_selector('[data-testid="admin-request-status"]:has-text("Scheduled")', timeout=20_000)
         page.wait_for_selector("text=Expiring 30 d", timeout=20_000)
-        page.wait_for_selector("text=Expired", timeout=20_000)
+        page.wait_for_selector('[data-testid="admin-request-status"]:has-text("Expired")', timeout=20_000)
         page.wait_for_selector('[data-testid="admin-request-deadline"]', timeout=20_000)
         shot(
             page,
             "198-requests-scheduled-expired",
-            ["Access requests", "Scheduled", "Expiring 30 d", "Expired"],
+            ["Access requests", "Expiring 30 d"],
         )
 
         # --- 199. delegations dark mode -----------------------------------------------------
