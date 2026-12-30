@@ -33,10 +33,12 @@ from app.models.report import ReportRun, ScheduledReport
 from app.models.requests import AccessRequest, AccessRequestApproval, AccessRequestComment
 from app.models.risk import RiskSettings, RiskSignal
 from app.models.routing import RoutingSettings, SelfApprovalOverride
+from app.models.saved_view import SavedView
 from app.models.scheduler import SchedulerLease
 from app.models.sod import PolicyViolation, SodPolicy
 from app.models.source import DataSource, SourceFile
 from app.models.sync import SyncRun
+from app.models.ui_settings import UiSettings
 from app.models.user import User
 
 __all__ = [
@@ -82,11 +84,13 @@ __all__ = [
     "RiskSettings",
     "RiskSignal",
     "RoutingSettings",
+    "SavedView",
     "SchedulerLease",
     "SelfApprovalOverride",
     "SodPolicy",
     "PolicyViolation",
     "SourceFile",
     "SyncRun",
+    "UiSettings",
     "User",
 ]

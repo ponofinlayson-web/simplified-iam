@@ -29,5 +29,9 @@ class User(Base, TimestampMixin):
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Phase U: per-user UI preferences (IANA time zone and BCP-47 language tag). Null = the
+    # instance ``ui_settings`` defaults apply.
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     identity = relationship("Identity", viewonly=True)
