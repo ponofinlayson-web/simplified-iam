@@ -1497,3 +1497,45 @@ single-request validation — duplicate, already-holder, cap, justification, SoD
 one bad item never rolls back the others. The result reports exactly what happened — "2 requested,
 1 failed: duplicate" — with a per-item reason. A bulk item is validated exactly like a single
 request.
+
+## 18. Search, saved views, bulk actions & localization
+
+### Global search
+
+The top-bar search box queries a single grouped endpoint, `GET /api/search?q=&limit=`, and returns
+matches across eight groups — identities, accounts, entitlements, sources, access profiles,
+campaigns, catalog roles and access requests. Every result carries a `type`, `label` and `href`
+the UI renders directly, and the scope matches the corresponding list endpoint, so search never
+leaks more than a list page would:
+
+- **admin** sees everything;
+- **auditor** sees read-only scope;
+- **manager** sees their own team;
+- **end user** sees their own access.
+
+`Cmd/Ctrl+K` or `/` focuses the box; `↑`/`↓`/`Enter`/`Esc` navigate the grouped dropdown.
+
+### Saved views
+
+The core list pages (Identities, Accounts, Entitlements, Access Requests, Sync Runs, Audit) carry a
+**Saved views** dropdown that snapshots the current filter, column and sort state under a name.
+Views are per-user: each user edits their own, and administrators can read everyone's for support.
+One view per page can be marked **default** and is applied automatically on open. The endpoints are
+`GET /api/saved-views?page=`, `POST /api/saved-views`, `PUT /api/saved-views/{id}`
+(rename/set-default) and `DELETE /api/saved-views/{id}`.
+
+### Bulk actions
+
+Tables with checkbox selection show a bulk bar with the selected count and the available actions.
+v1 actions are: identity **enable/disable** (`PATCH /api/identities/bulk-state`), access-request
+**cancel** (`POST /api/requests/bulk-cancel`) and entitlement **CSV export**. Each bulk write is a
+single audit entry with a per-item `{done, failed}` result, and never writes back to a source.
+
+### Localization
+
+Users pick a **language** and a **time zone** from the user menu. The language drives the interface
+text (and date/number formatting via `Intl`); the time zone drives every rendered timestamp. An
+instance-wide `ui_settings` singleton supplies the defaults (`en` / `UTC`) for users who have not
+chosen their own. The database keeps storing UTC throughout — the offset is applied only at render
+time. Seeded data, catalog descriptions, audit detail payloads and backend error strings stay in
+English (they are data, not UI).

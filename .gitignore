@@ -54,6 +54,7 @@ coverage.xml
 # Local scratch
 scratch/
 tmp/
+compose.sandbox.yml
 
 # Internal agent workspace files (local only, never committed)
 AGENTS-internal.md

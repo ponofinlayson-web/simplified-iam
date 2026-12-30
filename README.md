@@ -366,6 +366,31 @@ Engineering documents (not part of the public site):
   (list + editor + cancel). Design system only, dark mode, keyboard, a11y, responsive 1024/1440.
   Screenshots `191-…` to `199-…`, captured by `scripts/phase_n_screenshots.py`.
 
+### UX, languages & scale (Phase U, v1.4.0)
+
+- **Global search** — a top-bar search box over one grouped, RBAC-scoped endpoint
+  (`GET /api/search?q=&limit=`) returning identities, accounts, entitlements, sources, access
+  profiles, campaigns, catalog roles and requests; scope matches each list endpoint so search
+  never leaks more than a list page. `Cmd/Ctrl+K` or `/` focuses it; the dropdown is
+  keyboard-navigable with grouped headings.
+- **Saved views** — per-user filter/column/sort snapshots on the core list pages, with rename,
+  set-default and delete; a dropdown saves and applies the current list state.
+- **Bulk actions** — checkbox selection and a bulk bar; v1 actions are identity enable/disable,
+  access-request cancel and entitlement CSV export, each as one audited per-item `{done, failed}`
+  result (never a source write-back).
+- **Keyboard shortcuts** — always-on `Cmd/Ctrl+K` / `/` (search), `g d/i/s/c/a` (navigate), `?`
+  (shortcuts overlay), toggled in Settings.
+- **WCAG 2.1 AA** — axe-core in the gate over every route in light and dark at 360 and 1440:
+  focus-visible indicators, form `htmlFor`, dialog focus traps, table `aria-sort`, a skip link and
+  scrollable-region focus.
+- **i18n** — `i18next` + `react-i18next` with UI strings in locale files (`en` default) and a
+  per-user language switcher; `Intl` drives date/number formatting. Data stays English.
+- **Time zones** — per-user IANA `users.timezone` and a `ui_settings` `default_timezone`; a shared
+  `formatDateTime` renders every timestamp in the user's zone while the DB stores UTC.
+- **100k scale** — server-side pagination on hot lists, indexes on hot paths, and a seed generator
+  + load harness proving p95 under target (list < 200 ms, search < 300 ms, dashboard < 500 ms) on
+  Postgres at 100k identities. Screenshots `200-…`, captured by `scripts/phase_u_screenshots.py`.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -391,9 +416,7 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- **Shipped** — Phases A–J run 2 (v1.0.0, production readiness). See [TASKS.md](TASKS.md).
-- Email templates & notification rules (Phase K, v1.1.0)
-- Lifecycle events & bounded automation rules (Phase L, v1.2.0)
+- **Shipped** — Phases A–N and Phase U (v1.4.0). See [TASKS.md](TASKS.md).
 
 ## Quick start
 

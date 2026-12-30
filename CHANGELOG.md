@@ -5,6 +5,38 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### UX, languages & scale pass
+
+- **Global search** — `GET /api/search?q=&limit=` returns RBAC-scoped, grouped results across
+  identities, accounts, entitlements, sources, access profiles, campaigns, catalog roles and
+  requests; each item carries `type`/`label`/`href` the UI renders directly, and scope matches
+  the corresponding list endpoint so search never leaks more than a list page. A top-bar search
+  box (keyboard-navigable, grouped headings) is focused by `Cmd/Ctrl+K` and `/`.
+- **Saved views** — a `saved_views` table + `/api/saved-views` router persist per-user
+  filter/column/sort state on Identities, Accounts, Entitlements, Access Requests, Sync Runs and
+  Audit; owner-scoped (admin reads all for support). A "Saved views" dropdown on each page saves,
+  applies, renames, sets-default and deletes.
+- **Bulk actions** — checkbox selection and a bulk bar on `DataTable`; v1 actions are identity
+  enable/disable (`PATCH /api/identities/bulk-state`), access-request cancel
+  (`POST /api/requests/bulk-cancel`) and entitlement CSV export. Each bulk write is one audit
+  entry with a per-item `{done, failed}` result, never a source write-back.
+- **Keyboard shortcuts** — a frontend-only `useShortcuts` hook + central registry with
+  `Cmd/Ctrl+K` / `/` (search), `g d/i/s/c/a` (navigate) and `?` (shortcuts overlay); a Settings
+  toggle persists "enabled" (default on). No command palette in v1.
+- **WCAG 2.1 AA** — axe-core in the gate over every route in light and dark at 360 and 1440:
+  focus-visible indicators, `htmlFor` on form labels, dialog focus traps + `role="dialog"` +
+  `aria-labelledby`, table `aria-sort` semantics, a skip-to-content link and
+  `scrollable-region-focusable` on overflow tables.
+- **i18n** — `i18next` + `react-i18next` with every frontend UI string extracted to locale files
+  (`en` default); a language switcher persists `language` per user and date/number formatting
+  follows the locale via `Intl`. Seeded data, catalog descriptions, audit payloads and backend
+  error strings stay English.
+- **Time zones** — `users.timezone` (IANA) and a `ui_settings` singleton `default_timezone`
+  (default `UTC`); the DB keeps storing UTC while a shared `formatDateTime` util renders every
+  timestamp in the user's zone with the correct offset. A grouped, searchable timezone picker.
+- **100k scale** — server-side pagination on the hot lists, indexes on hot paths, and a committed
+  seed generator + load harness proving p95 latencies under target at 100k identities on Postgres.
+
 ### Time-bound access, approver delegation & bulk requests
 
 - **Time-bound access** — `access_requests` gains `starts_at` / `expires_at`; a future

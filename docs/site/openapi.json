@@ -113,6 +113,46 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Update Me",
+        "description": "Update the current user's UI preferences (language / time zone).\n\nOnly the two preference fields are accepted; nothing else on the user record is mutable\nthrough this route.",
+        "operationId": "update_me_api_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSelfUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/change-password": {
@@ -1599,6 +1639,48 @@
         }
       }
     },
+    "/api/entitlements/export.csv": {
+      "get": {
+        "tags": [
+          "entitlements"
+        ],
+        "summary": "Export Entitlements Csv",
+        "description": "CSV export of the selected entitlements (``ids`` = comma-separated entitlement ids).",
+        "operationId": "export_entitlements_csv_api_entitlements_export_csv_get",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entitlements/{entitlement_id}": {
       "get": {
         "tags": [
@@ -2214,6 +2296,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IdentityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/identities/bulk-state": {
+      "patch": {
+        "tags": [
+          "identities"
+        ],
+        "summary": "Bulk State",
+        "description": "Bulk enable/disable identities. Non-atomic: each item runs in its own savepoint and the\nwhole batch writes ONE audit entry with the per-item ``{done, failed}`` result.",
+        "operationId": "bulk_state_api_identities_bulk_state_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityBulkStateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
                 }
               }
             }
@@ -8306,6 +8430,48 @@
         }
       }
     },
+    "/api/requests/bulk-cancel": {
+      "post": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Bulk Cancel Requests",
+        "description": "Bulk cancel access requests. Non-atomic: each item runs in its own savepoint and the\nwhole batch writes ONE audit entry with the per-item ``{done, failed}`` result.",
+        "operationId": "bulk_cancel_requests_api_requests_bulk_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestBulkCancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/requests/export.csv": {
       "get": {
         "tags": [
@@ -11016,6 +11182,316 @@
         }
       }
     },
+    "/api/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Global Search",
+        "description": "Grouped search across identities, accounts, entitlements, sources, access profiles,\ncampaigns, catalog roles and requests \u2014 scoped exactly like each group's list endpoint.",
+        "operationId": "global_search_api_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 5,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/saved-views": {
+      "get": {
+        "tags": [
+          "saved-views"
+        ],
+        "summary": "List Saved Views",
+        "description": "The caller's saved views (admin may pass ``all=true`` to read everyone's for support).",
+        "operationId": "list_saved_views_api_saved_views_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "All"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedViewOut"
+                  },
+                  "title": "Response List Saved Views Api Saved Views Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "saved-views"
+        ],
+        "summary": "Create Saved View",
+        "description": "Save the current filter/column/sort state under a name (unique per user + page).",
+        "operationId": "create_saved_view_api_saved_views_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/saved-views/{view_id}": {
+      "put": {
+        "tags": [
+          "saved-views"
+        ],
+        "summary": "Update Saved View",
+        "description": "Rename a saved view and/or set it as the default for its page.",
+        "operationId": "update_saved_view_api_saved_views__view_id__put",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "View Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "saved-views"
+        ],
+        "summary": "Delete Saved View",
+        "description": "Delete a saved view (the owner, or an admin for support).",
+        "operationId": "delete_saved_view_api_saved_views__view_id__delete",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "View Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ui-settings": {
+      "get": {
+        "tags": [
+          "ui-settings"
+        ],
+        "summary": "Read Ui Settings",
+        "description": "The instance-wide UI defaults (any authenticated user reads them).",
+        "operationId": "read_ui_settings_api_ui_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ui-settings"
+        ],
+        "summary": "Update Ui Settings",
+        "description": "Update the instance-wide UI defaults (admin only, audited).",
+        "operationId": "update_ui_settings_api_ui_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UiSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -12149,6 +12625,25 @@
         ],
         "title": "BulkFailedOut"
       },
+      "BulkItemFailed": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "detail"
+        ],
+        "title": "BulkItemFailed",
+        "description": "One failed item (id + reason)."
+      },
       "BulkRequestIn": {
         "properties": {
           "items": {
@@ -12276,6 +12771,27 @@
           "failed"
         ],
         "title": "BulkRequestOut"
+      },
+      "BulkResult": {
+        "properties": {
+          "done": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Done"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItemFailed"
+            },
+            "type": "array",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "title": "BulkResult",
+        "description": "The per-item result of a bulk write."
       },
       "CampaignCreate": {
         "properties": {
@@ -16375,6 +16891,29 @@
         "title": "Holder",
         "description": "Holder of an entitlement."
       },
+      "IdentityBulkStateIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids",
+          "active"
+        ],
+        "title": "IdentityBulkStateIn",
+        "description": "Bulk enable/disable identities."
+      },
       "IdentityCreate": {
         "properties": {
           "username": {
@@ -19804,6 +20343,35 @@
         ],
         "title": "RequestApprovalOut"
       },
+      "RequestBulkCancelIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "RequestBulkCancelIn",
+        "description": "Bulk cancel access requests."
+      },
       "RequestCancelIn": {
         "properties": {
           "comment": {
@@ -22114,6 +22682,168 @@
         ],
         "title": "RuleOut"
       },
+      "SavedViewIn": {
+        "properties": {
+          "page": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Page"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Filters"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "name"
+        ],
+        "title": "SavedViewIn",
+        "description": "Create payload for a saved view."
+      },
+      "SavedViewOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Filters"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "page",
+          "name",
+          "filters",
+          "columns",
+          "is_default"
+        ],
+        "title": "SavedViewOut",
+        "description": "Saved view representation."
+      },
+      "SavedViewUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          }
+        },
+        "type": "object",
+        "title": "SavedViewUpdate",
+        "description": "Rename and/or set-as-default."
+      },
       "SchedulerJobOut": {
         "properties": {
           "name": {
@@ -22234,6 +22964,105 @@
         ],
         "title": "SchemaAttribute",
         "description": "One account-schema attribute definition."
+      },
+      "SearchItem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "href": {
+            "type": "string",
+            "title": "Href"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "href",
+          "id"
+        ],
+        "title": "SearchItem",
+        "description": "One search result the UI renders directly."
+      },
+      "SearchOut": {
+        "properties": {
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Identities"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "entitlements": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Entitlements"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "access_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Access Profiles"
+          },
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Campaigns"
+          },
+          "catalog_roles": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Catalog Roles"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "type": "array",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "title": "SearchOut",
+        "description": "Grouped search results, one list per entity group (each capped)."
       },
       "SettingsIn": {
         "properties": {
@@ -24337,6 +25166,48 @@
         "title": "TopEntitlement",
         "description": "Top entitlement by holder count."
       },
+      "UiSettingsIn": {
+        "properties": {
+          "default_timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Default Timezone"
+          },
+          "default_language": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Default Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "default_timezone",
+          "default_language"
+        ],
+        "title": "UiSettingsIn",
+        "description": "Edit the instance-wide UI defaults."
+      },
+      "UiSettingsOut": {
+        "properties": {
+          "default_timezone": {
+            "type": "string",
+            "title": "Default Timezone"
+          },
+          "default_language": {
+            "type": "string",
+            "title": "Default Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "default_timezone",
+          "default_language"
+        ],
+        "title": "UiSettingsOut",
+        "description": "Instance-wide UI defaults."
+      },
       "UncorrelatedAccount": {
         "properties": {
           "id": {
@@ -24651,6 +25522,28 @@
               }
             ],
             "title": "Created At"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           }
         },
         "type": "object",
@@ -24663,6 +25556,37 @@
         ],
         "title": "UserOut",
         "description": "Public user representation (never includes the password hash)."
+      },
+      "UserSelfUpdate": {
+        "properties": {
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "title": "UserSelfUpdate",
+        "description": "The current user updating their own UI preferences (language / time zone)."
       },
       "UserUpdate": {
         "properties": {
@@ -24740,6 +25664,28 @@
               }
             ],
             "title": "Identity Id"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           }
         },
         "type": "object",
