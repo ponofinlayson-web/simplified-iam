@@ -377,6 +377,11 @@ def expect_text(page: Page, text: str, label: str) -> None:
     print(f"  asserted {label}: '{text}'")
 
 
+def expect_badge(page: Page, testid: str, text: str) -> None:
+    page.wait_for_selector(f'[data-testid="{testid}"]:has-text("{text}")', timeout=20_000)
+    print(f"  asserted badge {testid}: '{text}'")
+
+
 def toggle_dark(page: Page) -> None:
     page.get_by_role("button", name="Toggle theme").click()
     page.wait_for_function("document.documentElement.classList.contains('dark')")
@@ -417,8 +422,8 @@ def main() -> None:
         login(page, "n-shots-bob", SMOKE_PASSWORD)
         page.goto(f"{BASE}/my-requests")
         page.wait_for_selector('[data-testid="my-request-deadline"]', timeout=20_000)
-        page.wait_for_selector('[data-testid="my-request-status"]:has-text("Scheduled")', timeout=20_000)
-        page.wait_for_selector('[data-testid="my-request-status"]:has-text("Expired")', timeout=20_000)
+        expect_badge(page, "my-request-status", "Scheduled")
+        expect_badge(page, "my-request-status", "Expired")
         shot(
             page,
             "192-my-requests-deadlines",
@@ -430,7 +435,7 @@ def main() -> None:
         page.goto(f"{BASE}/requests/{seeded['scheduled_id']}")
         page.wait_for_selector('[data-testid="request-detail"]', timeout=20_000)
         page.wait_for_selector('[data-testid="request-deadline"]', timeout=20_000)
-        page.wait_for_selector('[data-testid="request-detail-status"]:has-text("Scheduled")', timeout=20_000)
+        expect_badge(page, "request-detail-status", "Scheduled")
         shot(
             page,
             "193-request-drawer-scheduled",
@@ -502,9 +507,9 @@ def main() -> None:
         # --- 198. requests page scheduled / expired chips (admin) ---------------------------
         login(page, "admin", ADMIN_PASSWORD)
         page.goto(f"{BASE}/requests")
-        page.wait_for_selector('[data-testid="admin-request-status"]:has-text("Scheduled")', timeout=20_000)
+        expect_badge(page, "admin-request-status", "Scheduled")
         page.wait_for_selector("text=Expiring 30 d", timeout=20_000)
-        page.wait_for_selector('[data-testid="admin-request-status"]:has-text("Expired")', timeout=20_000)
+        expect_badge(page, "admin-request-status", "Expired")
         page.wait_for_selector('[data-testid="admin-request-deadline"]', timeout=20_000)
         shot(
             page,
