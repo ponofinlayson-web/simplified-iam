@@ -931,3 +931,43 @@ Phase L (lifecycle events & bounded automation rules):
 - **Time-bound sweep is a leased, single-owner scheduler job** (`time_bound_access` in
   `JOB_NAMES`/`JOBS`, gated by `SIA_SCHEDULER_JOBS`), mirroring Phase L's `automation_rules`.
   Auto-grant/auto-revoke open tasks — they never write to a source (no provisioning).
+
+## Phase U (1.4.0)
+
+- **Global search is one endpoint, grouped and RBAC-scoped.** `GET /api/search?q=&limit=` returns
+  grouped results across all eight entity groups (identities, accounts, entitlements, sources,
+  access profiles, campaigns, catalog roles, requests); each item carries `type`/`label`/`href`
+  so the UI renders it directly. Scope matches the corresponding list endpoint (admin = all,
+  auditor = read, manager = own team, end user = own access), so search never leaks more than a
+  list page would. `Cmd/Ctrl+K` focuses it.
+- **Saved views are per-user list state.** A `saved_views` table (`user_id`, `page`, `name`,
+  `filters` JSON, `columns` JSON, `sort` JSON, `is_default`; unique `(user_id, page, name)`)
+  round-trips the filter/column/sort state on the core list pages (Identities, Accounts,
+  Entitlements, Access Requests, Sync Runs, Audit). Owner-scoped: a user edits their own; admin
+  reads all for support.
+- **Bulk actions are a minimal, safe set.** Checkbox selection + a bulk bar on `DataTable`; v1
+  actions are identity enable/disable, access-request cancel, entitlement CSV export. Each bulk
+  write is one audit entry with a per-item `{done, failed}` result (Phase N's non-atomic bulk
+  shape), never a source write-back.
+- **Keyboard shortcuts are frontend-only and always-on.** `Cmd/Ctrl+K` and `/` focus search;
+  `g d/i/s/c/a` navigate (Dashboard / Identities / Sources / Campaigns / Audit); `?` opens a
+  shortcuts overlay. A settings toggle persists "enabled" (default on). No command palette in v1.
+- **Accessibility bar is WCAG 2.1 AA**, enforced by axe-core in the gate across every route in
+  light and dark at 360 and 1440 (Phase W's pattern): fix serious/critical and AA
+  contrast/focus/label violations, add focus-visible indicators, form `htmlFor`, dialog focus
+  traps and `aria-labelledby`, a skip link, and `scrollable-region-focusable` on overflow tables.
+- **i18n is UI chrome only, English first.** `i18next` + `react-i18next`; every frontend UI string
+  is extracted to locale files (`en` default) with a language switcher persisted per user. Seeded
+  data, catalog descriptions, audit detail payloads and backend error strings stay English (data,
+  not UI — the UI maps error *codes* to localized text). Date/number formatting via `Intl` with
+  the selected locale.
+- **Time zones are per-user with a global default.** `users.timezone` (nullable IANA name) plus a
+  `ui_settings` singleton `default_timezone` (default `UTC`); the DB keeps storing UTC. A shared
+  `formatDateTime(value, { timeZone })` util replaces every raw `.toLocaleString()` so all
+  timestamps (audit, sync runs, requests, notifications, campaign due dates) render in the user's
+  zone with the correct offset.
+- **100k-identity scale target is Postgres.** Convert any still-client-paginated hot list to
+  server-side pagination and index the hot paths (list filters, search columns, dashboard KPIs,
+  correlation lookups). A committed seed generator + load harness prove p95 latencies under target
+  (list < 200 ms, search < 300 ms, dashboard < 500 ms) at 100k identities. SQLite stays "correct,
+  not tuned for 100k".
