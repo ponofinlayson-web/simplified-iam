@@ -8,7 +8,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 RequestStatus = Literal[
-    "pending_override", "pending", "approved", "rejected", "cancelled", "fulfilled"
+    "pending_override",
+    "pending",
+    "approved",
+    "rejected",
+    "cancelled",
+    "fulfilled",
+    "scheduled",
+    "expired",
 ]
 ApprovalStatus = Literal["locked", "pending", "approved", "rejected", "skipped"]
 
@@ -20,6 +27,9 @@ class RequestCreateIn(BaseModel):
     identity_id: int | None = None
     justification: str | None = Field(default=None, max_length=4000)
     comment: str | None = Field(default=None, max_length=4000)
+    # Phase N: the optional access window.
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
 
 
 class RequestDecideIn(BaseModel):
@@ -91,6 +101,8 @@ class RequestApprovalOut(BaseModel):
     assignee_identity_id: int | None = None
     assignee_name: str | None = None
     assignee_email: str | None = None
+    delegated_from_identity_id: int | None = None
+    delegated_from_name: str | None = None
     status: ApprovalStatus
     skip_reason: str | None = None
     comment: str | None = None
@@ -137,6 +149,8 @@ class RequestListRow(BaseModel):
     source_id: int
     source_name: str | None = None
     justification: str | None = None
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
     approved_at: datetime | None = None
     decided_at: datetime | None = None
     closed_at: datetime | None = None
@@ -161,12 +175,16 @@ class RequestStats(BaseModel):
     awaiting_fulfilment: int
     fulfilled_30d: int
     rejected_30d: int
+    scheduled: int = 0
+    expiring_30d: int = 0
 
 
 class RouteStepOut(BaseModel):
     role: str
     assignee_identity_id: int | None = None
     assignee_name: str | None = None
+    delegated_from_identity_id: int | None = None
+    delegated_from_name: str | None = None
     locked: bool = False
     lock_reason: str | None = None
 
@@ -200,6 +218,8 @@ class RequestDetailOut(BaseModel):
     source_id: int
     source_name: str | None = None
     justification: str | None = None
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
     approved_at: datetime | None = None
     decided_at: datetime | None = None
     closed_at: datetime | None = None
@@ -246,6 +266,44 @@ class PendingApprovalOut(BaseModel):
 class PendingApprovals(BaseModel):
     items: list[PendingApprovalOut]
     total: int
+
+
+class BulkRequestItemIn(BaseModel):
+    """One item of a bulk submit: a full single request except for the shared comment."""
+
+    access_profile_id: int
+    identity_id: int | None = None
+    justification: str | None = Field(default=None, max_length=4000)
+    comment: str | None = Field(default=None, max_length=4000)
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class BulkRequestIn(BaseModel):
+    """Submit many requests at once; ``comment`` applies to every item without one."""
+
+    items: list[BulkRequestItemIn] = Field(min_length=1, max_length=200)
+    comment: str | None = Field(default=None, max_length=4000)
+
+
+class BulkCreatedOut(BaseModel):
+    id: int
+    access_profile_id: int
+    identity_id: int
+    status: RequestStatus
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class BulkFailedOut(BaseModel):
+    index: int
+    code: str | None = None
+    detail: str
+
+
+class BulkRequestOut(BaseModel):
+    created: list[BulkCreatedOut]
+    failed: list[BulkFailedOut]
 
 
 class RequestAck(BaseModel):

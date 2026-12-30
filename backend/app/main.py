@@ -41,6 +41,7 @@ from app.routers import (
     catalog,
     catalog_admin,
     dashboard,
+    delegations,
     email,
     entitlements,
     entra_auth,
@@ -65,6 +66,7 @@ from app.routers import (
     source_presets,
     sources,
     syncs,
+    time_bound,
     users,
     violations,
 )
@@ -305,6 +307,8 @@ app.include_router(violations.router)
 app.include_router(risk.router)
 app.include_router(lifecycle.router)
 app.include_router(automation.router)
+app.include_router(delegations.router)
+app.include_router(time_bound.router)
 
 
 @app.get("/api/health")

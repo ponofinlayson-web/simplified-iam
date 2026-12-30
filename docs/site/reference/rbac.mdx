@@ -146,6 +146,14 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `GET` | <code>/<wbr/>api/<wbr/>dashboard</code> | Aggregated dashboard payload. | Admin, Auditor |
 
+## `delegations`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>delegations</code> | Admin/auditor: every delegation; an identity: their own. Filterable. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>delegations</code> | Create a delegation; a new active one ends the current active one (supersede). | Admin, Reviewer |
+| `DELETE` | <code>/<wbr/>api/<wbr/>delegations/<wbr/>&#123;delegation_<wbr/>id&#125;</code> | Cancel an active delegation (the delegator or an administrator). | Admin, Reviewer |
+
 ## `email`
 
 | Method | Path | Operation | Role |
@@ -309,6 +317,7 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `GET` | <code>/<wbr/>api/<wbr/>requests</code> | Admin / auditor: every request (optionally filtered); others: their own requests. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>requests</code> | Submit an access request (for oneself, for a report, or for anybody as admin). | Admin, Reviewer |
+| `POST` | <code>/<wbr/>api/<wbr/>requests/<wbr/>bulk</code> | Submit many requests at once; each item runs in its own savepoint (non-atomic). | Admin, Reviewer |
 | `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>export.csv</code> | CSV evidence: one row per request with its route and decision evidence. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>mine</code> | The caller's own requests (as recipient or requester), newest first. | Any signed-in user |
 | `GET` | <code>/<wbr/>api/<wbr/>requests/<wbr/>routing</code> | Who approves this profile for this recipient — every role, locked rows flagged. | Any signed-in user |
@@ -400,6 +409,12 @@ refuses anyone who is not the assignee or an admin. |
 |---|---|---|---|
 | `GET` | <code>/<wbr/>api/<wbr/>syncs</code> | List sync runs, newest first. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>syncs/<wbr/>&#123;run_<wbr/>id&#125;</code> | Return one sync run, including logs. | Admin, Auditor |
+
+## `time-bound`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `POST` | <code>/<wbr/>api/<wbr/>time-<wbr/>bound/<wbr/>run</code> | Run the time-bound sweep once, on demand (auto-grant at start, auto-revoke at expiry). | Admin |
 
 ## `users`
 

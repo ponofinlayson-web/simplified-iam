@@ -92,6 +92,7 @@ async def reassign_approval(
             if target_role == "other"
             else (profile.route_other_identity_id if profile else None)
         ),
+        honor_delegation=True,
     )
     step = next((item for item in route.steps if not item.locked), None)
     if step is None or step.role == "administrator":
@@ -100,6 +101,7 @@ async def reassign_approval(
         )
     previous = row.assignee_identity_id
     row.assignee_identity_id = step.assignee_identity_id
+    row.delegated_from_identity_id = step.delegated_from_identity_id
     row.reassigned_from_identity_id = previous
     row.reassigned_by = user.username
     row.reassigned_at = utcnow()

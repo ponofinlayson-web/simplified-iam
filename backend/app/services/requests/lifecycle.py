@@ -195,12 +195,17 @@ async def recompute_status(
             "pending_override" if any(row.status == "locked" for row in rows) else "pending"
         )
     else:
-        request.status = "approved"
         request.approved_at = utcnow()
         request.decided_at = request.decided_at or utcnow()
         await close_all_for_reference(db, reference_type="access_request", reference_id=request.id)
-        task = await open_grant_task(db, request, actor=actor, ip_address=ip_address)
-        request.fulfilment_task_id = task.id
+        # Phase N: a future ``starts_at`` defers the grant — the request waits in ``scheduled``
+        # and the leased ``time_bound_access`` job opens the grant task at that time.
+        if request.starts_at is not None and request.starts_at > utcnow():
+            request.status = "scheduled"
+        else:
+            request.status = "approved"
+            task = await open_grant_task(db, request, actor=actor, ip_address=ip_address)
+            request.fulfilment_task_id = task.id
         await notify_outcome(db, request, event_key="request_approved")
 
 

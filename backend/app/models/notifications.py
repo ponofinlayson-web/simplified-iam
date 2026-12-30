@@ -150,6 +150,28 @@ POLICY_DEFAULTS: tuple[tuple[Any, ...], ...] = (
         "Hello {recipient_name}, {identity_name} ({username}) had a {event_type} event on "
         "{source_name}.",
     ),
+    (
+        "request_activated",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Active now: {item_name} for {identity_name}",
+        "Hello {recipient_name}, access to {item_name} for {identity_name} is now active "
+        "(starts {starts_at}).",
+    ),
+    (
+        "request_expired",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Expired: {item_name} for {identity_name}",
+        "Hello {recipient_name}, the access window for {item_name} for {identity_name} ended "
+        "on {expires_at}; revocation is open.",
+    ),
 )
 
 

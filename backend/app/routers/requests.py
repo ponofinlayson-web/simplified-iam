@@ -20,6 +20,10 @@ from app.models.identity import Identity
 from app.models.requests import AccessRequest
 from app.routers.request_serializers import routing_out, row_out
 from app.schemas.requests import (
+    BulkCreatedOut,
+    BulkFailedOut,
+    BulkRequestIn,
+    BulkRequestOut,
     RequestCreateIn,
     RequestDetailOut,
     RequestList,
@@ -168,6 +172,8 @@ async def create_request(
             identity_id=payload.identity_id,
             justification=payload.justification,
             comment=payload.comment,
+            starts_at=payload.starts_at,
+            expires_at=payload.expires_at,
             ip_address=client_ip(request),
         )
     except RequestError as exc:
@@ -186,6 +192,54 @@ async def create_request(
     await db.commit()
     await db.refresh(row)
     return RequestDetailOut(**await request_out(db, row))
+
+
+@router.post("/bulk", response_model=BulkRequestOut, status_code=201)
+async def bulk_create_requests(
+    payload: BulkRequestIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: WriteUser,
+) -> BulkRequestOut:
+    """Submit many requests at once; each item runs in its own savepoint (non-atomic)."""
+    created: list[BulkCreatedOut] = []
+    failed: list[BulkFailedOut] = []
+    for index, item in enumerate(payload.items):
+        try:
+            async with db.begin_nested():
+                row = await service.create_request(
+                    db,
+                    user,
+                    access_profile_id=item.access_profile_id,
+                    identity_id=item.identity_id,
+                    justification=item.justification,
+                    comment=item.comment or payload.comment,
+                    starts_at=item.starts_at,
+                    expires_at=item.expires_at,
+                    ip_address=client_ip(request),
+                )
+            created.append(
+                BulkCreatedOut(
+                    id=row.id,
+                    access_profile_id=row.access_profile_id,
+                    identity_id=row.identity_id,
+                    status=row.status,
+                    starts_at=row.starts_at,
+                    expires_at=row.expires_at,
+                )
+            )
+        except RequestError as exc:
+            failed.append(BulkFailedOut(index=index, code=exc.code or "invalid", detail=exc.detail))
+        except Exception as exc:  # noqa: BLE001 - one bad item never rolls back the others
+            failed.append(
+                BulkFailedOut(
+                    index=index,
+                    code="error",
+                    detail=str(exc) or exc.__class__.__name__,
+                )
+            )
+    await db.commit()
+    return BulkRequestOut(created=created, failed=failed)
 
 
 @router.get("/export.csv", response_model=None)

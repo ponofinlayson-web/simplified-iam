@@ -32,6 +32,7 @@ import { MyReviews } from './views/MyReviews';
 import { Approvals } from './views/Approvals';
 import { AccessRequests } from './views/AccessRequests';
 import { MyRequests } from './views/MyRequests';
+import { Delegations } from './views/Delegations';
 import { Remediation } from './views/Remediation';
 import { RemediationDetail } from './views/RemediationDetail';
 import { MyTasksPage } from './views/MyTasks';
@@ -113,6 +114,7 @@ export function App() {
           <Route path="access-profiles" element={<AccessProfiles />} />
           <Route path="my-requests" element={<MyRequests />} />
           <Route path="my-requests/:id" element={<MyRequests />} />
+          <Route path="delegations" element={<Delegations />} />
           <Route path="catalog" element={<RoleCatalog />} />
           <Route
             path="policies"

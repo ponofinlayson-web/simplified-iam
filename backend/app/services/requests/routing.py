@@ -32,6 +32,8 @@ class RouteStep:
     assignee_identity_id: int | None
     locked: bool = False
     lock_reason: str | None = None
+    # Phase N: the person whose authority the assignee is exercising (null when not delegated).
+    delegated_from_identity_id: int | None = None
 
     @property
     def admin(self) -> bool:
@@ -43,6 +45,7 @@ class RouteStep:
             "assignee_identity_id": self.assignee_identity_id,
             "locked": self.locked,
             "lock_reason": self.lock_reason,
+            "delegated_from_identity_id": self.delegated_from_identity_id,
         }
 
 
@@ -99,6 +102,7 @@ async def resolve_request_route(
     settings: RoutingSettings,
     exclude_identity_ids: set[int | None],
     other_identity_id: int | None = None,
+    honor_delegation: bool = False,
 ) -> RequestRoute:
     """Resolve **every** role of ``roles``; a role naming an excluded person is locked.
 
@@ -106,6 +110,11 @@ async def resolve_request_route(
     one of them is returned as a ``locked`` step (the caller opens the override); a role that
     resolves to nobody is recorded in ``skipped``. When no role resolved at all and the settings
     allow it, one administrator step is appended as a fallback.
+
+    ``honor_delegation`` substitutes the role's candidate with their active delegate (Phase N):
+    the delegate becomes the assignee and ``delegated_from_identity_id`` records the candidate.
+    The self-approval exclusion applies to the *delegate* — a delegate never approves their own
+    access.
     """
     route = RequestRoute(roles=sanitize_route(roles, ["administrator"]))
     seen: set[tuple[str, int | None]] = set()
@@ -123,6 +132,14 @@ async def resolve_request_route(
             if candidate is None:
                 route.skipped.append({"role": role, "reason": f"no {role.replace('_', ' ')}"})
                 continue
+        delegated_from: int | None = None
+        if candidate is not None and honor_delegation:
+            from app.services.delegation import active_delegate
+
+            resolved = await active_delegate(db, candidate)
+            if resolved is not None:
+                delegated_from = candidate
+                candidate = resolved[1].id
         if (role, candidate) in seen:
             continue
         seen.add((role, candidate))
@@ -133,10 +150,17 @@ async def resolve_request_route(
                     assignee_identity_id=candidate,
                     locked=True,
                     lock_reason=LOCK_REASON,
+                    delegated_from_identity_id=delegated_from,
                 )
             )
             continue
-        route.steps.append(RouteStep(role=role, assignee_identity_id=candidate))
+        route.steps.append(
+            RouteStep(
+                role=role,
+                assignee_identity_id=candidate,
+                delegated_from_identity_id=delegated_from,
+            )
+        )
     if not route.steps and settings.fallback_to_admins:
         route.steps.append(RouteStep(role="administrator", assignee_identity_id=None))
         route.admin_fallback = True

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Layers, Plus } from 'lucide-react';
 import { requestsApi } from '../api';
 import type { RequestListRow } from '../api/types';
 import { errorMessage, useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Input, PageSkeleton } from '../components/ui';
 import type { Column } from '../components/ui';
 import { RequestAccessModal } from '../components/requests/RequestAccessModal';
+import { BulkRequestModal } from '../components/requests/BulkRequestModal';
 import { RequestDetailDrawer } from '../components/requests/RequestDetailDrawer';
-import { REQUEST_STATUS_LABEL, RequestStatusBadge, roleLabel } from '../components/requests/parts';
+import { REQUEST_STATUS_LABEL, RequestStatusBadge, deadlineText, roleLabel } from '../components/requests/parts';
 
 export function MyRequests() {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ export function MyRequests() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [requesting, setRequesting] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const list = useAsync(() => requestsApi.mine({ limit: 200 }), []);
   const reload = useCallback(() => void list.reload(), [list]);
 
@@ -44,6 +46,11 @@ export function MyRequests() {
             {row.on_behalf ? ' · on behalf' : ''}
             {row.justification ? ` · ${row.justification}` : ''}
           </p>
+          {deadlineText(row) ? (
+            <p className="text-xs text-violet-600 dark:text-violet-400" data-testid="my-request-deadline">
+              {deadlineText(row)}
+            </p>
+          ) : null}
         </div>
       ),
     },
@@ -86,9 +93,14 @@ export function MyRequests() {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">My requests</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">Access you requested, for yourself or on behalf of someone — and requests where you approve.</p>
         </div>
-        <Button icon={<Plus className="h-4 w-4" />} onClick={() => setRequesting(true)} data-testid="new-request">
-          Request access
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" icon={<Layers className="h-4 w-4" />} onClick={() => setBulk(true)} data-testid="bulk-request">
+            Bulk request
+          </Button>
+          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setRequesting(true)} data-testid="new-request">
+            Request access
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -130,6 +142,14 @@ export function MyRequests() {
       {list.error ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage(list.error)}</p> : null}
 
       <RequestAccessModal open={requesting} profile={null} onClose={() => setRequesting(false)} />
+      <BulkRequestModal
+        open={bulk}
+        onClose={() => setBulk(false)}
+        onSubmitted={() => {
+          setBulk(false);
+          reload();
+        }}
+      />
       <RequestDetailDrawer requestId={id ? Number(id) : null} onClose={() => navigate('/my-requests')} onChanged={reload} />
     </div>
   );

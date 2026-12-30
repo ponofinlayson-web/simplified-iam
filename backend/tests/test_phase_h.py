@@ -1604,6 +1604,9 @@ SEEDED = {
     # Phase L: the lifecycle_event notification policy is seeded so an automation rule's
     # ``notify`` action has a template + policy to render against.
     "lifecycle_event": (1, "days", 1, None),
+    # Phase N: the one-off time-bound access outcomes.
+    "request_activated": (1, "days", 1, None),
+    "request_expired": (1, "days", 1, None),
 }
 
 

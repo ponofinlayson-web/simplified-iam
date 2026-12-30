@@ -42,8 +42,10 @@ REQUEST_STATUSES = (
     "rejected",
     "cancelled",
     "fulfilled",
+    "scheduled",
+    "expired",
 )
-OPEN_REQUEST_STATUSES = ("pending_override", "pending", "approved")
+OPEN_REQUEST_STATUSES = ("pending_override", "pending", "approved", "scheduled")
 APPROVAL_STATUSES = ("locked", "pending", "approved", "rejected", "skipped")
 
 
@@ -72,6 +74,10 @@ class AccessRequest(Base, TimestampMixin):
     )
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
     justification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Phase N: the access window — ``starts_at`` defers the grant (the scheduler opens the
+    # grant task at that time), ``expires_at`` auto-revokes after fulfilment.
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -106,6 +112,11 @@ class AccessRequestApproval(Base, TimestampMixin):
     )
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     assignee_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
+    )
+    # Phase N: the person whose approval authority this delegate is exercising (null when the
+    # assignee is acting for themselves, not as somebody's delegate).
+    delegated_from_identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("identities.id", ondelete="SET NULL"), nullable=True
     )
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)

@@ -8264,6 +8264,48 @@
         }
       }
     },
+    "/api/requests/bulk": {
+      "post": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Bulk Create Requests",
+        "description": "Submit many requests at once; each item runs in its own savepoint (non-atomic).",
+        "operationId": "bulk_create_requests_api_requests_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/requests/export.csv": {
       "get": {
         "tags": [
@@ -10768,6 +10810,212 @@
         }
       }
     },
+    "/api/delegations": {
+      "get": {
+        "tags": [
+          "delegations"
+        ],
+        "summary": "List Delegations",
+        "description": "Admin/auditor: every delegation; an identity: their own. Filterable.",
+        "operationId": "list_delegations_api_delegations_get",
+        "parameters": [
+          {
+            "name": "delegator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delegator"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Active Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "delegations"
+        ],
+        "summary": "Create Delegation",
+        "description": "Create a delegation; a new active one ends the current active one (supersede).",
+        "operationId": "create_delegation_api_delegations_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/delegations/{delegation_id}": {
+      "delete": {
+        "tags": [
+          "delegations"
+        ],
+        "summary": "Cancel Delegation",
+        "description": "Cancel an active delegation (the delegator or an administrator).",
+        "operationId": "cancel_delegation_api_delegations__delegation_id__delete",
+        "parameters": [
+          {
+            "name": "delegation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Delegation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/time-bound/run": {
+      "post": {
+        "tags": [
+          "time-bound"
+        ],
+        "summary": "Run Time Bound",
+        "description": "Run the time-bound sweep once, on demand (auto-grant at start, auto-revoke at expiry).",
+        "operationId": "run_time_bound_api_time_bound_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Run Time Bound Api Time Bound Run Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -11809,6 +12057,225 @@
           "updated_at"
         ],
         "title": "BrandingOut"
+      },
+      "BulkCreatedOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "access_profile_id": {
+            "type": "integer",
+            "title": "Access Profile Id"
+          },
+          "identity_id": {
+            "type": "integer",
+            "title": "Identity Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_override",
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled",
+              "fulfilled",
+              "scheduled",
+              "expired"
+            ],
+            "title": "Status"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "access_profile_id",
+          "identity_id",
+          "status"
+        ],
+        "title": "BulkCreatedOut"
+      },
+      "BulkFailedOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "detail"
+        ],
+        "title": "BulkFailedOut"
+      },
+      "BulkRequestIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkRequestItemIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BulkRequestIn",
+        "description": "Submit many requests at once; ``comment`` applies to every item without one."
+      },
+      "BulkRequestItemIn": {
+        "properties": {
+          "access_profile_id": {
+            "type": "integer",
+            "title": "Access Profile Id"
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Id"
+          },
+          "justification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Justification"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_profile_id"
+        ],
+        "title": "BulkRequestItemIn",
+        "description": "One item of a bulk submit: a full single request except for the shared comment."
+      },
+      "BulkRequestOut": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/BulkCreatedOut"
+            },
+            "type": "array",
+            "title": "Created"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/BulkFailedOut"
+            },
+            "type": "array",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "failed"
+        ],
+        "title": "BulkRequestOut"
       },
       "CampaignCreate": {
         "properties": {
@@ -14259,6 +14726,196 @@
         ],
         "title": "DecisionIn",
         "description": "Reviewer decision payload."
+      },
+      "DelegationCreateIn": {
+        "properties": {
+          "delegate_identity_id": {
+            "type": "integer",
+            "title": "Delegate Identity Id"
+          },
+          "delegator_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegator Identity Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "delegate_identity_id",
+          "starts_at",
+          "ends_at",
+          "reason"
+        ],
+        "title": "DelegationCreateIn",
+        "description": "Create a delegation (self, or for any identity as admin)."
+      },
+      "DelegationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DelegationOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "DelegationList"
+      },
+      "DelegationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "delegator_identity_id": {
+            "type": "integer",
+            "title": "Delegator Identity Id"
+          },
+          "delegator_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegator Name"
+          },
+          "delegate_identity_id": {
+            "type": "integer",
+            "title": "Delegate Identity Id"
+          },
+          "delegate_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegate Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "delegator_identity_id",
+          "delegate_identity_id",
+          "starts_at",
+          "ends_at",
+          "reason",
+          "status"
+        ],
+        "title": "DelegationOut"
       },
       "DryRunIn": {
         "properties": {
@@ -17255,7 +17912,9 @@
               "approved",
               "rejected",
               "cancelled",
-              "fulfilled"
+              "fulfilled",
+              "scheduled",
+              "expired"
             ],
             "title": "Request Status"
           },
@@ -18997,6 +19656,28 @@
             ],
             "title": "Assignee Email"
           },
+          "delegated_from_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegated From Identity Id"
+          },
+          "delegated_from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegated From Name"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -19236,6 +19917,30 @@
               }
             ],
             "title": "Comment"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           }
         },
         "type": "object",
@@ -19300,7 +20005,9 @@
               "approved",
               "rejected",
               "cancelled",
-              "fulfilled"
+              "fulfilled",
+              "scheduled",
+              "expired"
             ],
             "title": "Status"
           },
@@ -19388,6 +20095,30 @@
               }
             ],
             "title": "Justification"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "approved_at": {
             "anyOf": [
@@ -19667,7 +20398,9 @@
               "approved",
               "rejected",
               "cancelled",
-              "fulfilled"
+              "fulfilled",
+              "scheduled",
+              "expired"
             ],
             "title": "Status"
           },
@@ -19768,6 +20501,30 @@
               }
             ],
             "title": "Justification"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "approved_at": {
             "anyOf": [
@@ -20091,6 +20848,16 @@
           "rejected_30d": {
             "type": "integer",
             "title": "Rejected 30D"
+          },
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled",
+            "default": 0
+          },
+          "expiring_30d": {
+            "type": "integer",
+            "title": "Expiring 30D",
+            "default": 0
           }
         },
         "type": "object",
@@ -20920,6 +21687,28 @@
               }
             ],
             "title": "Assignee Name"
+          },
+          "delegated_from_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegated From Identity Id"
+          },
+          "delegated_from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegated From Name"
           },
           "locked": {
             "type": "boolean",

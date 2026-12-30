@@ -14,6 +14,7 @@ from app.models.catalog import (
     CatalogVendor,
     EntitlementCatalogLink,
 )
+from app.models.delegation import ApprovalDelegation
 from app.models.email import EmailBranding, EmailMessage, EmailSettings, NotificationSettings
 from app.models.entitlement import Entitlement
 from app.models.identity import Identity
@@ -45,6 +46,7 @@ __all__ = [
     "AccessRequestComment",
     "Account",
     "AccountEntitlement",
+    "ApprovalDelegation",
     "AuditChainHead",
     "AuditEntry",
     "AutomationRule",

@@ -137,12 +137,26 @@ async def stats(db: AsyncSession, *, identity_id: int | None = None) -> dict[str
         )
         or 0
     )
+    scheduled = int(await db.scalar(base.where(AccessRequest.status == "scheduled")) or 0)
+    expiring = int(
+        await db.scalar(
+            base.where(
+                AccessRequest.status == "fulfilled",
+                AccessRequest.expires_at.is_not(None),
+                AccessRequest.expires_at >= since,
+                AccessRequest.expires_at <= since + timedelta(days=30),
+            )
+        )
+        or 0
+    )
     return {
         "open": open_count,
         "pending_override": pending_override,
         "awaiting_fulfilment": awaiting,
         "fulfilled_30d": fulfilled,
         "rejected_30d": rejected,
+        "scheduled": scheduled,
+        "expiring_30d": expiring,
     }
 
 
@@ -208,6 +222,11 @@ async def request_out(db: AsyncSession, request: AccessRequest) -> dict[str, Any
         assignee = (
             await db.get(Identity, row.assignee_identity_id) if row.assignee_identity_id else None
         )
+        delegator = (
+            await db.get(Identity, row.delegated_from_identity_id)
+            if row.delegated_from_identity_id
+            else None
+        )
         approvals.append(
             {
                 "id": row.id,
@@ -215,6 +234,8 @@ async def request_out(db: AsyncSession, request: AccessRequest) -> dict[str, Any
                 "assignee_identity_id": row.assignee_identity_id,
                 "assignee_name": name_of(assignee) if assignee else None,
                 "assignee_email": assignee.email if assignee else None,
+                "delegated_from_identity_id": row.delegated_from_identity_id,
+                "delegated_from_name": name_of(delegator) if delegator else None,
                 "status": row.status,
                 "skip_reason": row.skip_reason,
                 "comment": row.comment,
@@ -271,6 +292,8 @@ async def request_out(db: AsyncSession, request: AccessRequest) -> dict[str, Any
         "source_id": request.source_id,
         "source_name": source.name if source else None,
         "justification": request.justification,
+        "starts_at": request.starts_at,
+        "expires_at": request.expires_at,
         "approved_at": request.approved_at,
         "decided_at": request.decided_at,
         "closed_at": request.closed_at,

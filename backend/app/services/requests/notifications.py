@@ -27,7 +27,18 @@ OUTCOME_SUBJECTS = {
     "request_rejected": "Rejected: {item_name} for {identity_name}",
     "request_cancelled": "Cancelled: {item_name} for {identity_name}",
     "request_fulfilled": "Granted: {item_name} for {identity_name}",
+    "request_activated": "Active now: {item_name} for {identity_name}",
+    "request_expired": "Expired: {item_name} for {identity_name}",
 }
+
+
+def _when(value: Any) -> str:
+    """A readable, UTC-naive timestamp for the window placeholders (empty when unset)."""
+    if value is None:
+        return ""
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d %H:%M UTC")
+    return str(value)
 
 
 async def _context(
@@ -45,6 +56,8 @@ async def _context(
         "due_date": "—",
         "pending_count": 1,
         "reason": reason if reason is not None else (request.justification or ""),
+        "starts_at": _when(request.starts_at),
+        "expires_at": _when(request.expires_at),
     }
 
 
@@ -254,5 +267,9 @@ def _outcome_intro(event_key: str) -> str:
         "request_fulfilled": (
             "Hello {recipient_name}, {item_name} was granted. You now hold every entitlement "
             "of the profile."
+        ),
+        "request_activated": ("Hello {recipient_name}, access to {item_name} is now active."),
+        "request_expired": (
+            "Hello {recipient_name}, the access window for {item_name} ended; revocation is open."
         ),
     }[event_key]

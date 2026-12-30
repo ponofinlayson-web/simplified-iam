@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ClipboardCheck, Download, Hourglass, ShieldCheck, XCircle } from 'lucide-react';
+import { CalendarClock, ClipboardCheck, Clock, Download, Hourglass, ShieldCheck, XCircle } from 'lucide-react';
 import { requestsApi } from '../api';
 import type { RequestListRow, RequestStats } from '../api/types';
 import { errorMessage, useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Input, PageSkeleton, Stat } from '../components/ui';
 import type { Column } from '../components/ui';
 import { RequestDetailDrawer } from '../components/requests/RequestDetailDrawer';
-import { REQUEST_STATUS_LABEL, RequestStatusBadge, roleLabel } from '../components/requests/parts';
+import { REQUEST_STATUS_LABEL, RequestStatusBadge, deadlineText, roleLabel } from '../components/requests/parts';
 
 const STATUSES = Object.entries(REQUEST_STATUS_LABEL);
 
@@ -47,6 +47,11 @@ export function AccessRequests() {
             #{row.id} · {row.source_name ?? `Source #${row.source_id}`}
             {row.justification ? ` · ${row.justification}` : ''}
           </p>
+          {deadlineText(row) ? (
+            <p className="text-xs text-violet-600 dark:text-violet-400" data-testid="admin-request-deadline">
+              {deadlineText(row)}
+            </p>
+          ) : null}
         </div>
       ),
     },
@@ -101,7 +106,7 @@ export function AccessRequests() {
   ];
 
   if (list.loading && !list.data) return <PageSkeleton />;
-  const s = (stats.data ?? { open: 0, pending_override: 0, awaiting_fulfilment: 0, fulfilled_30d: 0, rejected_30d: 0 }) as RequestStats;
+  const s = (stats.data ?? { open: 0, pending_override: 0, awaiting_fulfilment: 0, fulfilled_30d: 0, rejected_30d: 0, scheduled: 0, expiring_30d: 0 }) as RequestStats;
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -119,10 +124,12 @@ export function AccessRequests() {
         </a>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-7">
         <Stat reserveLabelLines={2} label="Open" value={s.open} icon={<ClipboardCheck className="h-5 w-5" />} />
         <Stat reserveLabelLines={2} label="Waiting for override" value={s.pending_override} tone="amber" icon={<ShieldCheck className="h-5 w-5" />} />
         <Stat reserveLabelLines={2} label="Awaiting grant" value={s.awaiting_fulfilment} tone="sky" icon={<Hourglass className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Scheduled" value={s.scheduled} tone="violet" icon={<CalendarClock className="h-5 w-5" />} />
+        <Stat reserveLabelLines={2} label="Expiring 30 d" value={s.expiring_30d} tone="sky" icon={<Clock className="h-5 w-5" />} />
         <Stat reserveLabelLines={2} label="Fulfilled 30 d" value={s.fulfilled_30d} tone="emerald" icon={<ClipboardCheck className="h-5 w-5" />} />
         <Stat reserveLabelLines={2} label="Rejected 30 d" value={s.rejected_30d} tone="rose" icon={<XCircle className="h-5 w-5" />} />
       </div>

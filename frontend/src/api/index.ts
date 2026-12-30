@@ -80,6 +80,11 @@ import type {
   RequestList,
   RequestRouting,
   RequestStats,
+  BulkRequestPayload,
+  BulkRequestResult,
+  Delegation,
+  DelegationCreatePayload,
+  DelegationList,
   RemediationTask,
   ReminderStateList,
   ReassignTarget,
@@ -710,6 +715,8 @@ export const requestsApi = {
   get: (id: number) => api.get<AccessRequest>(`/api/requests/${id}`),
   create: (body: RequestCreatePayload) =>
     api.post<AccessRequest>('/api/requests', body as unknown as Record<string, unknown>),
+  bulk: (body: BulkRequestPayload) =>
+    api.post<BulkRequestResult>('/api/requests/bulk', body as unknown as Record<string, unknown>),
   routing: (access_profile_id: number, identity_id: number) =>
     api.get<RequestRouting>('/api/requests/routing', { access_profile_id, identity_id }),
   pendingApprovals: (params?: { count_only?: boolean; limit?: number; offset?: number }) =>
@@ -737,6 +744,19 @@ export const requestsApi = {
     const query = search.toString();
     return `/api/requests/export.csv${query ? `?${query}` : ''}`;
   },
+};
+
+export const delegationsApi = {
+  list: (params?: {
+    delegator?: number;
+    status?: string;
+    active_only?: boolean;
+    limit?: number;
+    offset?: number;
+  }) => api.get<DelegationList>('/api/delegations', params),
+  create: (body: DelegationCreatePayload) =>
+    api.post<Delegation>('/api/delegations', body as unknown as Record<string, unknown>),
+  cancel: (id: number) => api.delete<Delegation>(`/api/delegations/${id}`),
 };
 
 export const lifecycleApi = {

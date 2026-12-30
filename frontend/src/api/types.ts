@@ -1394,7 +1394,15 @@ export interface NotificationInbox {
 // Access requests (Phase H run 2)
 // -----------------------------------------------------------------------------------------
 
-export type RequestStatus = 'pending' | 'pending_override' | 'approved' | 'rejected' | 'cancelled' | 'fulfilled';
+export type RequestStatus =
+  | 'pending'
+  | 'pending_override'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'fulfilled'
+  | 'scheduled'
+  | 'expired';
 
 export type RequestApprovalStatus = 'pending' | 'locked' | 'approved' | 'rejected' | 'skipped';
 
@@ -1413,6 +1421,8 @@ export interface RequestApproval {
   assignee_identity_id: number | null;
   assignee_name: string | null;
   assignee_email: string | null;
+  delegated_from_identity_id: number | null;
+  delegated_from_name: string | null;
   status: RequestApprovalStatus;
   skip_reason: string | null;
   comment: string | null;
@@ -1474,6 +1484,8 @@ export interface AccessRequest {
   source_id: number;
   source_name: string | null;
   justification: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
   approved_at: string | null;
   decided_at: string | null;
   closed_at: string | null;
@@ -1503,6 +1515,8 @@ export interface RequestListRow {
   source_id: number;
   source_name: string | null;
   justification: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
   approved_at: string | null;
   decided_at: string | null;
   closed_at: string | null;
@@ -1526,6 +1540,8 @@ export interface RequestStats {
   awaiting_fulfilment: number;
   fulfilled_30d: number;
   rejected_30d: number;
+  scheduled: number;
+  expiring_30d: number;
 }
 
 export interface PendingApprovalCard {
@@ -1560,6 +1576,8 @@ export interface RequestRouteStep {
   role: string;
   assignee_identity_id: number | null;
   assignee_name: string | null;
+  delegated_from_identity_id: number | null;
+  delegated_from_name: string | null;
   locked: boolean;
   lock_reason: string | null;
 }
@@ -1580,6 +1598,74 @@ export interface RequestCreatePayload {
   identity_id?: number | null;
   justification?: string | null;
   comment?: string | null;
+  starts_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface BulkRequestItem {
+  access_profile_id: number;
+  identity_id?: number | null;
+  justification?: string | null;
+  comment?: string | null;
+  starts_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface BulkRequestPayload {
+  items: BulkRequestItem[];
+  comment?: string | null;
+}
+
+export interface BulkRequestCreated {
+  id: number;
+  access_profile_id: number;
+  identity_id: number;
+  status: RequestStatus;
+  starts_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface BulkRequestFailed {
+  index: number;
+  code: string | null;
+  detail: string;
+}
+
+export interface BulkRequestResult {
+  created: BulkRequestCreated[];
+  failed: BulkRequestFailed[];
+}
+
+export type DelegationStatus = 'active' | 'cancelled' | 'ended';
+
+export interface Delegation {
+  id: number;
+  delegator_identity_id: number;
+  delegator_name: string | null;
+  delegate_identity_id: number;
+  delegate_name: string | null;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+  status: DelegationStatus;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DelegationCreatePayload {
+  delegate_identity_id: number;
+  delegator_identity_id?: number | null;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+}
+
+export interface DelegationList {
+  items: Delegation[];
+  total: number;
 }
 
 // ---- Phase I: separation-of-duties policies, violations and risk --------------------------------

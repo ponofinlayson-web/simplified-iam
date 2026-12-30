@@ -31,6 +31,8 @@ export function RequestAccessModal({
   const [recipient, setRecipient] = useState<Identity | null>(null);
   const [justification, setJustification] = useState('');
   const [note, setNote] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -47,6 +49,8 @@ export function RequestAccessModal({
     setRecipient(null);
     setJustification('');
     setNote('');
+    setStartsAt('');
+    setExpiresAt('');
     setError(null);
   }, [open, initialProfile]);
 
@@ -92,7 +96,8 @@ export function RequestAccessModal({
   ).slice(0, 8);
 
   const justificationRequired = requireJustification || privileged;
-  const canSubmit = Boolean(selected && recipientId && (!justificationRequired || justification.trim()));
+  const windowInvalid = Boolean(startsAt && expiresAt && expiresAt <= startsAt);
+  const canSubmit = Boolean(selected && recipientId && (!justificationRequired || justification.trim()) && !windowInvalid);
 
   async function submit() {
     if (!selected) return;
@@ -104,6 +109,8 @@ export function RequestAccessModal({
         identity_id: forSomeoneElse ? recipient?.id ?? null : null,
         justification: justification.trim() || null,
         comment: note.trim() || null,
+        starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
       });
       toast(
         'success',
@@ -249,6 +256,21 @@ export function RequestAccessModal({
                   <p className="text-slate-700 dark:text-slate-300" data-testid="request-routing-sentence">
                     {route.sentence}
                   </p>
+                  {route.steps.length > 0 ? (
+                    <ul className="space-y-1" data-testid="request-routing-steps">
+                      {route.steps.map((step, index) => (
+                        <li key={`${step.role}-${index}`} className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">{roleLabel(step.role)}</span>
+                          <span>{step.assignee_name ?? (step.assignee_identity_id ? `Identity #${step.assignee_identity_id}` : 'Any administrator')}</span>
+                          {step.delegated_from_identity_id ? (
+                            <Badge tone="violet" testId="request-routing-delegated" title={`Acting for ${step.delegated_from_name ?? `identity #${step.delegated_from_identity_id}`}`}>
+                              for {step.delegated_from_name ?? `#${step.delegated_from_identity_id}`}
+                            </Badge>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {route.steps.some((step) => step.locked) ? (
                     <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-testid="request-routing-locked">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -356,6 +378,36 @@ export function RequestAccessModal({
         <Field label="Note (optional)" hint="Visible to the approvers with the request.">
           <Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Anything the approvers should know" rows={2} data-testid="request-note" />
         </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label="Start (optional)"
+            hint="When the access should become active. Leave blank to grant as soon as approved. Times are UTC."
+          >
+            <Input
+              type="datetime-local"
+              value={startsAt}
+              onChange={(event) => setStartsAt(event.target.value)}
+              data-testid="request-starts-at"
+            />
+          </Field>
+          <Field
+            label="Expiry (optional)"
+            hint="When the access should be revoked automatically. Times are UTC."
+          >
+            <Input
+              type="datetime-local"
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+              aria-invalid={windowInvalid}
+              data-testid="request-expires-at"
+            />
+          </Field>
+        </div>
+        {windowInvalid ? (
+          <p role="alert" className="text-xs text-rose-600 dark:text-rose-400" data-testid="request-window-error">
+            Expiry must be after the start time.
+          </p>
+        ) : null}
       </div>
     </Modal>
   );

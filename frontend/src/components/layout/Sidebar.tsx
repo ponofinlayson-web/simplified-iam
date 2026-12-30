@@ -17,6 +17,7 @@ import {
   Settings,
   Shield,
   Users,
+  UserCog,
   History,
   Workflow,
 } from 'lucide-react';
@@ -66,6 +67,7 @@ const GROUPS: NavGroup[] = [
       { to: '/entitlements', label: 'Entitlements', icon: KeyRound, roles: ['admin', 'auditor'] },
       { to: '/access-profiles', label: 'Access Profiles', icon: Layers, roles: ['admin', 'auditor'] },
       { to: '/my-requests', label: 'My Requests', icon: Hand },
+      { to: '/delegations', label: 'Delegations', icon: UserCog },
       { to: '/catalog', label: 'Role Catalog', icon: BookOpen },
     ],
   },

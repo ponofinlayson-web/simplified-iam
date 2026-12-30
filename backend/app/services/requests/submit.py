@@ -9,6 +9,7 @@ separation-of-duties check before the insert.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import append_audit
 from app.models.access_profile import AccessProfile
 from app.models.identity import Identity
+from app.models.mixins import utcnow
 from app.models.requests import (
     OPEN_REQUEST_STATUSES,
     AccessRequest,
@@ -72,6 +74,7 @@ async def preview_route(
         settings=settings,
         exclude_identity_ids={recipient.id, requester_identity_id},
         other_identity_id=profile.route_other_identity_id,
+        honor_delegation=True,
     )
 
 
@@ -80,6 +83,25 @@ def effective_route(profile: Any, settings: Any) -> list[str]:
     if profile.approval_route is not None:
         return list(profile.approval_route)
     return list(settings.default_approval_route or [])
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    """Normalise a client datetime to naive UTC (the storage convention)."""
+    if value is None:
+        return None
+    if value.tzinfo is not None:
+        from datetime import UTC
+
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _validate_window(starts_at: datetime | None, expires_at: datetime | None) -> None:
+    """The window rules: ``expires_at`` after ``starts_at`` and in the future."""
+    if starts_at is not None and expires_at is not None and expires_at <= starts_at:
+        raise RequestError(422, "Expiry must be after the start time")
+    if expires_at is not None and expires_at <= utcnow():
+        raise RequestError(422, "Expiry must be in the future")
 
 
 # ------------------------------------------------------------------------------------------
@@ -95,9 +117,15 @@ async def create_request(
     identity_id: int | None = None,
     justification: str | None = None,
     comment: str | None = None,
+    starts_at: datetime | None = None,
+    expires_at: datetime | None = None,
     ip_address: str | None = None,
 ) -> AccessRequest:
     """Submit a request for a profile; every validation failure is a 4xx with a sentence."""
+
+    starts_at = _naive_utc(starts_at)
+    expires_at = _naive_utc(expires_at)
+    _validate_window(starts_at, expires_at)
 
     settings = await load_routing_settings(db)
     profile = await db.get(AccessProfile, access_profile_id)
@@ -184,6 +212,8 @@ async def create_request(
         source_id=profile.source_id,
         status="pending_override" if route.needs_override else "pending",
         justification=(justification or "").strip() or None,
+        starts_at=starts_at,
+        expires_at=expires_at,
         policy_flags=sod.warning or None,
     )
     db.add(request)
@@ -282,6 +312,7 @@ async def _create_approval_rows(
             request_id=request.id,
             role=step.role,
             assignee_identity_id=step.assignee_identity_id,
+            delegated_from_identity_id=step.delegated_from_identity_id,
             status="locked" if step.locked else "pending",
             skip_reason=step.lock_reason if step.locked else None,
         )

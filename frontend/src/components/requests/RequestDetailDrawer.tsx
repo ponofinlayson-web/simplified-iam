@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KeyRound, Send } from 'lucide-react';
+import { Clock, KeyRound, Send } from 'lucide-react';
 import { identitiesApi, requestsApi } from '../../api';
 import type { AccessRequest } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { errorMessage } from '../../hooks/useAsync';
 import { Badge, Button, Drawer, Field, Textarea, useToast } from '../ui';
-import { ApprovalRows, EntitlementList, PersonLink, RequestStatusBadge, RequestStepBar, formatWhen, roleLabel } from './parts';
+import { ApprovalRows, EntitlementList, PersonLink, RequestStatusBadge, RequestStepBar, deadlineText, formatWhen, roleLabel } from './parts';
 
 function FulfilmentBox({ request }: { request: AccessRequest }) {
   const task = request.fulfilment_task;
@@ -170,6 +170,12 @@ export function RequestDetailDrawer({
             ) : null}
           </div>
           <RequestStepBar request={request} />
+          {deadlineText(request) ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="request-deadline">
+              <Clock className="mr-1 inline h-3.5 w-3.5" />
+              {deadlineText(request)}
+            </p>
+          ) : null}
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">

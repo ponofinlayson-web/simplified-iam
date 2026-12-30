@@ -60,6 +60,8 @@ PLACEHOLDERS = (
     "{link}",
     "{pending_count}",
     "{event_type}",
+    "{starts_at}",
+    "{expires_at}",
     # Role variables (Phase K)
     "{reviewer_name}",
     "{reviewer_email}",
@@ -102,6 +104,9 @@ EVENT_LABELS = {
     "request_rejected": "Access request rejected",
     "request_cancelled": "Access request cancelled",
     "request_fulfilled": "Access request fulfilled",
+    # Time-bound access outcomes (Phase N — one-off notices, not reminder-tracked).
+    "request_activated": "Access window started",
+    "request_expired": "Access window ended",
     # Lifecycle event notifications (Phase L — sent by an automation rule's ``notify`` action).
     "lifecycle_event": "Identity lifecycle event",
 }
@@ -131,6 +136,8 @@ PLACEHOLDER_HELP = {
     "{link}": "Absolute link to the action",
     "{pending_count}": "Items still waiting",
     "{event_type}": "The lifecycle event type (joiner, mover, leaver, …)",
+    "{starts_at}": "When the access window starts (readable form)",
+    "{expires_at}": "When the access window ends (readable form)",
     "{reviewer_name}": "The campaign reviewer (name)",
     "{reviewer_email}": "The campaign reviewer (email)",
     "{manager_name}": "The person's manager (name)",

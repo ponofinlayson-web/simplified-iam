@@ -1431,3 +1431,69 @@ identities you expect.
 
 RBAC mirrors the rest of the app: administrators manage rules and evaluate; auditors read them;
 reviewers see only their own lifecycle events.
+
+## 17. Time-bound access, delegation & bulk requests
+
+Access requests (see §9 *Access requests* and the *Access requests* / *My requests* pages) grow
+three capabilities: a request can be **time-bound** (an optional start and/or expiry window), an
+approver can **delegate** their authority to someone else for a window, and many requests can be
+submitted in **one bulk call** — optionally scheduled to become active at a future date.
+
+### The access window
+
+A request carries two optional fields — **Start** and **Expiry** (both UTC):
+
+- **Start** — the earliest time the access should become active. A request with a future Start
+  still routes and collects approvals immediately; when every approval is in it enters a
+  **Scheduled** status and *no grant task is opened yet*. At the Start time, the leased
+  `time_bound_access` scheduler job (or *POST `/api/time-bound/run`*, administrator) opens the
+  grant task and sends the `request_activated` mail. Scheduling a request "to become active at a
+  future date" is the same field.
+- **Expiry** — the time the access is revoked automatically. After the request is fulfilled, at
+  Expiry the scheduler opens one **remove** remediation task per profile entitlement the recipient
+  still holds, moves the request to a terminal **Expired** status and sends the `request_expired`
+  mail. The remove tasks carry the normal verification state (pending → removed by the next sync).
+
+Window rules: Expiry must be after Start, and Expiry must be in the future at submit. A request
+whose entire window is already in the past is refused with a 422. **Scheduled** requests still
+count as *open* (a duplicate request for the same profile is refused while one is scheduled);
+**Expired** is terminal, so re-requesting after expiry is allowed.
+
+The deadline state is visible everywhere the request is shown: **Scheduled** / **Expired** badges
+and a deadline line ("Starts …", "Expires … · in N days", "Expired …") on the cards, the drawer,
+and the **Scheduled** / **Expiring 30 d** counters on the *Access requests* page. Auto-grant and
+auto-revoke only **open tasks** — they never write to a source.
+
+### Approver delegation
+
+An approver going on leave can hand their approval authority to another identity for a window.
+Under *Delegations* (the Access sidebar group, or *Settings*), create a delegation naming the
+**delegate**, the **Start**/**End** window and a **reason**. From then on, any approval role that
+resolves to the delegator is assigned to the **delegate instead** — the approval row records
+"<Delegate> acting for <Delegator>" (`delegated_from_identity_id`), and the same chip appears in
+the routing preview and the request drawer. This is **substitution, not parallel** review: the
+delegate receives the row in place of the delegator, and the self-approval exclusions still apply
+to the delegate (a delegate cannot approve their own access).
+
+- **One active delegation per delegator.** Creating a new active delegation **ends the current
+  one** (the UI states this: "A new delegation ends the current one"), audited as
+  `delegation.superseded`.
+- **Cancel** — the delegator or an administrator cancels an active delegation (`delegation.cancel`).
+  Past / ended delegations are immutable (they are the audit trail).
+- **Validity** — the delegate must be a different, active identity; End must be after Start and in
+  the future; a reason is required. Delegation is checked lazily at routing time, so no scheduler
+  job is needed to expire one — a delegation simply stops resolving once its window passes.
+- **Scope** — delegation applies to **approval routing only** (submit, preview, reassign), never to
+  fulfilment or remediation routing.
+- **RBAC** — an identity manages only their own delegations; an administrator manages any; an
+  auditor is read-only. Every write is audited.
+
+### Bulk requests
+
+*My requests* and *Access profiles* offer a **Bulk request** entry point: multi-select several
+requestable profiles and submit them in one call, with an optional Start/Expiry applied to every
+item. `POST /api/requests/bulk` runs each item inside its own savepoint (reusing the normal
+single-request validation — duplicate, already-holder, cap, justification, SoD and routing), so
+one bad item never rolls back the others. The result reports exactly what happened — "2 requested,
+1 failed: duplicate" — with a per-item reason. A bulk item is validated exactly like a single
+request.

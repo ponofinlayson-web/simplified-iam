@@ -338,6 +338,34 @@ Engineering documents (not part of the public site):
   dark mode, keyboard, a11y, responsive 1024/1440. Screenshots `180-…` to `189-…`, captured by
   `scripts/phase_l_screenshots.py`.
 
+### Time-bound access, approver delegation & bulk requests (Phase N)
+
+- **Time-bound access** — a request carries an optional `starts_at` and/or `expires_at` window. A
+  future `starts_at` still routes and collects approvals immediately, but lands in a new
+  `scheduled` status (no grant task); the leased, single-owner `time_bound_access` scheduler job
+  (or `POST /api/time-bound/run`) opens the grant task at `starts_at` and sends the
+  `request_activated` mail. At `expires_at` it opens one `remove` remediation task per profile
+  entitlement the recipient still holds, moves the request to a terminal `expired` status and
+  sends the `request_expired` mail. Auto-grant/auto-revoke open tasks — they never write to a
+  source. The deadline state is shown on cards, the drawer and the stats bar (Scheduled /
+  Expiring 30 d).
+- **Approver delegation** — an approver delegates their approval authority to another identity for
+  a time window (e.g. vacation). Routing substitutes the delegate in place of the delegator and
+  records `delegated_from_identity_id` on the approval row (auditable, "Grace acting for Frank").
+  A new active delegation supersedes the current one; delegator or admin may cancel; validation
+  forbids self-delegation, inactive delegates and past/backwards windows; an auditor is read-only.
+  Delegation applies to approval routing only (submit, preview, reassign), not fulfilment or
+  remediation.
+- **Bulk & scheduled requests** — `POST /api/requests/bulk` submits many requests at once, each
+  inside its own savepoint, returning per-item `{created, failed}` results (one bad item never
+  rolls back the others). The request modal, bulk modal and `create_request` all accept the same
+  Start/Expiry window, so bulk and scheduling compose.
+- **UI** — Start/Expiry fields in the request and bulk modals, Scheduled/Expired badges and
+  deadline lines on My requests and Access requests, a "For <delegator>" chip on delegated
+  approval rows and the routing preview, a bulk-request entry point, and a Delegations section
+  (list + editor + cancel). Design system only, dark mode, keyboard, a11y, responsive 1024/1440.
+  Screenshots `191-…` to `199-…`, captured by `scripts/phase_n_screenshots.py`.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -596,7 +624,10 @@ profile preview, the type-aware SCIM / Google source detail, the privileged badg
 Web API preset picker: `170-…` to `179-…`, captured by `scripts/phase_o_screenshots.py`.
 Phase J run 2 adds the production-readiness card, the scheduler card, the Settings security
 section, the metrics exposition and the Postgres + worker topology diagram: `140-…` to `144-…`,
-captured by `scripts/phase_j2_screenshots.py`.
+captured by `scripts/phase_j2_screenshots.py`. Phase N adds the request modal Start/Expiry fields,
+the my-requests deadline badges, the drawer time-window, the delegations list and editor, the
+delegated approval banner, the bulk-request modal and the Scheduled/Expired status chips:
+`191-…` to `199-…`, captured by `scripts/phase_n_screenshots.py`.
 
 | | |
 |---|---|
@@ -620,6 +651,9 @@ source.
 
 ## Status
 
+Phase N complete: time-bound access (auto-grant at `starts_at`, auto-revoke at `expires_at`),
+approver delegation (substitution + supersede + cancel, audited and time-limited) and bulk &
+scheduled requests — on top of
 v1.2.0 — Phase L complete: lifecycle events derived from sync diffs (joiner/mover/leaver/
 access-granted/access-removed), bounded automation rules with a fire-once engine on the
 scheduler, a global events page + identity timeline, and a dry-run editor — on top of

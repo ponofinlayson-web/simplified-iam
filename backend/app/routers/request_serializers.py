@@ -66,6 +66,8 @@ async def row_out(
         source_id=row.source_id,
         source_name=source.name if source else None,
         justification=row.justification,
+        starts_at=row.starts_at,
+        expires_at=row.expires_at,
         approved_at=row.approved_at,
         decided_at=row.decided_at,
         closed_at=row.closed_at,
@@ -139,16 +141,26 @@ async def routing_out(
     for step in route.steps:
         role_label = step.role.replace("_", " ")
         person = None
+        delegated = None
         if step.assignee_identity_id is None:
             names.append(f"{ADMIN_LABEL} ({role_label})")
         else:
             person = await db.get(Identity, step.assignee_identity_id)
-            names.append(f"{person_label(person)} ({role_label})")
+            if step.delegated_from_identity_id is not None:
+                delegator = await db.get(Identity, step.delegated_from_identity_id)
+                delegated = person_label(delegator) if delegator else None
+                names.append(
+                    f"{person_label(person)} for {delegated or 'the delegator'} ({role_label})"
+                )
+            else:
+                names.append(f"{person_label(person)} ({role_label})")
         steps.append(
             RouteStepOut(
                 role=step.role,
                 assignee_identity_id=step.assignee_identity_id,
                 assignee_name=None if person is None else person_label(person),
+                delegated_from_identity_id=step.delegated_from_identity_id,
+                delegated_from_name=delegated,
                 locked=step.locked,
                 lock_reason=step.lock_reason,
             )

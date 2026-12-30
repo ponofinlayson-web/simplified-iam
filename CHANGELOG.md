@@ -3,6 +3,33 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [Unreleased]
+
+### Time-bound access, approver delegation & bulk requests
+
+- **Time-bound access** — `access_requests` gains `starts_at` / `expires_at`; a future
+  `starts_at` routes and collects approvals immediately but lands in a new `scheduled` status
+  (no grant task), and the leased single-owner `time_bound_access` scheduler job (or
+  `POST /api/time-bound/run`) opens the grant task at `starts_at` and sends `request_activated`.
+  At `expires_at` it opens one `remove` remediation task per profile entitlement the recipient
+  still holds, moves the request to a terminal `expired` status and sends `request_expired`.
+  `scheduled` counts as open for the duplicate/cap rules; `expired` is terminal. Auto-grant /
+  auto-revoke open tasks only — they never write to a source.
+- **Approver delegation** — a new `approval_delegations` table and `delegations` router let an
+  approver hand their approval authority to another identity for a time window. Routing
+  substitutes the active delegate in place of the delegator and records
+  `access_request_approvals.delegated_from_identity_id`; a new active delegation supersedes the
+  current one, delegator/admin may cancel, and every write is audited
+  (`delegation.create|cancel|superseded`). Delegation applies to approval routing only.
+- **Bulk & scheduled requests** — `create_request` accepts `starts_at`/`expires_at`, and
+  `POST /api/requests/bulk` submits many requests at once (each in its own savepoint) returning
+  per-item `{created, failed}` results. `GET /api/requests/stats` gains `scheduled` and
+  `expiring_30d`; the routing preview and approval rows expose the delegate.
+- **UI** — Start/Expiry fields in the request and bulk modals, Scheduled/Expired badges and
+  deadline lines, a "For <delegator>" chip on delegated approval rows and the routing preview, a
+  bulk-request entry point, and a Delegations section (list + editor + cancel). Design system
+  only, dark mode, keyboard, a11y, responsive 1024/1440.
+
 ## [1.2.0] - 2026-12-29
 
 ### Lifecycle events & bounded automation rules
