@@ -1021,6 +1021,7 @@ administrators (plus Connection and Notifications):
 | `self_approval_override_pending` | every 2 days | 10 / after 3 | the administrators |
 | `access_request_approval_pending` | every 2 days | 10 / after 3 | the approvers of an access request |
 | `access_request_fulfilment_pending` | every 2 days | 10 / after 3 | the grant task's assignee |
+| `lifecycle_event` | one-shot (sent by an automation rule) | 1 / — | the manager, source owner, source technician and administrators |
 
 **How the schedule works.** The first occurrence is sent when the event happens (a campaign starts,
 a task opens, an item is reassigned). The scheduler then scans the open references every 30
@@ -1343,3 +1344,74 @@ browser's local time.
 
 Every write is audited: `report.export`, `report.schedule_create`, `.schedule_update`,
 `.schedule_delete`, `.schedule_run`.
+
+## 16. Lifecycle events & automation
+
+Simplified-IAM turns the before/after of every source sync into a small set of **lifecycle
+events**, then lets you attach **bounded automation rules** to those events. There is no scripting
+and no expression language — a rule is built from fixed dropdowns, so what it can do is always
+inspectable at a glance.
+
+### Lifecycle events
+
+When a sync applies a snapshot, the engine records the differences it saw:
+
+| Event | When it is derived |
+|---|---|
+| `joiner` | an identity appears (no identity before, active-leaning after) |
+| `mover` | an existing identity's department, location, cost centre or title changed |
+| `leaver` | an identity transitioned into a leaving state (see §13 and F2.8) |
+| `access_granted` | an identity gained an entitlement |
+| `access_removed` | an identity lost an entitlement |
+
+Derivation is a **defensive sync-end hook**: if it ever fails it is logged and the sync itself
+still succeeds. It is **idempotent** — each event carries a unique `dedupe_key`, so re-running the
+same sync (or re-uploading an unchanged file) derives nothing new.
+
+Two places surface them, both read-only:
+
+- **Lifecycle events** (the Identity sidebar group) — the global log with filters for event type
+  and source. Administrators and auditors see every event; reviewers see only their own
+  identity's events.
+- **Identity detail → Timeline** — a merged, chronological view of that identity's lifecycle
+  events *and* its audit entries.
+
+### Automation rules
+
+An automation rule is **one event → one condition → one action**, chosen from fixed enums:
+
+- **Condition** — `always`, `source`, `department`, `account_type`, `privileged`, or
+  `lifecycle_state`. The value is a bounded field (a source, a list of departments, an account
+  type, true/false, or a list of lifecycle states) — no free-form expression.
+- **Action** —
+  - **Notify** — send the `lifecycle_event` notification (see §11) through the normal email
+    pipeline, to the identity's manager, source owner, source technician and the administrators.
+    This is a one-shot mail, not a tracked reminder.
+  - **Create remediation** — open a remediation task (Phase H) for the event's entitlement.
+  - **Create access request** — raise an access request (Phase H) for an access profile.
+  - **Mark** — set the identity's `lifecycle_state` or `is_active` flag to a chosen value.
+
+When more than one enabled rule matches an event, **most-specific wins**: an explicit condition
+beats `always`, and equal specificity resolves to the lowest rule id — so exactly one rule wins
+per event and actions never compose unexpectedly.
+
+### Fire-once evaluation
+
+The scheduler runs a leased `automation_rules` job that evaluates each **unprocessed** event once.
+A rule firing is recorded in an `automation_runs` row that is UNIQUE on the event, so the same
+event is never fired twice — even across restarts or competing processes. An event with no
+matching rule is left unprocessed (it will fire later if a rule is added); a single failing action
+is audited as `automation.rule_failed` and never blocks the rest of the sweep.
+
+**Automation → Evaluate now** runs the same sweep on demand. Every fire is audited
+(`automation.rule_fired` / `automation.rule_failed`).
+
+### Dry-run editor
+
+The rule editor's **Dry run** panel previews exactly what a rule would do against the current
+unprocessed events — it shares the same matcher and the same action-description builder as the
+live engine, and it writes nothing. Use it before saving to confirm a rule will reach the
+identities you expect.
+
+RBAC mirrors the rest of the app: administrators manage rules and evaluate; auditors read them;
+reviewers see only their own lifecycle events.

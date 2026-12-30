@@ -305,6 +305,33 @@ Engineering documents (not part of the public site):
   row, a Notification rules tab with an editor, and a Branding tab with a live preview.
   Screenshots `150-…` to `159-…`, captured by `scripts/phase_k_screenshots.py`.
 
+### Lifecycle events & bounded automation rules (Phase L, v1.2.0)
+
+- **Lifecycle events from sync diffs** — `joiner`, `mover`, `leaver`, `access_granted` and
+  `access_removed` events are derived from the before/after state of a source sync (leavers reuse
+  Phase I `LEAVER_STATES` + `precedence.lifecycle_from_status`). Derivation is a defensive
+  sync-end hook that never fails the sync, idempotent via a unique `dedupe_key`, so re-syncing an
+  unchanged source derives nothing new.
+- **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
+  lists only (no scripting, no expression language): conditions `always` / `source` /
+  `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (Phase K
+  template, default `lifecycle_event`) / `create_remediation` / `create_access_request` (both
+  reusing Phase H) / `mark` (lifecycle state or active flag). `rule_for` is most-specific-wins
+  (explicit condition > `always`; lowest id breaks ties) — exactly one winner per event.
+- **Fire-once engine on the scheduler** — a leased `automation_rules` job evaluates each
+  unprocessed event once (`automation_runs` is UNIQUE on `event_id`); a failing action is audited
+  without blocking the sweep, and `POST /api/automation/evaluate` runs it on demand.
+- **Global events page + identity timeline** — `GET /api/lifecycle/events` (typed filter,
+  `{items,total}`; admins/auditors see all, reviewers their own) and
+  `GET /api/identities/{id}/timeline` (lifecycle events merged with audit entries).
+- **Dry-run editor** — `POST /api/automation/rules/dry-run` and `/{id}/dry-run` preview what a
+  rule would do against unprocessed events, sharing the exact matcher + action-description
+  builder with the engine and writing nothing.
+- **UI** — a Lifecycle events page (Identity sidebar group), an identity detail timeline, and an
+  Automation section (rule list, enum-picker rule editor, live dry-run panel). Design system only,
+  dark mode, keyboard, a11y, responsive 1024/1440. Screenshots `180-…` to `189-…`, captured by
+  `scripts/phase_l_screenshots.py`.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -331,7 +358,8 @@ Engineering documents (not part of the public site):
 ### Roadmap
 
 - **Shipped** — Phases A–J run 2 (v1.0.0, production readiness). See [TASKS.md](TASKS.md).
-- Email templates & notification rules (Phase K)
+- Email templates & notification rules (Phase K, v1.1.0)
+- Lifecycle events & bounded automation rules (Phase L, v1.2.0)
 
 ## Quick start
 
@@ -586,6 +614,9 @@ source.
 
 ## Status
 
+v1.2.0 — Phase L complete: lifecycle events derived from sync diffs (joiner/mover/leaver/
+access-granted/access-removed), bounded automation rules with a fire-once engine on the
+scheduler, a global events page + identity timeline, and a dry-run editor — on top of
 v1.1.0 — Phase K complete: email templates & notification rules (role variables, structured
 variables and counts, scoped notification rules with most-specific-wins, per-event digests,
 conditional "repeat only while pending > N" frequency and optional email branding) on top of

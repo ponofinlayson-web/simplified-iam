@@ -3,6 +3,36 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [1.2.0] - 2026-12-29
+
+### Lifecycle events & bounded automation rules
+
+- **Lifecycle events derived from sync diffs** — `joiner`, `mover`, `leaver`, `access_granted` and
+  `access_removed` events are derived from the before/after state of a source sync (reusing Phase I
+  `LEAVER_STATES` and `precedence.lifecycle_from_status` for leavers). Derivation is a defensive
+  sync-end hook that never fails the sync, and is idempotent via a unique `dedupe_key`, so
+  re-syncing an unchanged source derives nothing new.
+- **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
+  lists only (no scripting, no expression language): conditions `always` / `source` /
+  `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (via the
+  Phase K template, default `lifecycle_event`) / `create_remediation` / `create_access_request`
+  (both reusing Phase H) / `mark` (lifecycle state or active flag). `rule_for` is
+  most-specific-wins — explicit condition beats `always`, equal specificity resolves to the
+  lowest id — so exactly one rule wins per event.
+- **Fire-once engine on the scheduler** — a new leased `automation_rules` job evaluates each
+  unprocessed event once (an `automation_runs` row is UNIQUE on `event_id`); one failing action is
+  audited as `automation.rule_failed` without blocking the sweep, and `POST /api/automation/evaluate`
+  triggers the same sweep on demand.
+- **Global events page + identity timeline** — `GET /api/lifecycle/events` (typed filter,
+  `{items,total}`, RBAC: admins/auditors see all, reviewers see their own) and
+  `GET /api/identities/{id}/timeline` (lifecycle events merged with audit entries).
+- **Dry-run editor** — `POST /api/automation/rules/dry-run` and `/…/{id}/dry-run` preview what a
+  rule would do against unprocessed events, sharing the exact matcher and action-description
+  builder with the live engine and writing nothing.
+- **UI** — a Lifecycle events page (Identity sidebar group), an identity detail timeline, and an
+  Automation section with a rule list, a rule editor built from the enum pickers, and a live
+  dry-run panel. Design system only, dark mode, keyboard, a11y and responsive 1024/1440.
+
 ## [1.1.0] - 2026-12-29
 
 ### Email templates & notification rules

@@ -845,3 +845,44 @@ Phase K (email templates & notification rules):
 - **Version targeted at 1.1.0, reconcile at rejoin.** Phase J runs 0.11.0 → 1.0.0 in parallel
   against the same `main`; K was written at 1.1.0 and must be reconciled with the owner (and the
   migration chain re-based onto J's `0012_*` if it has merged) at rejoin.
+
+Phase L (lifecycle events & bounded automation rules):
+
+- **Lifecycle events are a defensive sync-end hook, never a sync dependency.** `run_sync` calls
+  `capture_state()` before `apply_snapshot` and `derive_events()` after; both are wrapped so a
+  derivation failure is logged and never fails the sync. Events are the *record* of a diff, not
+  the diff itself.
+- **Five event types from the sync diff.** `joiner` (no identity before, active-leaning after),
+  `mover` (department / location / cost-centre / title changed on an existing identity),
+  `leaver` (transitioned into a leaving state), `access_granted` / `access_removed` (entitlements
+  added/removed). The leaver classification reuses Phase I `LEAVER_STATES` and
+  `precedence.lifecycle_from_status` rather than a second, drift-prone state list.
+- **Idempotency by unique `dedupe_key`, not by diff memory.** Each event carries a
+  `dedupe_key` of `(sync_run, event_type, identity, …)` with a UNIQUE constraint, so re-deriving
+  the same run inserts nothing; a re-sync with no state change produces no diff and therefore no
+  events. The replayed `source_files` snapshot is the replay source.
+- **Automation rules are bounded enums — no scripting, no expression language.** `event_type`,
+  `condition` and `action` are all string enums; `condition_value` / `action_config` are
+  validated JSON with a fixed key set per condition/action. A rule can only *notify*,
+  *create a remediation*, *create an access request*, or *mark* a lifecycle-state/active flag —
+  it cannot execute code.
+- **One winner per event: explicit condition > `always`, then lowest id.** `rule_for` scores a
+  matching rule by condition specificity and breaks ties by id; there is exactly one winning rule
+  per event, so actions never compose unexpectedly.
+- **`automation_runs` is a fire-once ledger keyed on `event_id` (UNIQUE).** `evaluate_pending`
+  scans events left-joined against it; an event with no matching rule is *skipped* (left
+  unprocessed) so a rule added later still fires. One failing action is caught per-event and
+  audited as `automation.rule_failed` without blocking the rest of the sweep.
+- **`notify` reuses the Phase K `notify_event` path with `track=False`.** The automation
+  notification is a one-off (no reminder state, no digest); it renders the `lifecycle_event`
+  template/policy seeded by `ensure_seeded`, and its recipients are the K roles (manager, source
+  owner, source technician/default, administrators).
+- **The dry-run shares the exact matcher and action-description builder.** `POST …/dry-run`
+  evaluates the draft rule against unprocessed events with the same `_condition_matches` /
+  `rule_for` / `action_description` the engine uses, and writes nothing — the preview *is* what
+  the engine would do.
+- **The identity timeline merges two sources without a new table.** `GET
+  /api/identities/{id}/timeline` unions the identity's lifecycle events and its audit entries into
+  one chronologically ordered list, each tagged `kind=lifecycle_event|audit`.
+- **Version targeted at 1.2.0.** Phases J→K→L are the 1.x line; L bumps both `pyproject.toml` and
+  `package.json` to 1.2.0 and pins the migration onto `0013_k_email_rules` as `0014_l_lifecycle_automation`.

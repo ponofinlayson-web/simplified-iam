@@ -69,6 +69,18 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>options</code> | Public auth capabilities for the login screen (kept for older clients). | Public |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>providers</code> | Public: which sign-in methods this instance offers (drives the login page). | Public |
 
+## `automation`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>evaluate</code> | Run the automation evaluation once, on demand (no need to wait for the tick). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules</code> | list rules | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules</code> | create rule | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>dry-<wbr/>run</code> | Preview a draft rule (no id) or a saved ``rule_id`` — read-only, no side effects. | Admin, Auditor |
+| `DELETE` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | delete rule | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;</code> | update rule | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;/<wbr/>dry-<wbr/>run</code> | Preview a saved rule over recent events — read-only. | Admin, Auditor |
+
 ## `campaign-templates`
 
 | Method | Path | Operation | Role |
@@ -179,7 +191,7 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>accounts</code> | List the accounts linked to an identity. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>entitlements</code> | List the entitlements held by an identity (via its accounts). | Any signed-in user |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>risk</code> | The identity's active risk signals and cached score (identity detail card). | Admin, Auditor |
-| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>timeline</code> | Audit entries mentioning this identity. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>timeline</code> | Merged lifecycle events + audit entries for this identity, newest first. | Admin, Auditor |
 | `GET` | <code>/<wbr/>api/<wbr/>identities/<wbr/>&#123;identity_<wbr/>id&#125;/<wbr/>violations</code> | The identity's open / acknowledged policy violations (identity detail section). | Admin, Auditor |
 
 ## `identity-precedence`
@@ -199,6 +211,12 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles</code> | List identity profiles with identity counts. | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles</code> | Create an identity profile for an authoritative source. | Admin |
 | `PUT` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Update an identity profile. | Admin |
+
+## `lifecycle`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>lifecycle/<wbr/>events</code> | The global event log with filters; reviewers are scoped to their own identity. | Any signed-in user |
 
 ## `notification-policies`
 
