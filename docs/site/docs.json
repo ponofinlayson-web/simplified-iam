@@ -150,7 +150,8 @@
               "governance/remediation",
               "governance/access-requests",
               "governance/policies",
-              "governance/risk"
+              "governance/risk",
+            "governance/lifecycle-automation"
             ]
           },
           {

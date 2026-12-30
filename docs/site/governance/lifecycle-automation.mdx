@@ -1,0 +1,151 @@
+---
+title: Lifecycle events and automation
+description: Track joiner, mover, leaver and access changes from every sync, and react to them with bounded automation rules that notify, open tasks, request access or mark identities.
+icon: workflow
+---
+
+Every source sync compares each identity before and after the snapshot and records what changed
+as **lifecycle events**. **Automation rules** react to those events with one fixed action each.
+There is no scripting: a rule is built from dropdowns, so what it does is always readable from
+the rule list.
+
+## Prerequisites
+
+- At least one source that has synced. Events are derived only from syncs.
+- The **Administrator** role to create, edit, clone or delete rules and to run **Evaluate now**.
+  Auditors see the **Lifecycle Events** and **Automation** pages read-only.
+
+## Lifecycle events
+
+| Event | Recorded when |
+|---|---|
+| **Joiner** | A sync creates a new identity, or an identity moves from `prehire` to `active`. |
+| **Mover** | An existing identity's department, title, location or manager changes. |
+| **Leaver** | An active identity (`active` or `leave`) moves to `inactive` or `terminated`, or is deactivated. Going on `leave` is not a leaver. |
+| **Access granted** | An identity gains an entitlement. |
+| **Access removed** | An identity loses an entitlement. |
+
+Access events record whether the entitlement is privileged. Each event has a unique key per sync
+run, so re-running a sync or re-uploading an unchanged file records nothing new. If deriving the
+events fails, Simplified-IAM logs the error and the sync still succeeds.
+
+Open **Identity → Lifecycle Events** for the global log. Filter it with **Event type** and
+**Source**; each row links to its identity and source.
+
+<Frame caption="The Lifecycle events page with the Event type and Source filters">
+  <img src="/images/180-lifecycle-events.png" alt="Lifecycle events page listing joiner, mover, leaver and access events with identity and source" />
+</Frame>
+
+On an identity, the **Timeline** tab merges that identity's lifecycle events and audit entries in
+chronological order.
+
+<Frame caption="An identity's Timeline tab">
+  <img src="/images/188-identity-timeline.png" alt="Identity detail Timeline tab with lifecycle events and audit entries" />
+</Frame>
+
+## Create an automation rule
+
+A rule is one event type, one condition and one action. Open **Compliance → Automation**.
+
+<Steps>
+  <Step title="Start a rule">
+    Click **New rule** and give it a **Name**.
+  </Step>
+  <Step title="Pick the event">
+    Choose the **Event type**: **Joiner**, **Mover**, **Leaver**, **Access granted** or
+    **Access removed**.
+  </Step>
+  <Step title="Pick the condition">
+    Choose a **Condition** and fill in its value:
+
+    | Condition | Value |
+    |---|---|
+    | **Always (any event of this type)** | None. |
+    | **A specific source** | The **Source**. |
+    | **A department** | **Departments**, a comma-separated list. Any one matches. |
+    | **Account type** | **Person** or **Service**. |
+    | **Privileged access involved** | **Privileged** or **Not privileged**. |
+    | **A lifecycle state** | **Lifecycle states**, a comma-separated list of `active`, `inactive`, `leave`, `prehire` or `terminated`. |
+  </Step>
+  <Step title="Pick the action">
+    Choose one **Action**:
+
+    - **Send a notification**: sends the `lifecycle_event` email (or another **Notification
+      template**) to the **Recipients** you pick: **Manager**, **Source owner**, **Technician**,
+      **Reviewer**, **Administrator** or **The identity**. A role that cannot be resolved falls
+      back to the administrators. It is a one-off email, not a tracked reminder.
+    - **Open a task**: opens a [remediation task](/governance/remediation). **Task kind** is
+      **Remove access** or **Grant access** (the event's entitlement) or **Review the identity**.
+    - **Create an access request**: raises an [access request](/governance/access-requests) for
+      the chosen **Access profile**.
+    - **Mark the identity**: sets the **Mark target**, either **Lifecycle state** (pick the **New
+      lifecycle state**) or **Active flag**. Marking also notifies the identity's manager and the
+      identity.
+  </Step>
+  <Step title="Dry run, then save">
+    The **Dry run** panel shows which unprocessed events the rule would match and what it would
+    do to each, without writing anything. Set **Enabled** and click **Create rule**.
+  </Step>
+</Steps>
+
+<Frame caption="The rule editor with the Event type, Condition and Action pickers">
+  <img src="/images/183-automation-editor-new.png" alt="New automation rule editor with event type, condition and action pickers" />
+</Frame>
+
+<Frame caption="The Dry run panel in the rule editor">
+  <img src="/images/187-automation-editor-dryrun.png" alt="Dry run panel listing the events the rule would match and the action for each" />
+</Frame>
+
+## Default rules and cloning
+
+A new installation creates three enabled rules, all with the **Always** condition:
+
+| Rule | Action |
+|---|---|
+| `Default joiner rule` | Open a task: review the identity |
+| `Default mover rule` | Open a task: review the identity |
+| `Default leaver rule` | Open a task: remove access |
+
+**Clone** (on a rule row, or in the editor) copies a rule into a new **Disabled** rule named
+`<name> (copy)`. Adjust the copy, dry-run it, then enable it.
+
+## How rules fire
+
+The scheduler's `automation_rules` job evaluates every unprocessed event on each tick.
+**Evaluate now** on the Automation page runs the same pass immediately.
+
+- **One rule per event.** When several enabled rules match, a rule with an explicit condition
+  beats **Always**. Between rules of equal specificity, the lowest rule id wins.
+- **Fire once.** Each event fires at most once, even across restarts or several app processes.
+- **No match waits.** An event no rule matches stays unprocessed, so a rule you add later still
+  fires on it.
+- **Failures are isolated.** A failed action is audited as `automation.rule_failed` and the rest
+  of the pass continues. Successful fires are audited as `automation.rule_fired`.
+
+<Warning>
+  The default joiner, mover and leaver rules are enabled from the start. Every new joiner and
+  mover opens a review task and every leaver opens a remove task. Disable or edit them before
+  your first large sync if you do not want that.
+</Warning>
+
+<Note>
+  A newly enabled rule also fires on older events that no rule matched yet. Use **Dry run** to
+  see how many unprocessed events it would pick up before you enable it.
+</Note>
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Remediation tasks" icon="wrench" href="/governance/remediation">
+    The tasks the Open a task action creates, and how they are routed.
+  </Card>
+  <Card title="Access requests" icon="hand" href="/governance/access-requests">
+    What happens after a rule creates an access request.
+  </Card>
+  <Card title="Risk signals" icon="gauge" href="/governance/risk">
+    The same leaver states drive the leaver-with-access signal.
+  </Card>
+  <Card title="Scheduler" icon="clock" href="/admin/scheduler">
+    The background loop that runs the automation pass.
+  </Card>
+</CardGroup>
