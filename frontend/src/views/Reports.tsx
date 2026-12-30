@@ -18,6 +18,7 @@ import {
   useToast,
 } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 const CADENCE_LABEL: Record<string, string> = {
   daily: 'Daily',
@@ -49,7 +50,7 @@ const EMPTY: ScheduleForm = {
 
 function fmt(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(iso);
 }
 
 export function Reports() {

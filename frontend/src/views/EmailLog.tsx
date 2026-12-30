@@ -4,6 +4,7 @@ import type { EmailMessage, EmailMessageDetail } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, Card, Drawer, Select, Skeleton, useToast } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 const PAGE_SIZE = 25;
 
@@ -29,7 +30,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
 function formatWhen(value: string | null) {
   if (!value) return '—';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? value : formatDateTime(parsed);
 }
 
 function templateLabel(key: string | null) {
@@ -160,10 +161,10 @@ export function EmailLog() {
           <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" role="region" aria-label="Email delivery log" tabIndex={0}>
               <table className="w-full text-left text-sm" data-testid="email-log-table">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-400 dark:border-slate-800">
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 dark:border-slate-800">
                     <th className="pb-2 pr-4 font-medium">Recipient</th>
                     <th className="pb-2 pr-4 font-medium">Subject</th>
                     <th className="pb-2 pr-4 font-medium">Template</th>
@@ -171,7 +172,9 @@ export function EmailLog() {
                     <th className="pb-2 pr-4 font-medium">Attempts</th>
                     <th className="pb-2 pr-4 font-medium">Last error</th>
                     <th className="pb-2 font-medium">Sent at</th>
-                    <th className="pb-2" />
+                    <th className="pb-2">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

@@ -10,6 +10,9 @@ import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../hooks/useAsync';
 import { ManagerModal } from '../components/identities/ManagerModal';
 import { PrecedenceModal } from '../components/identities/PrecedenceModal';
+import { BulkBar } from '../components/BulkBar';
+import { SavedViewsMenu } from '../components/SavedViewsMenu';
+import type { SavedView } from '../api/types';
 
 const STATES = ['active', 'inactive', 'leave', 'prehire', 'terminated'];
 
@@ -59,6 +62,8 @@ export function Identities() {
   const [precedenceOpen, setPrecedenceOpen] = useState(false);
   const [managerTarget, setManagerTarget] = useState<Identity | null>(null);
   const [orderExpanded, setOrderExpanded] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const identities = useAsync(() => identitiesApi.list({ q: query || undefined, lifecycle_state: state || undefined, source_id: source ? Number(source) : undefined, limit: 200 }), [query, state, source]);
   const sources = useAsync(() => sourcesApi.list({ limit: 100 }), []);
@@ -216,6 +221,35 @@ export function Identities() {
     [managerNames, isAdmin],
   );
 
+  const savedViewFilters = {
+    q: query || null,
+    lifecycle_state: state || null,
+    source_id: source ? Number(source) : null,
+  };
+
+  const applySavedView = (view: SavedView) => {
+    const filters = view.filters ?? {};
+    setQuery(typeof filters.q === 'string' ? filters.q : '');
+    setState(typeof filters.lifecycle_state === 'string' ? filters.lifecycle_state : '');
+    setSource(filters.source_id ? String(filters.source_id) : '');
+  };
+
+  const bulkSetState = async (active: boolean) => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const result = await identitiesApi.bulkState(ids, active);
+      setSelected(new Set());
+      await identities.reload();
+      toast('success', `Bulk ${active ? 'enable' : 'disable'}`, `${result.done.length} updated${result.failed.length ? `, ${result.failed.length} failed` : ''}`);
+    } catch (error) {
+      toast('error', 'Bulk update failed', errorMessage(error));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -224,6 +258,13 @@ export function Identities() {
           <p className="text-sm text-slate-500 dark:text-slate-400">People in your organization, correlated from authoritative sources.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SavedViewsMenu
+            page="identities"
+            filters={savedViewFilters}
+            columns={columns.map((column) => column.key)}
+            sort={null}
+            onApply={applySavedView}
+          />
           <Button
             variant="secondary"
             icon={<ArrowDownWideNarrow className="h-4 w-4" />}
@@ -266,7 +307,7 @@ export function Identities() {
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" className="input w-64" placeholder="Search name, username, email…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search identities" />
-        <Select value={state} onChange={(event) => setState(event.target.value)} className="w-40">
+        <Select value={state} onChange={(event) => setState(event.target.value)} className="w-40" aria-label="Filter by lifecycle state">
           <option value="">All states</option>
           {STATES.map((item) => (
             <option key={item} value={item}>
@@ -274,7 +315,7 @@ export function Identities() {
             </option>
           ))}
         </Select>
-        <Select value={source} onChange={(event) => setSource(event.target.value)} className="w-56">
+        <Select value={source} onChange={(event) => setSource(event.target.value)} className="w-56" aria-label="Filter by source">
           <option value="">All sources</option>
           {(sources.data?.items ?? []).map((item) => (
             <option key={item.id} value={item.id}>
@@ -287,12 +328,38 @@ export function Identities() {
       {identities.loading && !identities.data ? (
         <PageSkeleton />
       ) : (
-        <DataTable
-          columns={columns}
-          rows={identities.data?.items ?? []}
-          loading={identities.loading}
-          rowKey={(row) => row.id}
-          onRowClick={(row) => navigate(`/identities/${row.id}`)}
+        <>
+          {selected.size > 0 ? (
+            <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={bulkBusy || !isAdmin}
+                onClick={() => void bulkSetState(true)}
+                data-testid="bulk-enable"
+              >
+                Enable
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={bulkBusy || !isAdmin}
+                onClick={() => void bulkSetState(false)}
+                data-testid="bulk-disable"
+              >
+                Disable
+              </button>
+            </BulkBar>
+          ) : null}
+          <DataTable
+            columns={columns}
+            rows={identities.data?.items ?? []}
+            loading={identities.loading}
+            rowKey={(row) => row.id}
+            selectable
+            selected={selected}
+            onSelectionChange={(next) => setSelected(new Set([...next].map(Number)))}
+            onRowClick={(row) => navigate(`/identities/${row.id}`)}
           emptyTitle={query || state || source ? 'No identities match your filters' : 'No identities yet'}
           emptyDescription="Identities are created when an authoritative source aggregates accounts, or you can add one manually."
           emptyAction={
@@ -302,7 +369,8 @@ export function Identities() {
               </Button>
             ) : undefined
           }
-        />
+          />
+        </>
       )}
 
       <CreateIdentityModal open={creating} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); void identities.reload(); toast('success', 'Identity created'); }} />

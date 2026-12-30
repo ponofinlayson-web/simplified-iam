@@ -140,23 +140,25 @@ export function RoutingCard() {
                   </li>
                 ))
               )}
-              <Select
-                value=""
-                onChange={(event) => {
-                  const role = event.target.value as ReassignTarget;
-                  if (!role) return;
-                  updateRoute(route.key, [...(form[route.key] as string[]), role]);
-                }}
-                className="w-44"
-                aria-label={`Add role to ${route.label}`}
-              >
-                <option value="">Add role…</option>
-                {ROUTE_ROLES.filter((role) => !(form[route.key] as string[]).includes(role)).map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
-                ))}
-              </Select>
+              <li className="shrink-0">
+                <Select
+                  value=""
+                  onChange={(event) => {
+                    const role = event.target.value as ReassignTarget;
+                    if (!role) return;
+                    updateRoute(route.key, [...(form[route.key] as string[]), role]);
+                  }}
+                  className="w-44"
+                  aria-label={`Add role to ${route.label}`}
+                >
+                  <option value="">Add role…</option>
+                  {ROUTE_ROLES.filter((role) => !(form[route.key] as string[]).includes(role)).map((role) => (
+                    <option key={role} value={role}>
+                      {ROLE_LABEL[role]}
+                    </option>
+                  ))}
+                </Select>
+              </li>
             </ol>
           </div>
         ))}
@@ -279,6 +281,7 @@ export function IdentitySelect({
   excludeId,
   disabled = false,
   testId,
+  id,
 }: {
   value: number | null;
   onChange: (id: number | null) => void;
@@ -286,6 +289,7 @@ export function IdentitySelect({
   excludeId?: number;
   disabled?: boolean;
   testId?: string;
+  id?: string;
 }) {
   const [identities, setIdentities] = useState<RoutingIdentity[]>([]);
   useEffect(() => {
@@ -297,6 +301,7 @@ export function IdentitySelect({
   const options = identities.filter((row) => row.id !== excludeId);
   return (
     <Select
+      id={id}
       value={value === null ? '' : String(value)}
       onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
       disabled={disabled}
@@ -363,7 +368,7 @@ function RoutePreviewTester({
   );
 }
 
-function SourceSelect({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
+function SourceSelect({ value, onChange, id }: { value: number | null; onChange: (id: number | null) => void; id?: string }) {
   const [sources, setSources] = useState<{ id: number; name: string }[]>([]);
   useEffect(() => {
     sourcesApi
@@ -372,7 +377,7 @@ function SourceSelect({ value, onChange }: { value: number | null; onChange: (id
       .catch(() => setSources([]));
   }, []);
   return (
-    <Select value={value === null ? '' : String(value)} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}>
+    <Select id={id} value={value === null ? '' : String(value)} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}>
       <option value="">Any</option>
       {sources.map((row) => (
         <option key={row.id} value={row.id}>

@@ -113,6 +113,13 @@ import type {
   ScheduledReportList,
   SchedulerOut,
   ReadinessItem,
+  SearchResult,
+  SavedView,
+  SavedViewIn,
+  SavedViewUpdate,
+  BulkResult,
+  UiSettings,
+  UiSettingsIn,
 } from './types';
 
 export interface ListParams extends Query {
@@ -147,6 +154,24 @@ export const authApi = {
       current_password,
       new_password,
     }),
+  updateMe: (body: { timezone?: string | null; language?: string }) =>
+    api.patch<User>('/api/auth/me', body),
+};
+
+export const searchApi = {
+  search: (q: string, limit = 5) => api.get<SearchResult>('/api/search', { q, limit }),
+};
+
+export const savedViewsApi = {
+  list: (page?: string) => api.get<SavedView[]>('/api/saved-views', { page }),
+  create: (body: SavedViewIn) => api.post<SavedView>('/api/saved-views', body),
+  update: (id: number, body: SavedViewUpdate) => api.put<SavedView>(`/api/saved-views/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/saved-views/${id}`),
+};
+
+export const uiSettingsApi = {
+  get: () => api.get<UiSettings>('/api/ui-settings'),
+  update: (body: UiSettingsIn) => api.put<UiSettings>('/api/ui-settings', body),
 };
 
 export const setupApi = {
@@ -229,6 +254,8 @@ export const identitiesApi = {
   list: (params?: ListParams & { lifecycle_state?: string; source_id?: number }) =>
     api.get<IdentityList>('/api/identities', params),
   get: (id: number) => api.get<Identity>(`/api/identities/${id}`),
+  bulkState: (ids: number[], active: boolean) =>
+    api.patch<BulkResult>('/api/identities/bulk-state', { ids, active }),
   /**
    * Display name (username as fallback) of one identity, or null when the caller cannot read
    * it. Reviewers may only list themselves and their reports — `GET /api/identities/{id}` is
@@ -309,6 +336,7 @@ export const entitlementsApi = {
   update: (id: number, body: Record<string, unknown>) =>
     api.put<Entitlement>(`/api/entitlements/${id}`, body),
   holders: (id: number) => api.get<Holder[]>(`/api/entitlements/${id}/holders`),
+  exportCsvUrl: (ids: number[]) => `/api/entitlements/export.csv?ids=${ids.join(',')}`,
 };
 
 export const accessProfilesApi = {
@@ -717,6 +745,8 @@ export const requestsApi = {
     api.post<AccessRequest>('/api/requests', body as unknown as Record<string, unknown>),
   bulk: (body: BulkRequestPayload) =>
     api.post<BulkRequestResult>('/api/requests/bulk', body as unknown as Record<string, unknown>),
+  bulkCancel: (ids: number[], comment?: string) =>
+    api.post<BulkResult>('/api/requests/bulk-cancel', { ids, comment: comment ?? null }),
   routing: (access_profile_id: number, identity_id: number) =>
     api.get<RequestRouting>('/api/requests/routing', { access_profile_id, identity_id }),
   pendingApprovals: (params?: { count_only?: boolean; limit?: number; offset?: number }) =>

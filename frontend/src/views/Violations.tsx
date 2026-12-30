@@ -19,6 +19,7 @@ import {
   useToast,
 } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDate } from '../utils/format';
 
 const SEVERITY_TONE: Record<string, 'rose' | 'amber'> = { high: 'rose', medium: 'amber' };
 
@@ -99,7 +100,7 @@ export function Violations() {
       key: 'since',
       header: 'Since',
       sortValue: (row) => row.first_seen_at ?? '',
-      render: (row) => (row.first_seen_at ? new Date(row.first_seen_at).toLocaleDateString() : '—'),
+      render: (row) => (row.first_seen_at ? formatDate(row.first_seen_at) : '—'),
     },
     {
       key: 'status',
@@ -143,13 +144,13 @@ export function Violations() {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40" aria-label="Filter by status">
           <option value="">All statuses</option>
           <option value="open">Open</option>
           <option value="acknowledged">Acknowledged</option>
           <option value="resolved">Resolved</option>
         </Select>
-        <Select value={severity} onChange={(e) => setSeverity(e.target.value)} className="w-40">
+        <Select value={severity} onChange={(e) => setSeverity(e.target.value)} className="w-40" aria-label="Filter by severity">
           <option value="">All severities</option>
           <option value="medium">Medium</option>
           <option value="high">High</option>

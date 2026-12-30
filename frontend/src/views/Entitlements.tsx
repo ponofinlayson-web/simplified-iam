@@ -9,6 +9,9 @@ import { Badge, Card, DataTable, Drawer, PageSkeleton, Select, Toggle, useToast 
 import type { Column } from '../components/ui';
 import { CatalogRoleChip } from '../components/CatalogBadges';
 import { EntitlementCatalogCard } from '../components/catalog/EntitlementCatalogCard';
+import { BulkBar } from '../components/BulkBar';
+import { SavedViewsMenu } from '../components/SavedViewsMenu';
+import type { SavedView } from '../api/types';
 
 export function Entitlements() {
   const { user } = useAuth();
@@ -19,8 +22,9 @@ export function Entitlements() {
   const [privilegedOnly, setPrivilegedOnly] = useState(false);
   const [searchParams] = useSearchParams();
   const [vendorRole, setVendorRole] = useState(searchParams.get('vendor_role') ?? '');
-  const [selected, setSelected] = useState<Entitlement | null>(null);
+  const [detail, setDetail] = useState<Entitlement | null>(null);
   const [holders, setHolders] = useState<Holder[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const list = useAsync(
     () => entitlementsApi.list({ q: query || undefined, source_id: source ? Number(source) : undefined, privileged: privilegedOnly || undefined, vendor_role: vendorRole || undefined, limit: 200 }),
@@ -30,10 +34,10 @@ export function Entitlements() {
   const vendors = useAsync(() => catalogApi.vendors(), []);
 
   // Keep the drawer in sync with list reloads (link/unlink refreshes the row).
-  const selectedFresh = selected ? (list.data?.items ?? []).find((item) => item.id === selected.id) ?? selected : null;
+  const detailFresh = detail ? (list.data?.items ?? []).find((item) => item.id === detail.id) ?? detail : null;
 
   const openHolders = async (entitlement: Entitlement) => {
-    setSelected(entitlement);
+    setDetail(entitlement);
     setHolders(null);
     try {
       setHolders(await entitlementsApi.holders(entitlement.id));
@@ -115,16 +119,40 @@ export function Entitlements() {
 
   if (list.loading && !list.data) return <PageSkeleton />;
 
+  const savedViewFilters = {
+    q: query || null,
+    source_id: source ? Number(source) : null,
+    privileged: privilegedOnly || null,
+    vendor_role: vendorRole || null,
+  };
+
+  const applySavedView = (view: SavedView) => {
+    const filters = view.filters ?? {};
+    setQuery(typeof filters.q === 'string' ? filters.q : '');
+    setSource(filters.source_id ? String(filters.source_id) : '');
+    setPrivilegedOnly(Boolean(filters.privileged));
+    setVendorRole(typeof filters.vendor_role === 'string' ? filters.vendor_role : '');
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Entitlements</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Groups, roles, permissions and licenses held by accounts. Flag the dangerous ones.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Entitlements</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Groups, roles, permissions and licenses held by accounts. Flag the dangerous ones.</p>
+        </div>
+        <SavedViewsMenu
+          page="entitlements"
+          filters={savedViewFilters}
+          columns={columns.map((column) => column.key)}
+          sort={null}
+          onApply={applySavedView}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" className="input w-64" placeholder="Search entitlements…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search entitlements" />
-        <Select value={source} onChange={(event) => setSource(event.target.value)} className="w-56">
+        <Select value={source} onChange={(event) => setSource(event.target.value)} className="w-56" aria-label="Filter by source">
           <option value="">All sources</option>
           {(sources.data?.items ?? []).map((item) => (
             <option key={item.id} value={item.id}>{item.name}</option>
@@ -142,26 +170,41 @@ export function Entitlements() {
         </label>
       </div>
 
+      {selectedIds.size > 0 ? (
+        <BulkBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+          <a
+            className="btn-secondary"
+            href={entitlementsApi.exportCsvUrl([...selectedIds])}
+            data-testid="bulk-export-csv"
+          >
+            Export CSV
+          </a>
+        </BulkBar>
+      ) : null}
+
       <DataTable
         columns={columns}
         rows={list.data?.items ?? []}
         loading={list.loading}
         rowKey={(row) => row.id}
+        selectable
+        selected={selectedIds}
+        onSelectionChange={(next) => setSelectedIds(new Set([...next].map(Number)))}
         onRowClick={(row) => void openHolders(row)}
         emptyTitle="No entitlements"
         emptyDescription="Entitlements are discovered when accounts carry groups, roles or permissions."
       />
 
       <Drawer
-        open={selectedFresh !== null}
-        title={selectedFresh ? (selectedFresh.display_name ?? selectedFresh.name) : ''}
-        subtitle={selectedFresh ? `${selectedFresh.entitlement_type} · ${selectedFresh.holder_count} holder${selectedFresh.holder_count === 1 ? '' : 's'}` : undefined}
-        onClose={() => setSelected(null)}
+        open={detailFresh !== null}
+        title={detailFresh ? (detailFresh.display_name ?? detailFresh.name) : ''}
+        subtitle={detailFresh ? `${detailFresh.entitlement_type} · ${detailFresh.holder_count} holder${detailFresh.holder_count === 1 ? '' : 's'}` : undefined}
+        onClose={() => setDetail(null)}
       >
-        {selectedFresh ? (
+        {detailFresh ? (
           <div className="space-y-4">
-            <EntitlementCatalogCard entitlement={selectedFresh} canWrite={isAdmin} onChanged={() => void list.reload()} />
-            {selectedFresh.description ? <p className="text-sm text-slate-600 dark:text-slate-300">{selectedFresh.description}</p> : null}
+            <EntitlementCatalogCard entitlement={detailFresh} canWrite={isAdmin} onChanged={() => void list.reload()} />
+            {detailFresh.description ? <p className="text-sm text-slate-600 dark:text-slate-300">{detailFresh.description}</p> : null}
             <Card title={`Holders (${holders?.length ?? '…'})`} padded={false}>
               <DataTable columns={holderColumns} rows={holders ?? []} loading={holders === null} rowKey={(row) => row.id} pageSize={10} emptyTitle="No holders" />
             </Card>

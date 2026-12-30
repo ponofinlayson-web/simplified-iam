@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Badge, statusTone } from '../ui';
 export { ProgressBar } from '../ui';
 import type { Campaign, CampaignStatus } from '../../api/types';
+import { formatDate } from '../../utils/format';
 
 export const STATUS_LABEL: Record<CampaignStatus, string> = {
   draft: 'Draft',
@@ -35,7 +36,7 @@ export function formatDue(dueAt: string | null): string {
   if (!dueAt) return 'No due date';
   const date = new Date(dueAt);
   if (Number.isNaN(date.getTime())) return 'No due date';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatDate(date);
 }
 
 export function dueTone(dueAt: string | null, status: CampaignStatus): 'slate' | 'amber' | 'rose' {

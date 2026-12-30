@@ -2,22 +2,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CalendarClock, ClipboardCheck, Clock, Download, Hourglass, ShieldCheck, XCircle } from 'lucide-react';
 import { requestsApi } from '../api';
-import type { RequestListRow, RequestStats } from '../api/types';
+import type { RequestListRow, RequestStats, SavedView } from '../api/types';
 import { errorMessage, useAsync } from '../hooks/useAsync';
-import { Badge, Button, Card, DataTable, Input, PageSkeleton, Stat } from '../components/ui';
+import { Badge, Button, Card, DataTable, Input, PageSkeleton, Stat, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 import { RequestDetailDrawer } from '../components/requests/RequestDetailDrawer';
 import { REQUEST_STATUS_LABEL, RequestStatusBadge, deadlineText, roleLabel } from '../components/requests/parts';
+import { BulkBar } from '../components/BulkBar';
+import { SavedViewsMenu } from '../components/SavedViewsMenu';
+import { formatDateTime } from '../utils/format';
 
 const STATUSES = Object.entries(REQUEST_STATUS_LABEL);
 
 export function AccessRequests() {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const { id } = useParams<{ id: string }>();
   const [status, setStatus] = useState('');
   const [query, setQuery] = useState('');
   const [needsOverride, setNeedsOverride] = useState(false);
   const [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const limit = 25;
 
   const list = useAsync(
@@ -34,6 +40,36 @@ export function AccessRequests() {
   const reload = useCallback(() => void list.reload(), [list]);
   const rows = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+
+  const savedViewFilters = {
+    status: status || null,
+    q: query.trim() || null,
+    needs_override: needsOverride || null,
+  };
+
+  const applySavedView = (view: SavedView) => {
+    const filters = view.filters ?? {};
+    setStatus(typeof filters.status === 'string' ? filters.status : '');
+    setQuery(typeof filters.q === 'string' ? filters.q : '');
+    setNeedsOverride(Boolean(filters.needs_override));
+    setOffset(0);
+  };
+
+  const bulkCancel = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const result = await requestsApi.bulkCancel(ids);
+      setSelected(new Set());
+      await list.reload();
+      toast('success', 'Bulk cancel', `${result.done.length} cancelled${result.failed.length ? `, ${result.failed.length} failed` : ''}`);
+    } catch (error) {
+      toast('error', 'Bulk cancel failed', errorMessage(error));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const columns: Column<RequestListRow>[] = [
     {
@@ -99,7 +135,7 @@ export function AccessRequests() {
       sortValue: (row) => row.created_at,
       render: (row) => (
         <time className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400" dateTime={row.created_at}>
-          {new Date(row.created_at).toLocaleString()}
+          {formatDateTime(row.created_at)}
         </time>
       ),
     },
@@ -115,13 +151,22 @@ export function AccessRequests() {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Access requests</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">Every access request across sources, with its approvals, overrides and grant task.</p>
         </div>
-        <a
-          href={requestsApi.exportCsvUrl({ status: status || undefined, q: query.trim() || undefined })}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          data-testid="requests-export"
-        >
-          <Download className="h-4 w-4" /> Export CSV
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <SavedViewsMenu
+            page="requests"
+            filters={savedViewFilters}
+            columns={columns.map((column) => column.key)}
+            sort={null}
+            onApply={applySavedView}
+          />
+          <a
+            href={requestsApi.exportCsvUrl({ status: status || undefined, q: query.trim() || undefined })}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            data-testid="requests-export"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-7">
@@ -161,11 +206,22 @@ export function AccessRequests() {
         <span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{total} request{total === 1 ? '' : 's'}</span>
       </div>
 
+      {selected.size > 0 ? (
+        <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+          <button type="button" className="btn-secondary" disabled={bulkBusy} onClick={() => void bulkCancel()} data-testid="bulk-cancel">
+            Cancel selected
+          </button>
+        </BulkBar>
+      ) : null}
+
       <Card padded={false}>
         <DataTable
           columns={columns}
           rows={rows}
           rowKey={(row) => row.id}
+          selectable
+          selected={selected}
+          onSelectionChange={(next) => setSelected(new Set([...next].map(Number)))}
           onRowClick={(row) => navigate(`/requests/${row.id}`)}
           loading={list.loading}
           emptyTitle="No access requests"

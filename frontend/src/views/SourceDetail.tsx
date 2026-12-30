@@ -49,6 +49,7 @@ import {
   useToast,
 } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 type TabKey = 'overview' | 'accounts' | 'entitlements' | 'correlation' | 'sync' | 'settings';
 
@@ -76,7 +77,7 @@ function statOf(run: SyncRun | undefined, key: string): number | null {
 function formatTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(date);
 }
 
 function duration(run: SyncRun): string {

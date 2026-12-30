@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { cloneElement, forwardRef, isValidElement, useId } from 'react';
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
 interface FieldWrapProps {
@@ -10,10 +10,21 @@ interface FieldWrapProps {
 }
 
 export function Field({ label, hint, error, className = '', children }: FieldWrapProps) {
+  const id = useId();
+  // Associate the label with the first child control via htmlFor + id so form controls have
+  // an accessible name (WCAG 2.1 AA). A non-element child (fragment/string/null) is untouched.
+  const labelledChildren =
+    label && isValidElement(children)
+      ? cloneElement(children as React.ReactElement<{ id?: string }>, { id })
+      : children;
   return (
     <div className={className}>
-      {label ? <label className="label">{label}</label> : null}
-      {children}
+      {label ? (
+        <label className="label" htmlFor={id}>
+          {label}
+        </label>
+      ) : null}
+      {labelledChildren}
       {error ? (
         <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{error}</p>
       ) : hint ? (

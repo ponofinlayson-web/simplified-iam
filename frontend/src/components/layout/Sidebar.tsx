@@ -131,7 +131,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
               {collapsed ? (
                 <div className="mx-auto my-2 h-px w-6 bg-slate-200 dark:bg-slate-800" />
               ) : (
-                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {group.label}
                 </p>
               )}

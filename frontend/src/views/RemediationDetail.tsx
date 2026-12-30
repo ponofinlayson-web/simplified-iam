@@ -6,6 +6,7 @@ import { ROLE_LABEL, identityLabel } from '../components/governance/RoutingCard'
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
+import { formatDateTime } from '../utils/format';
 import {
   Badge,
   Button,
@@ -265,7 +266,7 @@ export function RemediationDetail() {
                 <dt className="text-xs uppercase tracking-wider text-slate-400">{isGrant ? 'Approved' : 'Decided by'}</dt>
                 <dd className="mt-1 text-slate-700 dark:text-slate-300">
                   {task.decided_by || '—'}
-                  {task.decided_at ? ` · ${new Date(task.decided_at).toLocaleString()}` : ''}
+                  {task.decided_at ? ` · ${formatDateTime(task.decided_at)}` : ''}
                 </dd>
               </div>
               {task.campaign_id ? (
@@ -313,7 +314,7 @@ export function RemediationDetail() {
               {task.detected_at ? (
                 <div>
                   <dt className="text-xs uppercase tracking-wider text-slate-400">Verified by sync</dt>
-                  <dd className="mt-1 text-slate-700 dark:text-slate-300">{new Date(task.detected_at).toLocaleString()}</dd>
+                  <dd className="mt-1 text-slate-700 dark:text-slate-300">{formatDateTime(task.detected_at)}</dd>
                 </div>
               ) : null}
               {task.done_by ? (
@@ -321,7 +322,7 @@ export function RemediationDetail() {
                   <dt className="text-xs uppercase tracking-wider text-slate-400">Marked done</dt>
                   <dd className="mt-1 text-slate-700 dark:text-slate-300">
                     {task.done_by}
-                    {task.done_at ? ` · ${new Date(task.done_at).toLocaleString()}` : ''}
+                    {task.done_at ? ` · ${formatDateTime(task.done_at)}` : ''}
                   </dd>
                 </div>
               ) : null}

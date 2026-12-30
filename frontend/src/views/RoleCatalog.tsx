@@ -187,7 +187,7 @@ export function RoleCatalog() {
           <CatalogRulesCard />
 
           <section data-testid="catalog-vendors">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Enabled vendors</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Enabled vendors</h3>
             {/* Columns follow the content width, not the viewport: 3 at 1440 (sidebar open), 2 at
                 1280, so the longest stats line ("142 roles · 29 privileged · reviewed …") never
                 clips in a tile. */}
@@ -197,33 +197,26 @@ export function RoleCatalog() {
                 return (
                   <div
                     key={item.code}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setVendor(active ? '' : item.code)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        setVendor(active ? '' : item.code);
-                      }
-                    }}
-                    aria-pressed={active}
                     className={`card p-4 text-left transition-shadow hover:shadow-card ${active ? 'ring-2 ring-indigo-500' : ''}`}
                     data-testid={`vendor-card-${item.code}`}
                   >
                     {/* Row 1: name across the full tile, docs icon top-right (the Phase F look). */}
                     <div className="flex items-start justify-between gap-3">
-                      <p
-                        className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-100"
+                      <button
+                        type="button"
+                        onClick={() => setVendor(active ? '' : item.code)}
+                        aria-pressed={active}
+                        className="min-w-0 truncate text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100"
                         title={`${item.vendor} · ${item.product}`}
                         data-testid={`vendor-name-${item.code}`}
                       >
                         {item.vendor} <span className="font-normal text-slate-500 dark:text-slate-400">· {item.product}</span>
-                      </p>
+                      </button>
                       <a
                         href={item.docs_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
+                        className="shrink-0 rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
                         title="Vendor documentation"
                         aria-label={`${item.vendor} documentation`}
                         onClick={(event) => event.stopPropagation()}
@@ -289,7 +282,7 @@ export function RoleCatalog() {
                       href={item.docs_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
+                      className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
                       title="Vendor documentation"
                       aria-label={`${item.vendor} documentation`}
                     >

@@ -6,6 +6,7 @@ import { CatalogRoleChip } from '../CatalogBadges';
 import { Badge } from '../ui';
 import type { BadgeTone } from '../ui';
 import type { AccessRequest, RequestApproval, RequestEntitlement, RequestStatus } from '../../api/types';
+import { formatDateTime } from '../../utils/format';
 
 export const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
   pending: 'sky',
@@ -271,13 +272,13 @@ export function ApprovalRows({
           {row.decided_at ? (
             <p className="mt-1 text-xs text-slate-400">
               {row.status === 'approved' ? 'Approved' : row.status === 'rejected' ? 'Rejected' : 'Decided'} by{' '}
-              <LoginName login={row.decided_by} /> on {new Date(row.decided_at).toLocaleString()}
+              <LoginName login={row.decided_by} /> on {formatDateTime(row.decided_at)}
             </p>
           ) : null}
           {row.reassigned && row.reassigned_at ? (
             <p className="mt-1 text-xs text-slate-400" data-testid="approval-reassigned-note">
               Reassigned by <LoginName login={row.reassigned_by} /> from <IdentityName id={row.reassigned_from_identity_id} /> on{' '}
-              {new Date(row.reassigned_at).toLocaleString()}
+              {formatDateTime(row.reassigned_at)}
               {row.reassignment_reason ? <> — “{row.reassignment_reason}”</> : null}
             </p>
           ) : null}
@@ -289,7 +290,7 @@ export function ApprovalRows({
 }
 
 export function formatWhen(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatDateTime(value) : '—';
 }
 
 /** The access-window sentence for a card/drawer ("Starts …", "Expires …", "Expiring in N days"). */
@@ -299,19 +300,19 @@ export function deadlineText(request: {
   expires_at: string | null;
 }): string | null {
   if (request.starts_at && !request.expires_at) {
-    const start = new Date(request.starts_at).toLocaleString();
+    const start = formatDateTime(request.starts_at);
     return request.status === 'scheduled' || request.status === 'pending' || request.status === 'pending_override'
       ? `Starts ${start}`
       : `Started ${start}`;
   }
   if (request.expires_at) {
-    if (request.status === 'expired') return `Expired ${new Date(request.expires_at).toLocaleString()}`;
+    if (request.status === 'expired') return `Expired ${formatDateTime(request.expires_at)}`;
     const days = Math.ceil((new Date(request.expires_at).getTime() - Date.now()) / 86_400_000);
     if (days > 0) {
       const label = days === 1 ? '1 day' : `${days} days`;
-      return `Expires ${new Date(request.expires_at).toLocaleString()} · in ${label}`;
+      return `Expires ${formatDateTime(request.expires_at)} · in ${label}`;
     }
-    return `Expires ${new Date(request.expires_at).toLocaleString()}`;
+    return `Expires ${formatDateTime(request.expires_at)}`;
   }
   return null;
 }

@@ -10,6 +10,7 @@ import { RequestAccessModal } from '../components/requests/RequestAccessModal';
 import { BulkRequestModal } from '../components/requests/BulkRequestModal';
 import { RequestDetailDrawer } from '../components/requests/RequestDetailDrawer';
 import { REQUEST_STATUS_LABEL, RequestStatusBadge, deadlineText, roleLabel } from '../components/requests/parts';
+import { formatDateTime } from '../utils/format';
 
 export function MyRequests() {
   const navigate = useNavigate();
@@ -78,7 +79,7 @@ export function MyRequests() {
       sortValue: (row) => row.created_at,
       render: (row) => (
         <time className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400" dateTime={row.created_at}>
-          {new Date(row.created_at).toLocaleString()}
+          {formatDateTime(row.created_at)}
         </time>
       ),
     },

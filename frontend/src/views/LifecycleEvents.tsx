@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync';
 import { Badge, Card, DataTable, Select } from '../components/ui';
 import type { Column } from '../components/ui';
 import type { BadgeTone } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 const EVENT_LABEL: Record<string, string> = {
   joiner: 'Joiner',
@@ -44,7 +45,7 @@ export function LifecycleEvents() {
       key: 'when',
       header: 'When',
       sortValue: (row) => row.occurred_at ?? '',
-      render: (row) => (row.occurred_at ? new Date(row.occurred_at).toLocaleString() : '—'),
+      render: (row) => (row.occurred_at ? formatDateTime(row.occurred_at) : '—'),
     },
     {
       key: 'type',
@@ -96,7 +97,7 @@ export function LifecycleEvents() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="label">Event type</label>
-            <Select value={eventType} onChange={(event) => setEventType(event.target.value)}>
+            <Select value={eventType} onChange={(event) => setEventType(event.target.value)} aria-label="Event type">
               <option value="">All types</option>
               {Object.entries(EVENT_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -107,7 +108,7 @@ export function LifecycleEvents() {
           </div>
           <div>
             <label className="label">Source</label>
-            <Select value={sourceId} onChange={(event) => setSourceId(event.target.value)}>
+            <Select value={sourceId} onChange={(event) => setSourceId(event.target.value)} aria-label="Source">
               <option value="">All sources</option>
               {(sources.data?.items ?? []).map((source) => (
                 <option key={source.id} value={source.id}>

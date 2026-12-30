@@ -12,6 +12,8 @@ export interface User {
   identity_id: number | null;
   last_login_at: string | null;
   created_at: string | null;
+  timezone: string | null;
+  language: string | null;
 }
 
 export interface SetupStatus {
@@ -1956,3 +1958,70 @@ export interface ReadinessItem {
   detail: string;
 }
 
+
+// --- Phase U: UX / i18n / scale --------------------------------------------------------
+
+export interface SearchItem {
+  type: string;
+  id: number | string;
+  label: string;
+  href: string;
+}
+
+export interface SearchResult {
+  identities: SearchItem[];
+  accounts: SearchItem[];
+  entitlements: SearchItem[];
+  sources: SearchItem[];
+  access_profiles: SearchItem[];
+  campaigns: SearchItem[];
+  catalog_roles: SearchItem[];
+  requests: SearchItem[];
+}
+
+export interface SavedView {
+  id: number;
+  user_id: number;
+  page: string;
+  name: string;
+  filters: Record<string, unknown>;
+  columns: string[] | null;
+  sort: { key: string; direction: 'asc' | 'desc' } | null;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface SavedViewIn {
+  page: string;
+  name: string;
+  filters: Record<string, unknown>;
+  columns?: string[] | null;
+  sort?: { key: string; direction: 'asc' | 'desc' } | null;
+  is_default?: boolean;
+}
+
+export interface SavedViewUpdate {
+  name?: string;
+  is_default?: boolean;
+}
+
+export interface BulkItemFailed {
+  id: number;
+  detail: string;
+}
+
+export interface BulkResult {
+  done: number[];
+  failed: BulkItemFailed[];
+}
+
+export interface UiSettings {
+  default_timezone: string;
+  default_language: string;
+}
+
+export interface UiSettingsIn {
+  default_timezone: string;
+  default_language: string;
+}

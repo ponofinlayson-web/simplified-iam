@@ -124,19 +124,25 @@ export function DataTable<T>({
                 const active = sort?.key === column.key;
                 const Icon = !active ? ArrowUpDown : sort?.dir === 'asc' ? ArrowUp : ArrowDown;
                 const SortIcon = Icon;
+                const sortable = column.sortable !== false && !!column.sortValue;
                 return (
-                  <th key={column.key} className={column.className}>
-                    {column.sortable !== false && column.sortValue ? (
+                  <th
+                    key={column.key}
+                    className={column.className}
+                    aria-sort={sortable ? (active ? (sort?.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
+                  >
+                    {sortable ? (
                       <button
                         type="button"
                         onClick={() => toggleSort(column.key)}
                         className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-700 dark:hover:text-slate-200"
+                        aria-label={`Sort by ${column.header}`}
                       >
                         {column.header}
                         <SortIcon className={`h-3 w-3 ${active ? 'text-indigo-500' : 'opacity-40'}`} />
                       </button>
                     ) : (
-                      column.header
+                      column.header || <span className="sr-only">Actions</span>
                     )}
                   </th>
                 );

@@ -21,6 +21,7 @@ import {
 } from '../components/ui';
 import type { Column } from '../components/ui';
 import { errorMessage } from '../hooks/useAsync';
+import { formatDateTime } from '../utils/format';
 
 const ENFORCEMENT_TONE: Record<string, 'rose' | 'amber'> = { block: 'rose', warn: 'amber' };
 const SEVERITY_TONE: Record<string, 'rose' | 'amber'> = { high: 'rose', medium: 'amber' };
@@ -254,7 +255,7 @@ export function Policies() {
       key: 'last',
       header: 'Last evaluated',
       sortValue: (row) => row.last_evaluated_at ?? '',
-      render: (row) => (row.last_evaluated_at ? new Date(row.last_evaluated_at).toLocaleString() : '—'),
+      render: (row) => (row.last_evaluated_at ? formatDateTime(row.last_evaluated_at) : '—'),
     },
   ];
 

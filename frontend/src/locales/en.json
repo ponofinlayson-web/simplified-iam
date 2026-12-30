@@ -1,0 +1,109 @@
+{
+  "app": {
+    "name": "Simplified-IAM",
+    "tagline": "Identity Governance"
+  },
+  "nav": {
+    "overview": "Overview",
+    "dashboard": "Dashboard",
+    "identity": "Identity",
+    "identities": "Identities",
+    "identityProfiles": "Identity Profiles",
+    "lifecycleEvents": "Lifecycle Events",
+    "sources": "Sources",
+    "syncRuns": "Sync Runs",
+    "uncorrelated": "Uncorrelated Accounts",
+    "access": "Access",
+    "entitlements": "Entitlements",
+    "accessProfiles": "Access Profiles",
+    "myRequests": "My Requests",
+    "delegations": "Delegations",
+    "roleCatalog": "Role Catalog",
+    "compliance": "Compliance",
+    "policies": "Policies",
+    "violations": "Violations",
+    "risk": "Risk",
+    "campaigns": "Campaigns",
+    "campaignTemplates": "Campaign Templates",
+    "reports": "Reports",
+    "myReviews": "My Reviews",
+    "myTasks": "My Tasks",
+    "remediation": "Remediation",
+    "approvals": "Approvals",
+    "accessRequests": "Access Requests",
+    "automation": "Automation",
+    "auditLog": "Audit Log",
+    "admin": "Admin",
+    "usersRoles": "Users & Roles",
+    "settings": "Settings"
+  },
+  "search": {
+    "placeholder": "Search identities, accounts, sources…",
+    "ariaLabel": "Global search",
+    "searching": "Searching…",
+    "noMatches": "No matches.",
+    "groups": {
+      "identities": "Identities",
+      "accounts": "Accounts",
+      "entitlements": "Entitlements",
+      "sources": "Sources",
+      "accessProfiles": "Access profiles",
+      "campaigns": "Campaigns",
+      "catalogRoles": "Catalog roles",
+      "requests": "Requests"
+    }
+  },
+  "userMenu": {
+    "profile": "Profile",
+    "changePassword": "Change password",
+    "myAccess": "My access",
+    "language": "Language",
+    "signOut": "Sign out"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "description": "Press a key to navigate. Shortcuts are always on unless you turn them off in Settings.",
+    "focusSearch": "Focus search",
+    "goto": "Go to",
+    "close": "Close overlays",
+    "openShortcuts": "Open this overlay",
+    "enabled": "Keyboard shortcuts"
+  },
+  "savedViews": {
+    "label": "Saved views",
+    "saveView": "Save view",
+    "namePlaceholder": "View name",
+    "setDefault": "Set as default",
+    "noViews": "No saved views yet",
+    "saveCurrent": "Save current view",
+    "apply": "Apply",
+    "rename": "Rename"
+  },
+  "bulk": {
+    "selected": "{{count}} selected",
+    "clear": "Clear",
+    "enable": "Enable",
+    "disable": "Disable",
+    "cancelRequests": "Cancel requests",
+    "exportCsv": "Export CSV",
+    "done": "{{count}} done",
+    "failed": "{{count}} failed"
+  },
+  "settings": {
+    "language": "Default language",
+    "timezone": "Default time zone",
+    "timezoneHint": "Applied when a user has not chosen their own time zone.",
+    "searchTimezone": "Search time zones…"
+  },
+  "common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "create": "Create",
+    "apply": "Apply",
+    "clear": "Clear",
+    "loading": "Loading…",
+    "empty": "Nothing here yet",
+    "noResults": "No results"
+  }
+}

@@ -12,6 +12,7 @@ import { errorMessage } from '../../hooks/useAsync';
 import { ReminderPolicyPanel, TemplatePanel } from '../notifications/NotificationPolicyPanels';
 import { NotificationRulesPanel } from '../notifications/NotificationRulesPanel';
 import { BrandingPanel } from '../notifications/BrandingPanel';
+import { formatDateTime } from '../../utils/format';
 import {
   Badge,
   Button,
@@ -62,7 +63,7 @@ const STEP_LABELS: Record<string, string> = {
 function formatDate(value: string | null) {
   if (!value) return null;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? value : formatDateTime(parsed);
 }
 
 function initialForm(settings: EmailSettings | null): EmailSettingsPayload {

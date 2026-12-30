@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi, settingsApi } from '../api';
-import type { AppSettings } from '../api/types';
+import { authApi, settingsApi, uiSettingsApi } from '../api';
+import type { AppSettings, UiSettings } from '../api/types';
+import { TimezoneSelect } from '../components/TimezoneSelect';
+import { SUPPORTED_LANGUAGES } from '../i18n';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
@@ -10,6 +12,8 @@ import { EmailSettingsModal } from '../components/email/EmailSettingsModal';
 import { RoutingCard } from '../components/governance/RoutingCard';
 import { emailApi } from '../api';
 import type { EmailSettings } from '../api/types';
+import { formatDate, formatTime } from '../utils/format';
+import { useShortcuts } from '../shortcuts/ShortcutsContext';
 
 function SSOStatus() {
   const { data, loading, error } = useAsync(() => authApi.options(), []);
@@ -19,7 +23,7 @@ function SSOStatus() {
   return (
     <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
       <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-400">Microsoft Entra ID</dt>
+        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Microsoft Entra ID</dt>
         <dd className="mt-1">
           <Badge tone={enabled ? 'emerald' : 'slate'} dot>
             {enabled ? 'Enabled' : 'Not configured'}
@@ -27,16 +31,95 @@ function SSOStatus() {
         </dd>
       </div>
       <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-400">Auto-provision</dt>
+        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Auto-provision</dt>
         <dd className="mt-1 text-slate-700 dark:text-slate-300">{enabled && data.auto_provision ? 'On' : enabled ? 'Off' : '—'}</dd>
       </div>
       <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-400">Configuration</dt>
+        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Configuration</dt>
         <dd className="mt-1 text-slate-700 dark:text-slate-300">
           {enabled ? 'SIA_ENTRA_OIDC_* environment variables' : 'Set SIA_ENTRA_OIDC_CLIENT_ID, _CLIENT_SECRET and _TENANT_ID'}
         </dd>
       </div>
     </dl>
+  );
+}
+
+function LocalizationCard() {
+  const { data, loading, error } = useAsync(() => uiSettingsApi.get(), []);
+  const { toast } = useToast();
+  const [form, setForm] = useState<UiSettings | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setForm(data);
+  }, [data]);
+
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    try {
+      const updated = await uiSettingsApi.update({
+        default_timezone: form.default_timezone,
+        default_language: form.default_language,
+      });
+      setForm(updated);
+      toast('success', 'Localization saved');
+    } catch (err) {
+      toast('error', 'Could not save localization', errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card title="Localization" description="Default language and time zone for users who have not chosen their own.">
+      {loading && !data ? (
+        <Skeleton className="h-24" />
+      ) : error ? (
+        <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+      ) : form ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Default language">
+              <select
+                value={form.default_language}
+                onChange={(event) => setForm({ ...form, default_language: event.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                data-testid="default-language-select"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Default time zone" hint="Applied when a user has not chosen their own time zone.">
+              <TimezoneSelect value={form.default_timezone} onChange={(value) => setForm({ ...form, default_timezone: value })} />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <Button loading={saving} onClick={() => void save()}>
+              Save
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function ShortcutsToggle() {
+  const { enabled, setEnabled } = useShortcuts();
+  return (
+    <div className="flex h-[38px] items-center gap-2">
+      <Toggle
+        checked={enabled}
+        onChange={(checked) => setEnabled(checked)}
+        label="Keyboard shortcuts enabled"
+      />
+      <span className="text-sm text-slate-600 dark:text-slate-300">{enabled ? 'Enabled' : 'Disabled'}</span>
+    </div>
   );
 }
 
@@ -103,6 +186,10 @@ export function Settings() {
         </div>
       </Card>
 
+      <Card title="Keyboard shortcuts" description="Global search, navigation and the shortcuts overlay.">
+        <ShortcutsToggle />
+      </Card>
+
       <Card title="Authentication">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Max login attempts" hint="Failed attempts before lockout">
@@ -117,7 +204,7 @@ export function Settings() {
       <Card title="Security" description="Encryption and hardening for this instance. See the admin guide for production hardening.">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs uppercase tracking-wider text-slate-400">Secret key</dt>
+            <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Secret key</dt>
             <dd className="mt-1 text-slate-700 dark:text-slate-300">
               {form.secret_key_source === 'environment'
                 ? 'SIA_SECRET_KEY'
@@ -127,11 +214,13 @@ export function Settings() {
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wider text-slate-400">Encrypted columns</dt>
+            <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Encrypted columns</dt>
             <dd className="mt-1 text-slate-700 dark:text-slate-300">Connector secrets · SMTP · OAuth2</dd>
           </div>
         </dl>
       </Card>
+
+      <LocalizationCard />
 
       <Card title="Single sign-on" description="Microsoft Entra ID OIDC settings are read from the environment">
         <SSOStatus />
@@ -162,15 +251,15 @@ export function Settings() {
       <Card title="Instance">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-xs uppercase tracking-wider text-slate-400">Environment</dt>
+            <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Environment</dt>
             <dd className="mt-1"><Badge tone={form.env === 'production' ? 'rose' : 'emerald'}>{form.env}</Badge></dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs uppercase tracking-wider text-slate-400">Database</dt>
+            <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Database</dt>
             <dd className="mt-1 break-all font-mono text-xs text-slate-700 dark:text-slate-300">{form.database_url_masked}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wider text-slate-400">Version</dt>
+            <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Version</dt>
             <dd className="mt-1 font-medium text-slate-900 dark:text-slate-100">{form.version}</dd>
           </div>
         </dl>
@@ -204,9 +293,9 @@ function SchedulerCard() {
         <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
       ) : data ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
             <div>
-              <dt className="text-xs uppercase tracking-wider text-slate-400">Status</dt>
+              <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Status</dt>
               <dd className="mt-1">
                 <Badge tone={data.enabled ? 'emerald' : 'slate'} dot testId="scheduler-status">
                   {data.enabled ? 'Enabled' : 'Disabled'}
@@ -214,11 +303,11 @@ function SchedulerCard() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wider text-slate-400">Tick interval</dt>
+              <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Tick interval</dt>
               <dd className="mt-1 text-slate-700 dark:text-slate-300">{data.tick_seconds}s</dd>
             </div>
-          </div>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          </dl>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800" role="region" aria-label="Scheduler jobs" tabIndex={0}>
             <table className="table-base">
               <thead>
                 <tr>
@@ -232,7 +321,7 @@ function SchedulerCard() {
                 {data.jobs.map((job) => (
                   <tr key={job.name}>
                     <td className="font-mono text-xs">{job.name}</td>
-                    <td>{job.last_run_at ? new Date(job.last_run_at).toLocaleTimeString() : '—'}</td>
+                    <td>{job.last_run_at ? formatTime(job.last_run_at) : '—'}</td>
                     <td>{job.duration != null ? `${(job.duration * 1000).toFixed(0)}ms` : '—'}</td>
                     <td>{job.holder ?? '—'}</td>
                   </tr>
@@ -342,24 +431,24 @@ function EmailCard() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
             <div>
-              <dt className="text-xs uppercase tracking-wider text-slate-400">Status</dt>
+              <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Status</dt>
               <dd className="mt-1">
                 <Badge tone={tone} dot testId="email-status">
                   {EMAIL_STATUS_LABELS[status] ?? status}
                   {status === 'verified' && settings?.verified_at
-                    ? ` ${new Date(settings.verified_at).toLocaleDateString()}`
+                    ? ` ${formatDate(settings.verified_at)}`
                     : ''}
                 </Badge>
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wider text-slate-400">From</dt>
+              <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">From</dt>
               <dd className="mt-1 text-slate-700 dark:text-slate-300">
                 {settings?.from_email ?? '—'}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wider text-slate-400">Preset</dt>
+              <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Preset</dt>
               <dd className="mt-1 text-slate-700 dark:text-slate-300">{settings?.preset ?? '—'}</dd>
             </div>
           </dl>

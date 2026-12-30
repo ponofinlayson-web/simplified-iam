@@ -9,6 +9,7 @@ import { Badge, Button, Card, DataTable, EmptyState, Field, Modal, PageSkeleton,
 import type { Column } from '../components/ui';
 import { PendingApprovalItem } from '../components/requests/PendingApprovalItem';
 import { RequestStatusBadge, roleLabel } from '../components/requests/parts';
+import { formatDateTime } from '../utils/format';
 
 type TabKey = 'mine' | 'all' | 'overrides' | 'locked';
 
@@ -113,7 +114,7 @@ export function Approvals() {
           {row.requested_by}
           <br />
           <time className="whitespace-nowrap" dateTime={row.created_at} data-testid="override-requested-at">
-            {new Date(row.created_at).toLocaleString()}
+            {formatDateTime(row.created_at)}
           </time>
         </span>
       ),

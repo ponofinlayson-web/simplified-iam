@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, KeyRound, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronDown, KeyRound, Languages, LogOut, Menu, Moon, PanelLeftClose, Sun, UserRound } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { Badge } from '../ui/Badge';
-import type { Campaign, Identity } from '../../api/types';
-import { campaignsApi, identitiesApi } from '../../api';
+import { identitiesApi } from '../../api';
 import { NotificationBell } from './NotificationBell';
+import { GlobalSearch } from '../GlobalSearch';
+import { SUPPORTED_LANGUAGES } from '../../i18n';
 
 function titleFromPath(pathname: string): { title: string; section?: string } {
   if (pathname === '/' || pathname === '') return { title: 'Dashboard' };
@@ -54,44 +54,12 @@ function nameInitials(name: string): string {
 }
 
 export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
-  const { user, logout, theme, setTheme } = useAuth();
+  const { user, logout, theme, setTheme, updatePrefs } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<{ identities: Identity[]; campaigns: Campaign[] } | null>(null);
-  const [searching, setSearching] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLDivElement>(null);
   const { title, section } = titleFromPath(location.pathname);
-
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      setResults(null);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    const timer = window.setTimeout(() => {
-      Promise.all([
-        identitiesApi.list({ q: query.trim(), limit: 5 }),
-        campaignsApi.list({ q: query.trim(), limit: 5 }),
-      ])
-        .then(([identities, campaigns]) => {
-          if (!cancelled) setResults({ identities: identities.items, campaigns: campaigns.items });
-        })
-        .catch(() => {
-          if (!cancelled) setResults({ identities: [], campaigns: [] });
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [query]);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
@@ -121,15 +89,6 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const shownName = displayName ?? user?.username ?? '?';
 
   useEffect(() => {
-    if (!results) return;
-    const onClick = (event: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) setResults(null);
-    };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, [results]);
-
-  useEffect(() => {
     if (!menuOpen) return;
     const onClick = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
@@ -157,57 +116,7 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         {section ? <p className="truncate text-xs text-slate-500 dark:text-slate-400">{section}</p> : null}
         <h1 className="truncate text-base font-semibold text-slate-900 dark:text-slate-50">{title}</h1>
       </div>
-      <div className="relative hidden w-80 md:block" ref={searchRef}>
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search identities and campaigns…"
-          className="input pl-9"
-          aria-label="Global search"
-        />
-        {query.trim().length >= 2 ? (
-          <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-pop dark:border-slate-800 dark:bg-slate-900">
-            {searching && !results ? (
-              <p className="px-4 py-2 text-xs text-slate-500">Searching…</p>
-            ) : results && results.identities.length + results.campaigns.length === 0 ? (
-              <p className="px-4 py-2 text-xs text-slate-500">No matches.</p>
-            ) : (
-              <>
-                {results?.identities.map((identity) => (
-                  <Link
-                    key={`i-${identity.id}`}
-                    to={`/identities/${identity.id}`}
-                    onClick={() => {
-                      setResults(null);
-                      setQuery('');
-                    }}
-                    className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    <span className="truncate">{identity.display_name || identity.username}</span>
-                    <span className="text-xs text-slate-400">Identity</span>
-                  </Link>
-                ))}
-                {results?.campaigns.map((campaign) => (
-                  <Link
-                    key={`c-${campaign.id}`}
-                    to={`/campaigns/${campaign.id}`}
-                    onClick={() => {
-                      setResults(null);
-                      setQuery('');
-                    }}
-                    className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    <span className="truncate">{campaign.name}</span>
-                    <span className="text-xs text-slate-400">Campaign</span>
-                  </Link>
-                ))}
-              </>
-            )}
-          </div>
-        ) : null}
-      </div>
+      <GlobalSearch />
       <NotificationBell />
       <button
         type="button"
@@ -282,6 +191,26 @@ export function Topbar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             >
               <UserRound className="h-4 w-4" /> My access
             </button>
+            <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+            <p className="flex items-center gap-2 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <Languages className="h-3.5 w-3.5" /> Language
+            </p>
+            {SUPPORTED_LANGUAGES.map((lang) => (
+              <button
+                key={lang.code}
+                type="button"
+                role="menuitemradio"
+                aria-checked={user?.language === lang.code}
+                onClick={() => {
+                  setMenuOpen(false);
+                  void updatePrefs({ language: lang.code });
+                }}
+                className="flex w-full items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <span>{lang.label}</span>
+                {user?.language === lang.code ? <span aria-hidden>✓</span> : null}
+              </button>
+            ))}
             <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
             <button
               type="button"

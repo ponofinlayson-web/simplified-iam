@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Field, Modal, PageSkeleton, Select, Textarea, statusLabel, statusTone, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDate } from '../utils/format';
 
 const ROLE_LABEL: Record<string, string> = {
   manager: 'Manager',
@@ -103,7 +104,7 @@ export function MyTasksPage() {
       key: 'opened',
       header: 'Opened',
       render: (row) => (
-        <span className="text-xs text-slate-500 dark:text-slate-400">{new Date(row.created_at).toLocaleDateString()}</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">{formatDate(row.created_at)}</span>
       ),
     },
     {

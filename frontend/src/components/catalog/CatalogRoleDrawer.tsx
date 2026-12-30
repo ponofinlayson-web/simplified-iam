@@ -7,6 +7,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Drawer, EmptyState, Field, Modal, Textarea, Toggle, useToast } from '../ui';
 import type { Column } from '../ui';
 import { CustomRoleModal } from './CustomRoleModal';
+import { formatDate } from '../../utils/format';
 
 /** Stored tiers are the shipped vocabulary (owner | admin | member | other); labels name the tier level. */
 const TIER_LABELS: Record<string, string> = {
@@ -222,8 +223,8 @@ export function CatalogRoleDrawer({
           {role.origin === 'custom' ? (
             <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="custom-role-meta">
               Custom role defined by {role.created_by ?? 'your organisation'}
-              {role.created_at ? ` on ${new Date(role.created_at).toLocaleDateString()}` : ''}
-              {role.updated_at && role.updated_at !== role.created_at ? ` · updated ${new Date(role.updated_at).toLocaleDateString()}` : ''}
+              {role.created_at ? ` on ${formatDate(role.created_at)}` : ''}
+              {role.updated_at && role.updated_at !== role.created_at ? ` · updated ${formatDate(role.updated_at)}` : ''}
               {' · '}You can edit or delete it; the shipped catalog is never modified.
             </p>
           ) : (

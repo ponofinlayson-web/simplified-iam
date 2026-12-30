@@ -5,6 +5,7 @@ import type { AuditEntry, AuditVerify } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, Input, Select, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 function shortHash(value: string): string {
   return `${value.slice(0, 10)}…${value.slice(-6)}`;
@@ -62,13 +63,13 @@ export function Audit() {
   };
 
   const columns: Column<AuditEntry>[] = [
-    { key: 'id', header: 'ID', sortValue: (row) => row.id, render: (row) => <span className="font-mono text-xs text-slate-500">#{row.id}</span> },
-    { key: 'created', header: 'When', sortValue: (row) => row.created_at ?? '', render: (row) => (row.created_at ? new Date(row.created_at).toLocaleString() : '—') },
+    { key: 'id', header: 'ID', sortValue: (row) => row.id, render: (row) => <span className="font-mono text-xs text-slate-500 dark:text-slate-400">#{row.id}</span> },
+    { key: 'created', header: 'When', sortValue: (row) => row.created_at ?? '', render: (row) => (row.created_at ? formatDateTime(row.created_at) : '—') },
     { key: 'actor', header: 'Actor', sortValue: (row) => row.actor, render: (row) => <span className="font-medium">{row.actor}</span> },
     { key: 'action', header: 'Action', sortValue: (row) => row.action, render: (row) => <Badge tone="indigo">{row.action}</Badge> },
     { key: 'entity', header: 'Entity', sortValue: (row) => `${row.entity_type}:${row.entity_id}`, render: (row) => <span className="font-mono text-xs">{row.entity_type}#{row.entity_id}</span> },
     { key: 'ip', header: 'IP', sortValue: (row) => row.ip_address ?? '', render: (row) => row.ip_address ?? '—' },
-    { key: 'hash', header: 'Hash', sortValue: (row) => row.hash, render: (row) => <span className="font-mono text-xs text-slate-500" title={row.hash}>{shortHash(row.hash)}</span> },
+    { key: 'hash', header: 'Hash', sortValue: (row) => row.hash, render: (row) => <span className="font-mono text-xs text-slate-500 dark:text-slate-400" title={row.hash}>{shortHash(row.hash)}</span> },
   ];
 
   return (
@@ -165,7 +166,7 @@ export function Audit() {
           </div>
           <div>
             <label className="label">Entity type</label>
-            <Select value={entityType} onChange={(event) => setEntityType(event.target.value)}>
+            <Select value={entityType} onChange={(event) => setEntityType(event.target.value)} aria-label="Entity type">
               <option value="">All types</option>
               {[...new Set((list.data?.items ?? []).map((entry) => entry.entity_type))]
                 .sort()
@@ -178,11 +179,11 @@ export function Audit() {
           </div>
           <div>
             <label className="label">From</label>
-            <Input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+            <Input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} aria-label="From" />
           </div>
           <div>
             <label className="label">To</label>
-            <Input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+            <Input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} aria-label="To" />
           </div>
         </div>
       </Card>

@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, DataTable, Drawer, PageSkeleton, Select, statusTone, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDateTime } from '../utils/format';
 
 function duration(run: SyncRun): string {
   if (!run.started_at || !run.finished_at) return '—';
@@ -40,7 +41,7 @@ export function SyncRuns() {
     },
     { key: 'status', header: 'Status', sortValue: (row) => row.status, render: (row) => <Badge tone={statusTone(row.status)} dot>{row.status}</Badge> },
     { key: 'trigger', header: 'Trigger', sortValue: (row) => row.trigger, render: (row) => <span className="capitalize">{row.trigger}</span> },
-    { key: 'started', header: 'Started', sortValue: (row) => row.started_at ?? '', render: (row) => (row.started_at ? new Date(row.started_at).toLocaleString() : '—') },
+    { key: 'started', header: 'Started', sortValue: (row) => row.started_at ?? '', render: (row) => (row.started_at ? formatDateTime(row.started_at) : '—') },
     { key: 'duration', header: 'Duration', render: (row) => duration(row) },
     { key: 'seen', header: 'Seen', render: (row) => row.stats?.accounts_seen ?? 0 },
     { key: 'linked', header: 'Linked', render: (row) => row.stats?.accounts_linked ?? 0 },
@@ -60,7 +61,7 @@ export function SyncRuns() {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Sync runs</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">Every aggregation attempt across all sources.</p>
         </div>
-        <Select value={sourceId} onChange={(event) => setSourceId(event.target.value)} className="w-64">
+        <Select value={sourceId} onChange={(event) => setSourceId(event.target.value)} className="w-64" aria-label="Filter by source">
           <option value="">All sources</option>
           {(sources.data?.items ?? []).map((item) => (
             <option key={item.id} value={item.id}>{item.name}</option>
@@ -81,7 +82,7 @@ export function SyncRuns() {
       <Drawer
         open={run !== null}
         title={run ? `Sync run #${run.id}` : ''}
-        subtitle={run ? `${run.status} · ${run.trigger} · ${run.started_at ? new Date(run.started_at).toLocaleString() : ''}` : undefined}
+        subtitle={run ? `${run.status} · ${run.trigger} · ${run.started_at ? formatDateTime(run.started_at) : ''}` : undefined}
         onClose={() => setRun(null)}
       >
         {run ? (

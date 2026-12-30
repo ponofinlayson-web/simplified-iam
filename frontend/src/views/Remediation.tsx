@@ -6,6 +6,7 @@ import type { RemediationTask } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Badge, Button, Card, DataTable, PageSkeleton, Select, statusLabel, statusTone, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDate } from '../utils/format';
 
 const STATUS_ORDER = ['open', 'done', 'detected', 'cancelled'];
 
@@ -57,7 +58,7 @@ export function Remediation() {
       key: 'assignee',
       header: 'Assignee',
       sortValue: (row) => row.assignee_name ?? '',
-      render: (row) => row.assignee_name ?? <span className="text-slate-400">unassigned</span>,
+      render: (row) => row.assignee_name ?? <span className="text-slate-500 dark:text-slate-400">unassigned</span>,
     },
     {
       key: 'status',
@@ -76,7 +77,7 @@ export function Remediation() {
       key: 'created',
       header: 'Opened',
       sortValue: (row) => row.created_at,
-      render: (row) => <span className="text-xs text-slate-500 dark:text-slate-400">{new Date(row.created_at).toLocaleDateString()}</span>,
+      render: (row) => <span className="text-xs text-slate-500 dark:text-slate-400">{formatDate(row.created_at)}</span>,
     },
   ];
 
@@ -130,7 +131,7 @@ export function Remediation() {
             }`}
             data-testid={`remediation-chip-${key}`}
           >
-            <p className="text-xs uppercase tracking-wider text-slate-400">{statusLabel(key)}</p>
+            <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">{statusLabel(key)}</p>
             <p className="text-xl font-semibold text-slate-800 dark:text-slate-100">{counts[key] ?? 0}</p>
           </button>
         ))}
@@ -138,7 +139,7 @@ export function Remediation() {
 
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <Select className="w-44 shrink-0" value={status} onChange={(event) => setStatus(event.target.value)} data-testid="remediation-status-filter">
+          <Select className="w-44 shrink-0" value={status} onChange={(event) => setStatus(event.target.value)} data-testid="remediation-status-filter" aria-label="Filter by status">
             <option value="">All statuses</option>
             {STATUS_ORDER.map((key) => (
               <option key={key} value={key}>
@@ -146,12 +147,12 @@ export function Remediation() {
               </option>
             ))}
           </Select>
-          <Select className="w-44 shrink-0" value={kind} onChange={(event) => setKind(event.target.value)} data-testid="remediation-kind-filter">
+          <Select className="w-44 shrink-0" value={kind} onChange={(event) => setKind(event.target.value)} data-testid="remediation-kind-filter" aria-label="Filter by kind">
             <option value="">All kinds</option>
             <option value="revoke">Revoke</option>
             <option value="grant">Grant</option>
           </Select>
-          <span className="ml-auto text-xs text-slate-400">{data?.total ?? 0} task{(data?.total ?? 0) === 1 ? '' : 's'}</span>
+          <span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{data?.total ?? 0} task{(data?.total ?? 0) === 1 ? '' : 's'}</span>
         </div>
         <DataTable columns={columns} rows={data?.items ?? []} rowKey={(row) => row.id} emptyTitle="No remediation tasks" emptyDescription="A task opens automatically when a reviewer revokes access or a request is approved." />
       </Card>

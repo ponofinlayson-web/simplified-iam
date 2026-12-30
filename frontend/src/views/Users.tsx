@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
 import { Badge, Button, DataTable, Field, Input, Modal, PageSkeleton, Select, Toggle, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
+import { formatDateTime, formatDate } from '../utils/format';
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', auditor: 'Auditor', reviewer: 'Reviewer' };
 const ROLE_TONE: Record<Role, 'indigo' | 'slate' | 'sky'> = { admin: 'indigo', auditor: 'slate', reviewer: 'sky' };
@@ -38,21 +39,21 @@ export function Users() {
     },
     { key: 'role', header: 'Role', sortValue: (row) => row.role, render: (row) => <Badge tone={ROLE_TONE[row.role] ?? 'slate'}>{ROLE_LABEL[row.role] ?? row.role}</Badge> },
     { key: 'active', header: 'Status', sortValue: (row) => (row.is_active ? 1 : 0), render: (row) => (row.is_active ? <Badge tone="emerald">Active</Badge> : <Badge tone="slate">Disabled</Badge>) },
-    { key: 'must_change', header: 'Must change password', sortValue: (row) => (row.must_change_password ? 1 : 0), render: (row) => (row.must_change_password ? <Badge tone="amber">Required</Badge> : <span className="text-slate-400">No</span>) },
+    { key: 'must_change', header: 'Must change password', sortValue: (row) => (row.must_change_password ? 1 : 0), render: (row) => (row.must_change_password ? <Badge tone="amber">Required</Badge> : <span className="text-slate-500 dark:text-slate-400">No</span>) },
     {
       key: 'last_login',
       header: 'Last sign-in',
       sortValue: (row) => row.last_login_at ?? '',
       render: (row) =>
         row.last_login_at ? (
-          <span title={new Date(row.last_login_at).toLocaleString()}>
-            {new Date(row.last_login_at).toLocaleDateString()}
+          <span title={formatDateTime(row.last_login_at)}>
+            {formatDate(row.last_login_at)}
           </span>
         ) : (
-          <span className="text-slate-400">Never</span>
+          <span className="text-slate-500 dark:text-slate-400">Never</span>
         ),
     },
-    { key: 'created', header: 'Created', sortValue: (row) => row.created_at ?? '', render: (row) => (row.created_at ? new Date(row.created_at).toLocaleDateString() : '—') },
+    { key: 'created', header: 'Created', sortValue: (row) => row.created_at ?? '', render: (row) => (row.created_at ? formatDate(row.created_at) : '—') },
     {
       key: 'actions',
       header: '',

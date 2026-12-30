@@ -30,6 +30,7 @@ import { dashboardApi } from '../api';
 import type { Dashboard as DashboardData, SyncRun } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 
+import { formatDate, formatTime } from '../utils/format';
 import {
   Badge,
   Button,
@@ -45,7 +46,7 @@ const TONES = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#8b5cf6'];
 
 function shortDate(iso: string): string {
   const date = new Date(`${iso}T00:00:00`);
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return formatDate(date);
 }
 
 function SyncChart({ data }: { data: DashboardData['sync_activity'] }) {
@@ -136,6 +137,7 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6 animate-fade-in">
+      <h2 className="sr-only">Dashboard</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Identities" value={kpi('identities', 0)} icon={<Users className="h-5 w-5" />} hint="Correlated people" />
         <Stat label="Sources" value={kpi('sources', 0)} icon={<Database className="h-5 w-5" />} tone="sky" hint={`${Object.keys(data.sources_by_type ?? {}).length} type(s)`} />
@@ -412,7 +414,7 @@ export function Dashboard() {
                       </p>
                     </div>
                     <Badge tone={campaign.status === 'active' && campaign.due_at && new Date(campaign.due_at).getTime() < Date.now() ? 'rose' : 'slate'}>
-                      {campaign.due_at ? new Date(campaign.due_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'No due date'}
+                      {campaign.due_at ? formatDate(campaign.due_at) : 'No due date'}
                     </Badge>
                   </li>
                 ))}
@@ -440,7 +442,7 @@ export function Dashboard() {
                     </div>
                     <Badge tone="slate">
                       {review.next_run_at
-                        ? new Date(review.next_run_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                        ? formatDate(review.next_run_at)
                         : '—'}
                     </Badge>
                   </li>
@@ -486,7 +488,7 @@ export function Dashboard() {
                       </p>
                     </div>
                     <span className="shrink-0 text-xs text-slate-400">
-                      {entry.created_at ? new Date(entry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                      {entry.created_at ? formatTime(entry.created_at) : ''}
                     </span>
                   </li>
                 ))}

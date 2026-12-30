@@ -11,6 +11,7 @@ import type { Column } from '../components/ui';
 import { Avatar } from './Identities';
 import { ManagerModal } from '../components/identities/ManagerModal';
 import { useAuth } from '../auth/AuthContext';
+import { formatDateTime } from '../utils/format';
 
 type TabKey = 'accounts' | 'access' | 'timeline';
 
@@ -40,7 +41,7 @@ const requestColumns: Column<RequestListRow>[] = [
     header: 'Submitted',
     render: (row) => (
       <time className="whitespace-nowrap text-xs text-slate-500" dateTime={row.created_at}>
-        {new Date(row.created_at).toLocaleString()}
+        {formatDateTime(row.created_at)}
       </time>
     ),
   },
@@ -381,12 +382,12 @@ export function IdentityDetail() {
                     {entry.kind === 'lifecycle_event' ? (
                       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                         {entry.source_name ? `Source: ${entry.source_name}` : 'Lifecycle change'}
-                        {entry.occurred_at ? ` · ${new Date(entry.occurred_at).toLocaleString()}` : ''}
+                        {entry.occurred_at ? ` · ${formatDateTime(entry.occurred_at)}` : ''}
                       </p>
                     ) : (
                       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                         by {entry.actor}
-                        {entry.occurred_at ? ` · ${new Date(entry.occurred_at).toLocaleString()}` : ''}
+                        {entry.occurred_at ? ` · ${formatDateTime(entry.occurred_at)}` : ''}
                       </p>
                     )}
                   </div>

@@ -5,14 +5,18 @@ import { identitiesApi, requestsApi } from '../api';
 import type { RequestListRow } from '../api/types';
 import { useAsync } from '../hooks/useAsync';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, DataTable, PageSkeleton } from '../components/ui';
+import { Badge, Button, Card, DataTable, Field, PageSkeleton, useToast } from '../components/ui';
 import type { Column } from '../components/ui';
 import type { IdentityEntitlement } from '../api/types';
 import { RequestAccessModal } from '../components/requests/RequestAccessModal';
 import { RequestStatusBadge } from '../components/requests/parts';
+import { TimezoneSelect } from '../components/TimezoneSelect';
+import { SUPPORTED_LANGUAGES } from '../i18n';
+import { formatDateTime } from '../utils/format';
 
 export function MyAccess() {
-  const { user } = useAuth();
+  const { user, updatePrefs } = useAuth();
+  const { toast } = useToast();
   const identityId = user?.identity_id;
   const [requesting, setRequesting] = useState(false);
   const entitlements = useAsync(() => (identityId ? identitiesApi.entitlements(identityId) : Promise.resolve([])), [identityId]);
@@ -41,7 +45,7 @@ export function MyAccess() {
       header: 'Submitted',
       render: (row) => (
         <time className="whitespace-nowrap text-xs text-slate-500" dateTime={row.created_at}>
-          {new Date(row.created_at).toLocaleString()}
+          {formatDateTime(row.created_at, user?.timezone, user?.language ?? undefined)}
         </time>
       ),
     },
@@ -62,6 +66,32 @@ export function MyAccess() {
           Request access
         </Button>
       </div>
+      <Card title="Preferences" description="Your language and time zone. Timestamps render in this zone wherever they appear.">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Language">
+            <select
+              value={user?.language ?? 'en'}
+              onChange={(event) => void updatePrefs({ language: event.target.value })}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              data-testid="profile-language-select"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Time zone" hint="Blank follows the instance default.">
+            <TimezoneSelect
+              value={user?.timezone ?? ''}
+              onChange={(value) => void updatePrefs({ timezone: value || null }).catch(() => toast('error', 'Could not save time zone'))}
+              allowClear
+              clearLabel="Instance default"
+            />
+          </Field>
+        </div>
+      </Card>
       <Card title="Entitlements" padded={false}>
         <DataTable
           columns={columns}

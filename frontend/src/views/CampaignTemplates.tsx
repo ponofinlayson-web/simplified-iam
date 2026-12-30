@@ -20,6 +20,7 @@ import {
 } from '../components/ui';
 import type { Column } from '../components/ui';
 import { IdentitySelect } from '../components/governance/RoutingCard';
+import { formatDate } from '../utils/format';
 
 const RECURRENCE_LABEL: Record<string, string> = {
   none: 'One-off',
@@ -73,7 +74,7 @@ const EMPTY: TemplateForm = {
 
 function fmt(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatDate(iso);
 }
 
 export function CampaignTemplates() {

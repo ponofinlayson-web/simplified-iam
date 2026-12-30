@@ -167,7 +167,7 @@ export function Risk() {
       key: 'account_type',
       header: 'Account',
       sortValue: (row) => row.account_type,
-      render: (row) => (row.account_type === 'service' ? <Badge tone="violet">service</Badge> : <span className="text-slate-400">person</span>),
+      render: (row) => (row.account_type === 'service' ? <Badge tone="violet">service</Badge> : <span className="text-slate-500 dark:text-slate-400">person</span>),
     },
   ];
 
@@ -212,19 +212,19 @@ export function Risk() {
               <span className="w-10 text-right font-mono text-sm">{count}</span>
             </div>
           ))}
-          {totalSignals === 0 ? <p className="text-sm text-slate-400">No active signals.</p> : null}
+          {totalSignals === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">No active signals.</p> : null}
         </div>
       </Card>
 
       <div className="flex flex-wrap gap-3">
-        <Select value={level} onChange={(e) => setLevel(e.target.value)} className="w-36">
+        <Select value={level} onChange={(e) => setLevel(e.target.value)} className="w-36" aria-label="Filter by risk level">
           <option value="">All levels</option>
           <option value="none">None</option>
           <option value="low">Low</option>
           <option value="medium">Medium</option>
           <option value="high">High</option>
         </Select>
-        <Select value={signal} onChange={(e) => setSignal(e.target.value)} className="w-48">
+        <Select value={signal} onChange={(e) => setSignal(e.target.value)} className="w-48" aria-label="Filter by risk signal">
           <option value="">All signals</option>
           {Object.entries(summary.data?.labels ?? {}).map(([key, label]) => (
             <option key={key} value={key}>{label}</option>

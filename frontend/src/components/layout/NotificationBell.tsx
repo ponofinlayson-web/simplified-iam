@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ClipboardCheck } from 'lucide-react';
 import { notificationsApi, requestsApi, reviewsApi } from '../../api';
 import type { NotificationItem } from '../../api/types';
+import { formatDate } from '../../utils/format';
 
 function relativeTime(value: string | null): string {
   if (!value) return '';
@@ -14,7 +15,7 @@ function relativeTime(value: string | null): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   if (days < 30) return `${days}d ago`;
-  return new Date(value).toLocaleDateString();
+  return formatDate(value);
 }
 
 // The inbox is read unread-only, with one page large enough for every unread row (the API caps
