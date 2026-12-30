@@ -315,12 +315,13 @@ check.ok(
 status, second_eval = request("POST", "/api/automation/evaluate")
 check.ok(
     "re-evaluate fires nothing (fire-once ledger)",
-    # The three no-rule events (access_granted x2, access_removed x1) are left unprocessed, so
-    # they are re-scanned and re-skipped; the four already-fired events are not re-fired.
+    # The no-rule events (access_granted / access_removed) are left unprocessed, so they are
+    # re-scanned and re-skipped; the already-fired events are not re-fired. Assert only the
+    # fire-once invariant (fired == 0) and that every re-scanned event was skipped — never an
+    # absolute count, since the volume may hold events from an earlier smoke run.
     status == 200
     and second_eval.get("fired") == 0
-    and second_eval.get("scanned") == 3
-    and second_eval.get("skipped") == 3,
+    and second_eval.get("skipped") == second_eval.get("scanned"),
     json.dumps(second_eval, default=str),
 )
 
