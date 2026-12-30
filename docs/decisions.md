@@ -898,3 +898,36 @@ Phase L (lifecycle events & bounded automation rules):
   one chronologically ordered list, each tagged `kind=lifecycle_event|audit`.
 - **Version targeted at 1.2.0.** Phases J→K→L are the 1.x line; L bumps both `pyproject.toml` and
   `package.json` to 1.2.0 and pins the migration onto `0013_k_email_rules` as `0014_l_lifecycle_automation`.
+
+## Phase N (1.3.0) — time-bound access, approver delegation, bulk/scheduled requests
+
+- **`starts_at` defers the grant, not the routing.** A request with a future `starts_at` still
+  routes and collects approvals immediately; on full approval it enters `scheduled` (no grant
+  task) and the leased `time_bound_access` job opens the grant task at `starts_at` — that is the
+  "auto-grant at start". "Schedule a request to become active at a future date" is the same field:
+  the *access becomes active* at the future date. A deferred-routing alternative (dormant request,
+  no approval rows until `starts_at`) was rejected as a second lifecycle state machine with no
+  distinct value.
+- **`expires_at` auto-revokes via one `remove` task per held entitlement.** At `expires_at` the
+  scheduler opens a `remove` remediation task per profile entitlement the recipient still holds
+  (consistent with Phase L's per-entitlement `task(remove)`), then moves the request to a terminal
+  `expired` status. The revoke tasks carry the normal verification state (pending → removed by the
+  next sync). `expired` is terminal, so re-requesting after expiry is allowed; `scheduled` is
+  "open" for the duplicate/cap rules.
+- **Delegation is substitution, not parallel.** When an approval role resolves to an identity with
+  an active delegation, the delegate receives the approval row in place of the delegator, recorded
+  in `access_request_approvals.delegated_from_identity_id` (the delegate is `assignee_identity_id`).
+  It is checked lazily at resolve time (`active = starts_at <= utcnow() < ends_at`, not cancelled),
+  so no scheduler job is needed to expire one.
+- **One active delegation per delegator; a new one supersedes.** Creating a new active delegation
+  ends the current active one (`ended` + audited `delegation.superseded`), so resolution never has
+  to pick between two. Past/ended delegations are immutable.
+- **Delegation applies to approval routing only** (submit, preview, reassign), not to fulfilment
+  (`open_grant_task`) or remediation/review routing — `resolve_request_route` takes an
+  `honor_delegation=False` parameter, true only in approval contexts.
+- **Bulk is non-atomic.** `POST /api/requests/bulk` runs each item inside its own savepoint
+  (reusing `create_request`) and returns per-item `{created, failed}` results, so one bad item
+  never rolls back the others and the caller sees exactly which items failed and why.
+- **Time-bound sweep is a leased, single-owner scheduler job** (`time_bound_access` in
+  `JOB_NAMES`/`JOBS`, gated by `SIA_SCHEDULER_JOBS`), mirroring Phase L's `automation_rules`.
+  Auto-grant/auto-revoke open tasks — they never write to a source (no provisioning).
