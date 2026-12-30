@@ -1,10 +1,13 @@
-"""Entitlement endpoints: list, detail, privilege toggle, holders."""
+"""Entitlement endpoints: list, detail, privilege toggle, holders, CSV export."""
 
 from __future__ import annotations
 
+import csv
+import io
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -161,6 +164,51 @@ async def entitlement_stats(
     ).all():
         by_type[entitlement_type] = int(count)
     return {"total": total, "privileged": privileged, "by_type": by_type}
+
+
+def _entitlements_to_csv(rows: list[Entitlement], holders: dict[int, int]) -> str:
+    """Render selected entitlements as CSV (the bulk-export evidence format)."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["id", "source_id", "name", "display_name", "entitlement_type", "privileged", "holders"]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row.id,
+                row.source_id,
+                row.name,
+                row.display_name or "",
+                row.entitlement_type,
+                "true" if row.is_privileged else "false",
+                holders.get(row.id, 0),
+            ]
+        )
+    return buffer.getvalue()
+
+
+@router.get("/export.csv", response_model=None)
+async def export_entitlements_csv(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: ReadUser,
+    ids: str = Query(default=""),
+) -> PlainTextResponse:
+    """CSV export of the selected entitlements (``ids`` = comma-separated entitlement ids)."""
+    id_list = [int(part) for part in ids.split(",") if part.strip()]
+    rows: list[Entitlement] = []
+    if id_list:
+        rows = (
+            (await db.execute(select(Entitlement).where(Entitlement.id.in_(id_list))))
+            .scalars()
+            .all()
+        )
+    holders = {row.id: await _holders(db, row.id) for row in rows}
+    return PlainTextResponse(
+        _entitlements_to_csv(rows, holders),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="entitlements.csv"'},
+    )
 
 
 @router.get("/{entitlement_id}", response_model=EntitlementOut)

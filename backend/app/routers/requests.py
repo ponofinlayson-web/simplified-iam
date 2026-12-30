@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import CurrentUser, ReadUser, WriteUser
+from app.core.audit import append_audit
+from app.core.auth import AdminUser, CurrentUser, ReadUser, WriteUser
 from app.db import get_db
 from app.models.access_profile import AccessProfile
 from app.models.identity import Identity
@@ -30,7 +31,9 @@ from app.schemas.requests import (
     RequestRoutingOut,
     RequestStats,
 )
+from app.schemas.ui import BulkItemFailed, BulkResult, RequestBulkCancelIn
 from app.services import requests_service as service
+from app.services.requests.actions import cancel_request_core
 from app.services.requests.common import RequestError, participant_identity_ids
 from app.services.requests.queries import request_out, requests_to_csv
 
@@ -240,6 +243,44 @@ async def bulk_create_requests(
             )
     await db.commit()
     return BulkRequestOut(created=created, failed=failed)
+
+
+@router.post("/bulk-cancel", response_model=BulkResult)
+async def bulk_cancel_requests(
+    payload: RequestBulkCancelIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> BulkResult:
+    """Bulk cancel access requests. Non-atomic: each item runs in its own savepoint and the
+    whole batch writes ONE audit entry with the per-item ``{done, failed}`` result."""
+    done: list[int] = []
+    failed: list[BulkItemFailed] = []
+    for request_id in payload.ids:
+        try:
+            async with db.begin_nested():
+                row = await service.get_request(db, request_id)
+                await cancel_request_core(db, admin, row, comment=payload.comment)
+            done.append(request_id)
+        except RequestError as exc:
+            failed.append(BulkItemFailed(id=request_id, detail=exc.detail))
+        except Exception as exc:  # noqa: BLE001 - one bad item never rolls back the others
+            failed.append(BulkItemFailed(id=request_id, detail=str(exc) or exc.__class__.__name__))
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="request.bulk_cancel",
+        entity_type="access_request",
+        entity_id=None,
+        details={
+            "comment": (payload.comment or "").strip() or None,
+            "done": done,
+            "failed": [item.model_dump() for item in failed],
+        },
+        ip_address=client_ip(request),
+    )
+    await db.commit()
+    return BulkResult(done=done, failed=failed)
 
 
 @router.get("/export.csv", response_model=None)

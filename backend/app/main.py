@@ -60,6 +60,8 @@ from app.routers import (
     reviews,
     risk,
     routing,
+    saved_views,
+    search,
     setup,
     sod,
     source_files,
@@ -67,6 +69,7 @@ from app.routers import (
     sources,
     syncs,
     time_bound,
+    ui_settings,
     users,
     violations,
 )
@@ -309,6 +312,9 @@ app.include_router(lifecycle.router)
 app.include_router(automation.router)
 app.include_router(delegations.router)
 app.include_router(time_bound.router)
+app.include_router(search.router)
+app.include_router(saved_views.router)
+app.include_router(ui_settings.router)
 
 
 @app.get("/api/health")

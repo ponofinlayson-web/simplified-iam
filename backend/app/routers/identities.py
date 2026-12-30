@@ -23,6 +23,7 @@ from app.schemas.domain import (
     IdentityOut,
     IdentityUpdate,
 )
+from app.schemas.ui import BulkItemFailed, BulkResult, IdentityBulkStateIn
 from app.services.requests.common import actor_identity_id
 
 router = APIRouter(prefix="/api/identities", tags=["identities"])
@@ -124,6 +125,47 @@ async def create_identity(
     await db.commit()
     await db.refresh(identity)
     return await _identity_out(db, identity)
+
+
+@router.patch("/bulk-state", response_model=BulkResult)
+async def bulk_state(
+    payload: IdentityBulkStateIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> BulkResult:
+    """Bulk enable/disable identities. Non-atomic: each item runs in its own savepoint and the
+    whole batch writes ONE audit entry with the per-item ``{done, failed}`` result."""
+    done: list[int] = []
+    failed: list[BulkItemFailed] = []
+    for identity_id in payload.ids:
+        try:
+            async with db.begin_nested():
+                identity = await db.get(Identity, identity_id)
+                if identity is None:
+                    raise HTTPException(status_code=404, detail="Identity not found")
+                identity.is_active = payload.active
+                await db.flush()
+            done.append(identity_id)
+        except HTTPException as exc:
+            failed.append(BulkItemFailed(id=identity_id, detail=exc.detail))
+        except Exception as exc:  # noqa: BLE001 - one bad item never rolls back the others
+            failed.append(BulkItemFailed(id=identity_id, detail=str(exc) or exc.__class__.__name__))
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="identity.bulk_state",
+        entity_type="identity",
+        entity_id=None,
+        details={
+            "active": payload.active,
+            "done": done,
+            "failed": [item.model_dump() for item in failed],
+        },
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    return BulkResult(done=done, failed=failed)
 
 
 @router.get("/{identity_id}", response_model=IdentityOut)

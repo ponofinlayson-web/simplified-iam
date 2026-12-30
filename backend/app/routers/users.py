@@ -120,6 +120,11 @@ async def update_user(
     if payload.identity_id is not None:
         user.identity_id = payload.identity_id
         changes["identity_id"] = payload.identity_id
+    for field in ("timezone", "language"):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(user, field, value)
+            changes[field] = value
     if payload.password:
         user.password_hash = hash_password(payload.password)
         changes["password"] = "***"

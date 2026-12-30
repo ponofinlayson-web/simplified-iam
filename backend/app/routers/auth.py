@@ -22,7 +22,13 @@ from app.core.security import (
 from app.core.settings import get_settings
 from app.db import get_db
 from app.models.user import User
-from app.schemas.auth import ChangePasswordRequest, LoginRequest, MessageOut, UserOut
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    LoginRequest,
+    MessageOut,
+    UserOut,
+    UserSelfUpdate,
+)
 from app.services.auth_service import (
     ResolvedAuth,
     authenticate_with_directory,
@@ -231,6 +237,29 @@ async def logout(
 @router.get("/me", response_model=UserOut)
 async def me(user: Annotated[User, Depends(get_current_user)]) -> UserOut:
     """Return the current authenticated user."""
+    return UserOut.model_validate(user)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(
+    payload: UserSelfUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> UserOut:
+    """Update the current user's UI preferences (language / time zone).
+
+    Only the two preference fields are accepted; nothing else on the user record is mutable
+    through this route.
+    """
+    data = payload.model_dump(exclude_unset=True)
+    for field, value in data.items():
+        # `timezone` / `language` are nullable and an explicit null clears them (falls back to
+        # the instance default); every other field is read-only here and would already have been
+        # rejected by the schema.
+        if field in ("timezone", "language") or value is not None:
+            setattr(user, field, value)
+    await db.commit()
+    await db.refresh(user)
     return UserOut.model_validate(user)
 
 

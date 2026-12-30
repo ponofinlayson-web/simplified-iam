@@ -49,6 +49,8 @@ class UserOut(BaseModel):
     identity_id: int | None = None
     last_login_at: datetime | None = None
     created_at: datetime | None = None
+    timezone: str | None = None
+    language: str | None = None
 
 
 class UserCreate(BaseModel):
@@ -76,6 +78,15 @@ class UserUpdate(BaseModel):
         default=None, max_length=512
     )
     identity_id: int | None = None
+    timezone: str | None = None
+    language: str | None = None
+
+
+class UserSelfUpdate(BaseModel):
+    """The current user updating their own UI preferences (language / time zone)."""
+
+    timezone: str | None = Field(default=None, max_length=64)
+    language: str | None = Field(default=None, max_length=16)
 
 
 class SetupRequest(BaseModel):

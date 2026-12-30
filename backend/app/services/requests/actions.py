@@ -141,15 +141,15 @@ async def reassign_approval(
     return row
 
 
-async def cancel_request(
+async def cancel_request_core(
     db: AsyncSession,
     user: User,
     request: AccessRequest,
     *,
     comment: str | None = None,
-    ip_address: str | None = None,
 ) -> AccessRequest:
-    """Recipient or requester while open; an administrator any time before fulfilled."""
+    """The cancel mutation without an audit entry (reused by the single- and bulk-cancel
+    endpoints; the bulk route writes one audit entry for the whole batch)."""
     if request.status in ("rejected", "cancelled", "fulfilled"):
         raise RequestError(409, f"Cannot cancel a {request.status} request")
     is_admin = user.role == "admin"
@@ -189,6 +189,29 @@ async def cancel_request(
                 body=comment.strip(),
             )
         )
+    for reference_type, reference_id in (
+        ("access_request", request.id),
+        ("remediation_task", task.id if task else request.id),
+    ):
+        if reference_type == "remediation_task" and task is None:
+            continue
+        await close_all_for_reference(db, reference_type=reference_type, reference_id=reference_id)
+    await notify_outcome(db, request, event_key="request_cancelled")
+    await db.flush()
+    return request
+
+
+async def cancel_request(
+    db: AsyncSession,
+    user: User,
+    request: AccessRequest,
+    *,
+    comment: str | None = None,
+    ip_address: str | None = None,
+) -> AccessRequest:
+    """Recipient or requester while open; an administrator any time before fulfilled."""
+    task = await grant_task_of(db, request)
+    await cancel_request_core(db, user, request, comment=comment)
     await append_audit(
         db,
         actor=user.username,
@@ -201,15 +224,6 @@ async def cancel_request(
         },
         ip_address=ip_address,
     )
-    for reference_type, reference_id in (
-        ("access_request", request.id),
-        ("remediation_task", task.id if task else request.id),
-    ):
-        if reference_type == "remediation_task" and task is None:
-            continue
-        await close_all_for_reference(db, reference_type=reference_type, reference_id=reference_id)
-    await notify_outcome(db, request, event_key="request_cancelled")
-    await db.flush()
     return request
 
 
