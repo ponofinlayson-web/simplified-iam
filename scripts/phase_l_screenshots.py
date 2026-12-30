@@ -11,7 +11,7 @@ access_granted, access_removed), then captures:
     183-automation-editor-new       the rule editor (new, notify)
     184-automation-editor-condition the department condition value
     185-automation-editor-action    the mark action target + value pickers
-    186-automation-editor-request   the create-access-request action profile picker
+    186-automation-editor-request   the access-request action profile picker
     187-automation-editor-dryrun    the live dry-run panel with matches
     188-identity-timeline           an identity's merged timeline (events + audit)
     189-lifecycle-events-dark       the events page in dark mode
@@ -288,8 +288,8 @@ def main() -> None:
             ["Mark target", "Lifecycle state", "New lifecycle state"],
         )
 
-        # --- 186. create-access-request action ----------------------------------------------
-        control(page, "Action").select_option("create_access_request")
+        # --- 186. access-request action -----------------------------------------------------
+        control(page, "Action").select_option("access_request")
         page.wait_for_selector("text=Access profile", timeout=20_000)
         shot(page, "186-automation-editor-request", ["Access profile"])
 

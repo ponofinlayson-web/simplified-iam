@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.core.security import hash_password
 from app.models.account import Account
+from app.models.audit import AuditEntry
 from app.models.automation import AutomationRule, AutomationRun
 from app.models.identity import Identity
 from app.models.lifecycle import LifecycleEvent
@@ -208,3 +209,60 @@ async def test_evaluate_endpoint_fires_once(client: AsyncClient, seeded_db) -> N
     assert second.status_code == 200
     assert second.json()["fired"] == 0
     assert second.json()["scanned"] == 0
+
+
+async def test_automation_rule_clone(client: AsyncClient, seeded_db) -> None:
+    source = DataSource(
+        name="Clone HR", source_type="delimited_file", is_authoritative=True, connector_config={}
+    )
+    seeded_db.add(source)
+    await seeded_db.flush()
+    seeded_db.add(
+        AutomationRule(
+            name="leaver cleanup",
+            event_type="leaver",
+            condition="always",
+            condition_value=None,
+            action="task",
+            action_config={"task_kind": "remove"},
+            enabled=True,
+        )
+    )
+    await seeded_db.commit()
+    rule_id = await seeded_db.scalar(
+        select(AutomationRule.id).where(AutomationRule.name == "leaver cleanup")
+    )
+
+    # Auditor can read but not clone.
+    await _seed_user(seeded_db, username="auditor2", role="auditor")
+    await login(client, "auditor2", "auditor2-password")
+    assert (await client.post(f"/api/automation/rules/{rule_id}/clone")).status_code == 403
+
+    await login(client)
+    cloned = await client.post(f"/api/automation/rules/{rule_id}/clone")
+    assert cloned.status_code == 201, cloned.text
+    body = cloned.json()
+    assert body["name"] == "leaver cleanup (copy)"
+    assert body["event_type"] == "leaver"
+    assert body["condition"] == "always"
+    assert body["action"] == "task"
+    assert body["action_config"] == {"task_kind": "remove"}
+    assert body["enabled"] is False
+
+    # The source rule is untouched.
+    source_rule = await seeded_db.get(AutomationRule, rule_id)
+    assert source_rule.enabled is True
+    assert source_rule.name == "leaver cleanup"
+
+    # A second clone gets a distinct name.
+    again = await client.post(f"/api/automation/rules/{rule_id}/clone")
+    assert again.status_code == 201
+    assert again.json()["name"] == "leaver cleanup (copy 2)"
+
+    # The clone is audited.
+    audit = await seeded_db.scalar(
+        select(AuditEntry).where(AuditEntry.action == "automation.rule_clone")
+    )
+    assert audit is not None
+    assert audit.details["source_rule_id"] == rule_id
+    assert audit.details["cloned_rule_id"] == body["id"]

@@ -44,10 +44,32 @@ AUTOMATION_CONDITIONS = (
 )
 
 # Fixed action list (no scripting).
-AUTOMATION_ACTIONS = ("notify", "create_remediation", "create_access_request", "mark")
+AUTOMATION_ACTIONS = ("notify", "task", "access_request", "mark")
+
+# ``task`` kinds (mirrors RemediationTask.TASK_KINDS, plus ``review``).
+AUTOMATION_TASK_KINDS = ("remove", "grant", "review")
+
+# ``notify`` recipient roles: the K routing roles plus ``reviewer`` (the certification reviewer)
+# and ``identity`` (the event's person). Unresolvable roles fall back to the administrators.
+NOTIFY_ROLES = (
+    "manager",
+    "source_owner",
+    "technician",
+    "reviewer",
+    "administrator",
+    "identity",
+)
 
 # ``mark`` targets and the allowed values they may take (enum-bounded).
 MARK_TARGETS = ("lifecycle_state", "is_active")
+
+# Seeded defaults (condition ``always``, enabled, lowest ids): joiner/mover open a review task for
+# the reviewer, leaver opens a remove task for the remediator. Seeded only when the table is empty.
+DEFAULT_AUTOMATION_RULES = (
+    ("joiner", "task", {"task_kind": "review"}),
+    ("mover", "task", {"task_kind": "review"}),
+    ("leaver", "task", {"task_kind": "remove"}),
+)
 
 # Condition-value shapes:
 #   always           -> null
@@ -58,10 +80,11 @@ MARK_TARGETS = ("lifecycle_state", "is_active")
 #   lifecycle_state  -> {"states": [str]}   (values from Identity.LIFECYCLE_STATES)
 #
 # Action-config shapes:
-#   notify                -> {"template_event_key": str}  (default "lifecycle_event")
-#   create_remediation    -> {"kind": "remove" | "grant"} (default "remove")
-#   create_access_request -> {"access_profile_id": int}
-#   mark                  -> {"target": "lifecycle_state" | "is_active", "value": ...}
+#   notify         -> {"template_event_key": str, "recipients": [{"type": "role"|"identity",
+#                      "role"?, "identity_id"?}]}  (template default "lifecycle_event")
+#   task           -> {"task_kind": "remove" | "grant" | "review"}  (default by event type)
+#   access_request -> {"access_profile_id": int}
+#   mark           -> {"target": "lifecycle_state" | "is_active", "value": ...}
 
 
 class AutomationRule(Base, TimestampMixin):

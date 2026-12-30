@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.models.mixins import TimestampMixin
 
-TASK_KINDS = ("remove", "grant")
+TASK_KINDS = ("remove", "grant", "review")
 TASK_STATUSES = ("open", "done", "detected", "cancelled")
 VERIFICATION_STATES = ("pending", "removed", "still_present")
 

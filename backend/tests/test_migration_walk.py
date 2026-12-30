@@ -17,7 +17,7 @@ from urllib.parse import urlparse, urlunparse
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 
 from alembic import command
 from app.core.settings import get_settings
@@ -50,6 +50,10 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
     try:
         with engine.connect() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        # Phase L review/leaver tasks carry no entitlement, so the migrated column must be
+        # nullable (0008 made it NOT NULL; 0010 documented the change but never applied it).
+        columns = {c["name"]: c for c in inspect(engine).get_columns("remediation_tasks")}
+        assert columns["entitlement_id"]["nullable"] is True
     finally:
         engine.dispose()
     assert version == "0014_l_lifecycle_automation"

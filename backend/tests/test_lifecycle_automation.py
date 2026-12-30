@@ -13,6 +13,7 @@ from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.lifecycle import LifecycleEvent
 from app.models.notifications import POLICY_DEFAULTS, NotificationPolicy
+from app.models.remediation import RemediationTask
 from app.models.source import DataSource
 from app.models.sync import SyncRun
 from app.schemas.automation import AutomationRuleIn
@@ -21,6 +22,7 @@ from app.services.automation import (
     dry_run,
     evaluate_pending,
     rule_for,
+    seed_default_rules,
     validate_rule_payload,
 )
 from app.services.lifecycle import capture_state, derive_events
@@ -386,7 +388,7 @@ async def test_validate_rule_payload_shapes() -> None:
         event_type="joiner",
         condition="always",
         condition_value=None,
-        action="create_access_request",
+        action="access_request",
         action_config={},
     )
     assert "mark" in validate_rule_payload(
@@ -454,14 +456,14 @@ async def test_evaluate_pending_failure_does_not_block_sweep(db) -> None:
     source = await _source(db)
     identity = await _identity(db, source)
     await db.commit()
-    # The first event's action fails: create_access_request has no admin to act as.
+    # The first event's action fails: access_request has no admin to act as.
     bad = await _event(db, source, identity, "joiner")
     good = await _event(db, source, identity, "mover")
     await _rule(
         db,
         event_type="joiner",
         condition="always",
-        action="create_access_request",
+        action="access_request",
         action_config={"access_profile_id": 999},
     )
     await _rule(
@@ -496,6 +498,118 @@ async def test_evaluate_pending_no_rule_leaves_event_unprocessed(db) -> None:
     assert counts["scanned"] == 1 and counts["skipped"] == 1 and counts["fired"] == 0
     # No run row was written, so the event stays unprocessed.
     assert await db.scalar(select(AutomationRun.id)) is None
+
+
+# --------------------------------------------------------------------------------------------
+# the task action (remove / grant / review)
+# --------------------------------------------------------------------------------------------
+
+
+async def test_task_action_review_opens_review_task(db) -> None:
+    source = await _source(db)
+    identity = await _identity(db, source)
+    await db.commit()
+    await _event(db, source, identity, "joiner")
+    await _rule(db, event_type="joiner", action="task", action_config={"task_kind": "review"})
+    await db.commit()
+
+    counts = await evaluate_pending(db)
+    assert counts["fired"] == 1 and counts["errors"] == 0
+    await db.commit()
+
+    task = (await db.execute(select(RemediationTask))).scalars().one()
+    assert task.kind == "review"
+    assert task.identity_id == identity.id
+    assert task.entitlement_id is None
+    assert task.status == "open"
+    # No manager configured → admin fallback (identity_id None, "any administrator").
+    assert task.assignee_identity_id is None
+    assert task.route_used["is_admin_fallback"] is True
+
+
+async def test_task_action_remove_for_leaver_has_no_entitlement(db) -> None:
+    source = await _source(db)
+    identity = await _identity(db, source, lifecycle_state="terminated", is_active=False)
+    await db.commit()
+    await _event(db, source, identity, "leaver")
+    await _rule(db, event_type="leaver", action="task", action_config={"task_kind": "remove"})
+    await db.commit()
+
+    counts = await evaluate_pending(db)
+    assert counts["fired"] == 1 and counts["errors"] == 0
+    await db.commit()
+
+    task = (await db.execute(select(RemediationTask))).scalars().one()
+    assert task.kind == "remove"
+    assert task.entitlement_id is None
+
+
+async def test_task_action_grant_names_the_entitlement(db) -> None:
+    source = await _source(db)
+    identity = await _identity(db, source)
+    entitlement = await _entitlement(db, source, "Admin")
+    await db.commit()
+    await _event(db, source, identity, "access_granted", entitlement_id=entitlement.id)
+    await _rule(
+        db, event_type="access_granted", action="task", action_config={"task_kind": "grant"}
+    )
+    await db.commit()
+
+    counts = await evaluate_pending(db)
+    assert counts["fired"] == 1 and counts["errors"] == 0
+    await db.commit()
+
+    task = (await db.execute(select(RemediationTask))).scalars().one()
+    assert task.kind == "grant"
+    assert task.entitlement_id == entitlement.id
+    assert [item["id"] for item in task.entitlements_json] == [entitlement.id]
+    assert task.entitlements_json[0]["name"] == "Admin"
+
+
+async def test_task_action_grant_without_entitlement_errors(db) -> None:
+    source = await _source(db)
+    identity = await _identity(db, source)
+    await db.commit()
+    await _event(db, source, identity, "mover")
+    await _rule(db, event_type="mover", action="task", action_config={"task_kind": "grant"})
+    await db.commit()
+
+    counts = await evaluate_pending(db)
+    assert counts["errors"] == 1 and counts["fired"] == 0
+    await db.commit()
+    run = (await db.execute(select(AutomationRun))).scalars().one()
+    assert run.status == "error"
+    assert "entitlement" in run.error
+
+
+# --------------------------------------------------------------------------------------------
+# seed defaults
+# --------------------------------------------------------------------------------------------
+
+
+async def test_seed_default_rules_when_empty(db) -> None:
+    assert await seed_default_rules(db) == 3
+    await db.commit()
+    rules = (await db.execute(select(AutomationRule).order_by(AutomationRule.id))).scalars().all()
+    assert [(r.event_type, r.action, r.action_config) for r in rules] == [
+        ("joiner", "task", {"task_kind": "review"}),
+        ("mover", "task", {"task_kind": "review"}),
+        ("leaver", "task", {"task_kind": "remove"}),
+    ]
+    assert all(r.condition == "always" and r.enabled for r in rules)
+
+
+async def test_seed_default_rules_does_not_clobber(db) -> None:
+    source = await _source(db)
+    await _identity(db, source)
+    await db.commit()
+    await _rule(db, event_type="leaver", action="notify", action_config={})
+    await db.commit()
+
+    assert await seed_default_rules(db) == 0
+    rules = (await db.execute(select(AutomationRule))).scalars().all()
+    assert len(rules) == 1
+    assert rules[0].action == "notify"
 
 
 # --------------------------------------------------------------------------------------------
@@ -547,7 +661,10 @@ async def test_dry_run_description_matches_engine(db) -> None:
     )
     await db.commit()
 
-    assert await action_description(db, rule, event) == "mark is_active → False"
+    assert (
+        await action_description(db, rule, event)
+        == "mark is_active → False (and notify manager + identity)"
+    )
 
 
 # --------------------------------------------------------------------------------------------

@@ -81,15 +81,15 @@ async def _verify_references(
         key = config.get("template_event_key", "lifecycle_event")
         if key not in KNOWN_EVENT_KEYS:
             raise HTTPException(422, f"template_event_key '{key}' is not a known event key")
-    elif action == "create_access_request":
+    elif action == "access_request":
         profile = await db.get(AccessProfile, config["access_profile_id"])
         if profile is None:
             raise HTTPException(422, "access_profile_id does not exist")
         if not profile.is_active or not profile.requestable:
             raise HTTPException(422, "access_profile_id is not requestable")
-    elif action == "create_remediation":
-        # A remediation rule needs an access event with an entitlement to name; a leaver/mover/
-        # joiner event carries none, so this is validated at fire time (recorded as an error).
+    elif action == "task":
+        # A remove/grant task needs an access event with an entitlement to name; a leaver/mover/
+        # joiner event carries none, so that is validated at fire time (recorded as an error).
         pass
     if condition == "source":
         from app.models.source import DataSource
@@ -214,6 +214,51 @@ async def delete_rule(
     )
     await db.commit()
     return {"ok": True}
+
+
+async def _clone_name(db: AsyncSession, original: str | None) -> str:
+    """A distinct derived name for a clone: ``"{original} (copy)"``, ``(copy 2)``, …"""
+    base = (original or "Automation rule").strip() or "Automation rule"
+    candidate = f"{base} (copy)"
+    index = 2
+    existing = {row for row in (await db.execute(select(AutomationRule.name))).scalars()}
+    while candidate in existing:
+        candidate = f"{base} (copy {index})"
+        index += 1
+    return candidate
+
+
+@router.post("/rules/{rule_id}/clone", response_model=AutomationRuleOut, status_code=201)
+async def clone_rule(
+    rule_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: AdminUser,
+) -> AutomationRuleOut:
+    """Duplicate a rule into a new disabled draft; the source rule is untouched."""
+    source = await _load(db, rule_id)
+    cloned = AutomationRule(
+        name=await _clone_name(db, source.name),
+        event_type=source.event_type,
+        condition=source.condition,
+        condition_value=source.condition_value,
+        action=source.action,
+        action_config=source.action_config or {},
+        enabled=False,
+    )
+    db.add(cloned)
+    await db.flush()
+    await append_audit(
+        db,
+        actor=admin.username,
+        action="automation.rule_clone",
+        entity_type="automation_rule",
+        entity_id=cloned.id,
+        details={"source_rule_id": source.id, "cloned_rule_id": cloned.id},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
+    return _out(cloned)
 
 
 @router.post("/rules/dry-run", response_model=DryRunOut)

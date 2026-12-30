@@ -186,6 +186,45 @@ def _create_automation_runs(existing: set[str]) -> None:
     op.create_index("ix_automation_runs_event_id", "automation_runs", ["event_id"])
 
 
+def _seed_default_rules() -> None:
+    """Seed the three default automation rules (idempotent: only when the table is empty)."""
+    from app.models.automation import DEFAULT_AUTOMATION_RULES
+
+    bind = op.get_bind()
+    if bind.execute(sa.text("SELECT COUNT(*) FROM automation_rules")).scalar() > 0:
+        return
+    now = _now()
+    rules = sa.table(
+        "automation_rules",
+        sa.column("name", sa.String()),
+        sa.column("event_type", sa.String()),
+        sa.column("condition", sa.String()),
+        sa.column("condition_value", sa.JSON()),
+        sa.column("action", sa.String()),
+        sa.column("action_config", sa.JSON()),
+        sa.column("enabled", sa.Boolean()),
+        sa.column("created_at", sa.DateTime()),
+        sa.column("updated_at", sa.DateTime()),
+    )
+    op.bulk_insert(
+        rules,
+        [
+            {
+                "name": f"Default {event_type} rule",
+                "event_type": event_type,
+                "condition": "always",
+                "condition_value": None,
+                "action": action,
+                "action_config": action_config,
+                "enabled": True,
+                "created_at": now,
+                "updated_at": now,
+            }
+            for event_type, action, action_config in DEFAULT_AUTOMATION_RULES
+        ],
+    )
+
+
 def _seed_lifecycle_policy() -> None:
     """Seed the ``lifecycle_event`` notification policy/template row (idempotent)."""
     from app.models.notifications import default_intro, default_policy, default_subject
@@ -243,12 +282,40 @@ def _seed_lifecycle_policy() -> None:
         )
 
 
+def _make_remediation_entitlement_nullable() -> None:
+    """Phase L ``review``/leaver ``remove`` tasks name no entitlement, so the column must
+    accept ``NULL``. ``0008`` created it NOT NULL and ``0010`` documented it nullable without
+    actually altering it, so a migrated DB still rejects ``NULL`` while a create_all DB (tests)
+    is already nullable. Only alter when the live column is not."""
+    if "remediation_tasks" not in _tables():
+        return
+    column = next(
+        (
+            c
+            for c in sa.inspect(op.get_bind()).get_columns("remediation_tasks")
+            if c["name"] == "entitlement_id"
+        ),
+        None,
+    )
+    if column is None or column.get("nullable"):
+        return
+    reflected = sa.Table(
+        "remediation_tasks",
+        sa.MetaData(naming_convention=NAMING_CONVENTION),
+        autoload_with=op.get_bind(),
+    )
+    with op.batch_alter_table("remediation_tasks", copy_from=reflected) as batch_op:
+        batch_op.alter_column("entitlement_id", existing_type=sa.Integer(), nullable=True)
+
+
 def upgrade() -> None:
     existing = _tables()
     _create_lifecycle_events(existing)
     _create_automation_rules(existing)
     _create_automation_runs(existing)
+    _make_remediation_entitlement_nullable()
     _seed_lifecycle_policy()
+    _seed_default_rules()
 
 
 def downgrade() -> None:

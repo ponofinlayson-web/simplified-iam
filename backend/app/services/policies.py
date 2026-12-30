@@ -286,7 +286,7 @@ async def templates(db: AsyncSession) -> dict[str, NotificationTemplate]:
 
 
 async def ensure_seeded(db: AsyncSession) -> None:
-    """Create any missing policy/template rows from the defaults (idempotent, used at runtime)."""
+    """Create any missing policy/template rows and default automation rules (idempotent)."""
     from app.models.notifications import POLICY_DEFAULTS
 
     have_policies = await policies(db)
@@ -302,6 +302,9 @@ async def ensure_seeded(db: AsyncSession) -> None:
                     intro_text=default_intro(event_key),
                 )
             )
+    from app.services.automation import seed_default_rules
+
+    await seed_default_rules(db)
     await db.flush()
 
 

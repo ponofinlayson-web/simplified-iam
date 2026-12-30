@@ -15,11 +15,12 @@ then exercises:
 1.  the first sync derives ``joiner`` and ``access_granted`` events,
 2.  re-syncing the same file derives nothing new (idempotent),
 3.  a changed file derives ``mover``, ``leaver`` and ``access_removed``,
-4.  bounded automation rules (notify + mark) fire each unprocessed event exactly once,
-5.  the ``notify`` action delivers the lifecycle_event mail to Mailpit,
-6.  the ``mark`` action mutates the identity exactly as configured,
-7.  the dry-run preview reports matches without writing anything,
-8.  the identity timeline merges lifecycle + audit entries and the audit chain verifies.
+4.  the seeded defaults fire (joiner/mover → review, leaver → remove) as remediation tasks,
+5.  the dry-run preview reports matches without writing anything,
+6.  a ``notify`` rule delivers the lifecycle_event mail to Mailpit,
+7.  a ``mark`` rule changes the identity state and announces it,
+8.  a cloned seeded default is a disabled draft that, once tuned + enabled, fires,
+9.  RBAC blocks an auditor from saving or cloning a rule, and the audit chain verifies.
 
 Every assertion prints; the first failure exits non-zero.
 
@@ -143,6 +144,17 @@ def lifecycle_events(event_type: str | None = None, source_id: int | None = None
     return (body or {}).get("items", []) if status == 200 else []
 
 
+def remediation_tasks():
+    status, body = request("GET", "/api/remediation?limit=200")
+    return (body or {}).get("items", []) if status == 200 else []
+
+
+def user_by_username(username: str):
+    status, body = request("GET", "/api/users")
+    rows = body.get("items", []) if isinstance(body, dict) else (body or [])
+    return next((row for row in rows if row.get("username") == username), None)
+
+
 def _upload_csv(source_id: int, csv_body: str) -> int:
     boundary = "----sialifecycle"
     body = (
@@ -168,6 +180,11 @@ CSV_V1 = (
 CSV_V2 = (
     "id,name,email,department,groups,status\n"
     "1,Alice Active,life.alice@example.com,Platform,admins,active\n"
+    "2,Bob Leaving,life.bob@example.com,Sales,,terminated\n"
+)
+CSV_V3 = (
+    "id,name,email,department,groups,status\n"
+    "1,Alice Active,life.alice@example.com,Platform,admins,terminated\n"
     "2,Bob Leaving,life.bob@example.com,Sales,,terminated\n"
 )
 
@@ -227,6 +244,13 @@ def seed_source() -> dict | None:
         if alice is not None and bob is not None:
             break
         time.sleep(0.5)
+    # Give the source an owner + technician so the task routing resolves to a real person.
+    if alice is not None:
+        request(
+            "PUT",
+            f"/api/sources/{source_id}",
+            {"owner_identity_id": alice["id"], "technician_identity_id": alice["id"]},
+        )
     return {**source, "profile_id": updated_profile["id"]}
 
 
@@ -280,74 +304,46 @@ check.ok("mover event derived", len(movers) >= 1, f"{len(movers)} movers")
 check.ok("leaver event derived", len(leavers) >= 1, f"{len(leavers)} leavers")
 check.ok("access_removed event derived", len(removed) >= 1, f"{len(removed)} removed")
 
-# --- 4. bounded automation rules fire each unprocessed event once -------------------------
-_, notify_rule = request(
-    "POST",
-    "/api/automation/rules",
-    {
-        "name": "L leaver notify",
-        "event_type": "leaver",
-        "condition": "always",
-        "condition_value": None,
-        "action": "notify",
-        "action_config": {"template_event_key": "lifecycle_event"},
-        "enabled": True,
-    },
-)
-_, mark_rule = request(
-    "POST",
-    "/api/automation/rules",
-    {
-        "name": "L mover mark",
-        "event_type": "mover",
-        "condition": "always",
-        "condition_value": None,
-        "action": "mark",
-        "action_config": {"target": "is_active", "value": False},
-        "enabled": True,
-    },
-)
-check.ok(
-    "automation rules created",
-    notify_rule.get("id") and mark_rule.get("id"),
-    f"notify={notify_rule.get('id')} mark={mark_rule.get('id')}",
-)
-
+# --- 4. seeded defaults fire (joiner/mover -> review, leaver -> remove) -------------------
 status, first_eval = request("POST", "/api/automation/evaluate")
 check.ok(
-    "evaluate fires the leaver notify + mover mark",
-    status == 200 and first_eval.get("fired") == 2 and first_eval.get("errors") == 0,
+    "seeded defaults fire for joiner + mover + leaver",
+    status == 200 and first_eval.get("fired", 0) >= 4 and first_eval.get("errors") == 0,
     json.dumps(first_eval, default=str),
 )
 
 status, second_eval = request("POST", "/api/automation/evaluate")
 check.ok(
     "re-evaluate fires nothing (fire-once ledger)",
-    status == 200 and second_eval.get("fired") == 0,
+    # The three no-rule events (access_granted x2, access_removed x1) are left unprocessed, so
+    # they are re-scanned and re-skipped; the four already-fired events are not re-fired.
+    status == 200
+    and second_eval.get("fired") == 0
+    and second_eval.get("scanned") == 3
+    and second_eval.get("skipped") == 3,
     json.dumps(second_eval, default=str),
 )
 
-# --- 5. notify action delivered the lifecycle_event mail ----------------------------------
-request("POST", "/api/email/pump")
-time.sleep(0.3)
-request("POST", "/api/email/pump")
-mail = find_in_mailpit("Identity event: leaver")
-check.ok("leaver notification delivered to Mailpit", mail is not None)
-if mail:
-    check.ok(
-        "leaver notification names the leaver",
-        "Bob Leaving" in (mail.get("Subject", "") + " " + (mail.get("Snippet", "") or "")),
-    )
-
-# --- 6. mark action mutated the identity exactly as configured ----------------------------
-alice_after = identity_by_email("life.alice@example.com")
+tasks = remediation_tasks()
+review_tasks = [
+    t
+    for t in tasks
+    if t.get("kind") == "review" and t.get("identity_id") in {alice["id"], bob["id"]}
+]
+remove_tasks = [t for t in tasks if t.get("kind") == "remove" and t.get("identity_id") == bob["id"]]
 check.ok(
-    "mark action set the mover identity inactive",
-    alice_after is not None and alice_after.get("is_active") is False,
-    f"is_active={alice_after.get('is_active') if alice_after else None}",
+    "seeded defaults opened review + remove tasks",
+    len(review_tasks) == 3 and len(remove_tasks) == 1,
+    f"{len(review_tasks)} review, {len(remove_tasks)} remove",
+)
+leaver_task = remove_tasks[0] if remove_tasks else {}
+check.ok(
+    "leaver remove task targets the leaver with no entitlement",
+    leaver_task.get("identity_id") == bob["id"] and leaver_task.get("entitlement_id") is None,
+    f"identity={leaver_task.get('identity_id')} entitlement={leaver_task.get('entitlement_id')}",
 )
 
-# --- 7. dry-run preview reports matches without writing -----------------------------------
+# --- 5. dry-run preview reports matches without writing -----------------------------------
 _, before_rules = request("GET", "/api/automation/rules?limit=200")
 before_rule_count = (
     before_rules.get("total", 0) if isinstance(before_rules, dict) else len(before_rules or [])
@@ -376,7 +372,197 @@ after_rule_count = (
 )
 check.ok("dry-run wrote no rule", after_rule_count == before_rule_count)
 
-# --- 8. identity timeline merges lifecycle + audit entries --------------------------------
+# --- 6. notify action delivers the lifecycle_event mail -----------------------------------
+_, notify_rule = request(
+    "POST",
+    "/api/automation/rules",
+    {
+        "name": "L access_granted notify",
+        "event_type": "access_granted",
+        "condition": "always",
+        "condition_value": None,
+        "action": "notify",
+        "action_config": {"template_event_key": "lifecycle_event"},
+        "enabled": True,
+    },
+)
+check.ok("notify rule created", notify_rule.get("id") is not None, f"id={notify_rule.get('id')}")
+status, notify_eval = request("POST", "/api/automation/evaluate")
+check.ok(
+    "notify rule fires for access_granted events",
+    status == 200 and notify_eval.get("fired", 0) >= 2 and notify_eval.get("errors") == 0,
+    json.dumps(notify_eval, default=str),
+)
+request("POST", "/api/email/pump")
+time.sleep(0.3)
+request("POST", "/api/email/pump")
+check.ok(
+    "notify action delivered the lifecycle_event mail",
+    find_in_mailpit("Identity event: access_granted") is not None,
+)
+
+# --- 7. mark action changes the identity state and announces it ---------------------------
+_, mark_rule = request(
+    "POST",
+    "/api/automation/rules",
+    {
+        "name": "L access_removed mark",
+        "event_type": "access_removed",
+        "condition": "always",
+        "condition_value": None,
+        "action": "mark",
+        "action_config": {"target": "lifecycle_state", "value": "inactive"},
+        "enabled": True,
+    },
+)
+check.ok("mark rule created", mark_rule.get("id") is not None, f"id={mark_rule.get('id')}")
+status, mark_eval = request("POST", "/api/automation/evaluate")
+check.ok(
+    "mark rule fires for access_removed",
+    status == 200 and mark_eval.get("fired", 0) >= 1 and mark_eval.get("errors") == 0,
+    json.dumps(mark_eval, default=str),
+)
+bob_after = identity_by_email("life.bob@example.com")
+check.ok(
+    "mark action changed the identity lifecycle_state",
+    bob_after is not None and bob_after.get("lifecycle_state") == "inactive",
+    f"lifecycle_state={bob_after.get('lifecycle_state') if bob_after else None}",
+)
+request("POST", "/api/email/pump")
+time.sleep(0.3)
+request("POST", "/api/email/pump")
+check.ok(
+    "mark action announced the change",
+    find_in_mailpit("Identity event: access_removed") is not None,
+)
+
+# --- 8. clone a seeded default -> draft -> tune + enable -> fires -------------------------
+_, rules_before_clone = request("GET", "/api/automation/rules?limit=200")
+rule_rows = (
+    rules_before_clone.get("items", [])
+    if isinstance(rules_before_clone, dict)
+    else (rules_before_clone or [])
+)
+seeded_remove = next(
+    (
+        r
+        for r in rule_rows
+        if r.get("event_type") == "leaver"
+        and r.get("action") == "task"
+        and (r.get("action_config") or {}).get("task_kind") == "remove"
+        and r.get("condition") == "always"
+    ),
+    None,
+)
+check.ok("seeded leaver remove template present", seeded_remove is not None)
+status, cloned = request("POST", f"/api/automation/rules/{seeded_remove['id']}/clone")
+check.ok(
+    "clone returns a disabled draft with a (copy) name",
+    status == 201
+    and cloned.get("enabled") is False
+    and cloned.get("name") == f"{seeded_remove['name']} (copy)",
+    json.dumps(cloned, default=str),
+)
+check.ok(
+    "clone copies the source event/condition/action",
+    cloned.get("event_type") == "leaver"
+    and cloned.get("condition") == "always"
+    and cloned.get("action") == "task"
+    and (cloned.get("action_config") or {}).get("task_kind") == "remove",
+)
+_, rules_after_clone = request("GET", "/api/automation/rules?limit=200")
+after_rows = (
+    rules_after_clone.get("items", [])
+    if isinstance(rules_after_clone, dict)
+    else (rules_after_clone or [])
+)
+source_rule = next((r for r in after_rows if r.get("id") == seeded_remove["id"]), None)
+check.ok(
+    "source rule unchanged by clone",
+    source_rule is not None and source_rule.get("enabled") is True,
+)
+
+# Tune the clone into a bespoke explicit rule and derive a fresh leaver event for Alice.
+status, tuned = request(
+    "PUT",
+    f"/api/automation/rules/{cloned['id']}",
+    {
+        "name": "Alice leaver remove (bespoke)",
+        "event_type": "leaver",
+        "condition": "source",
+        "condition_value": {"source_id": source_id},
+        "action": "task",
+        "action_config": {"task_kind": "remove"},
+        "enabled": True,
+    },
+)
+check.ok("clone tuned + enabled", status == 200 and tuned.get("enabled") is True)
+
+if _upload_csv(source_id, CSV_V3) != 202:
+    check.ok("upload CSV v3 (Alice terminated) accepted", False)
+deadline = time.monotonic() + 30
+while time.monotonic() < deadline:
+    if len(lifecycle_events("leaver", source_id)) >= 2:
+        break
+    time.sleep(0.5)
+check.ok(
+    "fresh leaver event derived for Alice",
+    len(lifecycle_events("leaver", source_id)) >= 2,
+)
+
+status, clone_eval = request("POST", "/api/automation/evaluate")
+check.ok(
+    "tuned clone fires for the new leaver",
+    status == 200 and clone_eval.get("fired", 0) >= 1 and clone_eval.get("errors") == 0,
+    json.dumps(clone_eval, default=str),
+)
+alice_remove_tasks = [
+    t
+    for t in remediation_tasks()
+    if t.get("kind") == "remove" and t.get("identity_id") == alice["id"]
+]
+check.ok("clone opened a remove task for Alice", len(alice_remove_tasks) == 1)
+
+# --- 9. RBAC: an auditor cannot save or clone a rule --------------------------------------
+request(
+    "POST",
+    "/api/users",
+    {
+        "username": "lifecycle-auditor",
+        "password": "Auditor-Pass-12345",
+        "email": "lifecycle-auditor@example.com",
+        "role": "auditor",
+    },
+)
+auditor = user_by_username("lifecycle-auditor")
+check.ok("auditor created", auditor is not None)
+request("POST", "/api/auth/logout", {})
+request(
+    "POST",
+    "/api/auth/login",
+    {"username": "lifecycle-auditor", "password": "Auditor-Pass-12345"},
+)
+status, _ = request(
+    "POST",
+    "/api/automation/rules",
+    {
+        "name": "auditor rule",
+        "event_type": "joiner",
+        "condition": "always",
+        "condition_value": None,
+        "action": "notify",
+        "action_config": {"template_event_key": "lifecycle_event"},
+        "enabled": True,
+    },
+)
+check.ok("auditor cannot create a rule", status == 403, f"status={status}")
+status, _ = request("POST", f"/api/automation/rules/{seeded_remove['id']}/clone")
+check.ok("auditor cannot clone a rule", status == 403, f"status={status}")
+request("POST", "/api/auth/logout", {})
+request("POST", "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
+request("DELETE", f"/api/users/{auditor['id']}")
+
+# --- 10. identity timeline merges lifecycle + audit entries -------------------------------
 status, timeline = request("GET", f"/api/identities/{alice['id']}/timeline?limit=200")
 timeline_items = timeline.get("items", []) if isinstance(timeline, dict) else (timeline or [])
 kinds = {item.get("kind") for item in timeline_items}
@@ -392,13 +578,20 @@ status, audit_log = request("GET", "/api/audit?limit=200")
 actions = {item["action"] for item in (audit_log or {}).get("items", [])}
 check.ok(
     "automation actions are audited",
-    {"automation.rule_fired", "automation.rule_failed", "automation.rule_create"} & actions,
+    {
+        "automation.rule_fired",
+        "automation.rule_failed",
+        "automation.rule_create",
+        "automation.rule_clone",
+    }
+    & actions,
     ", ".join(sorted(a for a in actions if a.startswith("automation."))),
 )
 
-# --- cleanup: remove the rules and the seeded source --------------------------------------
+# --- cleanup: remove the bespoke rules and the seeded source ------------------------------
 request("DELETE", f"/api/automation/rules/{notify_rule['id']}")
 request("DELETE", f"/api/automation/rules/{mark_rule['id']}")
+request("DELETE", f"/api/automation/rules/{cloned['id']}")
 if source is not None:
     request("DELETE", f"/api/sources/{source_id}")
 

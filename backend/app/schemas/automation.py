@@ -16,7 +16,7 @@ EventType = Literal["joiner", "mover", "leaver", "access_granted", "access_remov
 Condition = Literal[
     "always", "source", "department", "account_type", "privileged", "lifecycle_state"
 ]
-Action = Literal["notify", "create_remediation", "create_access_request", "mark"]
+Action = Literal["notify", "task", "access_request", "mark"]
 
 
 class AutomationRuleIn(BaseModel):

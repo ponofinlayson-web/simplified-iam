@@ -117,6 +117,21 @@ async def account_holds(
     return int(await db.scalar(query) or 0) > 0
 
 
+async def identity_holds_any(
+    db: AsyncSession, identity_id: int, *, source_id: int | None = None
+) -> bool:
+    """True while the identity holds any entitlement on the source (used for leaver removal)."""
+    query = (
+        select(func.count())
+        .select_from(Account)
+        .join(Account.entitlements)
+        .where(Account.identity_id == identity_id)
+    )
+    if source_id is not None:
+        query = query.where(Account.source_id == source_id)
+    return int(await db.scalar(query) or 0) > 0
+
+
 async def open_task_for_item(
     db: AsyncSession,
     campaign: Campaign,
@@ -190,7 +205,7 @@ async def _notify_task(
     from app.services.policies import notify_event
 
     identity = await db.get(Identity, task.identity_id)
-    entitlement = await db.get(Entitlement, task.entitlement_id)
+    entitlement = await db.get(Entitlement, task.entitlement_id) if task.entitlement_id else None
     source = await db.get(DataSource, task.source_id) if task.source_id else None
     assignee = (
         await db.get(Identity, task.assignee_identity_id) if task.assignee_identity_id else None
@@ -499,10 +514,18 @@ async def verify_after_sync(
     )
     result = {"detected": grant_result["fulfilled"], "still_present": 0}
     for task in open_tasks:
-        if task.kind == "grant":
+        if task.kind in ("grant", "review"):
+            # ``review`` tasks are closed by hand by the reviewer (they name no entitlement).
             continue
         task.last_verified_at = moment
-        still = await account_holds(db, task.identity_id, task.entitlement_id, source_id=source_id)
+        if task.entitlement_id is None:
+            # A ``remove`` task with no named entitlement (a leaver's "remove access"): detected
+            # when the identity no longer holds any account on the source.
+            still = await identity_holds_any(db, task.identity_id, source_id=source_id)
+        else:
+            still = await account_holds(
+                db, task.identity_id, task.entitlement_id, source_id=source_id
+            )
         if task.status == "open" and not still:
             task.status = "detected"
             task.detected_at = moment

@@ -757,6 +757,7 @@ export const automationApi = {
   update: (id: number, body: AutomationRulePayload) =>
     api.put<AutomationRule>(`/api/automation/rules/${id}`, body as unknown as Record<string, unknown>),
   remove: (id: number) => api.delete<void>(`/api/automation/rules/${id}`),
+  clone: (id: number) => api.post<AutomationRule>(`/api/automation/rules/${id}/clone`),
   dryRun: (draft: AutomationRulePayload) =>
     api.post<DryRunOut>('/api/automation/rules/dry-run', draft as unknown as Record<string, unknown>),
   dryRunById: (id: number) => api.post<DryRunOut>(`/api/automation/rules/${id}/dry-run`),

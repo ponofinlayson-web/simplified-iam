@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, Plus, Trash2 } from 'lucide-react';
+import { Copy, Play, Plus, Trash2 } from 'lucide-react';
 import { accessProfilesApi, automationApi, sourcesApi } from '../api';
 import type { AutomationRule, AutomationRulePayload, DryRunOut } from '../api/types';
 import { errorMessage, useAsync } from '../hooks/useAsync';
@@ -26,15 +26,28 @@ const CONDITION_LABEL: Record<string, string> = {
 
 const ACTION_LABEL: Record<string, string> = {
   notify: 'Send a notification',
-  create_remediation: 'Create a remediation task',
-  create_access_request: 'Create an access request',
+  task: 'Open a task',
+  access_request: 'Create an access request',
   mark: 'Mark the identity',
 };
+
+const NOTIFY_ROLE_LABEL: Record<string, string> = {
+  manager: 'Manager',
+  source_owner: 'Source owner',
+  technician: 'Technician',
+  reviewer: 'Reviewer',
+  administrator: 'Administrator',
+  identity: 'The identity',
+};
+
+const NOTIFY_ROLES = ['manager', 'source_owner', 'technician', 'reviewer', 'administrator', 'identity'] as const;
 
 const LIFECYCLE_STATES = ['active', 'inactive', 'leave', 'prehire', 'terminated'] as const;
 const EVENT_TYPES = ['joiner', 'mover', 'leaver', 'access_granted', 'access_removed'] as const;
 const CONDITIONS = ['always', 'source', 'department', 'account_type', 'privileged', 'lifecycle_state'] as const;
-const ACTIONS = ['notify', 'create_remediation', 'create_access_request', 'mark'] as const;
+const ACTIONS = ['notify', 'task', 'access_request', 'mark'] as const;
+
+type Recipient = { type: 'role' | 'identity'; role?: string; identity_id?: number };
 
 interface EditorState {
   id: number | null;
@@ -51,7 +64,8 @@ interface EditorState {
   states: string;
   // action_config fields
   templateEventKey: string;
-  remediationKind: 'remove' | 'grant';
+  recipients: Recipient[];
+  taskKind: 'remove' | 'grant' | 'review';
   accessProfileId: number | '';
   markTarget: 'lifecycle_state' | 'is_active';
   markState: string;
@@ -72,7 +86,8 @@ function emptyEditor(): EditorState {
     privileged: false,
     states: '',
     templateEventKey: 'lifecycle_event',
-    remediationKind: 'remove',
+    recipients: [{ type: 'role', role: 'manager' }],
+    taskKind: 'review',
     accessProfileId: '',
     markTarget: 'lifecycle_state',
     markState: 'inactive',
@@ -95,9 +110,13 @@ function fromRule(rule: AutomationRule): EditorState {
   if (rule.condition === 'privileged') editor.privileged = Boolean(cv.privileged);
   if (rule.condition === 'lifecycle_state') editor.states = ((cv.states as string[]) ?? []).join(', ');
   const ac = rule.action_config ?? {};
-  if (rule.action === 'notify') editor.templateEventKey = (ac.template_event_key as string) ?? 'lifecycle_event';
-  if (rule.action === 'create_remediation') editor.remediationKind = (ac.kind as 'remove' | 'grant') ?? 'remove';
-  if (rule.action === 'create_access_request') editor.accessProfileId = (ac.access_profile_id as number) ?? '';
+  if (rule.action === 'notify') {
+    editor.templateEventKey = (ac.template_event_key as string) ?? 'lifecycle_event';
+    const recips = ac.recipients as Recipient[] | undefined;
+    if (Array.isArray(recips) && recips.length > 0) editor.recipients = recips;
+  }
+  if (rule.action === 'task') editor.taskKind = (ac.task_kind as 'remove' | 'grant' | 'review') ?? 'review';
+  if (rule.action === 'access_request') editor.accessProfileId = (ac.access_profile_id as number) ?? '';
   if (rule.action === 'mark') {
     editor.markTarget = (ac.target as 'lifecycle_state' | 'is_active') ?? 'lifecycle_state';
     if (editor.markTarget === 'lifecycle_state') editor.markState = (ac.value as string) ?? 'inactive';
@@ -117,9 +136,14 @@ function toPayload(editor: EditorState): AutomationRulePayload {
     conditionValue = { states: editor.states.split(',').map((s) => s.trim()).filter(Boolean) };
 
   let actionConfig: Record<string, unknown> = {};
-  if (editor.action === 'notify') actionConfig = { template_event_key: editor.templateEventKey || 'lifecycle_event' };
-  if (editor.action === 'create_remediation') actionConfig = { kind: editor.remediationKind };
-  if (editor.action === 'create_access_request' && editor.accessProfileId !== '')
+  if (editor.action === 'notify') {
+    actionConfig = {
+      template_event_key: editor.templateEventKey || 'lifecycle_event',
+      recipients: editor.recipients.filter((r) => r.type === 'identity' ? r.identity_id : r.role),
+    };
+  }
+  if (editor.action === 'task') actionConfig = { task_kind: editor.taskKind };
+  if (editor.action === 'access_request' && editor.accessProfileId !== '')
     actionConfig = { access_profile_id: editor.accessProfileId };
   if (editor.action === 'mark')
     actionConfig =
@@ -149,8 +173,8 @@ function conditionSummary(rule: AutomationRule): string {
 function actionSummary(rule: AutomationRule): string {
   const ac = rule.action_config ?? {};
   if (rule.action === 'notify') return `notify ${ac.template_event_key ?? 'lifecycle_event'}`;
-  if (rule.action === 'create_remediation') return `remediation (${ac.kind ?? 'remove'})`;
-  if (rule.action === 'create_access_request') return `request profile #${ac.access_profile_id}`;
+  if (rule.action === 'task') return `task (${ac.task_kind ?? 'review'})`;
+  if (rule.action === 'access_request') return `request profile #${ac.access_profile_id}`;
   if (rule.action === 'mark') return `mark ${ac.target} → ${String(ac.value)}`;
   return rule.action;
 }
@@ -230,6 +254,19 @@ export function Automation() {
     }
   };
 
+  const clone = async (rule: AutomationRule) => {
+    try {
+      const copy = await automationApi.clone(rule.id);
+      toast('success', 'Rule cloned as a disabled draft');
+      await rules.reload();
+      setEditor(fromRule(copy));
+      setDryRun(null);
+      setDryRunError(null);
+    } catch (err) {
+      toast('error', 'Could not clone rule', errorMessage(err));
+    }
+  };
+
   const evaluate = async () => {
     setEvaluating(true);
     try {
@@ -283,9 +320,14 @@ export function Automation() {
       header: '',
       render: (row) =>
         isAdmin ? (
-          <button type="button" onClick={() => void remove(row)} className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" aria-label={`Delete ${row.name ?? 'rule'}`}>
-            <Trash2 className="h-4 w-4" />
-          </button>
+          <span className="flex items-center gap-1">
+            <button type="button" onClick={() => void clone(row)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200" aria-label={`Clone ${row.name ?? 'rule'}`}>
+              <Copy className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => void remove(row)} className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" aria-label={`Delete ${row.name ?? 'rule'}`}>
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </span>
         ) : null,
     },
   ];
@@ -296,7 +338,8 @@ export function Automation() {
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Automation</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Bounded rules that react to lifecycle events — no scripting, fixed choices only.
+            Bounded rules that react to lifecycle events — no scripting, fixed choices only. The
+            most specific rule wins; ties go to the lowest id.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -334,6 +377,11 @@ export function Automation() {
           size="lg"
           footer={
             <>
+              {editor.id !== null ? (
+                <Button variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => void clone({ id: editor.id as number } as AutomationRule)} data-testid="automation-rule-clone">
+                  Clone
+                </Button>
+              ) : null}
               <Button variant="secondary" onClick={close}>
                 Cancel
               </Button>
@@ -418,19 +466,51 @@ export function Automation() {
             ) : null}
 
             {editor.action === 'notify' ? (
-              <Field label="Notification template" hint="Defaults to the lifecycle_event template.">
-                <Input value={editor.templateEventKey} onChange={(event) => setEditor({ ...editor, templateEventKey: event.target.value })} />
-              </Field>
+              <>
+                <Field label="Notification template" hint="Defaults to the lifecycle_event template.">
+                  <Input value={editor.templateEventKey} onChange={(event) => setEditor({ ...editor, templateEventKey: event.target.value })} />
+                </Field>
+                <Field label="Recipients" hint="Pick the roles (or a specific identity) to notify. An unresolvable role falls back to administrators.">
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {NOTIFY_ROLES.map((role) => {
+                      const active = editor.recipients.some((r) => r.type === 'role' && r.role === role);
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() =>
+                            setEditor({
+                              ...editor,
+                              recipients: active
+                                ? editor.recipients.filter((r) => !(r.type === 'role' && r.role === role))
+                                : [...editor.recipients, { type: 'role', role }],
+                            })
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                              : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300'
+                          }`}
+                          aria-pressed={active}
+                        >
+                          {NOTIFY_ROLE_LABEL[role]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+              </>
             ) : null}
-            {editor.action === 'create_remediation' ? (
-              <Field label="Remediation kind">
-                <Select value={editor.remediationKind} onChange={(event) => setEditor({ ...editor, remediationKind: event.target.value as 'remove' | 'grant' })}>
+            {editor.action === 'task' ? (
+              <Field label="Task kind" hint="Review opens a review task for the identity; remove/grant name the event's entitlement.">
+                <Select value={editor.taskKind} onChange={(event) => setEditor({ ...editor, taskKind: event.target.value as 'remove' | 'grant' | 'review' })}>
                   <option value="remove">Remove access</option>
                   <option value="grant">Grant access</option>
+                  <option value="review">Review the identity</option>
                 </Select>
               </Field>
             ) : null}
-            {editor.action === 'create_access_request' ? (
+            {editor.action === 'access_request' ? (
               <Field label="Access profile">
                 <Select value={editor.accessProfileId} onChange={(event) => setEditor({ ...editor, accessProfileId: event.target.value === '' ? '' : Number(event.target.value) })}>
                   <option value="">Select a profile…</option>
@@ -443,31 +523,36 @@ export function Automation() {
               </Field>
             ) : null}
             {editor.action === 'mark' ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Mark target">
-                  <Select value={editor.markTarget} onChange={(event) => setEditor({ ...editor, markTarget: event.target.value as 'lifecycle_state' | 'is_active' })}>
-                    <option value="lifecycle_state">Lifecycle state</option>
-                    <option value="is_active">Active flag</option>
-                  </Select>
-                </Field>
-                {editor.markTarget === 'lifecycle_state' ? (
-                  <Field label="New lifecycle state">
-                    <Select value={editor.markState} onChange={(event) => setEditor({ ...editor, markState: event.target.value })}>
-                      {LIFECYCLE_STATES.map((state) => (
-                        <option key={state} value={state}>
-                          {state}
-                        </option>
-                      ))}
+              <div className="space-y-3">
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  Marking a lifecycle change also notifies the identity's manager and the identity.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Mark target">
+                    <Select value={editor.markTarget} onChange={(event) => setEditor({ ...editor, markTarget: event.target.value as 'lifecycle_state' | 'is_active' })}>
+                      <option value="lifecycle_state">Lifecycle state</option>
+                      <option value="is_active">Active flag</option>
                     </Select>
                   </Field>
-                ) : (
-                  <Field label="Active flag">
-                    <div className="flex items-center gap-2 pt-1">
-                      <Toggle checked={editor.markActive} onChange={(checked) => setEditor({ ...editor, markActive: checked })} label="Active" />
-                      <span className="text-sm text-slate-600 dark:text-slate-300">{editor.markActive ? 'Active' : 'Inactive'}</span>
-                    </div>
-                  </Field>
-                )}
+                  {editor.markTarget === 'lifecycle_state' ? (
+                    <Field label="New lifecycle state">
+                      <Select value={editor.markState} onChange={(event) => setEditor({ ...editor, markState: event.target.value })}>
+                        {LIFECYCLE_STATES.map((state) => (
+                          <option key={state} value={state}>
+                            {state}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  ) : (
+                    <Field label="Active flag">
+                      <div className="flex items-center gap-2 pt-1">
+                        <Toggle checked={editor.markActive} onChange={(checked) => setEditor({ ...editor, markActive: checked })} label="Active" />
+                        <span className="text-sm text-slate-600 dark:text-slate-300">{editor.markActive ? 'Active' : 'Inactive'}</span>
+                      </div>
+                    </Field>
+                  )}
+                </div>
               </div>
             ) : null}
 

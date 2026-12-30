@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,9 @@ from app.models.automation import (
     AUTOMATION_ACTIONS,
     AUTOMATION_CONDITIONS,
     AUTOMATION_EVENT_TYPES,
+    AUTOMATION_TASK_KINDS,
+    DEFAULT_AUTOMATION_RULES,
+    NOTIFY_ROLES,
     AutomationRule,
     AutomationRun,
 )
@@ -42,6 +45,36 @@ logger = logging.getLogger("simplified-iam.automation")
 SPECIFICITY = {
     condition: (0 if condition == "always" else 1) for condition in AUTOMATION_CONDITIONS
 }
+
+# Default ``task`` kind when the rule's action_config does not name one (bounded by event type).
+DEFAULT_TASK_KIND = {
+    "joiner": "review",
+    "mover": "review",
+    "leaver": "remove",
+    "access_granted": "review",
+    "access_removed": "remove",
+}
+
+
+async def seed_default_rules(db: AsyncSession) -> int:
+    """Seed the three default rules when the table is empty (never clobbers operator edits)."""
+    count = int(await db.scalar(select(func.count()).select_from(AutomationRule)) or 0)
+    if count > 0:
+        return 0
+    for event_type, action, action_config in DEFAULT_AUTOMATION_RULES:
+        db.add(
+            AutomationRule(
+                name=f"Default {event_type} rule",
+                event_type=event_type,
+                condition="always",
+                condition_value=None,
+                action=action,
+                action_config=dict(action_config),
+                enabled=True,
+            )
+        )
+    await db.flush()
+    return len(DEFAULT_AUTOMATION_RULES)
 
 
 def _contains_crlf(value: Any) -> bool:
@@ -123,13 +156,28 @@ def validate_rule_payload(
         key = config.get("template_event_key", "lifecycle_event")
         if not isinstance(key, str) or not key:
             return "action 'notify' needs {\"template_event_key\": str}"
-    elif action == "create_remediation":
-        kind = config.get("kind", "remove")
-        if kind not in ("remove", "grant"):
-            return 'action \'create_remediation\' needs {"kind": "remove"|"grant"}'
-    elif action == "create_access_request":
+        recipients = config.get("recipients")
+        if recipients is not None:
+            if not isinstance(recipients, list):
+                return "action 'notify' recipients must be a list"
+            for entry in recipients:
+                if not isinstance(entry, dict) or entry.get("type") not in ("role", "identity"):
+                    return (
+                        'action \'notify\' recipient entries need {"type": "role"|"identity", ...}'
+                    )
+                if entry.get("type") == "role" and entry.get("role") not in NOTIFY_ROLES:
+                    return f"action 'notify' role must be one of {', '.join(NOTIFY_ROLES)}"
+                if entry.get("type") == "identity" and not isinstance(
+                    entry.get("identity_id"), int
+                ):
+                    return "action 'notify' identity recipient needs {\"identity_id\": int}"
+    elif action == "task":
+        kind = config.get("task_kind")
+        if kind is not None and kind not in AUTOMATION_TASK_KINDS:
+            return f"action 'task' needs {{\"task_kind\": {'|'.join(AUTOMATION_TASK_KINDS)}}}"
+    elif action == "access_request":
         if not isinstance(config.get("access_profile_id"), int):
-            return "action 'create_access_request' needs {\"access_profile_id\": int}"
+            return "action 'access_request' needs {\"access_profile_id\": int}"
     elif action == "mark":
         target = config.get("target")
         if target == "lifecycle_state":
@@ -246,18 +294,20 @@ async def action_description(db: AsyncSession, rule: AutomationRule, event: Life
     )
 
     if action == "notify":
-        recipients = await _notify_recipients(db, event, identity)
+        recipients = await _notify_recipients(db, event, identity, config)
         names = [name for name in _recipient_labels(db, recipients)]
         key = config.get("template_event_key", "lifecycle_event")
         return f"notify {key} → {', '.join(names) or 'nobody'}"
-    if action == "create_remediation":
-        kind = config.get("kind", "remove")
+    if action == "task":
+        kind = config.get("task_kind") or DEFAULT_TASK_KIND.get(event.event_type, "review")
         entitlement = (
             await db.get(Entitlement, event.entitlement_id) if event.entitlement_id else None
         )
         name = (entitlement.display_name or entitlement.name) if entitlement else "access"
-        return f"create remediation ({kind}) {name} for {identity_label}"
-    if action == "create_access_request":
+        if kind == "review":
+            return f"open task (review) for {identity_label}"
+        return f"open task ({kind}) {name} for {identity_label}"
+    if action == "access_request":
         from app.models.access_profile import AccessProfile
 
         profile = await db.get(AccessProfile, config.get("access_profile_id"))
@@ -265,7 +315,7 @@ async def action_description(db: AsyncSession, rule: AutomationRule, event: Life
         return f"create access request {name} for {identity_label}"
     if action == "mark":
         target = config.get("target")
-        return f"mark {target} → {config.get('value')}"
+        return f"mark {target} → {config.get('value')} (and notify manager + identity)"
     return f"{action}"
 
 
@@ -289,17 +339,23 @@ def _recipient_labels(
 
 
 async def _notify_recipients(
-    db: AsyncSession, event: LifecycleEvent, identity: Identity | None
+    db: AsyncSession,
+    event: LifecycleEvent,
+    identity: Identity | None,
+    config: dict[str, Any] | None = None,
 ) -> list[tuple[Identity | None, User | None]]:
-    """The concrete roles plus admins for the event's identity, de-duplicated.
+    """Resolve the rule's configured recipients (roles/identities), de-duplicated.
 
-    The K role resolution: the identity's manager, the source owner, the source technician
-    (or the default), and the administrators — each resolved to an identity/user pair.
+    Role vocabulary: ``manager`` / ``source_owner`` / ``technician`` (the remediator) /
+    ``reviewer`` (the certification reviewer — the identity's manager in a lifecycle context) /
+    ``administrator`` / ``identity`` (the event's person). An unresolvable role falls back to
+    the administrators. With no configured ``recipients`` the default is the identity's manager.
     """
-    from app.services.routing import load_routing_settings
+    from app.services.routing import load_routing_settings, resolve_route
 
     settings = await load_routing_settings(db)
     source = await db.get(DataSource, event.source_id) if event.source_id else None
+    recipients = (config or {}).get("recipients") or [{"type": "role", "role": "manager"}]
     out: list[tuple[Identity | None, User | None]] = []
     seen_identities: set[int] = set()
     seen_users: set[int] = set()
@@ -319,13 +375,51 @@ async def _notify_recipients(
         seen_users.add(user.id)
         out.append((None, user))
 
-    if identity is not None:
-        await add_identity(identity.manager_identity_id)
-    if source is not None:
-        await add_identity(source.owner_identity_id)
-        await add_identity(source.technician_identity_id or settings.default_technician_identity_id)
-    for admin in await _admins(db):
-        await add_user(admin)
+    async def add_admins() -> None:
+        for admin in await _admins(db):
+            await add_user(admin)
+
+    for entry in recipients:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("type") == "identity":
+            await add_identity(entry.get("identity_id"))
+            continue
+        role = entry.get("role")
+        if role == "administrator":
+            await add_admins()
+        elif role == "identity":
+            await add_identity(event.identity_id)
+        elif role in ("manager", "reviewer"):
+            # ``reviewer`` is the certification reviewer; without a campaign it is the manager.
+            resolution = await resolve_route(
+                db,
+                ["manager"],
+                identity=identity,
+                source=source,
+                fallback_to_admins=settings.fallback_to_admins,
+                default_technician_identity_id=settings.default_technician_identity_id,
+            )
+            if resolution.identity_id is not None:
+                await add_identity(resolution.identity_id)
+            elif resolution.role == "administrator" or resolution.is_admin_fallback:
+                await add_admins()
+        elif role in ("source_owner", "technician"):
+            resolution = await resolve_route(
+                db,
+                [role],
+                identity=identity,
+                source=source,
+                fallback_to_admins=settings.fallback_to_admins,
+                default_technician_identity_id=settings.default_technician_identity_id,
+            )
+            if resolution.identity_id is not None:
+                await add_identity(resolution.identity_id)
+            elif resolution.role == "administrator" or resolution.is_admin_fallback:
+                await add_admins()
+        else:
+            # Unknown role → administrator fallback.
+            await add_admins()
     return out
 
 
@@ -377,7 +471,7 @@ async def _action_notify(
     identity = await db.get(Identity, event.identity_id)
     context = await _lifecycle_context(db, event)
     template_event_key = (rule.action_config or {}).get("template_event_key", "lifecycle_event")
-    recipients = await _notify_recipients(db, event, identity)
+    recipients = await _notify_recipients(db, event, identity, rule.action_config or {})
     notification_ids: list[int] = []
     for recipient_identity, recipient_user in recipients:
         results = await notify_event(
@@ -397,31 +491,65 @@ async def _action_notify(
     return {"notification_ids": notification_ids, "recipients": len(recipients)}
 
 
-async def _action_create_remediation(
+async def _action_task(
     db: AsyncSession, rule: AutomationRule, event: LifecycleEvent
 ) -> dict[str, Any]:
-    """Open a Phase H remediation task (remove/grant) for the event's entitlement."""
-    from app.services.remediation import RemediationTask
+    """Open a Phase H remediation task (remove/grant/review) for the event.
+
+    ``review`` opens a review task for the event's identity (assignee = reviewer = the identity's
+    manager, admin fallback). ``remove`` / ``grant`` name the event's entitlement and route the
+    assignee technician → source owner → administrator. The task's own Phase H notification tells
+    the assignee, so no separate ``notify`` action is needed.
+    """
+    from app.services.remediation import RemediationTask, _notify_task
     from app.services.routing import DEFAULT_REVOKE_ROUTE, load_routing_settings, resolve_for_item
 
-    kind = (rule.action_config or {}).get("kind", "remove")
-    if event.entitlement_id is None:
-        raise ValueError("create_remediation needs an access event with an entitlement")
+    config = rule.action_config or {}
+    kind = config.get("task_kind") or DEFAULT_TASK_KIND.get(event.event_type, "review")
     identity = await db.get(Identity, event.identity_id)
     source = await db.get(DataSource, event.source_id) if event.source_id else None
     settings = await load_routing_settings(db)
-    route = settings.default_revoke_route or DEFAULT_REVOKE_ROUTE
-    resolution = await resolve_for_item(
-        db,
-        route,
-        identity=identity,
-        source=source,
-        exclude_identity_id=None,
-    )
+
+    if kind == "review":
+        # Assignee = the reviewer (the identity's manager; admin fallback).
+        resolution = await resolve_for_item(
+            db,
+            ["manager"],
+            identity=identity,
+            source=source,
+            exclude_identity_id=event.identity_id,
+        )
+        entitlement_id: int | None = None
+        checklist: list[dict[str, Any]] | None = None
+    else:
+        if event.entitlement_id is None and kind == "grant":
+            raise ValueError("task (grant) needs an access event with an entitlement")
+        route = settings.default_revoke_route or DEFAULT_REVOKE_ROUTE
+        resolution = await resolve_for_item(
+            db,
+            route,
+            identity=identity,
+            source=source,
+            exclude_identity_id=event.identity_id,
+        )
+        entitlement_id = event.entitlement_id
+        checklist = None
+        if kind == "grant" and event.entitlement_id is not None:
+            entitlement = await db.get(Entitlement, event.entitlement_id)
+            checklist = [
+                {
+                    "id": event.entitlement_id,
+                    "name": entitlement.name if entitlement else "",
+                    "display_name": entitlement.display_name if entitlement else "",
+                    "entitlement_type": entitlement.entitlement_type if entitlement else "",
+                }
+            ]
+
     task = RemediationTask(
         kind=kind,
         identity_id=event.identity_id,
-        entitlement_id=event.entitlement_id,
+        entitlement_id=entitlement_id,
+        entitlements_json=checklist,
         source_id=event.source_id,
         assignee_identity_id=resolution.identity_id,
         route_used=resolution.as_dict(),
@@ -443,16 +571,17 @@ async def _action_create_remediation(
             "automation_rule_id": rule.id,
             "event_id": event.id,
             "identity_id": event.identity_id,
-            "entitlement_id": event.entitlement_id,
+            "entitlement_id": entitlement_id,
             "kind": kind,
             "route_used": resolution.as_dict(),
             "assignee_identity_id": resolution.identity_id,
         },
     )
+    await _notify_task(db, task, campaign=None, actor="system:automation")
     return {"remediation_task_id": task.id, "kind": kind}
 
 
-async def _action_create_access_request(
+async def _action_access_request(
     db: AsyncSession, rule: AutomationRule, event: LifecycleEvent
 ) -> dict[str, Any]:
     """Submit a Phase H access request for the event's identity (system actor = an admin)."""
@@ -463,7 +592,7 @@ async def _action_create_access_request(
         select(User).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id)
     )
     if admin is None:
-        raise ValueError("create_access_request needs an administrator login")
+        raise ValueError("access_request needs an administrator login")
     request = await create_request(
         db,
         admin,
@@ -478,7 +607,13 @@ async def _action_create_access_request(
 async def _action_mark(
     db: AsyncSession, rule: AutomationRule, event: LifecycleEvent
 ) -> dict[str, Any]:
-    """Set the identity's ``lifecycle_state`` or ``is_active`` exactly as configured."""
+    """Set the identity's ``lifecycle_state`` or ``is_active`` — and announce it.
+
+    A lifecycle-state change must never be silent: after applying the change, send the
+    ``lifecycle_event`` notification to the identity's manager and the identity.
+    """
+    from app.services.policies import action_link, notify_event
+
     config = rule.action_config or {}
     target = config.get("target")
     value = config.get("value")
@@ -492,7 +627,36 @@ async def _action_mark(
     else:  # pragma: no cover - validation rejects this
         raise ValueError("mark: unknown target")
     await db.flush()
-    return {"identity_updated": True, "target": target, "value": value}
+
+    context = await _lifecycle_context(db, event)
+    notification_ids: list[int] = []
+    recipients = await _notify_recipients(
+        db,
+        event,
+        identity,
+        {"recipients": [{"type": "role", "role": "manager"}, {"type": "role", "role": "identity"}]},
+    )
+    for recipient_identity, recipient_user in recipients:
+        results = await notify_event(
+            db,
+            event_key="lifecycle_event",
+            reference_type="lifecycle_event",
+            reference_id=event.id,
+            recipient_identity=recipient_identity,
+            recipient_user=recipient_user,
+            context=context,
+            link=action_link("lifecycle_event", event.id),
+            track=False,
+        )
+        for result in results:
+            if result.row is not None:
+                notification_ids.append(result.row.id)
+    return {
+        "identity_updated": True,
+        "target": target,
+        "value": value,
+        "notification_ids": notification_ids,
+    }
 
 
 async def _run_action(
@@ -500,10 +664,10 @@ async def _run_action(
 ) -> dict[str, Any]:
     if rule.action == "notify":
         return await _action_notify(db, rule, event)
-    if rule.action == "create_remediation":
-        return await _action_create_remediation(db, rule, event)
-    if rule.action == "create_access_request":
-        return await _action_create_access_request(db, rule, event)
+    if rule.action == "task":
+        return await _action_task(db, rule, event)
+    if rule.action == "access_request":
+        return await _action_access_request(db, rule, event)
     if rule.action == "mark":
         return await _action_mark(db, rule, event)
     raise ValueError(f"unknown action: {rule.action}")
