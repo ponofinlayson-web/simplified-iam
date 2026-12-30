@@ -361,11 +361,83 @@ export interface IdentityAccessProfile {
 }
 
 export interface TimelineEntry {
+  kind: 'lifecycle_event' | 'audit';
   id: number;
-  action: string;
-  actor: string;
+  occurred_at: string | null;
+  // lifecycle_event
+  event_type?: string | null;
+  source_name?: string | null;
+  privileged?: boolean | null;
+  details?: Record<string, unknown> | null;
+  // audit
+  action?: string | null;
+  actor?: string | null;
+  audit_details?: Record<string, unknown> | null;
+}
+
+export interface TimelineList {
+  items: TimelineEntry[];
+  total: number;
+}
+
+export interface LifecycleEvent {
+  id: number;
+  event_type: string;
+  identity_id: number;
+  identity_name: string | null;
+  username: string | null;
+  source_id: number | null;
+  source_name: string | null;
+  account_id: number | null;
+  entitlement_id: number | null;
+  privileged: boolean;
   details: Record<string, unknown>;
-  created_at: string | null;
+  occurred_at: string | null;
+}
+
+export interface LifecycleEventList {
+  items: LifecycleEvent[];
+  total: number;
+}
+
+export interface AutomationRule {
+  id: number;
+  name: string | null;
+  event_type: string;
+  condition: string;
+  condition_value: Record<string, unknown> | null;
+  action: string;
+  action_config: Record<string, unknown>;
+  enabled: boolean;
+}
+
+export interface AutomationRuleList {
+  items: AutomationRule[];
+  total: number;
+}
+
+export interface AutomationRulePayload {
+  name: string | null;
+  event_type: string;
+  condition: string;
+  condition_value: Record<string, unknown> | null;
+  action: string;
+  action_config: Record<string, unknown>;
+  enabled: boolean;
+}
+
+export interface DryRunMatch {
+  event_id: number;
+  event_type: string;
+  identity_id: number;
+  occurred_at: string | null;
+  would_fire: string;
+}
+
+export interface DryRunOut {
+  scanned: number;
+  matches: number;
+  would_fire: DryRunMatch[];
 }
 
 export interface IdentityProfile {

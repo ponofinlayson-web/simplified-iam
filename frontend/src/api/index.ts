@@ -62,6 +62,12 @@ import type {
   NotificationTemplate,
   EmailBranding,
   EmailBrandingPayload,
+  LifecycleEventList,
+  AutomationRule,
+  AutomationRuleList,
+  AutomationRulePayload,
+  DryRunOut,
+  TimelineList,
   OverrideList,
   OverrideRequest,
   PendingApprovals,
@@ -278,7 +284,7 @@ export const identitiesApi = {
   entitlements: (id: number) => api.get<IdentityEntitlement[]>(`/api/identities/${id}/entitlements`),
   accessProfiles: (id: number) =>
     api.get<IdentityAccessProfile[]>(`/api/identities/${id}/access-profiles`),
-  timeline: (id: number) => api.get<import('./types').TimelineEntry[]>(`/api/identities/${id}/timeline`),
+  timeline: (id: number) => api.get<TimelineList>(`/api/identities/${id}/timeline`),
   risk: (id: number) =>
     api.get<{ identity: Record<string, unknown>; signals: import('./types').RiskSignal[] }>(`/api/identities/${id}/risk`),
   violations: (id: number) =>
@@ -731,4 +737,28 @@ export const requestsApi = {
     const query = search.toString();
     return `/api/requests/export.csv${query ? `?${query}` : ''}`;
   },
+};
+
+export const lifecycleApi = {
+  events: (params?: {
+    event_type?: string;
+    identity_id?: number;
+    source_id?: number;
+    limit?: number;
+    offset?: number;
+  }) => api.get<LifecycleEventList>('/api/lifecycle/events', params),
+};
+
+export const automationApi = {
+  rules: (params?: { event_type?: string; limit?: number; offset?: number }) =>
+    api.get<AutomationRuleList>('/api/automation/rules', params),
+  create: (body: AutomationRulePayload) =>
+    api.post<AutomationRule>('/api/automation/rules', body as unknown as Record<string, unknown>),
+  update: (id: number, body: AutomationRulePayload) =>
+    api.put<AutomationRule>(`/api/automation/rules/${id}`, body as unknown as Record<string, unknown>),
+  remove: (id: number) => api.delete<void>(`/api/automation/rules/${id}`),
+  dryRun: (draft: AutomationRulePayload) =>
+    api.post<DryRunOut>('/api/automation/rules/dry-run', draft as unknown as Record<string, unknown>),
+  dryRunById: (id: number) => api.post<DryRunOut>(`/api/automation/rules/${id}/dry-run`),
+  evaluate: () => api.post<{ scanned: number; fired: number; errors: number; skipped: number }>('/api/automation/evaluate'),
 };

@@ -17,6 +17,8 @@ import {
   Settings,
   Shield,
   Users,
+  History,
+  Workflow,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { Inbox, ListChecks, Wrench, CalendarClock, FileText } from 'lucide-react';
@@ -47,6 +49,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { to: '/identities', label: 'Identities', icon: Users, roles: ['admin', 'auditor'] },
       { to: '/identities/profiles', label: 'Identity Profiles', icon: FileSpreadsheet, roles: ['admin', 'auditor'] },
+      { to: '/lifecycle', label: 'Lifecycle Events', icon: History, roles: ['admin', 'auditor'] },
     ],
   },
   {
@@ -80,6 +83,7 @@ const GROUPS: NavGroup[] = [
       { to: '/remediation', label: 'Remediation', icon: ListChecks, roles: ['admin', 'auditor'] },
       { to: '/approvals', label: 'Approvals', icon: ClipboardCheck },
       { to: '/requests', label: 'Access Requests', icon: Hand, roles: ['admin', 'auditor'] },
+      { to: '/automation', label: 'Automation', icon: Workflow, roles: ['admin', 'auditor'] },
       { to: '/audit', label: 'Audit Log', icon: ScrollText, roles: ['admin', 'auditor'] },
     ],
   },

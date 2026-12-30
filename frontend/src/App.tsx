@@ -15,6 +15,8 @@ import { SourceWizard } from './views/SourceWizard';
 import { SourceDetail } from './views/SourceDetail';
 import { Identities } from './views/Identities';
 import { IdentityDetail } from './views/IdentityDetail';
+import { LifecycleEvents } from './views/LifecycleEvents';
+import { Automation } from './views/Automation';
 import { IdentityProfiles } from './views/IdentityProfiles';
 import { Entitlements } from './views/Entitlements';
 import { AccessProfiles } from './views/AccessProfiles';
@@ -99,6 +101,14 @@ export function App() {
           <Route path="identities" element={<Identities />} />
           <Route path="identities/profiles" element={<IdentityProfiles />} />
           <Route path="identities/:id" element={<IdentityDetail />} />
+          <Route
+            path="lifecycle"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <LifecycleEvents />
+              </RequireAuth>
+            }
+          />
           <Route path="entitlements" element={<Entitlements />} />
           <Route path="access-profiles" element={<AccessProfiles />} />
           <Route path="my-requests" element={<MyRequests />} />
@@ -164,6 +174,14 @@ export function App() {
             element={
               <RequireAuth roles={['admin', 'auditor']}>
                 <AccessRequests />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="automation"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <Automation />
               </RequireAuth>
             }
           />

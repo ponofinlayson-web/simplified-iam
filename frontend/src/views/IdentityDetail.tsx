@@ -281,7 +281,7 @@ export function IdentityDetail() {
         tabs={[
           { key: 'accounts', label: 'Accounts', count: accounts.data?.length },
           { key: 'access', label: 'Access', count: (entitlements.data?.length ?? 0) + (profiles.data?.length ?? 0) },
-          { key: 'timeline', label: 'Audit timeline', count: timeline.data?.length },
+          { key: 'timeline', label: 'Timeline', count: timeline.data?.total },
         ]}
       />
 
@@ -352,21 +352,43 @@ export function IdentityDetail() {
       ) : null}
 
       {tab === 'timeline' ? (
-        <Card title="Audit timeline" description="Audit entries for this identity" padded={false}>
+        <Card title="Timeline" description="Lifecycle events and audit entries for this identity" padded={false} data-testid="identity-timeline">
           {timeline.loading ? (
             <div className="p-5"><Skeleton className="h-40" /></div>
-          ) : (timeline.data ?? []).length === 0 ? (
-            <EmptyState title="No audit entries" description="Changes to this identity will be recorded here." />
+          ) : (timeline.data?.items ?? []).length === 0 ? (
+            <EmptyState title="No activity yet" description="Lifecycle events and audit entries for this identity will appear here." />
           ) : (
             <ol className="divide-y divide-slate-100 dark:divide-slate-800">
-              {(timeline.data ?? []).map((entry) => (
-                <li key={entry.id} className="flex items-start gap-3 px-5 py-3">
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-500" />
+              {(timeline.data?.items ?? []).map((entry) => (
+                <li key={`${entry.kind}-${entry.id}`} className="flex items-start gap-3 px-5 py-3">
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${entry.kind === 'lifecycle_event' ? 'bg-indigo-500' : 'bg-slate-400'}`} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {entry.action} <span className="font-normal text-slate-500 dark:text-slate-400">by {entry.actor}</span>
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{entry.created_at ? new Date(entry.created_at).toLocaleString() : ''}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {entry.kind === 'lifecycle_event' ? (
+                          <span className="capitalize">{entry.event_type?.replace('_', ' ')}</span>
+                        ) : (
+                          entry.action
+                        )}
+                      </p>
+                      {entry.kind === 'lifecycle_event' ? (
+                        <Badge tone="indigo">event</Badge>
+                      ) : (
+                        <Badge tone="slate">audit</Badge>
+                      )}
+                      {entry.privileged ? <Badge tone="rose">Privileged</Badge> : null}
+                    </div>
+                    {entry.kind === 'lifecycle_event' ? (
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {entry.source_name ? `Source: ${entry.source_name}` : 'Lifecycle change'}
+                        {entry.occurred_at ? ` · ${new Date(entry.occurred_at).toLocaleString()}` : ''}
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        by {entry.actor}
+                        {entry.occurred_at ? ` · ${new Date(entry.occurred_at).toLocaleString()}` : ''}
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}
