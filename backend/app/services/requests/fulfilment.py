@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
@@ -84,8 +85,18 @@ async def open_grant_task(
         decided_comment=request.justification,
         verification="pending",
     )
-    db.add(task)
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(task)
+            await db.flush()
+    except IntegrityError:
+        # A concurrent sweep (scheduler vs on-demand) won the fire-once race: reuse its task.
+        existing = await db.scalar(
+            select(RemediationTask).where(RemediationTask.access_request_id == request.id)
+        )
+        if existing is not None:
+            return existing
+        raise
     request.fulfilment_task_id = task.id
     await append_audit(
         db,
