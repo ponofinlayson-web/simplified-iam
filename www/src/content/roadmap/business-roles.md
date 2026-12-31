@@ -1,7 +1,7 @@
 ---
 title: 'Business roles and birthright'
 version: '1.6.0'
-status: planned
+status: next
 order: 4
 ---
 
