@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "code": "salesforce",
+  "vendor": "Salesforce",
+  "product": "Sales Cloud / CRM (standard profiles)",
+  "docs_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm",
+  "description_license": "summary",
+  "license_note": "Salesforce's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. Standard profiles are the delivered baseline permission sets; custom profiles and permission sets are customer-defined. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "system-administrator",
+      "name": "System Administrator",
+      "description": "Can configure and customize the application and has access to all functionality that does not require an extra license.",
+      "category": "Security",
+      "tier": "owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Salesforce describes this profile as able to configure and customize the application, granting access to all functionality that does not require an extra license.",
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "standard-user",
+      "name": "Standard User",
+      "description": "Can create and edit most major types of records, run reports, and view the organization's setup. Can view but not manage campaigns, and create but not review or publish solutions.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "read-only",
+      "name": "Read Only",
+      "description": "Can view the organization's setup, run and export reports, and view records, but cannot edit records.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "solution-manager",
+      "name": "Solution Manager",
+      "description": "Has the same functionality as the Standard User plus the ability to review, publish, and manage solutions.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "marketing-user",
+      "name": "Marketing User",
+      "description": "Has Standard User access plus marketing capabilities such as managing campaigns, creating letterheads and HTML email templates, managing public documents, and adding campaign members via the Data Import Wizard.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "contract-manager",
+      "name": "Contract Manager",
+      "description": "Can create, edit, activate, and approve contracts, and can delete contracts that have not yet been activated.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "minimum-access-salesforce",
+      "name": "Minimum Access - Salesforce",
+      "description": "Grants the least privileges in the Salesforce platform, providing a minimal baseline of permissions to be extended with permission sets.",
+      "category": "Security",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "minimum-access-api-only-integrations",
+      "name": "Minimum Access - API Only Integrations",
+      "description": "Grants access to Salesforce only through the API, intended as a minimal baseline for integration users to be extended with permission sets.",
+      "category": "Other",
+      "tier": "other",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    },
+    {
+      "key": "standard-platform-user",
+      "name": "Standard Platform User",
+      "description": "Can use custom and AppExchange apps plus core platform features such as accounts, contacts, reports, dashboards, custom tabs, and custom objects, without standard CRM functionality.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://help.salesforce.com/s/articleView?id=sf.standard_profiles.htm"
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "code": "databricks",
+  "vendor": "Databricks",
+  "product": "Data Intelligence Platform",
+  "docs_url": "https://docs.databricks.com/en/admin/admin-concepts",
+  "description_license": "summary",
+  "license_note": "Databricks's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. Databricks is group-based rather than role-based; this file models the commonly-referenced built-in admin roles and system groups. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "account-admin",
+      "name": "Account admin",
+      "description": "Has administrative privileges over the entire Databricks account, including creating and managing workspaces, configuring cloud resources, managing identities and admin roles, enabling Unity Catalog, and monitoring usage.",
+      "category": "Identity",
+      "tier": "owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Databricks states account admins have privileges over the entire Databricks account, including creating workspaces and metastores, managing all identities, and assigning admin roles.",
+      "is_default": false,
+      "source_url": "https://docs.databricks.com/en/admin/admin-concepts#account-admins"
+    },
+    {
+      "key": "workspace-admin",
+      "name": "Workspace admin",
+      "description": "A member of a workspace's admins system group with admin privileges within a single workspace, able to manage workspace identities, access control, compute, and workspace settings and features.",
+      "category": "Identity",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://docs.databricks.com/en/admin/admin-concepts#workspace-admins"
+    },
+    {
+      "key": "marketplace-admin",
+      "name": "Marketplace admin",
+      "description": "Manages the account's Databricks Marketplace provider profile and listings, and is required to access the Marketplace Provider console and create and manage Marketplace listings.",
+      "category": "Data",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://docs.databricks.com/en/marketplace/become-provider#marketplace-admin"
+    },
+    {
+      "key": "metastore-admin",
+      "name": "Metastore admin",
+      "description": "Manages privileges and ownership for all securable objects within a Unity Catalog metastore, such as who can create catalogs or query a table.",
+      "category": "Data",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://docs.databricks.com/en/data-governance/unity-catalog/manage-privileges/admin-privileges#metastore-admins"
+    },
+    {
+      "key": "billing-admin",
+      "name": "Billing admin",
+      "description": "Views budgets and manages serverless usage policies across the account.",
+      "category": "Other",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://docs.databricks.com/en/admin/usage/budget-policies"
+    },
+    {
+      "key": "users-group",
+      "name": "users group",
+      "description": "The workspace's built-in users system group, to which all users and service principals granted access to the workspace are automatically added.",
+      "category": "Identity",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": true,
+      "source_url": "https://docs.databricks.com/en/admin/users-groups/groups"
+    }
+  ]
+}
