@@ -56,7 +56,7 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
         assert columns["entitlement_id"]["nullable"] is True
     finally:
         engine.dispose()
-    assert version == "0016_u_ux_i18n_scale"
+    assert version == "0017_o2_delta"
 
 
 @pytest.mark.skipif(
@@ -93,4 +93,4 @@ def test_migration_walk_postgres(monkeypatch) -> None:
         finally:
             await connection.close()
 
-    assert asyncio.run(_read_version()) == "0016_u_ux_i18n_scale"
+    assert asyncio.run(_read_version()) == "0017_o2_delta"

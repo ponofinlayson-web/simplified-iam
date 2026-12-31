@@ -289,7 +289,7 @@ change, no new dependency.
 ### Phase O - connector pack (run 2 - delta aggregation)
 
 Delta aggregation for the two directory connectors: a re-sync fetches only the records the
-directory reports changed instead of a full snapshot. One migration (`0012_o2_delta`), no new
+directory reports changed instead of a full snapshot. One migration (`0017_o2_delta`), no new
 dependency, no version bump (the 1.5.0 version is assigned at merge time).
 
 #### Added

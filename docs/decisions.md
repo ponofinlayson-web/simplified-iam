@@ -1007,6 +1007,7 @@ Phase L (lifecycle events & bounded automation rules):
   with the changed subset, and `apply_snapshot` is unchanged. `records_fetched` /
   `records_changed` / `delta` / `full` ride in the run stats and the run log so a delta run is
   visibly smaller.
-- **Migration `0012_o2_delta` is phase-scoped.** Phase J and Phase K each claim their own `0012`
-  from the same `0011_sod_risk` base; a bare `0012` would collide. `down_revision = "0011_sod_risk"`
-  and the rejoin reconciles the chain.
+- **Migration `0017_o2_delta` chains onto the U-phase head.** It was written phase-scoped
+  (`0012_o2_delta`, `down_revision = "0011_sod_risk"`) so it would not collide with the parallel
+  Phase J / Phase K `0012` while O2 was parked on its own branch. At the rejoin it is renumbered
+  `0017_o2_delta` with `down_revision = "0016_u_ux_i18n_scale"`, keeping the chain linear.

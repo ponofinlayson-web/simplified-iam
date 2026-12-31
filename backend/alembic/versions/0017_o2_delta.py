@@ -1,7 +1,7 @@
 """Phase O2: per-source delta aggregation state.
 
-Revision ID: 0012_o2_delta
-Revises: 0011_sod_risk
+Revision ID: 0017_o2_delta
+Revises: 0016_u_ux_i18n_scale
 Create Date: 2026-12-29 12:00:00.000000
 
 New table:
@@ -9,9 +9,10 @@ New table:
 - ``source_delta_states``   one row per directory source holding the Entra delta link(s) or
   the LDAP high-water watermark / DirSync cookie, plus the mechanism and last-seen time.
 
-Phase-scoped revision id (``0012_o2_delta``) so it does not collide with the parallel
-Phase J / Phase K tracks, which each claim their own ``0012`` from ``0011_sod_risk``; the
-chain is reconciled when those branches rejoin.
+Renumbered from the phase-scoped ``0012_o2_delta`` (which was written against
+``0011_sod_risk`` so it would not collide with the parallel Phase J / Phase K ``0012`` while
+O2 was parked on its own branch). At the rejoin it chains onto the U-phase head
+``0016_u_ux_i18n_scale``.
 """
 
 from __future__ import annotations
@@ -20,8 +21,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0012_o2_delta"
-down_revision = "0012_campaign_templates_reports_scheduler"
+revision = "0017_o2_delta"
+down_revision = "0016_u_ux_i18n_scale"
 branch_labels = None
 depends_on = None
 
