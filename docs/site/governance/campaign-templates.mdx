@@ -1,0 +1,115 @@
+---
+title: Campaign templates
+description: Run the same certification campaign on a schedule, with a fixed reviewer or one campaign per manager, reminder days and an action for the due date.
+icon: calendar-clock
+---
+
+A **campaign template** describes a certification campaign once and creates it for you on a
+recurrence, instead of building the same campaign by hand each quarter. Each run generates the
+review items and, by default, starts the campaigns. What happens to undecided items at the due
+date is part of the template.
+
+## Prerequisites
+
+- The **Administrator** role to create, edit, run or delete templates. Auditors see the
+  **Campaign Templates** page read-only.
+- The reviewer has a linked identity. In manager mode, the in-scope identities have a manager set
+  (see [Manager and precedence](/identities#manager-and-precedence)).
+
+## Create a template
+
+Open **Compliance → Campaign Templates** and click **New template**.
+
+<Steps>
+  <Step title="Name it">
+    Enter a **Name** and, optionally, a **Description**. The campaigns the template creates take
+    this name and description.
+  </Step>
+  <Step title="Pick the reviewer">
+    Choose a **Reviewer** mode:
+
+    - **Fixed reviewer**: pick the **Reviewer identity** who reviews every item.
+    - **Each identity's manager**: each manager reviews their own team. Optionally pick a
+      **Fallback reviewer** for identities without a manager.
+  </Step>
+  <Step title="Set the schedule and due date">
+    Choose the **Recurrence**: **One-off**, **Weekly**, **Monthly**, **Quarterly** or **Yearly**.
+    **Monthly** and **Quarterly** also take a **Day of month** from 1 to 28.
+
+    **Due in (days)** sets each campaign's due date, counted from the run. **Reminder days before**
+    is a comma-separated list of days before the due date to remind the reviewer (default `3,1`).
+  </Step>
+  <Step title="Choose the due-date action">
+    Pick what **On due date** does with a campaign that passes its due date:
+
+    | Option | What happens |
+    |---|---|
+    | **Keep pending** | Nothing extra. The usual [reminder and escalation policies](/email/policies) apply. |
+    | **Auto-approve pending decisions** | Every pending item is approved once, by `system:auto-approve`, and the campaign completes. |
+    | **Escalate to administrators** | The overdue escalation mail goes to the administrators, even when the global escalation is off. |
+  </Step>
+  <Step title="Set the scope and save">
+    Leave **All sources** on, or turn it off and tick the **Sources** to review. Keep **Start
+    campaigns immediately** on to start each campaign as it is created; turn it off to leave them
+    as drafts. Keep **Active** on, then click **Create template**.
+  </Step>
+</Steps>
+
+<Note>
+  A **One-off** template has no scheduled run. Start it with **Run now**. A recurring template
+  first runs one interval after you save it (for example, seven days later for **Weekly**), so use
+  **Run now** if you want the first campaign today.
+</Note>
+
+## Run a template and read its runs
+
+Click a template in the list to open its runs drawer. As an administrator you can **Run now**,
+**Edit** or **Delete** the template from there. Each run lists the **Scheduled** time, its
+**Status** and the **Result**: how many campaigns it created, or the error when it failed.
+
+The list shows each template's **Recurrence**, **Reviewer**, **On due** action, **Next run** and
+**Status** (**Active** or **Disabled**). **Run now** is refused for a disabled template.
+
+The dashboard's **Upcoming reviews** card lists the templates due to run in the next 14 days.
+
+## How runs behave
+
+- **Manager mode creates one campaign per manager.** The in-scope identities are grouped by
+  manager, and each manager gets a campaign named `<template> — <manager>'s team`. Identities
+  without a manager go to one campaign for the **Fallback reviewer**. With no fallback set, they
+  are skipped.
+- **Empty campaigns are not started.** A campaign whose scope produces no review items stays a
+  draft.
+- **One run per scheduled time.** A run is recorded once per template and scheduled time, so a
+  second scheduler tick never creates duplicate campaigns. **Run now** is idempotent per minute.
+- **Run now resets the schedule.** After any run, the next run is computed from that run's time.
+- **Changes never touch running campaigns.** Turning **Active** off stops future runs only.
+  Deleting a template leaves the campaigns it created in place.
+
+The scheduler's `templates_due` job starts templates whose next run is due. Auto-approve and
+escalation happen in the `notification_scan` job. Template changes are audited as
+`template.create`, `template.update`, `template.delete` and `template.run`, and an auto-approval
+as `campaign.auto_approve`.
+
+<Warning>
+  **Auto-approve pending decisions** certifies access nobody looked at. Use it only for low-risk
+  scopes, and check the campaign [report](/governance/completion-overrides#the-report) afterwards:
+  those decisions show `system:auto-approve` as the decider.
+</Warning>
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Certification campaigns" icon="clipboard-check" href="/governance/campaigns">
+    What a template creates: scope, items, start and complete.
+  </Card>
+  <Card title="Reports" icon="file-text" href="/governance/reports">
+    Schedule the access review status report alongside your templates.
+  </Card>
+  <Card title="Reminder and escalation policies" icon="bell-ring" href="/email/policies">
+    The global reminder and escalation settings a template's campaigns follow.
+  </Card>
+  <Card title="Scheduler" icon="clock" href="/admin/scheduler">
+    The background loop that runs templates when they are due.
+  </Card>
+</CardGroup>

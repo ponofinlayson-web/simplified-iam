@@ -1,0 +1,86 @@
+---
+title: Reports
+description: Export the six built-in governance reports as CSV on demand, or schedule them to be emailed daily, weekly or monthly with a summary and a link.
+icon: file-text
+---
+
+The **Reports** page runs six built-in governance reports over the live database, so each run
+reflects the current state. Export one now as a CSV, or schedule it to be generated and emailed
+on a cadence.
+
+## Prerequisites
+
+- The **Administrator** role to export reports and to create, run or delete schedules. Auditors
+  see the **Reports** page and download completed runs read-only.
+- A working [mail server](/email/settings) for scheduled reports.
+
+## Built-in reports
+
+| Report | Contents |
+|---|---|
+| **Access review status** | Open certification campaigns with progress and due dates. |
+| **Open policy violations** | Separation-of-duties violations that are still open. |
+| **High/medium risk identities** | Identities at high or medium risk with their active signals. |
+| **Access requests (30 days)** | Access requests by status and access profile over the last 30 days. |
+| **Privileged entitlements** | Privileged entitlements with holders and the catalog basis. |
+| **Sync health (30 days)** | Per-source sync runs, failures and uncorrelated accounts. |
+
+## Export a report now
+
+Open **Compliance → Reports**. Under **Built-in reports**, click **Export** followed by the report
+name, for example **Export Access review status**. The run appears in **Run history** with its
+**Status**, **Rows** and **Generated** time. Click **CSV** on a completed run to download the file.
+
+## Schedule a report
+
+<Steps>
+  <Step title="Start a schedule">
+    Click **New schedule**, pick the **Report** and give the schedule a **Name**. The name is the
+    subject of the email (`Report ready: <name>`).
+  </Step>
+  <Step title="Pick the cadence">
+    Choose the **Cadence**: **Daily**, **Weekly** (pick the **Weekday**) or **Monthly** (pick the
+    **Day of month**, 1 to 28). Set the **Time of day**. Simplified-IAM evaluates it in UTC.
+  </Step>
+  <Step title="Add recipients and save">
+    Enter the **Recipients** as comma-separated email addresses. Keep **Active** on and click
+    **Create schedule**.
+  </Step>
+</Steps>
+
+**Scheduled reports** lists each schedule's **Report**, **Cadence**, **At** time, **Next run** and
+**Status**. Click a row to edit it. **Run** queues a run of the schedule immediately; **Delete**
+removes the schedule.
+
+Each scheduled run sends every recipient an email with the row count, the first ten rows as a
+table and a link to the **Reports** page. The CSV is never attached: download it from **Run
+history**.
+
+<Note>
+  Each schedule runs at most once per scheduled time, so a second scheduler tick or a second app
+  process never sends the same report twice.
+</Note>
+
+## Retention
+
+The scheduler's `report_retention` job deletes report runs and their CSV files older than
+`SIA_REPORT_RETENTION_DAYS` (default 90 days). The `reports_due` job runs the schedules that are
+due. Exports and schedule changes are audited as `report.export`, `report.schedule_create`,
+`report.schedule_update`, `report.schedule_delete` and `report.schedule_run`.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Campaign templates" icon="calendar-clock" href="/governance/campaign-templates">
+    Recurring certification campaigns to track with the access review status report.
+  </Card>
+  <Card title="Completion and overrides" icon="lock-open" href="/governance/completion-overrides">
+    The per-campaign CSV report of every decision.
+  </Card>
+  <Card title="Delivery log" icon="list" href="/email/delivery-log">
+    Check whether a scheduled report email was sent.
+  </Card>
+  <Card title="Scheduler" icon="clock" href="/admin/scheduler">
+    The background loop that runs schedules and the retention sweep.
+  </Card>
+</CardGroup>
