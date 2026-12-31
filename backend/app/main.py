@@ -108,7 +108,13 @@ async def _apply_migrations(migration_engine: AsyncEngine | None = None) -> None
         return
     config = Config("alembic.ini")
     target = migration_engine or engine
-    config.set_main_option("sqlalchemy.url", str(target.url).replace("sqlite+aiosqlite", "sqlite"))
+    # configparser treats "%" as an interpolation marker; a percent-encoded URL (a Windows
+    # SQLite path renders as sqlite:///C%3A%5C...) would otherwise raise "invalid
+    # interpolation syntax". Escape "%" so it survives the config round-trip unchanged.
+    config.set_main_option(
+        "sqlalchemy.url",
+        str(target.url).replace("sqlite+aiosqlite", "sqlite").replace("%", "%%"),
+    )
     async with target.connect() as connection:
         if connection.dialect.name == "postgresql":
             # pg_advisory_lock is session-scoped, but execute() autobegins a transaction that
