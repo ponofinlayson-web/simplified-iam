@@ -79,6 +79,8 @@ All notable changes to Simplified-IAM are documented here. Format follows
   `docs/SPEC.md`, `docs/decisions.md`, `AGENTS.md` and `TASKS.md` live outside the site's content
   root and are listed in `docs/site/.mintignore`.
 
+## [1.5.0] - 2026-12-30
+
 ### Phase O - connector pack (run 1)
 
 #### Added
