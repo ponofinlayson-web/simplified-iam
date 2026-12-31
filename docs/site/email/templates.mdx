@@ -1,6 +1,6 @@
 ---
 title: Templates and placeholders
-description: The subject and intro text of every notification, edited per event with the ten placeholders the renderer understands; a line break in a subject is refused.
+description: The subject and intro text of every notification, edited per event with placeholders and a live preview; a line break in a subject is refused.
 icon: type
 ---
 
@@ -13,8 +13,11 @@ and a link back to the item, and every mail also carries a plain-text alternativ
 **Settings → Email → Configure → Message templates** (admin). The badges at the top list the
 placeholders every event may use. Pick the event card, edit the subject and the intro, and
 **Save**; **Undo** puts the saved text back for that card, and **Reset all to defaults** at the
-top restores every shipped template. There is no preview in the editor: the delivery log shows
-each sent message as its recipients saw it.
+top restores every shipped template.
+
+Focus a subject or intro field to open the **Live preview**. It renders the **Subject**, the
+**Intro (plain text)** and the **Intro (HTML)** with sample data, so you see the result before you
+save. The delivery log still shows each sent message as its recipients saw it.
 
 <Frame caption="The Message templates tab: the placeholder badges and the first event's editor">
   <img src="/images/87-templates-tab.png" alt="Email modal Message templates tab: placeholder badges, then an event card with its subject, intro and save buttons" />
@@ -22,7 +25,7 @@ each sent message as its recipients saw it.
 
 ## Placeholders
 
-A placeholder is `{name}`. The renderer understands exactly these:
+A placeholder is `{name}`. The core placeholders are:
 
 | Placeholder | Filled with |
 |---|---|
@@ -37,10 +40,32 @@ A placeholder is `{name}`. The renderer understands exactly these:
 | `{link}` | Absolute link to the action |
 | `{pending_count}` | Items still waiting |
 
+Role, structured and count placeholders address the people and scope of the event:
+
+| Placeholder | Filled with | When missing |
+|---|---|---|
+| `{reviewer_name}` / `{reviewer_email}` | The campaign reviewer, or the item's effective assignee | "not set" / empty |
+| `{manager_name}` / `{manager_email}` | The manager of the person under review | "not set" / empty |
+| `{source_owner_name}` / `{source_owner_email}` | The source owner | "not set" / empty |
+| `{technician_name}` / `{technician_email}` | The source technician, else the default technician | "not set" / empty |
+| `{requester_name}` / `{requester_email}` | Who requested (access request or override) | "not set" / empty |
+| `{approver_names}` / `{approver_emails}` | The pending approvers, comma-separated | "not set" / empty |
+| `{decided_by}` | Who decided the item | "not set" |
+| `{assignee_name}` / `{assignee_email}` | The current assignee of the item or task | "not set" / empty |
+| `{sources}` | The sources in scope, comma-separated | empty |
+| `{entitlements_table}` | The entitlements in scope | empty |
+| `{total_count}` / `{decided_count}` / `{completion_percent}` | The campaign's totals (1 / 0 or 100 for a single task or request) | 0 |
+| `{open_campaign_count}` | Digests only: the number of open campaigns listed | 0 |
+
+`{entitlements_table}` renders as an HTML table with the columns **Entitlement**, **Source**,
+**Identity** and **Privileged** in the HTML body, and as one line per row in the plain-text body.
+It is capped at 20 rows, with "and N more" appended. The badges on the tab list every
+placeholder; hover one for its meaning.
+
 <Warning title="Two rules the editor enforces">
-  An **unknown placeholder** renders as an empty string — it does not raise, and the editor has
-  no preview, so send yourself a **test email** (Settings → Email → Configure → Connection) after
-  editing a template. A **subject containing a line break** is refused (header injection).
+  An **unknown placeholder** renders as an empty string — it does not raise, so check the
+  **Live preview** before you save. A **subject containing a line break** is refused (header
+  injection).
 </Warning>
 
 <Info>

@@ -1,0 +1,118 @@
+---
+title: Notification rules and branding
+description: Override what an event says and who receives it for one source, one access profile or privileged items only, and give every outbound mail your colour, logo and signature.
+icon: list-filter
+---
+
+A **notification rule** changes one event's message for a matching scope: it can replace the
+subject and intro, and it adds extra recipients on top of the event's normal ones. **Branding**
+is an optional colour, logo and signature that Simplified-IAM applies to every outbound mail.
+Both live in the email configuration modal next to the policies and templates.
+
+## Prerequisites
+
+- The **Administrator** role to create, edit or delete rules and to save branding. Other
+  signed-in users can read both.
+- Email configured on **Settings → Email → Configure → Connection**, so the mails have somewhere
+  to go. See [SMTP settings and presets](/email/settings).
+
+## Create a notification rule
+
+<Steps>
+  <Step title="Open the rules tab">
+    Open **Settings → Email → Configure → Notification rules** and select **New rule**.
+  </Step>
+  <Step title="Pick the event and scope">
+    Optionally enter a **Name (optional)**. Choose the **Event**, then the **Scope**:
+
+    - **All (every event match)**
+    - **A specific source**: then choose the **Source**.
+    - **A specific access profile**: then choose the **Access profile**.
+    - **Privileged items only**: matches references whose entitlements include a privileged one.
+  </Step>
+  <Step title="Override the text (optional)">
+    Fill **Subject override** and **Intro override** to replace the event's text. Leave either
+    blank to use the event's default. The same [placeholders](/email/templates#placeholders) work
+    here.
+  </Step>
+  <Step title="Add recipients">
+    Under **Extra recipients**, select **Add recipient**. Set the **Recipient type** to **Role**
+    (**Manager**, **Source owner**, **Technician**, **Administrators** or **Other (specific
+    identity)**) or to **Specific identity**, and pick the **Identity** where asked.
+  </Step>
+  <Step title="Create it">
+    Leave **Enabled** on and select **Create**. Edit a saved rule in place and select **Save**,
+    or select **Delete** to remove it.
+  </Step>
+</Steps>
+
+Extra recipients are added to the event's normal recipients, without duplicates. A rule that
+names the administrators, or a role that resolves to nobody, falls back to the administrators,
+the same way escalation does.
+
+## Which rule applies
+
+Only one rule applies to a reference. When several enabled rules match the same event, the most
+specific scope wins:
+
+| Rank | Scope |
+|---|---|
+| 1 | **Privileged items only** |
+| 2 | **A specific access profile** |
+| 3 | **A specific source** |
+| 4 | **All (every event match)** |
+
+At equal specificity, the rule with the lowest id wins. The winning rule's subject and intro
+override both the policy's own text and the [message template](/email/templates).
+
+<Note>
+  Every create, update and delete is written to the audit log
+  (`notification.rule_create`, `notification.rule_update`, `notification.rule_delete`). The API
+  is `GET` and `POST /api/notifications/rules`, and `PUT` and `DELETE
+  /api/notifications/rules/{rule_id}`.
+</Note>
+
+## Brand your emails
+
+<Steps>
+  <Step title="Open the branding tab">
+    Open **Settings → Email → Configure → Branding**.
+  </Step>
+  <Step title="Fill the fields you want">
+    - **Brand colour**: a `#rrggbb` hex value. It recolours the header and the accents.
+    - **Logo URL**: an `http` or `https` URL, shown as an image in the HTML header. Leave it
+      blank for the plain text header.
+    - **Logo alt text**
+    - **Signature**: plain text, appended after the message body.
+
+    The **Preview** card shows a sample message with your colour, logo and signature.
+  </Step>
+  <Step title="Save">
+    Select **Save branding**. The change is audited as `email.branding_update`.
+  </Step>
+</Steps>
+
+Blank fields keep the default look. The API is `GET` and `PUT /api/notifications/branding`.
+
+<Warning>
+  The recipient's mail client fetches the logo, never the Simplified-IAM server. The server only
+  checks that the URL uses an `http(s)` scheme and has no line breaks, so host the logo where
+  your recipients can reach it.
+</Warning>
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Reminder and escalation policies" icon="bell-ring" href="/email/policies">
+    When each event repeats, escalates or is sent as a digest.
+  </Card>
+  <Card title="Templates and placeholders" icon="type" href="/email/templates">
+    The default subject and intro a rule overrides.
+  </Card>
+  <Card title="Access profiles" icon="package" href="/role-catalog/access-profiles">
+    The profiles a rule can be scoped to.
+  </Card>
+  <Card title="The delivery log" icon="list" href="/email/delivery-log">
+    Check what a rule actually sent.
+  </Card>
+</CardGroup>
