@@ -2040,3 +2040,94 @@ export interface UiSettingsIn {
   default_timezone: string;
   default_language: string;
 }
+
+// ------------------------------------------------------------------------------------------
+// Phase M: business roles, birthright, role certification, co-occurrence suggestions
+// ------------------------------------------------------------------------------------------
+
+export interface BusinessRoleProfile {
+  id: number;
+  name: string;
+  source_id: number;
+}
+
+export interface BusinessRoleMember {
+  id: number;
+  username: string;
+  display_name: string | null;
+  email: string | null;
+  lifecycle_state: string;
+  source: 'rule' | 'manual';
+}
+
+export interface BusinessRole {
+  id: number;
+  name: string;
+  description: string | null;
+  owner_identity_id: number | null;
+  is_active: boolean;
+  birthright_enabled: boolean;
+  membership_rule: Record<string, unknown> | null;
+  access_profiles: BusinessRoleProfile[];
+  members: BusinessRoleMember[];
+  member_count: number;
+}
+
+export interface BusinessRoleIn {
+  name: string;
+  description?: string | null;
+  owner_identity_id?: number | null;
+  is_active?: boolean;
+  birthright_enabled?: boolean;
+  membership_rule?: Record<string, unknown> | null;
+  access_profile_ids?: number[];
+}
+
+export interface BirthrightResult {
+  auto_approved: number;
+  routed: number;
+  skipped: number;
+}
+
+export interface CooccurrenceSuggestion {
+  name: string;
+  access_profile_ids: number[];
+  profile_names: string[];
+  shared_holder_count: number;
+}
+
+export interface RoleCertificationItem {
+  id: number;
+  identity_id: number;
+  decision: 'pending' | 'keep' | 'remove';
+  comment: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  identity_display_name: string | null;
+  identity_username: string;
+}
+
+export interface RoleCertification {
+  id: number;
+  business_role_id: number;
+  name: string;
+  description: string | null;
+  status: 'draft' | 'active' | 'completed' | 'cancelled';
+  reviewer_identity_id: number | null;
+  due_at: string | null;
+  created_by: string | null;
+  completed_at: string | null;
+  total: number;
+  pending: number;
+  kept: number;
+  removed: number;
+  items: RoleCertificationItem[];
+}
+
+export interface RoleCertificationIn {
+  business_role_id: number;
+  name: string;
+  description?: string | null;
+  reviewer_identity_id?: number | null;
+  due_at?: string | null;
+}

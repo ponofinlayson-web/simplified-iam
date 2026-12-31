@@ -20,6 +20,8 @@ import { Automation } from './views/Automation';
 import { IdentityProfiles } from './views/IdentityProfiles';
 import { Entitlements } from './views/Entitlements';
 import { AccessProfiles } from './views/AccessProfiles';
+import { BusinessRoles } from './views/BusinessRoles';
+import { RoleCertifications } from './views/RoleCertifications';
 import { RoleCatalog } from './views/RoleCatalog';
 import { Policies } from './views/Policies';
 import { Violations } from './views/Violations';
@@ -112,6 +114,22 @@ export function App() {
           />
           <Route path="entitlements" element={<Entitlements />} />
           <Route path="access-profiles" element={<AccessProfiles />} />
+          <Route
+            path="business-roles"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <BusinessRoles />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="role-certifications"
+            element={
+              <RequireAuth roles={['admin', 'auditor']}>
+                <RoleCertifications />
+              </RequireAuth>
+            }
+          />
           <Route path="my-requests" element={<MyRequests />} />
           <Route path="my-requests/:id" element={<MyRequests />} />
           <Route path="delegations" element={<Delegations />} />
