@@ -34,6 +34,7 @@ from app.routers import (
     audit,
     auth,
     automation,
+    business_roles,
     campaign_export,
     campaign_items,
     campaign_templates,
@@ -59,6 +60,7 @@ from app.routers import (
     requests,
     reviews,
     risk,
+    role_certifications,
     routing,
     saved_views,
     search,
@@ -291,6 +293,8 @@ app.include_router(precedence.router)
 app.include_router(identities.router)
 app.include_router(identity_profiles.router)
 app.include_router(access_profiles.router)
+app.include_router(business_roles.router)
+app.include_router(role_certifications.router)
 app.include_router(campaigns.router)
 app.include_router(campaign_items.router)
 app.include_router(campaign_export.router)
