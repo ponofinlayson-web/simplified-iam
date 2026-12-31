@@ -347,12 +347,20 @@ if not dist_dir.exists():
 if dist_dir.exists():
     app.mount("/assets", StaticFiles(directory=dist_dir / "assets"), name="assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
-    async def spa(full_path: str):
-        """Serve the SPA (or a real file) for any non-API path."""
-        if full_path.startswith("api/"):
-            return JSONResponse(status_code=404, content={"detail": "Not found"})
-        candidate = dist_dir / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(dist_dir / "index.html")
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def spa(full_path: str):
+    """Serve the SPA (or a real file) for any non-API path.
+
+    Registered unconditionally so every unknown non-API path collapses to this one
+    route template (``/{full_path:path}``) and metrics cardinality stays bounded, even
+    on a checkout with no frontend build. With no build present it just 404s.
+    """
+    if full_path.startswith("api/"):
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+    if not dist_dir.exists():
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+    candidate = dist_dir / full_path
+    if full_path and candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(dist_dir / "index.html")
