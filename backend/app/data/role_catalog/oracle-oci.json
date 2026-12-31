@@ -1,0 +1,229 @@
+{
+  "code": "oracle-oci",
+  "description_license": "summary",
+  "docs_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+  "enabled_by_default": false,
+  "license_note": "Oracle's documentation is not published under a Creative Commons licence, so every description is a faithful summary of the vendor's policy text, not a quotation. Oracle Cloud Infrastructure (OCI) IAM is policy-based rather than role-based: it has no fixed list of built-in roles. Oracle's 'Common Policies' documentation offers a set of example administrator group names (for example, NetworkAdmins, StorageAdmins, SecurityAdmins) together with the policy statement that grants each group its access. We model those common administrator groups as catalogue roles so they can be catalogued and linked like every other vendor; this grouping is our own, clearly-labelled choice, not an OCI feature. The default 'Administrators' group is documented in Oracle's IAM 'Getting Started'. Each role's attributes.policy shows the vendor's canonical example policy statement. Read 2026-12-31 via the RAGFlow oracle-oci corpus.",
+  "product": "Cloud Infrastructure (OCI) IAM",
+  "reviewed_at": "2026-12-31",
+  "roles": [
+    {
+      "attributes": {
+        "policy": "Allow group Administrators to manage all-resources in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Security",
+      "description": "Oracle's default tenancy administrator group. Its default policy grants members the ability to manage all resources in the tenancy.",
+      "is_default": false,
+      "key": "administrators",
+      "name": "Administrators",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Oracle's default policy grants this group full administrative access to all resources in the tenancy.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "owner"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group HelpDesk to manage users in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Identity",
+      "description": "Manages users and their credentials: it can create, update, and delete users, but it cannot put users into groups.",
+      "is_default": false,
+      "key": "help-desk",
+      "name": "HelpDesk",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to create, update, and delete users and their credentials.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group GroupAdmins to use groups in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Identity",
+      "description": "Manages the membership of a group: it lists users and groups and changes who belongs to a group, but cannot create or delete users or manage their credentials.",
+      "is_default": false,
+      "key": "group-admins",
+      "name": "GroupAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the membership of groups.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group Auditors to inspect all-resources in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Compliance",
+      "description": "Read-only auditor access: it inspects all resources in the tenancy, reads instances, and reads audit events.",
+      "is_default": false,
+      "key": "auditors",
+      "name": "Auditors",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this group to inspect and read verbs; it cannot change resources.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group NetworkAdmins to manage virtual-network-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Security",
+      "description": "Manages all networking components, including cloud networks, subnets, gateways, virtual circuits, security lists, route tables, and load balancers.",
+      "is_default": false,
+      "key": "network-admins",
+      "name": "NetworkAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage all components in Networking.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group SecurityAdmins to manage secret-family in compartment ABC",
+        "scope": "tenancy"
+      },
+      "category": "Security",
+      "description": "Manages vaults, keys, and secrets, including the ability to do all things with secrets in a vault.",
+      "is_default": false,
+      "key": "security-admins",
+      "name": "SecurityAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the secret family and keys.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group ApplicationAdmins to manage app-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Application",
+      "description": "Manages applications and their resources (the app-family).",
+      "is_default": false,
+      "key": "application-admins",
+      "name": "ApplicationAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the app-family.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group DatabaseAdmins to manage autonomous-database-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Data",
+      "description": "Manages Autonomous Database resources across all compartments.",
+      "is_default": false,
+      "key": "database-admins",
+      "name": "DatabaseAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the autonomous-database-family.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group OnPremDatabaseAdmins to manage external-database-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Data",
+      "description": "Manages external database resources, such as on-premises databases and the Base Database service.",
+      "is_default": false,
+      "key": "onprem-database-admins",
+      "name": "OnPremDatabaseAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the external-database-family.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group StorageAdmins to manage object-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Data",
+      "description": "Manages Object Storage namespaces, buckets, and objects, and file systems.",
+      "is_default": false,
+      "key": "storage-admins",
+      "name": "StorageAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the object-family and file-family.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group InstanceAdmins to manage instance-family in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Application",
+      "description": "Manages compute instances (the instance-family), including launching and managing them.",
+      "is_default": false,
+      "key": "instance-admins",
+      "name": "InstanceAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage the instance-family.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "policy": "Allow group VolumeGroupBackupAdmins to manage volume-groups in tenancy",
+        "scope": "tenancy"
+      },
+      "category": "Data",
+      "description": "Manages block volumes, volume groups, and their backups.",
+      "is_default": false,
+      "key": "volume-group-backup-admins",
+      "name": "VolumeGroupBackupAdmins",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this group the ability to manage volumes, volume groups, and volume group backups.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm",
+      "summary": null,
+      "tier": "admin"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Oracle"
+}

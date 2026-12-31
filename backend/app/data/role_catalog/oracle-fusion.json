@@ -1,0 +1,336 @@
+{
+  "code": "oracle-fusion",
+  "description_license": "summary",
+  "docs_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+  "enabled_by_default": false,
+  "license_note": "Oracle's documentation is not published under a Creative Commons licence, so every description is a faithful summary of the vendor's role definitions, not a quotation. Oracle Fusion Cloud Applications publishes hundreds of per-product predefined job roles, so this file ships a curated 'most common' set rather than the full list: the cross-product abstract roles (Employee, Contingent Worker, Line Manager, Enterprise Resource Planning Self Service User), the common implementation and security roles, and a handful of the most common job roles for Financials, HCM and Procurement. Each role's source_url points to its module's Security Reference guide (or the module documentation portal for HCM, whose security reference is served through a JavaScript portal without stable per-guide URLs). Abstract and common roles are summarised from the 'Security Reference for Common Features'; Financials roles from the 'Security Reference for Financials'; Procurement roles from the 'Security Reference for Procurement'; HCM roles from the HCM security content in the RAGFlow oracle-fusion corpus. Read 2026-12-31 via the RAGFlow oracle-fusion corpus.",
+  "product": "Fusion Cloud Applications",
+  "reviewed_at": "2026-12-31",
+  "roles": [
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Carries out tasks that are common to all employees, such as accessing reports and managing personal profile information.",
+      "is_default": false,
+      "key": "employee",
+      "name": "Employee",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes this abstract role as common, self-service access granted to all employees.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Carries out tasks that are common to all contingent workers.",
+      "is_default": false,
+      "key": "contingent-worker",
+      "name": "Contingent Worker",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes this abstract role as common, self-service access for contingent workers.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Grants common manager functionality across a wide collection of Oracle Fusion Cloud Applications.",
+      "is_default": false,
+      "key": "line-manager",
+      "name": "Line Manager",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes this abstract role as manager self-service access, not administrative access.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Grants common, non-job-specific functionality such as creating expense reports and time cards.",
+      "is_default": false,
+      "key": "enterprise-resource-planning-self-service-user",
+      "name": "Enterprise Resource Planning Self Service User",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes this abstract role as self-service functionality, not administrative access.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Security",
+      "description": "Accesses the Security Console to manage roles, users, and security.",
+      "is_default": false,
+      "key": "it-security-manager",
+      "name": "IT Security Manager",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this role access to the Security Console to manage roles, users, and security.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Accesses all setup tasks during implementation and ongoing configuration.",
+      "is_default": false,
+      "key": "application-implementation-consultant",
+      "name": "Application Implementation Consultant",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this role access to all setup tasks.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "module": "common"
+      },
+      "category": "Application",
+      "description": "Manages implementation projects and assigns implementation tasks.",
+      "is_default": false,
+      "key": "application-implementation-manager",
+      "name": "Application Implementation Manager",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this role the ability to manage implementation projects and assign implementation tasks.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/applications-common/26d/oacsm/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Manages setup and reference data for Oracle Fusion Cloud Financials.",
+      "is_default": false,
+      "key": "financial-application-administrator",
+      "name": "Financial Application Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this role the ongoing management of Financials setup and reference data.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "module": "hcm"
+      },
+      "category": "Application",
+      "description": "Administers Oracle Fusion Cloud Human Capital Management setup and configuration.",
+      "is_default": false,
+      "key": "human-capital-management-application-administrator",
+      "name": "Human Capital Management Application Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this job role administrative privileges for HCM setup and configuration.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/human-resources/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Processes journals, reconciliations, and period close in General Ledger.",
+      "is_default": false,
+      "key": "general-accountant",
+      "name": "General Accountant",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to General Ledger transactional duties; it is not administrative.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Grants comprehensive access to all General Ledger functions.",
+      "is_default": false,
+      "key": "general-accounting-manager",
+      "name": "General Accounting Manager",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this job role comprehensive access to General Ledger functions, not application administration.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Analyzes financial data across the Financials suite.",
+      "is_default": false,
+      "key": "financial-analyst",
+      "name": "Financial Analyst",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to financial analysis and reporting duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Manages supplier invoices and payments in Payables.",
+      "is_default": false,
+      "key": "accounts-payable-manager",
+      "name": "Accounts Payable Manager",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to Payables transactional duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "financials"
+      },
+      "category": "Application",
+      "description": "Manages customer invoices and receipts in Receivables.",
+      "is_default": false,
+      "key": "accounts-receivable-manager",
+      "name": "Accounts Receivable Manager",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to Receivables transactional duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/financials/26d/oafrm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "hcm"
+      },
+      "category": "Application",
+      "description": "Manages and analyzes workforce and HR data.",
+      "is_default": false,
+      "key": "human-resource-analyst",
+      "name": "Human Resource Analyst",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to HR data analysis duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/human-resources/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "hcm"
+      },
+      "category": "Application",
+      "description": "Performs HR tasks across the workforce lifecycle, such as hiring, transfers, and terminations.",
+      "is_default": false,
+      "key": "human-resource-specialist",
+      "name": "Human Resource Specialist",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to HR operational duties across the workforce lifecycle.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/human-resources/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "procurement"
+      },
+      "category": "Application",
+      "description": "Creates and manages purchasing documents such as purchase orders.",
+      "is_default": false,
+      "key": "buyer",
+      "name": "Buyer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to purchasing transactional duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/procurement/26d/oapcm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "procurement"
+      },
+      "category": "Application",
+      "description": "Manages procurement categories and negotiations.",
+      "is_default": false,
+      "key": "category-manager",
+      "name": "Category Manager",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this job role to category and negotiation management duties.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/procurement/26d/oapcm/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "module": "procurement"
+      },
+      "category": "Application",
+      "description": "Administers procurement setup and transaction management.",
+      "is_default": false,
+      "key": "procurement-application-administrator",
+      "name": "Procurement Application Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this job role administrative access to procurement transactions.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/procurement/26d/oapcm/",
+      "summary": null,
+      "tier": "admin"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Oracle"
+}

@@ -63,7 +63,7 @@ def _role(code: str, name: str) -> dict:
 
 NEW_VENDORS = ("atlassian", "gitlab", "datadog", "zendesk", "aws")
 # Oracle is a parallel track (Phase F3): shipped disabled-by-default like the F2 vendors.
-ORACLE_VENDORS = ("oracle-oic", "oracle-epm")
+ORACLE_VENDORS = ("oracle-oic", "oracle-epm", "oracle-oci", "oracle-fusion")
 ALL_VENDORS = (
     "microsoft-entra-id",
     "google-workspace",
@@ -373,7 +373,7 @@ async def catalog_db(catalog_engine) -> AsyncIterator[AsyncSession]:
 
 async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     first = await ensure_seeded(catalog_db)
-    assert first.created == 262
+    assert first.created == 293
     count1 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
     await catalog_db.commit()
     assert await ensure_seeded(catalog_db) is None  # already seeded: no-op
@@ -381,8 +381,8 @@ async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     assert (second.created, second.updated, second.retired) == (0, 0, 0)
     assert second.unchanged == count1
     count2 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
-    assert count1 == count2 == 262
-    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 12
+    assert count1 == count2 == 293
+    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 14
     # ``role_count`` counts enabled vendors' active roles only (F2 + Oracle are off).
     assert second.role_count == 215
 
