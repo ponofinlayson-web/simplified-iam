@@ -188,5 +188,15 @@
   "91-my-tasks.png": "My Tasks for Frank Tech (signed in with the reviewer role here): the open and cancelled remediation tasks assigned to him (the open ones with **Mark removed** and **Reassign**), and the review item the reviewer reassigned to him under **Review items reassigned to you**.",
   "92-remediation-page.png": "The Remediation page (admin): tasks by state with identity, what to remove, source, assignee and status.",
   "93-remediation-task.png": "A remediation task page: what to remove (the identity, the entitlement and the account with its native ID), why (the reviewer's reason, who decided, the campaign), the assignee and the route used, and the actions **Mark access removed**, **Reassign** and **Cancel task**.",
-  "94-notification-bell.png": "The notification bell over My Tasks: unread notifications with their deep links, the next row cut by the panel's bottom edge (the list scrolls), and **Mark all read**. The badge counts every unread row in the list, not only the ones in view."
+  "94-notification-bell.png": "The notification bell over My Tasks: unread notifications with their deep links, the next row cut by the panel's bottom edge (the list scrolls), and **Mark all read**. The badge counts every unread row in the list, not only the ones in view.",
+  "o2-180-entra-delta-sync.png": "The Entra source's Sync tab, Newest first: the latest run carries a Delta Mode badge and the earlier run a Full badge, with the changed count and per-run stats in the row.",
+  "o2-181-sync-runs-delta-full.png": "The global Sync runs page: the Mode column distinguishes a Delta run from a Full run alongside the Trigger column.",
+  "o2-182-delta-toggle.png": "The Entra connection step's Delta aggregation panel: the toggle On with the hint that re-syncs fetch only changed, added and removed objects via the Graph /delta endpoints instead of a full snapshot, and Continue.",
+  "o2-183-entra-delta-state.png": "The Entra source's Overview Delta aggregation card: Enabled 'On \u2014 re-syncs fetch only changes', mechanism 'Microsoft Graph delta query', the Delta link Stored and the Force full sync action.",
+  "o2-184-ldap-delta-state.png": "The LDAP source's Overview Delta aggregation card: mechanism 'modifyTimestamp filter (or DirSync when advertised)', the Watermark value from the last sync, and the Force full sync action.",
+  "o2-185-run-log-records-fetched.png": "A delta run's log drawer: the records fetched / records changed / delta run stats and the log line 'Delta sync: fetched N changed record(s) \u2026 (mechanism graph_delta)'.",
+  "o2-186-ldap-delta-toggle.png": "The LDAP connection step's Delta aggregation panel: the toggle Off with the hint that re-syncs filter on modifyTimestamp (or uSNChanged on Active Directory) so only changed entries are fetched, and Continue.",
+  "o2-187-ldap-sync-mode-badges.png": "The LDAP source's Sync tab, Newest first: Delta and Full Mode badges on the run rows.",
+  "o2-188-delta-after-reset.png": "The Delta aggregation card after Force full sync: State 'None yet \u2014 the next run is a full snapshot' and the Force full sync action.",
+  "o2-189-delta-dark.png": "The Entra source's Delta aggregation card in dark mode: mechanism 'Microsoft Graph delta query', the Delta link Stored and the Force full sync action."
 }
