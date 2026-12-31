@@ -3,7 +3,7 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-30
 
 ### UX, languages & scale pass
 
@@ -36,6 +36,8 @@ All notable changes to Simplified-IAM are documented here. Format follows
   timestamp in the user's zone with the correct offset. A grouped, searchable timezone picker.
 - **100k scale** — server-side pagination on the hot lists, indexes on hot paths, and a committed
   seed generator + load harness proving p95 latencies under target at 100k identities on Postgres.
+
+## [1.3.0] - 2026-12-30
 
 ### Time-bound access, approver delegation & bulk requests
 

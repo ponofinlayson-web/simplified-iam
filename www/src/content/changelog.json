@@ -2,8 +2,8 @@
   "generatedFrom": "CHANGELOG.md",
   "entries": [
     {
-      "version": "Unreleased",
-      "date": null,
+      "version": "1.4.0",
+      "date": "2026-12-30",
       "sections": [
         {
           "title": "UX, languages & scale pass",
@@ -41,7 +41,13 @@
               "text": "server-side pagination on the hot lists, indexes on hot paths, and a committed seed generator + load harness proving p95 latencies under target at 100k identities on Postgres."
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-12-30",
+      "sections": [
         {
           "title": "Time-bound access, approver delegation & bulk requests",
           "items": [
