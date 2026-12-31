@@ -83,6 +83,20 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;/<wbr/>clone</code> | Duplicate a rule into a new disabled draft; the source rule is untouched. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>automation/<wbr/>rules/<wbr/>&#123;rule_<wbr/>id&#125;/<wbr/>dry-<wbr/>run</code> | Preview a saved rule over recent events — read-only. | Admin, Auditor |
 
+## `business-roles`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles</code> | List business roles. | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles</code> | Create a business role. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>suggestions</code> | Suggested bundles from access profiles that frequently co-occur (descriptive only). | Admin, Auditor |
+| `DELETE` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Delete a business role. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Return one business role with its members. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;</code> | Update a business role. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;/<wbr/>birthright/<wbr/>generate</code> | Generate birthright requests for the role's members (default: all current members). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;/<wbr/>members</code> | Add a manual member and (when birthright is on) generate their birthright requests. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>business-<wbr/>roles/<wbr/>&#123;role_<wbr/>id&#125;/<wbr/>members/<wbr/>&#123;identity_<wbr/>id&#125;</code> | Remove a manual member. | Admin |
+
 ## `campaign-templates`
 
 | Method | Path | Operation | Role |
@@ -346,6 +360,18 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>risk/<wbr/>settings</code> | get risk settings | Admin, Auditor |
 | `PUT` | <code>/<wbr/>api/<wbr/>risk/<wbr/>settings</code> | update risk settings | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>risk/<wbr/>summary</code> | risk summary | Admin, Auditor |
+
+## `role-certifications`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications</code> | List role certifications. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications</code> | Create a certification that snapshots the role's current members as review items. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications/<wbr/>&#123;certification_<wbr/>id&#125;</code> | Delete a draft or cancelled certification. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications/<wbr/>&#123;certification_<wbr/>id&#125;</code> | Return one role certification with its items. | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications/<wbr/>&#123;certification_<wbr/>id&#125;/<wbr/>complete</code> | Complete a certification whose items are all decided. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications/<wbr/>&#123;certification_<wbr/>id&#125;/<wbr/>items/<wbr/>&#123;item_<wbr/>id&#125;/<wbr/>decide</code> | Decide one member (``remove`` requires a comment). | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>role-<wbr/>certifications/<wbr/>&#123;certification_<wbr/>id&#125;/<wbr/>start</code> | Activate a draft certification. | Admin |
 
 ## `routing`
 

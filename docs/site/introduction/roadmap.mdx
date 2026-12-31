@@ -52,8 +52,10 @@ honest state of the product: what you can rely on today, and what we will not bu
     do not want in a self-hosted product you point at production on day one.
   </Tab>
   <Tab title="Birthright / provisioning rules">
-    There is no birthright or automatic assignment engine. Access profiles are bundles that
-    can be requested and approved; assignment to an identity is manual by an administrator.
+    Business roles carry a birthright toggle that turns their bundle into automatic access for
+    members: non-privileged profiles auto-approve into a grant task, privileged ones route
+    through normal approvals. There is still no directory write-back — a grant is a remediation
+    task, never a source write.
   </Tab>
   <Tab title="Risk scoring and machine learning">
     No risk score, no AI recommendations. The sensitive-action rule is a visible, editable
