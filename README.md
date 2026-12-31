@@ -416,7 +416,7 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- **Shipped** — Phases A–N and Phase U (v1.4.0). See [TASKS.md](TASKS.md).
+- **Shipped** — Phases A–L, N, and U (v1.4.0). See [TASKS.md](TASKS.md).
 
 ## Quick start
 
