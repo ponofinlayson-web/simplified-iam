@@ -556,10 +556,10 @@ async def test_reload_returns_diff(admin, db) -> None:
     }
     assert out["loaded"] is True and out["role_count"] == 215
     assert out["created"] == 0 and out["updated"] == 0 and out["retired"] == 0
-    assert out["unchanged"] == 250  # every shipped row, enabled or not
-    # ``vendors`` is the per-vendor *shipped* count (all ten files); ``role_count`` is the
+    assert out["unchanged"] == 293  # every shipped row, enabled or not
+    # ``vendors`` is the per-vendor *shipped* count (all fourteen files); ``role_count`` is the
     # active total (enabled vendors only).
-    assert sum(out["vendors"].values()) == 250 and out["vendors"]["atlassian"] == 6
+    assert sum(out["vendors"].values()) == 293 and out["vendors"]["atlassian"] == 6
     assert (await _audit_actions(db)).count("catalog.reload") == 1
 
 

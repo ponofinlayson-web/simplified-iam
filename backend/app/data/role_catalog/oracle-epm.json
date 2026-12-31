@@ -1,0 +1,81 @@
+{
+  "code": "oracle-epm",
+  "description_license": "summary",
+  "docs_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/",
+  "enabled_by_default": false,
+  "license_note": "Oracle's documentation is not published under a Creative Commons licence, so every description is a faithful summary of the vendor's predefined-role tables, not a quotation. The four functional roles (Service Administrator, Power User, User, Viewer) are consistent across EPM applications; the descriptions follow the Profitability and Cost Management admin guide (read 2026-12-31 via the RAGFlow oracle-epm corpus). The Identity Domain Administrator is an OCI IAM role rather than an EPM functional role, so it is not listed here.",
+  "product": "Enterprise Performance Management Cloud",
+  "reviewed_at": "2026-12-31",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "application"
+      },
+      "category": "Security",
+      "description": "Performs all functional activities in an EPM application, and creates and administers application and service components.",
+      "is_default": false,
+      "key": "service-administrator",
+      "name": "Service Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants this role all functional activities and the administration of application and service components.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "application"
+      },
+      "category": "Application",
+      "description": "Grants high-level access to several functional areas; a Power User can create and administer service components such as rule sets, rules, analysis views, dashboards and reports.",
+      "is_default": false,
+      "key": "power-user",
+      "name": "Power User",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor grants Power Users administration of some service components, but full environment administration is reserved for the Service Administrator role.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "application"
+      },
+      "category": "Application",
+      "description": "Enters data and runs analyses for the dimension members the user can access, and designs reports and other analytic outputs.",
+      "is_default": false,
+      "key": "user",
+      "name": "User",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this role to data entry, analysis and reporting on accessible dimension members.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "application"
+      },
+      "category": "Other",
+      "description": "Views and analyzes data using the analytic features; users with the Viewer role are never granted write access.",
+      "is_default": false,
+      "key": "viewer",
+      "name": "Viewer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states users with the Viewer role are never granted write access.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/",
+      "summary": null,
+      "tier": "other"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Oracle"
+}

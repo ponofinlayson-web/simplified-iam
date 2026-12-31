@@ -19,12 +19,17 @@ Only the dev script may touch the network, and only when a human runs it.
 | `datadog.json` | Datadog | 4 | `summary` |
 | `zendesk.json` | Zendesk Support | 6 | `summary` |
 | `aws.json` | AWS IAM job functions | 11 | `summary` |
+| `oracle-oic.json` | Oracle Integration Cloud (OIC) | 8 | `summary` |
+| `oracle-epm.json` | Oracle Enterprise Performance Management Cloud | 4 | `summary` |
+| `oracle-oci.json` | Oracle Cloud Infrastructure (OCI) IAM | 12 | `summary` |
+| `oracle-fusion.json` | Oracle Fusion Cloud Applications | 19 | `summary` |
 | `sensitive-actions.json` | — (Entra rule set) | — | own work |
 
-Total: **250 roles**. After the seed, 83 carry `privileged = true`: 21 Entra roles by
-`sensitive_action`, 8 Entra roles by `curated`, 54 roles of the other vendors by
-`vendor_marked`. The five F2 vendors are disabled by default (`enabled_by_default: false`); see
-[Per-vendor enablement](#per-vendor-enablement) for how a tenant turns them on.
+Total: **293 roles**. After the seed, 102 carry `privileged = true`: 21 Entra roles by
+`sensitive_action`, 8 Entra roles by `curated`, 73 roles of the other vendors by
+`vendor_marked`. The five F2 vendors and the four Oracle vendors are disabled by default
+(`enabled_by_default: false`); see [Per-vendor enablement](#per-vendor-enablement) for how a
+tenant turns them on.
 
 ## Per-vendor enablement
 
@@ -123,6 +128,31 @@ actions                      # Entra only: the published permission actions
   without inventing it. The brief's first fallback is used instead. The policies are job
   functions rather than roles; each entry maps one managed policy
   (`attributes.aws_managed_policy`) and links to its page section.
+- **Oracle Integration Cloud (OIC)** — the "Oracle Integration Roles" and "Oracle Integration
+  Service Roles" tables (docs.oracle.com, read 2026-12-31 via the RAGFlow `oracle-oic` corpus).
+  Eight predefined service roles (`ServiceAdministrator`, `ServiceDeveloper`, `ServiceMonitor`,
+  `ServiceDeployer`, `ServiceUser`, `ServiceInvoker`, `ServiceViewer`, `ServiceEndUser`).
+  Summaries only: Oracle's documentation is not published under a Creative Commons licence.
+- **Oracle EPM Cloud** — the "Predefined Roles" / "About Application Roles" tables of the
+  Profitability and Cost Management admin guide (docs.oracle.com, read 2026-12-31 via the
+  RAGFlow `oracle-epm` corpus). Four functional roles (Service Administrator, Power User, User,
+  Viewer); the Identity Domain Administrator is an OCI IAM role, not an EPM functional role.
+  Summaries only.
+- **Oracle Cloud Infrastructure (OCI) IAM** — the "Common Policies" page
+  (docs.oracle.com/en-us/iaas/Content/Identity/policiescommon/commonpolicies.htm, read
+  2026-12-31 via the RAGFlow `oracle-oci` corpus). OCI IAM is policy-based, not role-based, so
+  there is no built-in role list; the file models Oracle's example administrator groups
+  (Administrators, HelpDesk, NetworkAdmins, StorageAdmins, SecurityAdmins, DatabaseAdmins, and
+  so on) as catalogue roles — our own grouping, labelled in the licence note. Each role's
+  `attributes.policy` is the vendor's canonical example policy statement. Summaries only.
+- **Oracle Fusion Cloud Applications** — a curated "most common" set from the Fusion security
+  reference guides (read 2026-12-31 via the RAGFlow `oracle-fusion` corpus): the cross-product
+  abstract roles (Employee, Contingent Worker, Line Manager, Enterprise Resource Planning Self
+  Service User), the common implementation and security roles, and the most common job roles for
+  Financials, HCM and Procurement. Per-role source links point to the module's Security Reference
+  guide (`applications-common/…/oacsm`, `financials/…/oafrm`, `procurement/…/oapcm`) or the HCM
+  documentation portal. The full Fusion job-role list is per-product and hundreds of entries
+  long; it is out of scope for the shipped catalog (see the expansion brief). Summaries only.
 
 ## Licensing
 
@@ -157,7 +187,7 @@ read actions, so it is **not** flagged. The label itself is kept per role in
 
 | basis | meaning | used by |
 |---|---|---|
-| `vendor_marked` | the vendor states whether the role is privileged/administrative and publishes no action list to check; the detail quotes the sentence (also for a vendor-stated *false*, e.g. Slack Full Member) | Google, Okta, Slack, and GitHub roles |
+| `vendor_marked` | the vendor states whether the role is privileged/administrative and publishes no action list to check; the detail quotes the sentence (also for a vendor-stated *false*, e.g. Slack Full Member) | Google, Okta, Slack, GitHub, and Oracle roles |
 | `sensitive_action` | at least one `microsoft.directory` action matches `sensitive-actions.json` | Entra |
 | `curated` | no sensitive directory action, but the role grants broad service-wide access; the `rationale` is the vendor sentence | Entra (8 roles, see `docs/decisions.md`) |
 
