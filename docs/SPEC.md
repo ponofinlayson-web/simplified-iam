@@ -113,9 +113,11 @@ many entitlements.
   `description`, `category`, `tier` (owner/admin/member/other), `privileged` + `privileged_basis`
   (`vendor_marked | sensitive_action | curated | custom`) + `privileged_detail`, `source_url`,
   `actions` (Entra), `is_default`, `origin` (`native | custom`).
-- **Fourteen vendors, five enabled by default** (`microsoft-entra-id`, `google-workspace`, `okta`,
-  `github`, `slack`; disabled until enabled: `atlassian`, `gitlab`, `datadog`, `zendesk`, `aws`,
-  `oracle-oic`, `oracle-epm`, `oracle-oci`, `oracle-fusion`).
+- **Twenty-four vendors, five enabled by default** (`microsoft-entra-id`, `google-workspace`,
+  `okta`, `github`, `slack`; disabled until enabled: `atlassian`, `gitlab`, `datadog`, `zendesk`,
+  `aws`, `oracle-oic`, `oracle-epm`, `oracle-oci`, `oracle-fusion`, `salesforce`, `servicenow`,
+  `snowflake`, `mongodb-atlas`, `confluent-cloud`, `databricks`, `cloudflare`, `hubspot`, `zoom`,
+  `workday`).
   A **disabled vendor is not part of the environment**: its roles are excluded from every active
   surface (role lists and detail, suggestions, auto-link, link creation, link summaries, the
   dashboard KPI, access-profile pickers, reviewer badges, the CSV export) and privileged
