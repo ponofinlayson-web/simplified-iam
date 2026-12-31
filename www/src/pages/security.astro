@@ -17,6 +17,11 @@ const defaults = [
     icon: 'eye-off',
   },
   {
+    title: 'Secrets encrypted at rest',
+    body: 'Connector secrets, the SMTP password and OAuth2 client secrets are AES-256-GCM encrypted at rest, keyed by `SIA_SECRET_KEY`, and decrypted only in memory when a sync or a test needs them.',
+    icon: 'key',
+  },
+  {
     title: 'Session cookies are httpOnly',
     body: 'Login sets an httpOnly session cookie; there is no bearer token in local storage to steal through XSS. `SameSite=Lax` always, and the `Secure` flag when `SIA_ENV=production`.',
     icon: 'cookie',
@@ -82,24 +87,12 @@ const deployment: ReadonlyArray<readonly [string, string]> = [
 
 const notYet = [
   [
-    'SQLite by default until 1.0.0',
-    'SQLite is the default database today; Postgres is a compose profile away. 1.0.0 makes Postgres the production target with the audit chain hardened for parallel writers.',
-  ],
-  [
     'No SAML',
     'Single sign-on is Microsoft Entra ID over OIDC; directory users sign in with pass-through authentication. SAML is demand-driven.',
   ],
   [
     'No provisioning or write-back in 1.x',
     'Connectors are read-only by design. A revoke becomes a remediation task for a person, and the next sync proves it done.',
-  ],
-  [
-    'Secrets not encrypted at rest',
-    'Connector secrets live in the database volume. Protect the volume and its backups; field-level encryption is in the 1.0.0 hardening pass.',
-  ],
-  [
-    'Single instance',
-    'The scheduler runs in-process. Run one replica; multi-instance operation is a 1.0.0 target.',
   ],
 ];
 ---
@@ -140,7 +133,7 @@ const notYet = [
   <Section
     id="by-default"
     eyebrow="By default"
-    title="Eight things that are not settings"
+    title="Nine things that are not settings"
     intro="Each one is enforced in code and has a test behind it. Where a behaviour depends on a deployment choice, the table below says so."
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

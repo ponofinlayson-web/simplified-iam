@@ -9,7 +9,7 @@ and lands in the [changelog](/reference/changelog) with its own screenshots. Thi
 honest state of the product: what you can rely on today, and what we will not build.
 
 <Info title="Current release">
-  Version **0.10.0** — see the [changelog](/reference/changelog) for every release from 0.1.0
+  Version **1.5.0** — see the [changelog](/reference/changelog) for every release from 0.1.0
   to today, and the [screenshot index](/reference/screenshots) for what each phase looks like.
 </Info>
 
@@ -27,7 +27,14 @@ honest state of the product: what you can rely on today, and what we will not bu
 | Authoritative precedence, manager | 0.8.0 | Drag-reorder sources with live impact preview, provenance per attribute, manager lock |
 | Routing, self-review locks, overrides, remediation | 0.8.0 | Remediation / approval / fulfilment routes, self-review lock + override approval, tasks |
 | Access requests & approvals | 0.9.0 | Request profiles, parallel approvals, fulfilment checklists, comment timeline, notifications |
-| Connector pack: SCIM 2.0, Google Workspace, HR feed template, Workday / SuccessFactors presets | on main | Any RFC 7644 IdP and a Google domain as read-only sources, the authoritative HR quick-start, pre-filled Web API presets |
+| SoD policies, risk signals | 0.10.0 | Separation-of-duties policies with `block` / `warn` enforcement, per-violation evidence, preventive checks and five risk signals with a score and level |
+| Campaign templates, scheduled reports | 0.11.0 | Reusable campaign templates with recurrence and due-date actions, six built-in reports exported on demand or on a schedule |
+| Production hardening | 1.0.0 | Postgres as the production database, multi-process with a scheduler worker, secrets encrypted at rest, backup / restore / upgrade, metrics and readiness checks |
+| Email rules | 1.1.0 | Role variables, structured variables and counts, scoped notification rules, per-event digests and email branding |
+| Lifecycle events & automation rules | 1.2.0 | joiner / mover / leaver events from sync diffs, bounded automation rules (notify / task / request / mark), events page and dry-run editor |
+| Time-bound access & delegation | 1.3.0 | starts_at / expires_at on requests, approver delegation, bulk and scheduled requests |
+| UX, languages & scale | 1.4.0 | Global search, saved views, bulk actions, keyboard shortcuts, WCAG 2.1 AA, i18n, time zones and a 100k-identity scale harness |
+| Connector pack + delta aggregation | 1.5.0 | SCIM 2.0 and Google Workspace sources, the HR feed template, Workday / SuccessFactors presets, and delta sync for Entra and LDAP |
 
 <Warning title="Version numbers are indicative">
   The table maps areas to the release that introduced them; the exact release for a feature is
