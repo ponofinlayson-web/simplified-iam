@@ -1,29 +1,87 @@
 ---
 title: Scheduler
-description: The background loop behind syncs, mail delivery and reminders — what runs, how often, and how to tell whether it is alive.
+description: The background loop behind syncs, mail delivery, reminders, templates and reports: what runs, how leases keep it single-owner, and how to tell whether it is alive.
 icon: clock
 ---
 
-One asyncio task, started with the app, runs a tick every 30 seconds. Nothing else in the app
-needs a cron.
+One scheduler loop runs a registry of named jobs every tick (`SIA_SCHEDULER_TICK_SECONDS`,
+default 30 seconds). Nothing else in the app needs a cron. By default the loop starts inside the
+app process; on a multi-process install it runs in a dedicated `worker` service instead.
 
 ## What a tick does
 
-| Job | Cadence | What it does |
-|---|---|---|
-| **Sync due sources** | every tick | Sources with a sync interval whose next run is due are queued. |
-| **Pump the email outbox** | every tick (`pump_with_lock`) | Claims due `queued` rows and retries whose backoff has elapsed, and sends them. |
-| **Scan notification policies** | every tick | For each open reference and recipient, sends the next reminder occurrence when the interval has elapsed and `max_repeats` has not been reached. |
-| **Detect remediation outcomes** | after each sync of a source | Open and done tasks for that source are compared with the accounts just loaded. |
+Each job runs in its own database session with its own error handling, so one failing job never
+stops the others.
+
+| Job | What it does |
+|---|---|
+| `sync_due` | Queues sources with a sync interval whose next run is due. |
+| `notification_scan` | Scans open campaigns and applies the notification policies: sends the next reminder occurrence when the interval has elapsed and `max_repeats` has not been reached. |
+| `email_pump` | Claims due `queued` rows and retries whose backoff has elapsed, and sends them (`pump_with_lock`). |
+| `templates_due` | Starts the campaign templates whose next run is due. |
+| `reports_due` | Runs the scheduled reports whose next run is due. |
+| `cancel_stale_runs` | Marks sync runs still `pending` or `running` after 60 minutes as `cancelled` ("Run cancelled: worker stopped"). |
+| `report_retention` | Deletes completed and failed report runs older than `SIA_REPORT_RETENTION_DAYS` (default 90). |
+| `automation_rules` | Fires each unprocessed lifecycle event once against the automation rules. |
+
+`SIA_SCHEDULER_JOBS` restricts a process to a comma-separated subset of these names; empty runs
+all of them. Remediation outcomes are not a scheduler job: they are detected after each sync of a
+source, when open and done tasks are compared with the accounts just loaded.
 
 <Info>
-  Because the scheduler pumps the outbox every 30 seconds, it can claim a queued message before
+  Because the scheduler pumps the outbox every tick, it can claim a queued message before
   a manual `POST /api/email/pump` does. The row is delivered exactly once (compare-and-set
   claim), so this is a race you lose, not a bug — poll Mailpit instead of asserting on the
   first read.
 </Info>
 
+## Leases: one owner per job
+
+Before a job runs, the process claims that job's lease in the `scheduler_leases` table with a
+compare-and-set. The lease lasts two ticks and the holder renews it each time the job runs. A
+process that does not hold a live lease skips the job, so two processes running the loop never
+tick the same job twice. When a holder stops, its lease expires and another process takes over.
+
+The lease only prevents duplicate ticks. Single delivery still rests on the row-level claims: the
+sync claim, the outbox compare-and-set claim (the first pump to flip `pending → sending` owns the
+row) and the unique `scheduled_for` keys.
+
+## Run the scheduler in a dedicated worker
+
+`compose.worker.yml` adds a `worker` service that uses the same image, serves no HTTP, runs the
+migrations once and then only the scheduler loop. It sets `SIA_SCHEDULER_ENABLED=false` on the
+`app` service so ticks happen in one place.
+
+```bash
+docker compose -f docker-compose.yml -f compose.worker.yml up -d
+```
+
+The worker's health check reads the heartbeat file `/app/data/scheduler.ping`, which the loop
+rewrites after every tick. The container turns unhealthy when the file is missing or older than
+120 seconds.
+
+<Warning>
+  Pass the same `-f` set every time you recreate the stack. Without `compose.worker.yml` the
+  `worker` service is gone and the app's scheduler setting returns to its default.
+</Warning>
+
 ## Is it running?
+
+**Settings → Scheduler** shows the **Status** (**Enabled** or **Disabled**), the **Tick
+interval** and one row per job with **Last run**, **Duration** and **Holder**. Select
+**Refresh** to reload it. `GET /api/settings/scheduler` returns the same data.
+
+<Frame caption="The Settings Scheduler card in the production build: Enabled status, the 30s tick interval and the job health table (sync_due, notification_scan, email_pump, templates_due) with last run, duration and holder.">
+  <img src="/images/141-scheduler-card.png" alt="Settings Scheduler card with status, tick interval and job health table" />
+</Frame>
+
+<Note>
+  **Last run** and **Duration** are recorded by the process that answers the request. With a
+  dedicated worker, the app replicas do not run jobs, so these columns show `—`. **Holder** comes
+  from the shared lease table and shows which process owns each job.
+</Note>
+
+Other signals:
 
 - **Sync runs** (Sources → source → Sync, or **Sync runs**) shows the last run per source with
   its status, duration and counts. A source whose last run grows old has a scheduling problem,
@@ -35,10 +93,3 @@ needs a cron.
 <Frame caption="A source's Sync tab with run history">
   <img src="/images/14-source-detail-sync.png" alt="Source detail Sync tab with run history and counts" />
 </Frame>
-
-## One pump per process
-
-`pump_with_lock` holds a process-wide `asyncio.Lock`, so one app process never runs two pumps at
-once. With several app instances sharing one database the lock does not reach across processes —
-what keeps a message single-delivery is the **compare-and-set claim** on the row itself: the first
-pump to flip `pending → sending` owns it, and every other pump sees the row is no longer claimable.

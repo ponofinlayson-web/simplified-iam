@@ -1,19 +1,20 @@
 ---
 title: Upgrade
-description: Move a running instance to a new release — migrations run at boot, back up first, keep the overlay files.
+description: Move a running instance to a new release. Migrations run at boot and are forward-only, so back up first, keep the overlay files, and restore to roll back.
 icon: archive-restore
 ---
 
-Migrations run automatically at boot; there is no manual step.
+Migrations run automatically at boot; there is no manual step. They are **forward-only**: to roll
+back an upgrade, you restore the backup you took before it, you do not downgrade.
 
 <Steps>
   <Step title="Read the changelog">
     The [changelog](/reference/changelog) lists every release with its notes. Read the ones you
-    are jumping over before you pull.
+    are jumping over before you pull, and do any step their upgrade notes ask for by hand.
   </Step>
   <Step title="Back up first">
-    [Back up the volume](/getting-started/backup) before an upgrade. A migration that fails
-    halfway leaves a database you can restore.
+    Run `./scripts/backup.sh` (see [Backup and restore](/getting-started/backup)). A migration that
+    fails halfway leaves a database you can restore.
   </Step>
   <Step title="Pull and rebuild">
     ```bash
@@ -26,9 +27,32 @@ Migrations run automatically at boot; there is no manual step.
   </Step>
   <Step title="Verify">
     `GET /api/health` reports the running version; the **Settings** page shows the same number.
-    Run `./scripts/smoke.sh` against the instance for an end-to-end pass.
+    Check the audit chain with `GET /api/audit/verify`, and run `./scripts/smoke.sh` against the
+    instance for an end-to-end pass.
   </Step>
 </Steps>
+
+If anything is wrong, stop the stack, run `./scripts/restore.sh backups/<timestamp>` with the
+backup from step 2, and start the previous release.
+
+## Several processes
+
+On Postgres, the process that migrates holds a `pg_advisory_lock`, so app replicas and the
+scheduler worker that boot at the same time never run Alembic twice. Set
+`SIA_RUN_MIGRATIONS=false` on a process to skip migrations there and leave them to another one,
+for example the [scheduler worker](/admin/scheduler#run-the-scheduler-in-a-dedicated-worker).
+
+## Upgrading to 1.0.0
+
+1.0.0 adds no schema change, but production mode (`SIA_ENV=production`) is stricter:
+
+- **`SIA_TRUSTED_HOSTS` is required.** A production boot without it refuses to start. Set it to
+  your public hostname or hostnames before you upgrade.
+- **Local passwords need at least 12 characters** in production, and
+  `SIA_BOOTSTRAP_ADMIN_PASSWORD` is held to the same minimum.
+- **Stored secrets are re-encrypted on first boot** and audited as `secrets.reencrypt` with the
+  count only. Keep the same `SIA_SECRET_KEY` as before the upgrade, or rotate it as described in
+  [Backup and restore](/getting-started/backup#lost-or-rotated-secret-key).
 
 <Warning title="Keep the overlay files">
   If the stack was started with overlays (`-f compose.mailpit.yml`, …), pass the same `-f` set
