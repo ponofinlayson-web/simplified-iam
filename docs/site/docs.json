@@ -145,8 +145,10 @@
             "pages": [
               "governance/access-model",
               "governance/campaigns",
+              "governance/campaign-templates",
               "governance/reviewing",
               "governance/completion-overrides",
+              "governance/reports",
               "governance/remediation",
               "governance/access-requests",
               "governance/policies",
