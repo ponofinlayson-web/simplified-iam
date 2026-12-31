@@ -238,7 +238,9 @@ async def test_connection_refused() -> None:
         body_text="Hello",
     )
     assert not result.ok
-    assert result.error_code == "refused"
+    # A closed localhost port is "refused" on Linux, but Windows reports a timeout for a
+    # just-released ephemeral port; both are valid normalised connection failures.
+    assert result.error_code in {"refused", "timeout", "connect"}
 
 
 async def test_timeout_is_normalised() -> None:
@@ -469,4 +471,4 @@ async def test_test_connection_reports_the_first_failure() -> None:
     assert steps[0] == "resolve"
     assert steps[-1] == "connect"
     assert result.steps[-1].ok is False
-    assert result.error_code in {"refused", "connect"}
+    assert result.error_code in {"refused", "connect", "timeout"}
