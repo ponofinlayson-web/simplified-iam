@@ -1,7 +1,7 @@
 ---
 title: 'UX, languages and scale'
 version: '1.4.0'
-status: planned
+status: shipped
 order: 2
 ---
 
