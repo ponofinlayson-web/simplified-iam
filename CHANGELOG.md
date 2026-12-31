@@ -3,253 +3,6 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
-## [1.4.0] - 2026-12-30
-
-### UX, languages & scale pass
-
-- **Global search** — `GET /api/search?q=&limit=` returns RBAC-scoped, grouped results across
-  identities, accounts, entitlements, sources, access profiles, campaigns, catalog roles and
-  requests; each item carries `type`/`label`/`href` the UI renders directly, and scope matches
-  the corresponding list endpoint so search never leaks more than a list page. A top-bar search
-  box (keyboard-navigable, grouped headings) is focused by `Cmd/Ctrl+K` and `/`.
-- **Saved views** — a `saved_views` table + `/api/saved-views` router persist per-user
-  filter/column/sort state on Identities, Accounts, Entitlements, Access Requests, Sync Runs and
-  Audit; owner-scoped (admin reads all for support). A "Saved views" dropdown on each page saves,
-  applies, renames, sets-default and deletes.
-- **Bulk actions** — checkbox selection and a bulk bar on `DataTable`; v1 actions are identity
-  enable/disable (`PATCH /api/identities/bulk-state`), access-request cancel
-  (`POST /api/requests/bulk-cancel`) and entitlement CSV export. Each bulk write is one audit
-  entry with a per-item `{done, failed}` result, never a source write-back.
-- **Keyboard shortcuts** — a frontend-only `useShortcuts` hook + central registry with
-  `Cmd/Ctrl+K` / `/` (search), `g d/i/s/c/a` (navigate) and `?` (shortcuts overlay); a Settings
-  toggle persists "enabled" (default on). No command palette in v1.
-- **WCAG 2.1 AA** — axe-core in the gate over every route in light and dark at 360 and 1440:
-  focus-visible indicators, `htmlFor` on form labels, dialog focus traps + `role="dialog"` +
-  `aria-labelledby`, table `aria-sort` semantics, a skip-to-content link and
-  `scrollable-region-focusable` on overflow tables.
-- **i18n** — `i18next` + `react-i18next` with every frontend UI string extracted to locale files
-  (`en` default); a language switcher persists `language` per user and date/number formatting
-  follows the locale via `Intl`. Seeded data, catalog descriptions, audit payloads and backend
-  error strings stay English.
-- **Time zones** — `users.timezone` (IANA) and a `ui_settings` singleton `default_timezone`
-  (default `UTC`); the DB keeps storing UTC while a shared `formatDateTime` util renders every
-  timestamp in the user's zone with the correct offset. A grouped, searchable timezone picker.
-- **100k scale** — server-side pagination on the hot lists, indexes on hot paths, and a committed
-  seed generator + load harness proving p95 latencies under target at 100k identities on Postgres.
-
-## [1.3.0] - 2026-12-30
-
-### Time-bound access, approver delegation & bulk requests
-
-- **Time-bound access** — `access_requests` gains `starts_at` / `expires_at`; a future
-  `starts_at` routes and collects approvals immediately but lands in a new `scheduled` status
-  (no grant task), and the leased single-owner `time_bound_access` scheduler job (or
-  `POST /api/time-bound/run`) opens the grant task at `starts_at` and sends `request_activated`.
-  At `expires_at` it opens one `remove` remediation task per profile entitlement the recipient
-  still holds, moves the request to a terminal `expired` status and sends `request_expired`.
-  `scheduled` counts as open for the duplicate/cap rules; `expired` is terminal. Auto-grant /
-  auto-revoke open tasks only — they never write to a source.
-- **Approver delegation** — a new `approval_delegations` table and `delegations` router let an
-  approver hand their approval authority to another identity for a time window. Routing
-  substitutes the active delegate in place of the delegator and records
-  `access_request_approvals.delegated_from_identity_id`; a new active delegation supersedes the
-  current one, delegator/admin may cancel, and every write is audited
-  (`delegation.create|cancel|superseded`). Delegation applies to approval routing only.
-- **Bulk & scheduled requests** — `create_request` accepts `starts_at`/`expires_at`, and
-  `POST /api/requests/bulk` submits many requests at once (each in its own savepoint) returning
-  per-item `{created, failed}` results. `GET /api/requests/stats` gains `scheduled` and
-  `expiring_30d`; the routing preview and approval rows expose the delegate.
-- **UI** — Start/Expiry fields in the request and bulk modals, Scheduled/Expired badges and
-  deadline lines, a "For <delegator>" chip on delegated approval rows and the routing preview, a
-  bulk-request entry point, and a Delegations section (list + editor + cancel). Design system
-  only, dark mode, keyboard, a11y, responsive 1024/1440.
-
-## [1.2.0] - 2026-12-29
-
-### Lifecycle events & bounded automation rules
-
-- **Lifecycle events derived from sync diffs** — `joiner`, `mover`, `leaver`, `access_granted` and
-  `access_removed` events are derived from the before/after state of a source sync (reusing Phase I
-  `LEAVER_STATES` and `precedence.lifecycle_from_status` for leavers). Derivation is a defensive
-  sync-end hook that never fails the sync, and is idempotent via a unique `dedupe_key`, so
-  re-syncing an unchanged source derives nothing new.
-- **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
-  lists only (no scripting, no expression language): conditions `always` / `source` /
-  `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (via the
-  Phase K template, default `lifecycle_event`, with recipient roles `manager` / `source_owner` /
-  `technician` / `reviewer` / `administrator` / `identity` and an admin fallback) / `task`
-  (`remove` / `grant` / `review`, reusing Phase H remediation) / `access_request` (reusing Phase H)
-  / `mark` (lifecycle state or active flag, which is applied **and then announced** via the notify
-  path). `rule_for` is most-specific-wins — explicit condition beats `always`, equal specificity
-  resolves to the lowest id — so exactly one rule wins per event.
-- **Seeded defaults + clone** — a fresh database seeds three enabled templates (joiner → `task
-  (review)`, mover → `task(review)`, leaver → `task(remove)`, all `always`); an operator can
-  clone any rule (`POST /api/automation/rules/{id}/clone`) into a new `enabled=false` draft with a
-  `"(copy)"`-suffixed name, then tune and dry-run it without touching the template.
-- **Fire-once engine on the scheduler** — a new leased `automation_rules` job evaluates each
-  unprocessed event once (an `automation_runs` row is UNIQUE on `event_id`); one failing action is
-  audited as `automation.rule_failed` without blocking the sweep, and `POST /api/automation/evaluate`
-  triggers the same sweep on demand.
-- **Global events page + identity timeline** — `GET /api/lifecycle/events` (typed filter,
-  `{items,total}`, RBAC: admins/auditors see all, reviewers see their own) and
-  `GET /api/identities/{id}/timeline` (lifecycle events merged with audit entries).
-- **Dry-run editor** — `POST /api/automation/rules/dry-run` and `/…/{id}/dry-run` preview what a
-  rule would do against unprocessed events, sharing the exact matcher and action-description
-  builder with the live engine and writing nothing.
-- **UI** — a Lifecycle events page (Identity sidebar group), an identity detail timeline, and an
-  Automation section with a rule list, a rule editor built from the enum pickers, and a live
-  dry-run panel. Design system only, dark mode, keyboard, a11y and responsive 1024/1440.
-
-## [1.1.0] - 2026-12-29
-
-### Email templates & notification rules
-
-- **Role variables** — templates can now address and name the people in an event: reviewer,
-  manager, source owner, technician, requester, approver(s), decider and assignee (each with a
-  `_name` / `_email` variant), resolved from the event's reference (campaign item, remediation
-  task, override, access request). A missing `*_name` renders the literal "not set"; a missing
-  `*_email` (and every other placeholder) renders empty.
-- **Structured variables & counts** — `{sources}` (comma list of the sources in scope),
-  `{entitlements_table}` (an HTML table "Entitlement | Source | Identity | Privileged" with a
-  plain-text fallback, capped at 20 rows + "and N more"), and `{total_count}`, `{decided_count}`,
-  `{completion_percent}` plus `{open_campaign_count}` for digests. Rendering is medium-aware: the
-  table is HTML in the HTML body and a text list in the text body, never HTML in plain text.
-- **Scoped notification rules** — `notification_rules` override a message's subject/intro and add
-  extra recipients (role or explicit identity) for a matching event, most-specific-wins
-  (`privileged_only` > `access_profile` > `source` > `all`; equal specificity resolves to the
-  lowest id). `GET/POST /api/notifications/rules` and `PUT/DELETE .../{id}` with RBAC, validation
-  and audit.
-- **Per-event digests** — a policy-level `digest` toggle collapses a repeating event into one mail
-  per recipient per interval listing every open item, with `{open_campaign_count}`. Tracked via a
-  `ReminderState` sentinel (`reference_type="digest"`, `reference_id=0`), so occurrence, escalation
-  and `max_repeats` still apply.
-- **Conditional frequency** — `repeat_while_pending_gt` (default 0) stops a repeating event once
-  only that many items remain open (0 = today's behaviour).
-- **Optional email branding** — a singleton `email_branding` with signature, logo URL/alt and a
-  `#rrggbb` brand colour, applied to every outbound mail and degrading to the default look when
-  empty. `GET/PUT /api/notifications/branding`; the logo is fetched by the mail client, never the
-  server (scheme validation, not SSRF).
-- **UI** — the Email settings modal gains an expanded placeholder catalogue with a live preview
-  ("not set" for missing role names), digest + "repeat only while pending > N" fields on each
-  policy row, a new Notification rules tab with an editor, and a Branding tab with a live preview.
-
-## [1.0.0] - 2026-12-29
-
-### Production readiness (deployable for real)
-
-- **Postgres, fully supported** — Postgres is the production database; SQLite stays the default
-  for a single-machine small-team install. Migrations apply on an empty Postgres and upgrade from
-  every earlier revision (a test walks `alembic downgrade`/`upgrade` one step at a time on both
-  databases); the whole test suite runs against a throwaway Postgres database via
-  `SIA_TEST_DATABASE_URL`. asyncpg runs in explicit `READ COMMITTED` isolation (the audit-chain
-  CAS relies on it) with `pool_pre_ping` and configurable `SIA_POOL_SIZE` / `SIA_POOL_MAX_OVERFLOW`;
-  SQLite gets `PRAGMA busy_timeout` for multi-process safety.
-- **More than one app process** — a migration lock (`pg_advisory_lock` on Postgres, SQLite's file
-  lock elsewhere) means two replicas booting at once do not both run Alembic (`SIA_RUN_MIGRATIONS`
-  lets an operator leave migrations to the worker). `compose.worker.yml` adds a dedicated scheduler
-  `worker` service and `--scale app=2` scales the API; the leased scheduler, the sync claim, the
-  outbox claim and the unique `scheduled_for` keys make every row single-owner.
-- **Secrets encrypted at rest** — AES-256-GCM via `cryptography` (no new dependency) with a
-  12-byte nonce and AAD bound to `table:column`; `SIA_SECRET_KEY` is the key (or an
-  install-generated `secret.key` outside production). `DataSource.connector_secret`,
-  `email_settings.secret` and `oauth2_client_secret` are encrypted on write and decrypted on read;
-  legacy plaintext rows decrypt as themselves and a startup sweep re-encrypts them. A wrong key
-  raises a clear error naming the column and the fix; `python -m app.rotate_secret_key` rotates
-  the key in one transaction.
-- **Backup, restore, upgrade** — `python -m app.backup create` takes a consistent SQLite snapshot
-  (`VACUUM INTO`) or prints the exact `pg_dump` command for Postgres; `scripts/backup.sh` wraps
-  both into `backups/<ts>/` with a `manifest.json` and `sha256sums.txt`. `scripts/restore.sh`
-  restores either database and verifies the audit chain afterwards. The admin guide documents
-  backup/restore (the secret key is **not** in a backup) and forward-only upgrades.
-- **Metrics** — `GET /metrics` (Prometheus text exposition, no client library) with bounded
-  request counters/histograms by route template and status class, scrape-time gauges (identities,
-  accounts, sync runs, outbox, review items, requests, violations, audit head, scheduler job age,
-  build info, process memory/gc/uptime). `SIA_METRICS_ENABLED` (default on) and an optional
-  `SIA_METRICS_TOKEN` bearer guard.
-- **Hardening and readiness** — security headers on every response (a self-only CSP, `nosniff`,
-  `Referrer-Policy`, `Permissions-Policy`, `DENY` framing, HSTS when secure); production mode
-  (`SIA_ENV=production`) refuses to start without `SIA_SECRET_KEY`, `SIA_TRUSTED_HOSTS` and a real
-  bootstrap password, enforces a 12-character local password minimum, and warns on
-  `SIA_ALLOW_PRIVATE_URLS` / plaintext LDAP. `GET /api/settings/readiness` (admin) scores twelve
-  production-readiness checks (`pass` / `warn` / `fail`) rendered on the Settings → Production
-  readiness card; `deploy/Caddyfile` provides automatic-HTTPS reverse proxying.
-- **Docs and release** — README feature matrix through Phase J run 2, "What is not included",
-  Postgres and production-deployment guides, `docs/decisions.md` records the production choices,
-  the release checklist adds `pip-audit` / `npm audit` and the two-database + multi-worker smokes,
-  and the Dockerfile base images are pinned by digest.
-
-### Upgrade notes
-
-- **No migration is required** — 1.0.0 adds no schema change. Migrations remain forward-only:
-  back up first (`scripts/backup.sh`), `docker compose pull && docker compose up -d`, and restore
-  (`scripts/restore.sh`) is the rollback path.
-- **`SIA_TRUSTED_HOSTS` is now mandatory in production.** A production boot without it refuses to
-  start; set it to your public hostname(s) before upgrading.
-- **Production local passwords must be at least 12 characters**, and the bootstrap admin password
-  is held to the same minimum. An existing `admin`/`admin` still logs in on a **dev** stack, but
-  production readiness flags it as `fail` until the password is changed.
-- **Secrets are re-encrypted on first boot** after upgrade (audited as `secrets.reencrypt` with the
-  count only). Set the same `SIA_SECRET_KEY` as before the upgrade, or run the rotation tool with
-  `SIA_OLD_SECRET_KEY`.
-
-## [0.11.0] - 2026-12-29
-
-### Governance automation and scheduled reports
-
-- **Campaign templates** — reusable certification campaigns with a fixed reviewer or "each
-  manager reviews their own team", a due-in-days window, reminders, and a due-date action
-  (`none` / `auto_approve` / `escalate`). Recurrence (`none` / weekly / monthly / quarterly /
-  yearly) schedules the next run; a run is idempotent per scheduled time so a second tick never
-  duplicates a campaign. Manager mode groups in-scope identities by manager and creates one
-  campaign per manager (orphans go to the fallback reviewer's campaign); zero-item campaigns are
-  not started.
-- **Due-date actions** — in the notification scan, a campaign past its due date with
-  `on_due = auto_approve` decides its pending items once with `decided_by = "system:auto-approve"`
-  and an audit entry, then completes (the completion mail follows); `escalate` sends the overdue
-  escalation to admins even when the global escalation toggle is off; `none` keeps today's
-  behaviour. A per-campaign reminder override wins over the global setting.
-- **Scheduled reports** — six built-in reports (`access_review_status`, `violations_open`,
-  `risk_high`, `requests_30d`, `privileged_entitlements`, `sync_health_30d`), exportable on demand
-  to a CSV under the data directory, or scheduled (`daily` / `weekly` / `monthly`) with a list of
-  recipient users and extra email addresses. Mail carries the summary, the first ten rows and a
-  download link — no attachments. Runs and files older than `report_retention_days` (default 90)
-  are swept by the scheduler.
-- **One scheduler** — a job registry (`sync_due`, `email_pump`, `notification_scan`,
-  `templates_due`, `reports_due`, `cancel_stale_runs`, `report_retention`) where each job runs in
-  its own session with its own error handling, and a per-job lease (compare-and-set on
-  `scheduler_leases`) makes a second app process harmless. `GET /api/settings/scheduler` exposes
-  the enabled state, tick interval and per-job health.
-- **UI** — `/campaign-templates` (list, editor, run detail) and `/reports` (built-ins, schedules,
-  run history with download) for admins and auditors, a Settings → Scheduler card, and a dashboard
-  "Upcoming reviews" card.
-
-## [0.10.0] - 2026-12-27
-
-### Separation of duties and risk
-
-- **Separation-of-duties policies** — `sod_policies` with two sides of members (entitlement,
-  access profile, catalog role), `block`/`warn` enforcement, source scope, owner and a shipped
-  set of inactive example policies (`starter-sod.json`, "Use example" in the UI). Matching uses
-  effective access (entitlements through *active* accounts); an access-profile member matches on
-  all of its entitlements, a catalog-role member on any linked entitlement.
-- **Violations** — one row per (policy, identity) with parallel per-side evidence; idempotent
-  evaluation (create → open, re-run changes nothing, access removed → resolved, reappears →
-  reopened, acknowledged past `ack_until` → open again). Acknowledge (note + optional until) /
-  reopen, CSV export, filters and counts.
-- **Preventive checks** — request submission and manual access-profile assignment run the what-if
-  check first: a `block` policy returns 409 with the conflict list, a `warn` policy persists
-  `policy_flags` on the request and shows a banner to the requester and approvers.
-  `POST /api/policies/check` powers the request modal's live preview (reviewers: own identity only).
-- **Risk signals** — `dormant_account`, `privileged_exposure`, `service_account_privileged`,
-  `service_account_dormant`, `leaver_with_access`, with a cached 0–100 score and level per
-  identity. Activity is read from `Account.attributes` via a per-source `activity_attribute` /
-  `activity_format` (auto: ISO 8601 / `YYYY-MM-DD` / Windows FILETIME / Unix seconds); Entra
-  flattens `signInActivity.lastSignInDateTime`, Google uses `lastLoginTime`. Triggers: sync end,
-  policy change, manual assignment, identity lifecycle/account-type update, settings save.
-- **UI** — Policies / Violations / Risk pages, dashboard "Policy violations" and "High-risk
-  identities" cards, the identity risk card with a service-account toggle, the identities risk
-  column, and the request conflict preview + approver banner.
-
 ## [Unreleased]
 
 ### Marketing site (www/)
@@ -635,6 +388,253 @@ review's fix round. No version bump, no migration, no API shape change, no new d
   `phase_h2` walkthroughs green on the final bundle with no console errors and no failed API
   calls. Every gate above ran against the sandbox; the host project's app (`simplified-iam-app`
   on 8095) was not touched.
+
+## [1.4.0] - 2026-12-30
+
+### UX, languages & scale pass
+
+- **Global search** — `GET /api/search?q=&limit=` returns RBAC-scoped, grouped results across
+  identities, accounts, entitlements, sources, access profiles, campaigns, catalog roles and
+  requests; each item carries `type`/`label`/`href` the UI renders directly, and scope matches
+  the corresponding list endpoint so search never leaks more than a list page. A top-bar search
+  box (keyboard-navigable, grouped headings) is focused by `Cmd/Ctrl+K` and `/`.
+- **Saved views** — a `saved_views` table + `/api/saved-views` router persist per-user
+  filter/column/sort state on Identities, Accounts, Entitlements, Access Requests, Sync Runs and
+  Audit; owner-scoped (admin reads all for support). A "Saved views" dropdown on each page saves,
+  applies, renames, sets-default and deletes.
+- **Bulk actions** — checkbox selection and a bulk bar on `DataTable`; v1 actions are identity
+  enable/disable (`PATCH /api/identities/bulk-state`), access-request cancel
+  (`POST /api/requests/bulk-cancel`) and entitlement CSV export. Each bulk write is one audit
+  entry with a per-item `{done, failed}` result, never a source write-back.
+- **Keyboard shortcuts** — a frontend-only `useShortcuts` hook + central registry with
+  `Cmd/Ctrl+K` / `/` (search), `g d/i/s/c/a` (navigate) and `?` (shortcuts overlay); a Settings
+  toggle persists "enabled" (default on). No command palette in v1.
+- **WCAG 2.1 AA** — axe-core in the gate over every route in light and dark at 360 and 1440:
+  focus-visible indicators, `htmlFor` on form labels, dialog focus traps + `role="dialog"` +
+  `aria-labelledby`, table `aria-sort` semantics, a skip-to-content link and
+  `scrollable-region-focusable` on overflow tables.
+- **i18n** — `i18next` + `react-i18next` with every frontend UI string extracted to locale files
+  (`en` default); a language switcher persists `language` per user and date/number formatting
+  follows the locale via `Intl`. Seeded data, catalog descriptions, audit payloads and backend
+  error strings stay English.
+- **Time zones** — `users.timezone` (IANA) and a `ui_settings` singleton `default_timezone`
+  (default `UTC`); the DB keeps storing UTC while a shared `formatDateTime` util renders every
+  timestamp in the user's zone with the correct offset. A grouped, searchable timezone picker.
+- **100k scale** — server-side pagination on the hot lists, indexes on hot paths, and a committed
+  seed generator + load harness proving p95 latencies under target at 100k identities on Postgres.
+
+## [1.3.0] - 2026-12-30
+
+### Time-bound access, approver delegation & bulk requests
+
+- **Time-bound access** — `access_requests` gains `starts_at` / `expires_at`; a future
+  `starts_at` routes and collects approvals immediately but lands in a new `scheduled` status
+  (no grant task), and the leased single-owner `time_bound_access` scheduler job (or
+  `POST /api/time-bound/run`) opens the grant task at `starts_at` and sends `request_activated`.
+  At `expires_at` it opens one `remove` remediation task per profile entitlement the recipient
+  still holds, moves the request to a terminal `expired` status and sends `request_expired`.
+  `scheduled` counts as open for the duplicate/cap rules; `expired` is terminal. Auto-grant /
+  auto-revoke open tasks only — they never write to a source.
+- **Approver delegation** — a new `approval_delegations` table and `delegations` router let an
+  approver hand their approval authority to another identity for a time window. Routing
+  substitutes the active delegate in place of the delegator and records
+  `access_request_approvals.delegated_from_identity_id`; a new active delegation supersedes the
+  current one, delegator/admin may cancel, and every write is audited
+  (`delegation.create|cancel|superseded`). Delegation applies to approval routing only.
+- **Bulk & scheduled requests** — `create_request` accepts `starts_at`/`expires_at`, and
+  `POST /api/requests/bulk` submits many requests at once (each in its own savepoint) returning
+  per-item `{created, failed}` results. `GET /api/requests/stats` gains `scheduled` and
+  `expiring_30d`; the routing preview and approval rows expose the delegate.
+- **UI** — Start/Expiry fields in the request and bulk modals, Scheduled/Expired badges and
+  deadline lines, a "For <delegator>" chip on delegated approval rows and the routing preview, a
+  bulk-request entry point, and a Delegations section (list + editor + cancel). Design system
+  only, dark mode, keyboard, a11y, responsive 1024/1440.
+
+## [1.2.0] - 2026-12-29
+
+### Lifecycle events & bounded automation rules
+
+- **Lifecycle events derived from sync diffs** — `joiner`, `mover`, `leaver`, `access_granted` and
+  `access_removed` events are derived from the before/after state of a source sync (reusing Phase I
+  `LEAVER_STATES` and `precedence.lifecycle_from_status` for leavers). Derivation is a defensive
+  sync-end hook that never fails the sync, and is idempotent via a unique `dedupe_key`, so
+  re-syncing an unchanged source derives nothing new.
+- **Bounded automation rules** — `automation_rules` react to lifecycle events from fixed enum
+  lists only (no scripting, no expression language): conditions `always` / `source` /
+  `department` / `account_type` / `privileged` / `lifecycle_state`, actions `notify` (via the
+  Phase K template, default `lifecycle_event`, with recipient roles `manager` / `source_owner` /
+  `technician` / `reviewer` / `administrator` / `identity` and an admin fallback) / `task`
+  (`remove` / `grant` / `review`, reusing Phase H remediation) / `access_request` (reusing Phase H)
+  / `mark` (lifecycle state or active flag, which is applied **and then announced** via the notify
+  path). `rule_for` is most-specific-wins — explicit condition beats `always`, equal specificity
+  resolves to the lowest id — so exactly one rule wins per event.
+- **Seeded defaults + clone** — a fresh database seeds three enabled templates (joiner → `task
+  (review)`, mover → `task(review)`, leaver → `task(remove)`, all `always`); an operator can
+  clone any rule (`POST /api/automation/rules/{id}/clone`) into a new `enabled=false` draft with a
+  `"(copy)"`-suffixed name, then tune and dry-run it without touching the template.
+- **Fire-once engine on the scheduler** — a new leased `automation_rules` job evaluates each
+  unprocessed event once (an `automation_runs` row is UNIQUE on `event_id`); one failing action is
+  audited as `automation.rule_failed` without blocking the sweep, and `POST /api/automation/evaluate`
+  triggers the same sweep on demand.
+- **Global events page + identity timeline** — `GET /api/lifecycle/events` (typed filter,
+  `{items,total}`, RBAC: admins/auditors see all, reviewers see their own) and
+  `GET /api/identities/{id}/timeline` (lifecycle events merged with audit entries).
+- **Dry-run editor** — `POST /api/automation/rules/dry-run` and `/…/{id}/dry-run` preview what a
+  rule would do against unprocessed events, sharing the exact matcher and action-description
+  builder with the live engine and writing nothing.
+- **UI** — a Lifecycle events page (Identity sidebar group), an identity detail timeline, and an
+  Automation section with a rule list, a rule editor built from the enum pickers, and a live
+  dry-run panel. Design system only, dark mode, keyboard, a11y and responsive 1024/1440.
+
+## [1.1.0] - 2026-12-29
+
+### Email templates & notification rules
+
+- **Role variables** — templates can now address and name the people in an event: reviewer,
+  manager, source owner, technician, requester, approver(s), decider and assignee (each with a
+  `_name` / `_email` variant), resolved from the event's reference (campaign item, remediation
+  task, override, access request). A missing `*_name` renders the literal "not set"; a missing
+  `*_email` (and every other placeholder) renders empty.
+- **Structured variables & counts** — `{sources}` (comma list of the sources in scope),
+  `{entitlements_table}` (an HTML table "Entitlement | Source | Identity | Privileged" with a
+  plain-text fallback, capped at 20 rows + "and N more"), and `{total_count}`, `{decided_count}`,
+  `{completion_percent}` plus `{open_campaign_count}` for digests. Rendering is medium-aware: the
+  table is HTML in the HTML body and a text list in the text body, never HTML in plain text.
+- **Scoped notification rules** — `notification_rules` override a message's subject/intro and add
+  extra recipients (role or explicit identity) for a matching event, most-specific-wins
+  (`privileged_only` > `access_profile` > `source` > `all`; equal specificity resolves to the
+  lowest id). `GET/POST /api/notifications/rules` and `PUT/DELETE .../{id}` with RBAC, validation
+  and audit.
+- **Per-event digests** — a policy-level `digest` toggle collapses a repeating event into one mail
+  per recipient per interval listing every open item, with `{open_campaign_count}`. Tracked via a
+  `ReminderState` sentinel (`reference_type="digest"`, `reference_id=0`), so occurrence, escalation
+  and `max_repeats` still apply.
+- **Conditional frequency** — `repeat_while_pending_gt` (default 0) stops a repeating event once
+  only that many items remain open (0 = today's behaviour).
+- **Optional email branding** — a singleton `email_branding` with signature, logo URL/alt and a
+  `#rrggbb` brand colour, applied to every outbound mail and degrading to the default look when
+  empty. `GET/PUT /api/notifications/branding`; the logo is fetched by the mail client, never the
+  server (scheme validation, not SSRF).
+- **UI** — the Email settings modal gains an expanded placeholder catalogue with a live preview
+  ("not set" for missing role names), digest + "repeat only while pending > N" fields on each
+  policy row, a new Notification rules tab with an editor, and a Branding tab with a live preview.
+
+## [1.0.0] - 2026-12-29
+
+### Production readiness (deployable for real)
+
+- **Postgres, fully supported** — Postgres is the production database; SQLite stays the default
+  for a single-machine small-team install. Migrations apply on an empty Postgres and upgrade from
+  every earlier revision (a test walks `alembic downgrade`/`upgrade` one step at a time on both
+  databases); the whole test suite runs against a throwaway Postgres database via
+  `SIA_TEST_DATABASE_URL`. asyncpg runs in explicit `READ COMMITTED` isolation (the audit-chain
+  CAS relies on it) with `pool_pre_ping` and configurable `SIA_POOL_SIZE` / `SIA_POOL_MAX_OVERFLOW`;
+  SQLite gets `PRAGMA busy_timeout` for multi-process safety.
+- **More than one app process** — a migration lock (`pg_advisory_lock` on Postgres, SQLite's file
+  lock elsewhere) means two replicas booting at once do not both run Alembic (`SIA_RUN_MIGRATIONS`
+  lets an operator leave migrations to the worker). `compose.worker.yml` adds a dedicated scheduler
+  `worker` service and `--scale app=2` scales the API; the leased scheduler, the sync claim, the
+  outbox claim and the unique `scheduled_for` keys make every row single-owner.
+- **Secrets encrypted at rest** — AES-256-GCM via `cryptography` (no new dependency) with a
+  12-byte nonce and AAD bound to `table:column`; `SIA_SECRET_KEY` is the key (or an
+  install-generated `secret.key` outside production). `DataSource.connector_secret`,
+  `email_settings.secret` and `oauth2_client_secret` are encrypted on write and decrypted on read;
+  legacy plaintext rows decrypt as themselves and a startup sweep re-encrypts them. A wrong key
+  raises a clear error naming the column and the fix; `python -m app.rotate_secret_key` rotates
+  the key in one transaction.
+- **Backup, restore, upgrade** — `python -m app.backup create` takes a consistent SQLite snapshot
+  (`VACUUM INTO`) or prints the exact `pg_dump` command for Postgres; `scripts/backup.sh` wraps
+  both into `backups/<ts>/` with a `manifest.json` and `sha256sums.txt`. `scripts/restore.sh`
+  restores either database and verifies the audit chain afterwards. The admin guide documents
+  backup/restore (the secret key is **not** in a backup) and forward-only upgrades.
+- **Metrics** — `GET /metrics` (Prometheus text exposition, no client library) with bounded
+  request counters/histograms by route template and status class, scrape-time gauges (identities,
+  accounts, sync runs, outbox, review items, requests, violations, audit head, scheduler job age,
+  build info, process memory/gc/uptime). `SIA_METRICS_ENABLED` (default on) and an optional
+  `SIA_METRICS_TOKEN` bearer guard.
+- **Hardening and readiness** — security headers on every response (a self-only CSP, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`, `DENY` framing, HSTS when secure); production mode
+  (`SIA_ENV=production`) refuses to start without `SIA_SECRET_KEY`, `SIA_TRUSTED_HOSTS` and a real
+  bootstrap password, enforces a 12-character local password minimum, and warns on
+  `SIA_ALLOW_PRIVATE_URLS` / plaintext LDAP. `GET /api/settings/readiness` (admin) scores twelve
+  production-readiness checks (`pass` / `warn` / `fail`) rendered on the Settings → Production
+  readiness card; `deploy/Caddyfile` provides automatic-HTTPS reverse proxying.
+- **Docs and release** — README feature matrix through Phase J run 2, "What is not included",
+  Postgres and production-deployment guides, `docs/decisions.md` records the production choices,
+  the release checklist adds `pip-audit` / `npm audit` and the two-database + multi-worker smokes,
+  and the Dockerfile base images are pinned by digest.
+
+### Upgrade notes
+
+- **No migration is required** — 1.0.0 adds no schema change. Migrations remain forward-only:
+  back up first (`scripts/backup.sh`), `docker compose pull && docker compose up -d`, and restore
+  (`scripts/restore.sh`) is the rollback path.
+- **`SIA_TRUSTED_HOSTS` is now mandatory in production.** A production boot without it refuses to
+  start; set it to your public hostname(s) before upgrading.
+- **Production local passwords must be at least 12 characters**, and the bootstrap admin password
+  is held to the same minimum. An existing `admin`/`admin` still logs in on a **dev** stack, but
+  production readiness flags it as `fail` until the password is changed.
+- **Secrets are re-encrypted on first boot** after upgrade (audited as `secrets.reencrypt` with the
+  count only). Set the same `SIA_SECRET_KEY` as before the upgrade, or run the rotation tool with
+  `SIA_OLD_SECRET_KEY`.
+
+## [0.11.0] - 2026-12-29
+
+### Governance automation and scheduled reports
+
+- **Campaign templates** — reusable certification campaigns with a fixed reviewer or "each
+  manager reviews their own team", a due-in-days window, reminders, and a due-date action
+  (`none` / `auto_approve` / `escalate`). Recurrence (`none` / weekly / monthly / quarterly /
+  yearly) schedules the next run; a run is idempotent per scheduled time so a second tick never
+  duplicates a campaign. Manager mode groups in-scope identities by manager and creates one
+  campaign per manager (orphans go to the fallback reviewer's campaign); zero-item campaigns are
+  not started.
+- **Due-date actions** — in the notification scan, a campaign past its due date with
+  `on_due = auto_approve` decides its pending items once with `decided_by = "system:auto-approve"`
+  and an audit entry, then completes (the completion mail follows); `escalate` sends the overdue
+  escalation to admins even when the global escalation toggle is off; `none` keeps today's
+  behaviour. A per-campaign reminder override wins over the global setting.
+- **Scheduled reports** — six built-in reports (`access_review_status`, `violations_open`,
+  `risk_high`, `requests_30d`, `privileged_entitlements`, `sync_health_30d`), exportable on demand
+  to a CSV under the data directory, or scheduled (`daily` / `weekly` / `monthly`) with a list of
+  recipient users and extra email addresses. Mail carries the summary, the first ten rows and a
+  download link — no attachments. Runs and files older than `report_retention_days` (default 90)
+  are swept by the scheduler.
+- **One scheduler** — a job registry (`sync_due`, `email_pump`, `notification_scan`,
+  `templates_due`, `reports_due`, `cancel_stale_runs`, `report_retention`) where each job runs in
+  its own session with its own error handling, and a per-job lease (compare-and-set on
+  `scheduler_leases`) makes a second app process harmless. `GET /api/settings/scheduler` exposes
+  the enabled state, tick interval and per-job health.
+- **UI** — `/campaign-templates` (list, editor, run detail) and `/reports` (built-ins, schedules,
+  run history with download) for admins and auditors, a Settings → Scheduler card, and a dashboard
+  "Upcoming reviews" card.
+
+## [0.10.0] - 2026-12-27
+
+### Separation of duties and risk
+
+- **Separation-of-duties policies** — `sod_policies` with two sides of members (entitlement,
+  access profile, catalog role), `block`/`warn` enforcement, source scope, owner and a shipped
+  set of inactive example policies (`starter-sod.json`, "Use example" in the UI). Matching uses
+  effective access (entitlements through *active* accounts); an access-profile member matches on
+  all of its entitlements, a catalog-role member on any linked entitlement.
+- **Violations** — one row per (policy, identity) with parallel per-side evidence; idempotent
+  evaluation (create → open, re-run changes nothing, access removed → resolved, reappears →
+  reopened, acknowledged past `ack_until` → open again). Acknowledge (note + optional until) /
+  reopen, CSV export, filters and counts.
+- **Preventive checks** — request submission and manual access-profile assignment run the what-if
+  check first: a `block` policy returns 409 with the conflict list, a `warn` policy persists
+  `policy_flags` on the request and shows a banner to the requester and approvers.
+  `POST /api/policies/check` powers the request modal's live preview (reviewers: own identity only).
+- **Risk signals** — `dormant_account`, `privileged_exposure`, `service_account_privileged`,
+  `service_account_dormant`, `leaver_with_access`, with a cached 0–100 score and level per
+  identity. Activity is read from `Account.attributes` via a per-source `activity_attribute` /
+  `activity_format` (auto: ISO 8601 / `YYYY-MM-DD` / Windows FILETIME / Unix seconds); Entra
+  flattens `signInActivity.lastSignInDateTime`, Google uses `lastLoginTime`. Triggers: sync end,
+  policy change, manual assignment, identity lifecycle/account-type update, settings save.
+- **UI** — Policies / Violations / Risk pages, dashboard "Policy violations" and "High-risk
+  identities" cards, the identity risk card with a service-account toggle, the identities risk
+  column, and the request conflict preview + approver banner.
 
 ## [0.9.1] - 2026-12-26
 
