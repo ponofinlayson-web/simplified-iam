@@ -16,6 +16,10 @@ points to). Strong defaults are seeded on first boot.
 - **Repeat every** — a number and a unit (minutes, hours, days, weeks, months)
 - **Max repeats** — empty = until acted upon
 - **Escalate after** — a number of repeats; empty = never. Escalation mails the administrators.
+- **Digest**: send one mail per recipient per interval that lists every open item, instead of
+  one mail per item. See [Digests](#digests).
+- **Repeat while > N**: keep repeating only while more than N items are still open. `0` (the
+  default) repeats on schedule while anything is pending.
 - A per-row **Reset**, and **Reset all to defaults**.
 
 <Frame caption="The Reminders & escalation tab">
@@ -58,11 +62,34 @@ for that reference and recipient, so no further reminder leaves.
 `GET /api/notifications/states` shows every reminder state with its occurrence count, next due
 time and close time (an administrator can read it; `open=true` lists only the open ones).
 
+## Digests
+
+Turn on **Digest** for a repeating event to collapse its reminders into one mail per recipient
+per interval. The events that support it are **Certification review pending**, **Certification
+overdue**, **Remediation task open**, **Self-approval override pending**, **Access request
+approval pending** and **Access request fulfilment pending**.
+
+The digest follows the policy's own **Repeat every** cadence and lists each open item with its
+action link:
+
+- a campaign: its name, the pending count, the due date
+- a remediation task: the identity, the item and the source
+- an access request: the identity, the access profile and the approvers
+- a self-approval override: its number and the identity
+
+`{open_campaign_count}` in the template is the number of open campaigns the digest lists. A
+recipient with no open items gets no digest, and acting on the underlying items closes the
+digest for that recipient. **Repeat while > N** still applies: with `0`, the digest stops once
+nothing is open. Occurrence counting, escalation and **Max repeats** apply to a digest as they do
+to single reminders.
+
 ## Overrides
 
 - **Per campaign**: a campaign can carry its own `reminder_policy` (`repeat_every`,
   `repeat_unit`, `max_repeats`, `escalate_after_repeats`, `enabled`) which overrides the global
   row for that campaign only.
+- **Per scope**: a [notification rule](/email/notification-rules) replaces an event's subject
+  and intro and adds recipients for one source, one access profile or privileged items only.
 - **Per profile**: an access profile can carry its own approval route; the request reminders use
   the global policy.
 
