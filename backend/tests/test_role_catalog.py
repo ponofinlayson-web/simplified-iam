@@ -64,6 +64,19 @@ def _role(code: str, name: str) -> dict:
 NEW_VENDORS = ("atlassian", "gitlab", "datadog", "zendesk", "aws")
 # Oracle is a parallel track (Phase F3): shipped disabled-by-default like the F2 vendors.
 ORACLE_VENDORS = ("oracle-oic", "oracle-epm", "oracle-oci", "oracle-fusion")
+# Enterprise SaaS vendors (parallel track, Phase F4): shipped disabled-by-default.
+SAAS_VENDORS = (
+    "salesforce",
+    "servicenow",
+    "snowflake",
+    "mongodb-atlas",
+    "confluent-cloud",
+    "databricks",
+    "cloudflare",
+    "hubspot",
+    "zoom",
+    "workday",
+)
 ALL_VENDORS = (
     "microsoft-entra-id",
     "google-workspace",
@@ -72,6 +85,7 @@ ALL_VENDORS = (
     "slack",
     *NEW_VENDORS,
     *ORACLE_VENDORS,
+    *SAAS_VENDORS,
 )
 
 
@@ -86,16 +100,18 @@ def test_every_file_validates() -> None:
 
 
 def test_enabled_by_default_matches_phase() -> None:
-    """The five Phase F vendors ship enabled; the F2 and Oracle vendors ship disabled."""
+    """The five Phase F vendors ship enabled; the F2, Oracle and SaaS vendors ship disabled."""
     for code in ALL_VENDORS:
         data = _vendor(code)
-        expected = code not in NEW_VENDORS and code not in ORACLE_VENDORS
+        expected = (
+            code not in NEW_VENDORS and code not in ORACLE_VENDORS and code not in SAAS_VENDORS
+        )
         assert data.get("enabled_by_default", True) is expected, code
 
 
 def test_new_vendors_have_at_least_three_roles_and_evidence() -> None:
-    """Each F2/Oracle vendor: >= 3 roles, summaries of <= 2 sentences, explainable flags."""
-    for code in (*NEW_VENDORS, *ORACLE_VENDORS):
+    """Each F2/Oracle/SaaS vendor: >= 3 roles, summaries of <= 2 sentences, explainable flags."""
+    for code in (*NEW_VENDORS, *ORACLE_VENDORS, *SAAS_VENDORS):
         data = _vendor(code)
         assert len(data["roles"]) >= 3, code
         assert data["description_license"] == "summary", code
@@ -373,7 +389,7 @@ async def catalog_db(catalog_engine) -> AsyncIterator[AsyncSession]:
 
 async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     first = await ensure_seeded(catalog_db)
-    assert first.created == 293
+    assert first.created == 379
     count1 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
     await catalog_db.commit()
     assert await ensure_seeded(catalog_db) is None  # already seeded: no-op
@@ -381,9 +397,9 @@ async def test_loader_is_idempotent(catalog_db: AsyncSession) -> None:
     assert (second.created, second.updated, second.retired) == (0, 0, 0)
     assert second.unchanged == count1
     count2 = await catalog_db.scalar(select(func.count()).select_from(CatalogRole))
-    assert count1 == count2 == 293
-    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 14
-    # ``role_count`` counts enabled vendors' active roles only (F2 + Oracle are off).
+    assert count1 == count2 == 379
+    assert await catalog_db.scalar(select(func.count()).select_from(CatalogVendor)) == 24
+    # ``role_count`` counts enabled vendors' active roles only (F2 + Oracle + SaaS are off).
     assert second.role_count == 215
 
 

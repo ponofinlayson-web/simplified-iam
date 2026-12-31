@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "code": "snowflake",
+  "vendor": "Snowflake",
+  "product": "Data Cloud",
+  "docs_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview",
+  "description_license": "summary",
+  "license_note": "Snowflake's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. The six system-defined roles are built into every account and cannot be dropped. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "orgadmin",
+      "name": "ORGADMIN",
+      "description": "Organization administrator role that manages operations at the organization level, such as the lifecycle of accounts and organization usage.",
+      "category": "Identity",
+      "tier": "admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Snowflake describes ORGADMIN as the role that manages operations at the organization level, including account lifecycle and organization usage.",
+      "is_default": false,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    },
+    {
+      "key": "accountadmin",
+      "name": "ACCOUNTADMIN",
+      "description": "Top-level account role that encapsulates the SYSADMIN and SECURITYADMIN roles and can perform all account-level tasks; Snowflake recommends granting it only to a limited, controlled number of users.",
+      "category": "Security",
+      "tier": "owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Snowflake describes ACCOUNTADMIN as the top-level role in the system that encapsulates the SYSADMIN and SECURITYADMIN system-defined roles.",
+      "is_default": false,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    },
+    {
+      "key": "securityadmin",
+      "name": "SECURITYADMIN",
+      "description": "Security administrator role that can manage any object grant globally through the MANAGE GRANTS privilege, and can create, monitor, and manage users and roles.",
+      "category": "Security",
+      "tier": "admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Snowflake states this role can manage any object grant globally and create, monitor, and manage users and roles.",
+      "is_default": false,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    },
+    {
+      "key": "useradmin",
+      "name": "USERADMIN",
+      "description": "User and role administrator role dedicated to user and role management, holding the CREATE USER and CREATE ROLE security privileges.",
+      "category": "Identity",
+      "tier": "admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Snowflake grants this role the CREATE USER and CREATE ROLE security privileges, dedicated to user and role management.",
+      "is_default": false,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    },
+    {
+      "key": "sysadmin",
+      "name": "SYSADMIN",
+      "description": "System administrator role that can create warehouses, databases, and other objects in an account, and grant privileges on those objects when custom roles are assigned to it in a role hierarchy.",
+      "category": "Data",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    },
+    {
+      "key": "public",
+      "name": "PUBLIC",
+      "description": "Pseudo-role automatically granted to every user and every role in the account; objects owned by PUBLIC are available to every other user and role.",
+      "category": "Other",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": true,
+      "source_url": "https://docs.snowflake.com/en/user-guide/security-access-control-overview"
+    }
+  ]
+}

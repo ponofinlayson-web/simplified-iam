@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "code": "zoom",
+  "vendor": "Zoom",
+  "product": "Workplace",
+  "docs_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064983",
+  "description_license": "summary",
+  "license_note": "Zoom's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. The built-in roles are a fixed set; customers add custom roles on top. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "owner",
+      "name": "Owner",
+      "description": "The account owner who holds all administrative privileges for the Zoom account, including role management and the ability to create and assign user roles.",
+      "category": "Security",
+      "tier": "owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Zoom states the owner has all privileges, including role management.",
+      "is_default": false,
+      "source_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064983"
+    },
+    {
+      "key": "admin",
+      "name": "Admin",
+      "description": "An account administrator who can add, remove, or edit users and manage advanced features such as single sign-on, billing, Meeting Connector, and the App Marketplace.",
+      "category": "Security",
+      "tier": "admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Zoom states admins can add, remove, or edit users and manage advanced features like SSO, billing, Meeting Connector, and App Marketplace account-wide.",
+      "is_default": false,
+      "source_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064983"
+    },
+    {
+      "key": "member",
+      "name": "Member",
+      "description": "A standard user with no administrative privileges, who can only adjust their own user settings unless those settings are locked by an admin at the account or group level.",
+      "category": "Identity",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": true,
+      "source_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064983"
+    },
+    {
+      "key": "group-admin",
+      "name": "Group admin",
+      "description": "A user designated to manage the members and settings of a specific group, without affecting account-level roles or requiring account admin permissions.",
+      "category": "Other",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064983"
+    }
+  ]
+}

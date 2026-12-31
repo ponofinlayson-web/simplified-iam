@@ -115,10 +115,11 @@ Engineering documents (not part of the public site):
   stored state. A delta run merges the changed subset into the previous snapshot so the apply /
   correlation path is unchanged, and per-run `records_fetched` / `records_changed` counters make
   a delta run visibly smaller.
-- **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of **fourteen
+- **SaaS role catalog** — a shipped, versioned catalog of the built-in roles of **twenty-four
   vendors** (Microsoft Entra ID, Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab,
   Datadog, Zendesk, AWS IAM job functions, Oracle Integration Cloud, Oracle EPM, Oracle Cloud
-  Infrastructure (OCI) IAM, Oracle Fusion Cloud Applications; 293 roles, five
+  Infrastructure (OCI) IAM, Oracle Fusion Cloud Applications, Salesforce, ServiceNow, Snowflake,
+  MongoDB Atlas, Confluent Cloud, Databricks, Cloudflare, HubSpot, Zoom, Workday; 379 roles, five
   vendors enabled by default and the rest one click away) with vendor description, category, tier, source link and review date, and an
   **explainable privileged flag**: a visible include/exclude sensitive-action rule set
   (Microsoft `isPrivileged` semantics), a vendor-marked basis, a small curated set with

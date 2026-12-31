@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase F2 live smoke: fourteen vendors, per-vendor enablement, custom roles.
+"""Phase F2 live smoke: twenty-four vendors, per-vendor enablement, custom roles.
 
 Run against a dev server with a fresh database (``SIA_DATABASE_URL=sqlite+aiosqlite:////tmp/sia-f2.db``),
 after ``frontend/dist`` has been built:
@@ -9,7 +9,7 @@ after ``frontend/dist`` has been built:
 It seeds a delimited-file source whose entitlements are named after native roles of a vendor
 that ships disabled, then walks the F2 surface end to end:
 
-1. admin login → exactly fourteen vendors, five enabled on a fresh database,
+1. admin login → exactly twenty-four vendors, five enabled on a fresh database,
 2. a disabled vendor's roles are absent from ``/api/catalog/roles``, suggestions and CSV export,
 3. a reviewer cannot toggle (403); an unknown code answers 404,
 4. enabling the vendor → roles present, counts updated, matching entitlements auto-linked,
@@ -50,6 +50,16 @@ ALL_VENDORS = ENABLED_BY_DEFAULT | {
     "oracle-epm",
     "oracle-oci",
     "oracle-fusion",
+    "salesforce",
+    "servicenow",
+    "snowflake",
+    "mongodb-atlas",
+    "confluent-cloud",
+    "databricks",
+    "cloudflare",
+    "hubspot",
+    "zoom",
+    "workday",
 }
 # A vendor that ships disabled with privileged roles, used for the enable/disable round trip.
 TARGET = "datadog"
@@ -161,11 +171,11 @@ print(f"Simplified-IAM live role-catalog F2 smoke test → {BASE}")
 admin = Client()
 check.ok("bootstrap admin login", admin.login(USERNAME, PASSWORD) == 200)
 
-# --- 1. Fourteen vendors, five enabled on a fresh database -------------------------------------
+# --- 1. Twenty-four vendors, five enabled on a fresh database -------------------------------------
 status, vendors = get(admin, "/api/catalog/vendors")
 cards = {v["code"]: v for v in (vendors or {}).get("items", [])} if status == 200 else {}
 check.ok(
-    "GET /api/catalog/vendors lists exactly the fourteen expected vendors",
+    "GET /api/catalog/vendors lists exactly the twenty-four expected vendors",
     status == 200 and set(cards) == ALL_VENDORS,
     f"total={(vendors or {}).get('total')} codes={sorted(cards)}",
 )

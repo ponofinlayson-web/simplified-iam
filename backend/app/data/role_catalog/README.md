@@ -23,13 +23,23 @@ Only the dev script may touch the network, and only when a human runs it.
 | `oracle-epm.json` | Oracle Enterprise Performance Management Cloud | 4 | `summary` |
 | `oracle-oci.json` | Oracle Cloud Infrastructure (OCI) IAM | 12 | `summary` |
 | `oracle-fusion.json` | Oracle Fusion Cloud Applications | 19 | `summary` |
+| `salesforce.json` | Salesforce (standard profiles) | 9 | `summary` |
+| `servicenow.json` | ServiceNow (base system roles) | 12 | `summary` |
+| `snowflake.json` | Snowflake Data Cloud | 6 | `summary` |
+| `mongodb-atlas.json` | MongoDB Atlas | 10 | `summary` |
+| `confluent-cloud.json` | Confluent Cloud | 11 | `summary` |
+| `databricks.json` | Databricks | 6 | `summary` |
+| `cloudflare.json` | Cloudflare | 11 | `summary` |
+| `hubspot.json` | HubSpot | 9 | `summary` |
+| `zoom.json` | Zoom Workplace | 4 | `summary` |
+| `workday.json` | Workday (security groups) | 8 | `summary` |
 | `sensitive-actions.json` | — (Entra rule set) | — | own work |
 
-Total: **293 roles**. After the seed, 102 carry `privileged = true`: 21 Entra roles by
-`sensitive_action`, 8 Entra roles by `curated`, 73 roles of the other vendors by
-`vendor_marked`. The five F2 vendors and the four Oracle vendors are disabled by default
-(`enabled_by_default: false`); see [Per-vendor enablement](#per-vendor-enablement) for how a
-tenant turns them on.
+Total: **379 roles**. After the seed, 117 carry `privileged = true`: 21 Entra roles by
+`sensitive_action`, 8 Entra roles by `curated`, 88 roles of the other vendors by
+`vendor_marked`. The five F2 vendors, the four Oracle vendors, and the ten SaaS vendors are
+disabled by default (`enabled_by_default: false`); see [Per-vendor enablement](#per-vendor-enablement)
+for how a tenant turns them on.
 
 ## Per-vendor enablement
 
@@ -153,6 +163,13 @@ actions                      # Entra only: the published permission actions
   guide (`applications-common/…/oacsm`, `financials/…/oafrm`, `procurement/…/oapcm`) or the HCM
   documentation portal. The full Fusion job-role list is per-product and hundreds of entries
   long; it is out of scope for the shipped catalog (see the expansion brief). Summaries only.
+- **Enterprise SaaS vendors** — Salesforce (standard profiles), ServiceNow (base system roles),
+  Snowflake (system-defined roles), MongoDB Atlas (organization and project roles), Confluent
+  Cloud (predefined RBAC roles), Databricks (admin roles and system groups), Cloudflare
+  (account-level roles), HubSpot (user permissions), Zoom (account roles) and Workday (delivered
+  security groups). Each file is read from the vendor's own built-in/standard role reference
+  pages on 2026-12-31; customer-created custom roles are out of scope. Summaries only: none of
+  these vendors publishes its role documentation under a Creative Commons licence.
 
 ## Licensing
 

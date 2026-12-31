@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "code": "workday",
+  "vendor": "Workday",
+  "product": "HCM / Financial Management",
+  "docs_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html",
+  "description_license": "summary",
+  "license_note": "Workday's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. Workday security is group-based and customer-extensible; this file models a representative set of commonly-referenced delivered security groups, not an exhaustive list. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "employee-as-self",
+      "name": "Employee As Self",
+      "description": "A Workday-assigned, self-service security group that all employees automatically belong to, giving each worker constrained access to their own data instance and self-service tasks.",
+      "category": "Identity",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": true,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "manager",
+      "name": "Manager",
+      "description": "A role-based, constrained security group that Workday populates automatically with workers who hold manager roles, letting them view and manage data and business processes for their direct reports.",
+      "category": "Identity",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "hr-partner",
+      "name": "HR Partner",
+      "description": "A role-based, constrained security group for HR support staff, populated from HR Partner role assignments to organizations, letting them view and modify worker data and perform staffing processes for the organizations they support.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "security-administrator",
+      "name": "Security Administrator",
+      "description": "A delivered user-based security group for the people who set up and maintain security in the tenant, able to configure domain and business process security policies, manage security group membership, and activate pending security policy changes.",
+      "category": "Security",
+      "tier": "admin",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "Workday's Security Administrator group can configure domain and business process security policies, manage security group membership, and activate pending security policy changes across the tenant.",
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "payroll-administrator",
+      "name": "Payroll Administrator",
+      "description": "A user-based security group whose members can view payroll data and perform payroll tasks for all workers in all pay groups across the tenant.",
+      "category": "Application",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "benefits-partner",
+      "name": "Benefits Partner",
+      "description": "A role-based, constrained security group assigned through the Benefits Partner organization role, letting members view and modify benefit information and manage benefit enrollments for the organizations they support.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "benefits-administrator",
+      "name": "Benefits Administrator",
+      "description": "A user-based security group with tenant-wide configuration access to Benefits, whose members set up benefit components and manage employee benefit enrollments across the tenant.",
+      "category": "Application",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    },
+    {
+      "key": "absence-partner",
+      "name": "Absence Partner",
+      "description": "A role-based, constrained security group assigned through the Absence Partner role, letting members manage time off and leave requests and time off plan balances for the workers in the organizations they support.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://doc.workday.com/admin-guide/en-us/authentication-and-security/configurable-security/security-group-basics/gqs1472684150106.html"
+    }
+  ]
+}

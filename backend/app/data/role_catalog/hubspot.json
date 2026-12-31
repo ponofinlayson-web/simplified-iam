@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "code": "hubspot",
+  "vendor": "HubSpot",
+  "product": "Smart CRM",
+  "docs_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide",
+  "description_license": "summary",
+  "license_note": "HubSpot's documentation is not published under a Creative Commons licence, so the descriptions here are faithful summaries of the vendor text, not quotations. HubSpot grants access per hub (Marketing, Sales, Service, CMS/Content, Operations) plus account-level admin roles; this file models that delivered permission set. Reviewed 2026-12-31.",
+  "reviewed_at": "2026-12-31",
+  "enabled_by_default": false,
+  "roles": [
+    {
+      "key": "super-admin",
+      "name": "Super Admin",
+      "description": "Grants access to all account tools and settings, letting the user do virtually anything in the account, including managing users, permissions, and billing and promoting other users to Super Admin.",
+      "category": "Identity",
+      "tier": "owner",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "HubSpot states Super Admin permissions give access to all account tools and settings and that a Super Admin can do virtually anything in the account, including setting other users as Super Admins.",
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#super-admin"
+    },
+    {
+      "key": "partner-admin",
+      "name": "Partner Admin",
+      "description": "Elevated access for HubSpot Solutions Partner employees working in a customer's account, similar to Super Admin but without managing billing and financial transactions or adding or removing Super Admins.",
+      "category": "Identity",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#partner-admin"
+    },
+    {
+      "key": "billing-admin",
+      "name": "Billing Admin",
+      "description": "A scoped administrator who can purchase quotes, pay invoices, and manage account billing information without full account administration rights.",
+      "category": "Other",
+      "tier": "admin",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/account/add-a-billing-admin-to-your-account"
+    },
+    {
+      "key": "marketing-access",
+      "name": "Marketing Access",
+      "description": "Lets a user access marketing tools such as marketing email, ads, social, segments, forms, CTAs, and lead scoring, along with website and blog content tools in Marketing Hub.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#marketing"
+    },
+    {
+      "key": "sales-access",
+      "name": "Sales Access",
+      "description": "Lets a user access sales tools such as templates, documents, calling, the meetings tool, sequences, playbooks, and forecasting.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#sales"
+    },
+    {
+      "key": "service-access",
+      "name": "Service Access",
+      "description": "Lets a user access service tools such as feedback surveys, the knowledge base, templates, and meeting scheduling pages.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#service"
+    },
+    {
+      "key": "content-hub-access",
+      "name": "Content Hub Access",
+      "description": "Lets a user access website and content tools in Content Hub, including blog, landing pages, website pages, design tools, HubDB, and content staging.",
+      "category": "Application",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#website-tools"
+    },
+    {
+      "key": "data-hub-access",
+      "name": "Data Hub Access",
+      "description": "Lets a user access data management and automation tools in Data Hub, including data quality and enrichment tools, workflows, chatflows, and reporting.",
+      "category": "Data",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/user-management/hubspot-user-permissions-guide#data-management"
+    },
+    {
+      "key": "view-only-seat",
+      "name": "View-only Seat",
+      "description": "A free, unlimited seat that lets a user view records, dashboards, reports, and customer data and log notes, but not edit records, change settings, manage tools, or create content.",
+      "category": "Other",
+      "tier": "member",
+      "privileged": false,
+      "privileged_basis": null,
+      "privileged_detail": null,
+      "is_default": false,
+      "source_url": "https://knowledge.hubspot.com/account-management/manage-seats#seat-types"
+    }
+  ]
+}

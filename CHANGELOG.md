@@ -18,7 +18,15 @@ All notable changes to Simplified-IAM are documented here. Format follows
   roles: the cross-product abstract roles, the common implementation and security roles, and
   the most common Financials, HCM and Procurement job roles, each linking to its module's
   Security Reference guide). Sourced from the RAGFlow `oracle-{oic,epm,oci,fusion}` datasets;
-  the shipped catalog now totals 293 roles.
+  the shipped catalog then totalled 293 roles.
+- **Role catalog: ten enterprise SaaS vendors** — the catalog grows to twenty-four vendors with
+  ten more commonly-used enterprise SaaS applications, shipped disabled-by-default like the F2
+  and Oracle sets: **Salesforce** (standard profiles), **ServiceNow** (base system roles),
+  **Snowflake** (system-defined roles), **MongoDB Atlas** (organization and project roles),
+  **Confluent Cloud** (predefined RBAC roles), **Databricks** (admin roles and system groups),
+  **Cloudflare** (account-level roles), **HubSpot** (user permissions), **Zoom** (account roles)
+  and **Workday** (delivered security groups). Sourced from each vendor's official
+  documentation; the shipped catalog now totals 379 roles.
 
 ### Marketing site (www/)
 

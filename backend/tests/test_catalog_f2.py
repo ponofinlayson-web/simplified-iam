@@ -28,6 +28,18 @@ from app.models.user import User
 
 PHASE_F_VENDORS = ("github", "google-workspace", "microsoft-entra-id", "okta", "slack")
 F2_VENDORS = ("atlassian", "gitlab", "datadog", "zendesk", "aws")
+SAAS_VENDORS = (
+    "salesforce",
+    "servicenow",
+    "snowflake",
+    "mongodb-atlas",
+    "confluent-cloud",
+    "databricks",
+    "cloudflare",
+    "hubspot",
+    "zoom",
+    "workday",
+)
 
 
 @pytest_asyncio.fixture
@@ -117,14 +129,21 @@ async def _audit(db: AsyncSession, action: str) -> list[AuditEntry]:
 @pytest.mark.asyncio
 async def test_first_boot_seeds_five_enabled_and_nine_available(admin) -> None:
     vendors = await _vendors(admin)
-    assert len(vendors) == 14
+    assert len(vendors) == 24
     enabled = {code for code, item in vendors.items() if item["enabled"]}
     assert enabled == set(PHASE_F_VENDORS)
     meta = (await admin.get("/api/catalog/meta")).json()
     assert meta["role_count"] == 215
     listed = (await admin.get("/api/catalog/roles", params={"limit": 1})).json()["total"]
     assert listed == 215
-    for code in (*F2_VENDORS, "oracle-oic", "oracle-epm", "oracle-oci", "oracle-fusion"):
+    for code in (
+        *F2_VENDORS,
+        "oracle-oic",
+        "oracle-epm",
+        "oracle-oci",
+        "oracle-fusion",
+        *SAAS_VENDORS,
+    ):
         assert vendors[code]["role_count"] >= 3, code
 
 
