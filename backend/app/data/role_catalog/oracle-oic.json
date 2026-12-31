@@ -1,0 +1,149 @@
+{
+  "code": "oracle-oic",
+  "description_license": "summary",
+  "docs_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+  "enabled_by_default": false,
+  "license_note": "Oracle's documentation is not published under a Creative Commons licence, so every description is a faithful summary of the vendor's predefined-role tables, not a quotation. The roles come from the 'Oracle Integration Roles' and 'Oracle Integration Service Roles' pages (read 2026-12-31 via the RAGFlow oracle-oic corpus). Oracle Integration provides a standard set of predefined roles that cannot be extended with custom roles.",
+  "product": "Integration Cloud (OIC)",
+  "reviewed_at": "2026-12-31",
+  "roles": [
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Security",
+      "description": "A super user who can manage and administer the features provisioned in an Oracle Integration instance.",
+      "is_default": false,
+      "key": "service-administrator",
+      "name": "Service Administrator",
+      "privileged": true,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor describes this role as a super user that manages and administers the features provisioned in an instance.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "admin"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Application",
+      "description": "Develops the artifacts specific to the features provisioned in an Oracle Integration instance; for example, a developer can design integrations.",
+      "is_default": false,
+      "key": "service-developer",
+      "name": "Service Developer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this role to developing artifacts such as designing integrations; administration is reserved for the Service Administrator role.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Compliance",
+      "description": "Monitors the features provisioned in an Oracle Integration instance: views instances and metrics, finds response times, and tracks whether instance creation succeeded. It grants no permissions to change anything.",
+      "is_default": false,
+      "key": "service-monitor",
+      "name": "Service Monitor",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states this role does not grant permissions to change anything.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Application",
+      "description": "Publishes the artifacts developed in a feature. This role is not applicable to the Integrations feature.",
+      "is_default": false,
+      "key": "service-deployer",
+      "name": "Service Deployer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this role to publishing developed artifacts, and it is not applicable to the Integrations feature.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Application",
+      "description": "Uses only the basic functionality of a feature, such as access to staged and published applications. A user can navigate resource pages and view details but cannot edit or modify anything, and can run integrations.",
+      "is_default": false,
+      "key": "service-user",
+      "name": "Service User",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor limits this role to basic functionality and viewing; it cannot edit or modify resources.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "member"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Application",
+      "description": "Invokes integrations and integration endpoints at runtime; a narrow role without the ability to design, monitor or administer features.",
+      "is_default": false,
+      "key": "service-invoker",
+      "name": "Service Invoker",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's privilege tables scope this role to invoking integrations and endpoints.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Other",
+      "description": "Navigates to all Oracle Integration resource pages (integrations, connections, lookups, libraries) and views details, but cannot edit any resources or open the administrative settings pages.",
+      "is_default": false,
+      "key": "service-viewer",
+      "name": "Service Viewer",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor states this role cannot edit resources or reach the administrative settings pages.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "other"
+    },
+    {
+      "attributes": {
+        "scope": "instance"
+      },
+      "category": "Other",
+      "description": "An end-user role for the runtime features; it holds no privileges in Visual Builder, B2B for Oracle Integration, or Oracle Integration for Healthcare.",
+      "is_default": false,
+      "key": "service-end-user",
+      "name": "Service End User",
+      "privileged": false,
+      "privileged_basis": "vendor_marked",
+      "privileged_detail": "The vendor's privilege tables list no privileges for this role in several features.",
+      "rationale": null,
+      "source_url": "https://docs.oracle.com/en/cloud/paas/integration-cloud/integrations-user/oracle-integration-roles.html",
+      "summary": null,
+      "tier": "other"
+    }
+  ],
+  "schema_version": 1,
+  "vendor": "Oracle"
+}

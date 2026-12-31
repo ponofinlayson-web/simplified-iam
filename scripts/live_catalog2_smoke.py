@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase F2 live smoke: ten vendors, per-vendor enablement, custom roles.
+"""Phase F2 live smoke: twelve vendors, per-vendor enablement, custom roles.
 
 Run against a dev server with a fresh database (``SIA_DATABASE_URL=sqlite+aiosqlite:////tmp/sia-f2.db``),
 after ``frontend/dist`` has been built:
@@ -9,7 +9,7 @@ after ``frontend/dist`` has been built:
 It seeds a delimited-file source whose entitlements are named after native roles of a vendor
 that ships disabled, then walks the F2 surface end to end:
 
-1. admin login → exactly ten vendors, five enabled on a fresh database,
+1. admin login → exactly twelve vendors, five enabled on a fresh database,
 2. a disabled vendor's roles are absent from ``/api/catalog/roles``, suggestions and CSV export,
 3. a reviewer cannot toggle (403); an unknown code answers 404,
 4. enabling the vendor → roles present, counts updated, matching entitlements auto-linked,
@@ -40,7 +40,15 @@ USERNAME = os.environ.get("SIA_SMOKE_USERNAME", "admin")
 PASSWORD = os.environ.get("SIA_SMOKE_PASSWORD", "admin")
 
 ENABLED_BY_DEFAULT = {"github", "google-workspace", "microsoft-entra-id", "okta", "slack"}
-ALL_VENDORS = ENABLED_BY_DEFAULT | {"atlassian", "aws", "datadog", "gitlab", "zendesk"}
+ALL_VENDORS = ENABLED_BY_DEFAULT | {
+    "atlassian",
+    "aws",
+    "datadog",
+    "gitlab",
+    "zendesk",
+    "oracle-oic",
+    "oracle-epm",
+}
 # A vendor that ships disabled with privileged roles, used for the enable/disable round trip.
 TARGET = "datadog"
 # Entitlement names follow an admin naming pattern (``^DD-(.+)$`` → role name) so that enabling
@@ -151,11 +159,11 @@ print(f"Simplified-IAM live role-catalog F2 smoke test → {BASE}")
 admin = Client()
 check.ok("bootstrap admin login", admin.login(USERNAME, PASSWORD) == 200)
 
-# --- 1. Ten vendors, five enabled on a fresh database --------------------------------------
+# --- 1. Twelve vendors, five enabled on a fresh database -------------------------------------
 status, vendors = get(admin, "/api/catalog/vendors")
 cards = {v["code"]: v for v in (vendors or {}).get("items", [])} if status == 200 else {}
 check.ok(
-    "GET /api/catalog/vendors lists exactly the ten expected vendors",
+    "GET /api/catalog/vendors lists exactly the twelve expected vendors",
     status == 200 and set(cards) == ALL_VENDORS,
     f"total={(vendors or {}).get('total')} codes={sorted(cards)}",
 )

@@ -19,12 +19,15 @@ Only the dev script may touch the network, and only when a human runs it.
 | `datadog.json` | Datadog | 4 | `summary` |
 | `zendesk.json` | Zendesk Support | 6 | `summary` |
 | `aws.json` | AWS IAM job functions | 11 | `summary` |
+| `oracle-oic.json` | Oracle Integration Cloud (OIC) | 8 | `summary` |
+| `oracle-epm.json` | Oracle Enterprise Performance Management Cloud | 4 | `summary` |
 | `sensitive-actions.json` | — (Entra rule set) | — | own work |
 
-Total: **250 roles**. After the seed, 83 carry `privileged = true`: 21 Entra roles by
-`sensitive_action`, 8 Entra roles by `curated`, 54 roles of the other vendors by
-`vendor_marked`. The five F2 vendors are disabled by default (`enabled_by_default: false`); see
-[Per-vendor enablement](#per-vendor-enablement) for how a tenant turns them on.
+Total: **262 roles**. After the seed, 85 carry `privileged = true`: 21 Entra roles by
+`sensitive_action`, 8 Entra roles by `curated`, 56 roles of the other vendors by
+`vendor_marked`. The five F2 vendors and the two Oracle vendors are disabled by default
+(`enabled_by_default: false`); see [Per-vendor enablement](#per-vendor-enablement) for how a
+tenant turns them on.
 
 ## Per-vendor enablement
 
@@ -123,6 +126,16 @@ actions                      # Entra only: the published permission actions
   without inventing it. The brief's first fallback is used instead. The policies are job
   functions rather than roles; each entry maps one managed policy
   (`attributes.aws_managed_policy`) and links to its page section.
+- **Oracle Integration Cloud (OIC)** — the "Oracle Integration Roles" and "Oracle Integration
+  Service Roles" tables (docs.oracle.com, read 2026-12-31 via the RAGFlow `oracle-oic` corpus).
+  Eight predefined service roles (`ServiceAdministrator`, `ServiceDeveloper`, `ServiceMonitor`,
+  `ServiceDeployer`, `ServiceUser`, `ServiceInvoker`, `ServiceViewer`, `ServiceEndUser`).
+  Summaries only: Oracle's documentation is not published under a Creative Commons licence.
+- **Oracle EPM Cloud** — the "Predefined Roles" / "About Application Roles" tables of the
+  Profitability and Cost Management admin guide (docs.oracle.com, read 2026-12-31 via the
+  RAGFlow `oracle-epm` corpus). Four functional roles (Service Administrator, Power User, User,
+  Viewer); the Identity Domain Administrator is an OCI IAM role, not an EPM functional role.
+  Summaries only.
 
 ## Licensing
 

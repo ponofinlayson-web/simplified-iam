@@ -5,6 +5,16 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Role catalog: Oracle cloud applications (first wave)** — two new vendors, shipped
+  disabled-by-default like the Phase F2 set: **Oracle Integration Cloud (OIC)** (8 predefined
+  service roles: Service Administrator, Service Developer, Service Monitor, Service Deployer,
+  Service User, Service Invoker, Service Viewer, Service End User) and **Oracle EPM Cloud** (4
+  functional roles: Service Administrator, Power User, User, Viewer). Sourced from the RAGFlow
+  `oracle-{oic,epm}` datasets; the shipped catalog now totals 262 roles. Oracle Fusion and OCI
+  are queued behind an owner scope decision.
+
 ### Marketing site (www/)
 
 - **Marketing site in `www/`** — Astro 5 + Tailwind CSS v4, `output: 'static'`, TypeScript

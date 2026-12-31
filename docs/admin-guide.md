@@ -501,11 +501,11 @@ faster and smaller.
 
 ## 6. Role catalog
 
-Simplified-IAM ships a catalog of the built-in roles of **ten vendors** — Microsoft Entra ID
-(142 roles), Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog, Zendesk and AWS
-IAM job functions (250 roles in total, version `2026.12.25-1`). Five are enabled on a fresh
-install (Entra ID, Google Workspace, Okta, GitHub, Slack: 215 roles); the other five are shipped
-disabled until an administrator enables them (below). Each role carries the vendor's description,
+Simplified-IAM ships a catalog of the built-in roles of **twelve vendors** — Microsoft Entra ID
+(142 roles), Google Workspace, Okta, GitHub, Slack, Atlassian, GitLab, Datadog, Zendesk, AWS
+IAM job functions, Oracle Integration Cloud and Oracle EPM (262 roles in total). Five are enabled
+on a fresh install (Entra ID, Google Workspace, Okta, GitHub, Slack: 215 roles); the other seven
+are shipped disabled until an administrator enables them (below). Each role carries the vendor's description,
 a category and tier, a source link and the date the entry was reviewed. The catalog is **shipped
 data**: nothing calls a vendor site at runtime, and the only way it changes is a data refresh
 (below) or an operator decision.
