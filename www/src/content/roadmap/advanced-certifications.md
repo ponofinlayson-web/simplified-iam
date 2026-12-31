@@ -5,4 +5,4 @@ status: planned
 order: 5
 ---
 
-Multi-stage campaigns (manager → entitlement owner → source owner), a who-has-this-access view, compliance sign-off and an evidence package — uploaded screenshots and files bound to the audit chain (content hash in the entry) plus a generated PDF.
+Multi-stage campaigns (manager → entitlement owner → source owner), a who-has-this-access view, compliance sign-off and an evidence package — uploaded screenshots, video and voice bound to the audit chain (content hash in the entry), plus a generated PDF. Tagging later.
