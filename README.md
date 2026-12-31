@@ -403,6 +403,23 @@ Engineering documents (not part of the public site):
   + load harness proving p95 under target (list < 200 ms, search < 300 ms, dashboard < 500 ms) on
   Postgres at 100k identities. Screenshots `200-…`, captured by `scripts/phase_u_screenshots.py`.
 
+### Available in Phase M (v1.6.0)
+
+- **Business roles** — a role bundles access profiles from any source with an owner and an
+  active flag. Membership is an **attribute rule ∪ manual members**, evaluated on read:
+  `all`/`any` conditions over identity attributes and first-class columns (`department`,
+  `title`, `location`, `lifecycle_state`, `email`, `username`, `display_name`), plus manual
+  adds/removes that the rule wins over.
+- **Birthright** — with `birthright_enabled`, members automatically receive one request per
+  bundled active + requestable profile they lack (and have no open request for). Non-privileged
+  profiles auto-approve into an open grant task; privileged ones route through normal approvals
+  with the role as justification. A bulk "Generate" action sweeps current members.
+- **Role certification** — review a role's membership with keep/remove decisions. Create
+  snapshots the current members into items; start → decide (remove needs a reason) → complete.
+  Remove drops a manual membership and records rule-based decisions without source write-back.
+- **Co-occurrence suggestions** — read-only analysis of access profiles frequently held by the
+  same identities, shown as suggested bundles with a one-click "Create role" prefill.
+
 ### Available in Phase E (v0.5.0)
 
 - **Certification campaigns** — create a campaign with a scope (sources, entitlement types or
@@ -428,7 +445,9 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- **Shipped** — Phases A–L, N, and U (v1.4.0). See [TASKS.md](TASKS.md).
+- **Shipped** — Phases A–L, N, U and the connector pack (SCIM, Google Workspace, HR feed,
+  Workday/SuccessFactors presets) with delta aggregation (v1.5.0). Phase M (business roles,
+  birthright, role certification) is next. See [TASKS.md](TASKS.md).
 
 ## Quick start
 
@@ -686,6 +705,12 @@ source.
 
 ## Status
 
+Phase M complete: business roles (bundles of access profiles across sources with an owner and
+attribute-rule ∪ manual membership), birthright requests (auto-approved for non-privileged
+bundles, routed for privileged), role certification (keep/remove over a role's membership) and
+co-occurrence suggestions (descriptive) — on top of v1.5.0 — the connector pack (SCIM 2.0,
+Google Workspace, HR feed template, Workday/SuccessFactors presets) and delta aggregation for
+Entra and LDAP — on top of
 Phase N complete: time-bound access (auto-grant at `starts_at`, auto-revoke at `expires_at`),
 approver delegation (substitution + supersede + cancel, audited and time-limited) and bulk &
 scheduled requests — on top of

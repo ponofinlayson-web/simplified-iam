@@ -4,6 +4,7 @@ from app.models.access_profile import AccessProfile
 from app.models.account import Account, AccountEntitlement
 from app.models.audit import AuditChainHead, AuditEntry
 from app.models.automation import AutomationRule, AutomationRun
+from app.models.business_role import BusinessRole
 from app.models.campaign import Campaign, CampaignItem
 from app.models.campaign_template import CampaignTemplate, CampaignTemplateRun
 from app.models.catalog import (
@@ -32,6 +33,7 @@ from app.models.remediation import RemediationTask
 from app.models.report import ReportRun, ScheduledReport
 from app.models.requests import AccessRequest, AccessRequestApproval, AccessRequestComment
 from app.models.risk import RiskSettings, RiskSignal
+from app.models.role_certification import RoleCertification, RoleCertificationItem
 from app.models.routing import RoutingSettings, SelfApprovalOverride
 from app.models.saved_view import SavedView
 from app.models.scheduler import SchedulerLease
@@ -54,6 +56,7 @@ __all__ = [
     "AuditEntry",
     "AutomationRule",
     "AutomationRun",
+    "BusinessRole",
     "Campaign",
     "CampaignItem",
     "CampaignTemplate",
@@ -84,6 +87,8 @@ __all__ = [
     "ScheduledReport",
     "RiskSettings",
     "RiskSignal",
+    "RoleCertification",
+    "RoleCertificationItem",
     "RoutingSettings",
     "SavedView",
     "SchedulerLease",

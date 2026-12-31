@@ -5,6 +5,35 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Business roles, birthright & role certification (Phase M, 1.6.0)
+
+- **Business roles** — a named bundle of access profiles with an owner, an active flag and a
+  birthright toggle. A role may bundle access profiles from **any** source (unlike a single
+  access profile, which stays within one source). Membership is an **attribute-based rule ∪
+  manual members**, re-evaluated on read so sync-driven attribute changes are always current.
+  The rule supports `all`/`any` over conditions (`eq`, `ne`, `contains`, `starts_with`,
+  `ends_with`, `in`, `exists`) resolved against identity attributes and the first-class columns
+  (`department`, `title`, `location`, `lifecycle_state`, `email`, `username`, `display_name`).
+  Admin CRUD under `/api/business-roles`.
+- **Birthright requests** — when `birthright_enabled` is on, a member automatically gets one
+  request per bundled **active + requestable** access profile they do not already hold and have
+  no open request for. **Non-privileged** profiles are **auto-approved** (request created
+  `approved` with an open grant task, no approval rows, audit
+  `request.birthright_auto_approved`); **privileged** profiles route normally with the
+  justification `"Birthright access from business role <name>"`. Triggered by
+  `POST /api/business-roles/{id}/birthright/generate` (bulk, optional `identity_ids`) and on
+  manual member add.
+- **Role certification** — review a role's membership with keep/remove decisions. A new
+  certification snapshots the role's current members into items; it round-trips
+  create → start → decide (remove requires a comment) → complete. A **remove** drops a manual
+  membership when present and records the decision for rule-based members (the rule stays
+  authoritative) — no source write-back. Endpoints under `/api/role-certifications`.
+- **Co-occurrence suggestions** — `GET /api/business-roles/suggestions` computes pairs of access
+  profiles assigned to the same identities (shared-holder count ≥ 2) and returns ranked,
+  descriptive suggested bundles with a "Create role" affordance. Read-only analysis, no mutation.
+- **UI** — Business Roles and Role Certifications pages (admin/auditor) with a suggestions
+  panel, rule editor, member management and a review queue.
+
 ### Added
 
 - **Role catalog: Oracle cloud applications (first wave)** — four new vendors, shipped

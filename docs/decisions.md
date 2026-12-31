@@ -1011,3 +1011,24 @@ Phase L (lifecycle events & bounded automation rules):
   (`0012_o2_delta`, `down_revision = "0011_sod_risk"`) so it would not collide with the parallel
   Phase J / Phase K `0012` while O2 was parked on its own branch. At the rejoin it is renumbered
   `0017_o2_delta` with `down_revision = "0016_u_ux_i18n_scale"`, keeping the chain linear.
+- **A business role may bundle access profiles from any source** (a single access profile is
+  pinned to one source). Membership is **attribute rule ∪ manual members**, computed on read and
+  never cached, so a sync that changes an identity's attributes is reflected immediately. The
+  rule wins over a manual assignment when both apply.
+- **The membership rule resolves attributes, then first-class columns.** Each condition reads
+  `identity.attributes[key]` first and falls back to `department` / `title` / `location` /
+  `lifecycle_state` / `email` / `username` / `display_name`, so a rule can match both synced
+  attributes and columns the app already maintains.
+- **Birthright auto-approves only non-privileged bundles; privileged ones route normally.** A
+  request whose bundled profiles are all non-privileged (catalog inheritance included) is created
+  directly `approved` with an open grant task and no approval rows; otherwise it flows through
+  the normal manager / source-owner / technician / administrator route with the role as
+  justification. Rule *changes* do not sweep birthright automatically — the explicit
+  `POST …/birthright/generate` is the bulk trigger (`shortcut:` deferred to a policy hook on sync).
+- **A certification "remove" is bookkeeping, not provisioning.** It drops a **manual** membership
+  when one exists and records the decision for rule-based members, leaving the rule authoritative.
+  This keeps the no-write-back guarantee: removing access still produces a remediation task, never
+  a directory write.
+- **Co-occurrence suggestions are descriptive only.** Pairs of access profiles with ≥ 2 shared
+  holders are ranked and returned as read-only suggested bundles; nothing is created or changed
+  until an operator acts on a suggestion.

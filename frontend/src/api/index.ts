@@ -121,6 +121,12 @@ import type {
   BulkResult,
   UiSettings,
   UiSettingsIn,
+  BirthrightResult,
+  BusinessRole,
+  BusinessRoleIn,
+  CooccurrenceSuggestion,
+  RoleCertification,
+  RoleCertificationIn,
 } from './types';
 
 export interface ListParams extends Query {
@@ -817,4 +823,36 @@ export const automationApi = {
     api.post<DryRunOut>('/api/automation/rules/dry-run', draft as unknown as Record<string, unknown>),
   dryRunById: (id: number) => api.post<DryRunOut>(`/api/automation/rules/${id}/dry-run`),
   evaluate: () => api.post<{ scanned: number; fired: number; errors: number; skipped: number }>('/api/automation/evaluate'),
+};
+
+export const businessRolesApi = {
+  list: () => api.get<BusinessRole[]>('/api/business-roles'),
+  get: (id: number) => api.get<BusinessRole>(`/api/business-roles/${id}`),
+  create: (body: BusinessRoleIn) => api.post<BusinessRole>('/api/business-roles', body),
+  update: (id: number, body: BusinessRoleIn) =>
+    api.put<BusinessRole>(`/api/business-roles/${id}`, body),
+  remove: (id: number) => api.delete<void>(`/api/business-roles/${id}`),
+  addMember: (id: number, identity_id: number) =>
+    api.post<BusinessRole>(`/api/business-roles/${id}/members`, { identity_id }),
+  removeMember: (id: number, identity_id: number) =>
+    api.delete<void>(`/api/business-roles/${id}/members/${identity_id}`),
+  generateBirthright: (id: number, identity_ids?: number[]) =>
+    api.post<BirthrightResult>(`/api/business-roles/${id}/birthright/generate`, identity_ids ?? []),
+  suggestions: (min_shared = 2) =>
+    api.get<CooccurrenceSuggestion[]>('/api/business-roles/suggestions', { min_shared }),
+};
+
+export const roleCertificationsApi = {
+  list: () => api.get<RoleCertification[]>('/api/role-certifications'),
+  get: (id: number) => api.get<RoleCertification>(`/api/role-certifications/${id}`),
+  create: (body: RoleCertificationIn) =>
+    api.post<RoleCertification>('/api/role-certifications', body),
+  start: (id: number) => api.post<RoleCertification>(`/api/role-certifications/${id}/start`),
+  complete: (id: number) => api.post<RoleCertification>(`/api/role-certifications/${id}/complete`),
+  decide: (id: number, itemId: number, decision: 'keep' | 'remove', comment?: string) =>
+    api.post<RoleCertification>(`/api/role-certifications/${id}/items/${itemId}/decide`, {
+      decision,
+      comment,
+    }),
+  remove: (id: number) => api.delete<void>(`/api/role-certifications/${id}`),
 };
