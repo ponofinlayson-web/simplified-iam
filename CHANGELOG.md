@@ -3,7 +3,7 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
-## [Unreleased]
+## [1.6.0] - 2027-01-01
 
 ### Microsoft Entra single sign-on — DB-backed configuration
 

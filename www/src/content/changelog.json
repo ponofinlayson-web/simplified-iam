@@ -2,8 +2,8 @@
   "generatedFrom": "CHANGELOG.md",
   "entries": [
     {
-      "version": "Unreleased",
-      "date": null,
+      "version": "1.6.0",
+      "date": "2027-01-01",
       "sections": [
         {
           "title": "Microsoft Entra single sign-on — DB-backed configuration",
