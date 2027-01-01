@@ -445,9 +445,9 @@ Engineering documents (not part of the public site):
 
 ### Roadmap
 
-- **Shipped** — Phases A–L, N, U and the connector pack (SCIM, Google Workspace, HR feed,
-  Workday/SuccessFactors presets) with delta aggregation (v1.5.0). Phase M (business roles,
-  birthright, role certification) is next. See [TASKS.md](TASKS.md).
+- **Shipped** — Phases A–N, U and the connector pack (SCIM, Google Workspace, HR feed,
+  Workday/SuccessFactors presets) with delta aggregation (v1.5.0), and Phase M (business roles,
+  birthright, role certification) in v1.6.0. See [TASKS.md](TASKS.md).
 
 ## Quick start
 
