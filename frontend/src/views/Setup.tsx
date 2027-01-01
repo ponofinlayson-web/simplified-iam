@@ -79,6 +79,11 @@ export function Setup() {
             Create administrator
           </Button>
         </form>
+        <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+          After signing in, configure Microsoft Entra single sign-on under{' '}
+          <span className="font-medium">Settings → Single sign-on</span>. Until then, only the
+          local administrator account can sign in.
+        </p>
       </div>
     </div>
   );

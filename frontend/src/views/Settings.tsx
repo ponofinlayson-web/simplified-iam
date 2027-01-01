@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi, settingsApi, uiSettingsApi } from '../api';
+import { settingsApi, uiSettingsApi } from '../api';
 import type { AppSettings, UiSettings } from '../api/types';
 import { TimezoneSelect } from '../components/TimezoneSelect';
+import { AuthSettingsCard } from '../components/entra/AuthSettingsCard';
 import { SUPPORTED_LANGUAGES } from '../i18n';
 import { useAsync } from '../hooks/useAsync';
 import { errorMessage } from '../hooks/useAsync';
@@ -14,35 +15,6 @@ import { emailApi } from '../api';
 import type { EmailSettings } from '../api/types';
 import { formatDate, formatTime } from '../utils/format';
 import { useShortcuts } from '../shortcuts/ShortcutsContext';
-
-function SSOStatus() {
-  const { data, loading, error } = useAsync(() => authApi.options(), []);
-  if (loading && !data) return <Skeleton className="h-16" />;
-  if (error || !data) return <p className="text-sm text-slate-500 dark:text-slate-400">Sign-in options are unavailable.</p>;
-  const enabled = Boolean(data.entra_enabled);
-  return (
-    <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-      <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Microsoft Entra ID</dt>
-        <dd className="mt-1">
-          <Badge tone={enabled ? 'emerald' : 'slate'} dot>
-            {enabled ? 'Enabled' : 'Not configured'}
-          </Badge>
-        </dd>
-      </div>
-      <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Auto-provision</dt>
-        <dd className="mt-1 text-slate-700 dark:text-slate-300">{enabled && data.auto_provision ? 'On' : enabled ? 'Off' : '—'}</dd>
-      </div>
-      <div>
-        <dt className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Configuration</dt>
-        <dd className="mt-1 text-slate-700 dark:text-slate-300">
-          {enabled ? 'SIA_ENTRA_OIDC_* environment variables' : 'Set SIA_ENTRA_OIDC_CLIENT_ID, _CLIENT_SECRET and _TENANT_ID'}
-        </dd>
-      </div>
-    </dl>
-  );
-}
 
 function LocalizationCard() {
   const { data, loading, error } = useAsync(() => uiSettingsApi.get(), []);
@@ -222,8 +194,11 @@ export function Settings() {
 
       <LocalizationCard />
 
-      <Card title="Single sign-on" description="Microsoft Entra ID OIDC settings are read from the environment">
-        <SSOStatus />
+      <Card
+        title="Single sign-on"
+        description="Microsoft Entra ID sign-in. Configured here in the database; environment variables are the bootstrap fallback."
+      >
+        <AuthSettingsCard />
       </Card>
 
       <EmailCard />
