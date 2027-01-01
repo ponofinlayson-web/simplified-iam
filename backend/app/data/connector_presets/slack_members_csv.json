@@ -1,0 +1,31 @@
+{
+  "code": "slack_members_csv",
+  "label": "Slack (members CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Slack",
+  "description": "Admin > Manage members > Export full member list (CSV). Slack profile fields are customisable per workspace, so column names vary; channels and user groups are not in this export - use the Slack API (users.list, usergroups.list) for those.",
+  "notes": [
+    "Slack profile fields vary per workspace - re-map after upload.",
+    "Channels and user groups are not in the member list - use the Slack API."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["username", "email", "full name", "status", "title", "department"],
+    "mapping": {
+      "native_id": "username",
+      "account_name": "username",
+      "display_name": "full name",
+      "email": "email",
+      "title": "title",
+      "department": "department",
+      "entitlements": [],
+      "is_active": "status",
+      "active_values": ["Member", "Owner", "Admin"]
+    }
+  }
+}

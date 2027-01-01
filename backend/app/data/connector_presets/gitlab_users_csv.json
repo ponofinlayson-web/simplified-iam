@@ -1,0 +1,30 @@
+{
+  "code": "gitlab_users_csv",
+  "label": "GitLab (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "GitLab",
+  "description": "GitLab has no native full-user CSV export from the admin UI. Export via the Users API (GET /api/v4/users with admin scope, which includes email) and flatten to CSV, or use the admin 'Export permissions as CSV' for a permissions-only list.",
+  "notes": [
+    "No native user CSV: build this file from the Users API (GET /api/v4/users) and save as CSV.",
+    "state is active or blocked.",
+    "Group and project membership are not in this export - use the Groups/Projects API."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["id", "username", "name", "email", "state", "is_admin", "external"],
+    "mapping": {
+      "native_id": "username",
+      "account_name": "username",
+      "display_name": "name",
+      "email": "email",
+      "entitlements": [],
+      "is_active": "state",
+      "active_values": ["active"]
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "code": "google_workspace_users_csv",
+  "label": "Google Workspace (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Google Workspace",
+  "description": "Admin console > Directory > Users > Download users, choose the columns, then CSV. Groups and admin roles are not in the user CSV - export groups separately or use the Google Workspace (Directory API) source.",
+  "notes": [
+    "Column names follow the Google Admin console defaults; re-map if you choose different columns.",
+    "Status is Active, Suspended or Archived.",
+    "Groups and admin roles are not in this export."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["Email Address", "First Name", "Last Name", "Status", "Org Unit Path", "Last Sign In", "Creation Time"],
+    "mapping": {
+      "native_id": "Email Address",
+      "account_name": "Email Address",
+      "email": "Email Address",
+      "first_name": "First Name",
+      "last_name": "Last Name",
+      "location": "Org Unit Path",
+      "entitlements": [],
+      "is_active": "Status",
+      "active_values": ["Active"]
+    }
+  }
+}

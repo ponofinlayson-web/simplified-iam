@@ -434,7 +434,7 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>sources</code> | List sources with account/entitlement counts. | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>sources</code> | Create a source after validating its connector configuration. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>detect-<wbr/>columns</code> | Detect columns from an uploaded file before a mapping exists (wizard step 2). | Admin, Auditor |
-| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>presets</code> | List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors). | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>presets</code> | List the shipped presets: HR feed, Workday RaaS, SAP SuccessFactors, and vendor CSVs. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>validate-<wbr/>config</code> | Validate a connector configuration without saving it (wizard test step). | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>web-<wbr/>api/<wbr/>preview</code> | Fetch page 1 of a Web API source and return the mapped sample rows. | Admin |
 | `DELETE` | <code>/<wbr/>api/<wbr/>sources/<wbr/>&#123;source_<wbr/>id&#125;</code> | Delete a source and all of its aggregated data. | Admin |

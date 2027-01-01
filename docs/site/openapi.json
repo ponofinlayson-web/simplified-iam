@@ -353,7 +353,7 @@
           "sources"
         ],
         "summary": "List Presets",
-        "description": "List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors).\n\nAdmin only: presets exist to pre-fill the wizard, which only admins may use. They carry no\nsecrets (every credential is left for the operator to enter) and the list is read-only, so\nno audit entry is written.",
+        "description": "List the shipped presets: HR feed, Workday RaaS, SAP SuccessFactors, and vendor CSVs.\n\nAdmin only: presets exist to pre-fill the wizard, which only admins may use. They carry no\nsecrets (every credential is left for the operator to enter) and the list is read-only, so\nno audit entry is written.",
         "operationId": "list_presets_api_sources_presets_get",
         "responses": {
           "200": {

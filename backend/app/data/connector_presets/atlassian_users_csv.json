@@ -1,0 +1,28 @@
+{
+  "code": "atlassian_users_csv",
+  "label": "Atlassian (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Atlassian",
+  "description": "Atlassian Administration > Directory > Users > More actions > Export users (CSV). The export lists users, their product access and group memberships; map the groups column as entitlements.",
+  "notes": [
+    "The export lets you choose columns; the groups column is the membership list (comma-separated).",
+    "Set multi_value_sep to ',' if groups are comma-separated.",
+    "Product access (Jira/Confluence/Bitbucket) is in a separate column."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ",",
+    "columns": ["name", "email", "groups", "products", "last active"],
+    "mapping": {
+      "native_id": "email",
+      "account_name": "email",
+      "display_name": "name",
+      "email": "email",
+      "entitlements": ["groups"]
+    }
+  }
+}

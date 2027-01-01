@@ -1,0 +1,29 @@
+{
+  "code": "zendesk_users_csv",
+  "label": "Zendesk (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Zendesk",
+  "description": "Admin Center > People > Team > Team members > Actions > Export (CSV). This covers team members; end-user lists need the customer list add-on or the Users API. Map the role column as an entitlement.",
+  "notes": [
+    "Team-member export is standard; end-user export needs the add-on or the API.",
+    "role is end-user, agent or admin; suspended is a boolean."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["id", "name", "email", "role", "suspended", "last login"],
+    "mapping": {
+      "native_id": "email",
+      "account_name": "email",
+      "display_name": "name",
+      "email": "email",
+      "entitlements": ["role"],
+      "is_active": "suspended",
+      "active_values": ["false"]
+    }
+  }
+}

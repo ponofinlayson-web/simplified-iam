@@ -1,0 +1,34 @@
+{
+  "code": "entra_users_csv",
+  "label": "Microsoft Entra ID (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Microsoft Entra ID",
+  "description": "Bulk-download of users from the Microsoft Entra admin center (Users > All users > Download users). The enhanced download lets you pick the columns; these are the common defaults. Groups, app roles and admin role assignments are not in this CSV - use the Entra ID (Graph) source for those.",
+  "notes": [
+    "Column names vary with the chosen download columns; re-map after upload.",
+    "accountEnabled is a boolean (true/false).",
+    "Groups and roles are not in the user CSV - export via Microsoft Graph."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["userPrincipalName", "displayName", "givenName", "surname", "mail", "userType", "accountEnabled", "department", "jobTitle"],
+    "mapping": {
+      "native_id": "userPrincipalName",
+      "account_name": "userPrincipalName",
+      "display_name": "displayName",
+      "email": "mail",
+      "first_name": "givenName",
+      "last_name": "surname",
+      "department": "department",
+      "title": "jobTitle",
+      "entitlements": [],
+      "is_active": "accountEnabled",
+      "active_values": ["true"]
+    }
+  }
+}

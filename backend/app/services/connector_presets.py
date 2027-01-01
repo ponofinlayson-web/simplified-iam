@@ -19,26 +19,34 @@ PRESET_DIR = Path(__file__).resolve().parent.parent / "data" / "connector_preset
 
 PRESET_KEYS = ("code", "label", "source_type", "vendor", "description", "notes", "config")
 
+CONFIG_MODELS = {
+    "web_api": WebApiConfig,
+    "delimited_file": DelimitedFileConfig,
+}
+
 
 def _load_file(path: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     missing = [key for key in ("code", "label", "source_type", "config") if key not in data]
     if missing:
         raise ValueError(f"connector preset {path.name} is missing {', '.join(missing)}")
-    if data["source_type"] != "web_api":
-        raise ValueError(f"connector preset {path.name} must be a web_api preset")
-    WebApiConfig.model_validate(data["config"])
+    model = CONFIG_MODELS.get(data["source_type"])
+    if model is None:
+        raise ValueError(
+            f"connector preset {path.name} has unsupported source_type {data['source_type']!r}"
+        )
+    model.model_validate(data["config"])
     return {key: data.get(key) for key in PRESET_KEYS if key in data}
 
 
-def web_api_presets(preset_dir: Path = PRESET_DIR) -> list[dict[str, Any]]:
-    """Every shipped Web API preset, sorted by code."""
+def file_presets(preset_dir: Path = PRESET_DIR) -> list[dict[str, Any]]:
+    """Every shipped file-based preset (Web API and delimited file), sorted by code."""
     return [_load_file(path) for path in sorted(preset_dir.glob("*.json"))]
 
 
 def all_presets() -> list[dict[str, Any]]:
-    """The HR feed template first (it is the quick-start), then the Web API presets."""
-    return [_hr_preset(), *web_api_presets()]
+    """The HR feed template first (it is the quick-start), then the file-based presets."""
+    return [_hr_preset(), *file_presets()]
 
 
 def _hr_preset() -> dict[str, Any]:

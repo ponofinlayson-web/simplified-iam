@@ -1,0 +1,34 @@
+{
+  "code": "okta_users_csv",
+  "label": "Okta (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Okta",
+  "description": "Okta has no single 'export all users' button in Directory > People; download a CSV from Reports (e.g. the User Accounts or Okta Password Health report). Group memberships are a separate report (Reports > Group membership) or the Groups API.",
+  "notes": [
+    "Report column names vary; re-map after upload.",
+    "Status values include ACTIVE, STAGED, PROVISIONED, RECOVERY, PASSWORD_EXPIRED, SUSPENDED, DEPROVISIONED.",
+    "Group memberships are not in the user report - export separately or use the Groups API."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["login", "email", "firstName", "lastName", "status", "department", "title", "manager", "employeeNumber", "organization"],
+    "mapping": {
+      "native_id": "login",
+      "account_name": "login",
+      "email": "email",
+      "first_name": "firstName",
+      "last_name": "lastName",
+      "department": "department",
+      "title": "title",
+      "manager": "manager",
+      "entitlements": [],
+      "is_active": "status",
+      "active_values": ["ACTIVE", "STAGED", "PROVISIONED", "RECOVERY", "PASSWORD_EXPIRED"]
+    }
+  }
+}

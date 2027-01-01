@@ -1,0 +1,28 @@
+{
+  "code": "github_members_csv",
+  "label": "GitHub (org members CSV)",
+  "source_type": "delimited_file",
+  "vendor": "GitHub",
+  "description": "Organization > People > Export > CSV (also available for GitHub Enterprise). Email is often empty because users hide it; team membership and org roles are not in this export - use the GitHub API for those.",
+  "notes": [
+    "login is the stable unique key; email is frequently blank.",
+    "Team membership and org/app roles are not in the member CSV - use the GitHub API."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["login", "name", "email", "company", "location", "created_at"],
+    "mapping": {
+      "native_id": "login",
+      "account_name": "login",
+      "display_name": "name",
+      "email": "email",
+      "location": "location",
+      "entitlements": []
+    }
+  }
+}

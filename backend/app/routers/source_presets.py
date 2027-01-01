@@ -35,7 +35,7 @@ class PresetList(BaseModel):
 
 @router.get("/presets", response_model=PresetList)
 async def list_presets(_: AdminUser) -> PresetList:
-    """List the shipped presets (HR feed template, Workday RaaS, SAP SuccessFactors).
+    """List the shipped presets: HR feed, Workday RaaS, SAP SuccessFactors, and vendor CSVs.
 
     Admin only: presets exist to pre-fill the wizard, which only admins may use. They carry no
     secrets (every credential is left for the operator to enter) and the list is read-only, so

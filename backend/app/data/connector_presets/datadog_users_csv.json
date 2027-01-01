@@ -1,0 +1,30 @@
+{
+  "code": "datadog_users_csv",
+  "label": "Datadog (users CSV)",
+  "source_type": "delimited_file",
+  "vendor": "Datadog",
+  "description": "Datadog has no native user CSV export. Export via the Users API (GET /api/v2/users) or SCIM and flatten to CSV; map the Datadog role column as entitlements.",
+  "notes": [
+    "No native user CSV: build this file from the Users API (GET /api/v2/users) and save as CSV.",
+    "roles is the Datadog role (comma-separated); disabled is a boolean."
+  ],
+  "config": {
+    "delimiter": ",",
+    "has_header": true,
+    "encoding": "utf-8",
+    "skip_lines": 0,
+    "comment_char": null,
+    "multi_value_sep": ";",
+    "columns": ["id", "email", "name", "handle", "status", "roles", "title", "verified", "disabled"],
+    "mapping": {
+      "native_id": "handle",
+      "account_name": "handle",
+      "display_name": "name",
+      "email": "email",
+      "title": "title",
+      "entitlements": ["roles"],
+      "is_active": "disabled",
+      "active_values": ["false"]
+    }
+  }
+}

@@ -18,8 +18,18 @@ the vendor's example tenant, which you adjust to your own. Presets are admin-onl
 | Code | Preset | Source type | Vendor |
 |---|---|---|---|
 | `hr_feed` | HR feed (standard template) | `delimited_file` | HR |
+| `atlassian_users_csv` | Atlassian (users CSV) | `delimited_file` | Atlassian |
+| `aws_iam_credential_report` | AWS IAM (credential report CSV) | `delimited_file` | AWS IAM |
+| `datadog_users_csv` | Datadog (users CSV) | `delimited_file` | Datadog |
+| `entra_users_csv` | Microsoft Entra ID (users CSV) | `delimited_file` | Microsoft Entra ID |
+| `github_members_csv` | GitHub (org members CSV) | `delimited_file` | GitHub |
+| `gitlab_users_csv` | GitLab (users CSV) | `delimited_file` | GitLab |
+| `google_workspace_users_csv` | Google Workspace (users CSV) | `delimited_file` | Google Workspace |
+| `okta_users_csv` | Okta (users CSV) | `delimited_file` | Okta |
 | `sap_success_factors` | SAP SuccessFactors (OData v2) | `web_api` | SAP |
+| `slack_members_csv` | Slack (members CSV) | `delimited_file` | Slack |
 | `workday_raas` | Workday RaaS (Custom Report) | `web_api` | Workday |
+| `zendesk_users_csv` | Zendesk (users CSV) | `delimited_file` | Zendesk |
 
 What each one pre-fills is listed under its heading below, straight from the
 preset's own configuration.
@@ -42,6 +52,192 @@ It pre-fills:
   </Accordion>
   <Accordion title="Note 2">
     employment_status active or leave keeps the identity active; any other value (terminated, retired, …) marks the identity inactive.
+  </Accordion>
+</AccordionGroup>
+
+## Atlassian (users CSV)
+
+Atlassian Administration &gt; Directory &gt; Users &gt; More actions &gt; Export users (CSV). The export lists users, their product access and group memberships; map the groups column as entitlements.
+
+It pre-fills:
+
+- **Columns**: 5 (name, email, groups, products, …)
+- **Mapping**: native id `email`, email `email`, department / title / location / manager mapped
+- **Active when**: `None` is one of , …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    The export lets you choose columns; the groups column is the membership list (comma-separated).
+  </Accordion>
+  <Accordion title="Note 2">
+    Set multi_value_sep to ',' if groups are comma-separated.
+  </Accordion>
+  <Accordion title="Note 3">
+    Product access (Jira/Confluence/Bitbucket) is in a separate column.
+  </Accordion>
+</AccordionGroup>
+
+## AWS IAM (credential report CSV)
+
+AWS IAM &gt; Access reports &gt; Credential report &gt; Download report (CSV). The credential report is an IAM user credential inventory, not an HR directory - it has no email, name or department. IAM roles, groups and policies are not in the report; use the IAM API/CLI for those.
+
+It pre-fills:
+
+- **Columns**: 22 (user, arn, user_creation_time, password_enabled, …)
+- **Mapping**: native id `user`, email `None`, department / title / location / manager mapped
+- **Active when**: `None` is one of , …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    The report covers IAM users (and the root account), one row per user.
+  </Accordion>
+  <Accordion title="Note 2">
+    Infer 'active' from password_enabled and access_key_*_active columns.
+  </Accordion>
+  <Accordion title="Note 3">
+    IAM roles, groups and policies are not in the report - use list-roles / list-groups-for-user.
+  </Accordion>
+</AccordionGroup>
+
+## Datadog (users CSV)
+
+Datadog has no native user CSV export. Export via the Users API (GET /api/v2/users) or SCIM and flatten to CSV; map the Datadog role column as entitlements.
+
+It pre-fills:
+
+- **Columns**: 9 (id, email, name, handle, …)
+- **Mapping**: native id `handle`, email `email`, department / title / location / manager mapped
+- **Active when**: `disabled` is one of `false`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    No native user CSV: build this file from the Users API (GET /api/v2/users) and save as CSV.
+  </Accordion>
+  <Accordion title="Note 2">
+    roles is the Datadog role (comma-separated); disabled is a boolean.
+  </Accordion>
+</AccordionGroup>
+
+## Microsoft Entra ID (users CSV)
+
+Bulk-download of users from the Microsoft Entra admin center (Users &gt; All users &gt; Download users). The enhanced download lets you pick the columns; these are the common defaults. Groups, app roles and admin role assignments are not in this CSV - use the Entra ID (Graph) source for those.
+
+It pre-fills:
+
+- **Columns**: 9 (userPrincipalName, displayName, givenName, surname, …)
+- **Mapping**: native id `userPrincipalName`, email `mail`, department / title / location / manager mapped
+- **Active when**: `accountEnabled` is one of `true`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    Column names vary with the chosen download columns; re-map after upload.
+  </Accordion>
+  <Accordion title="Note 2">
+    accountEnabled is a boolean (true/false).
+  </Accordion>
+  <Accordion title="Note 3">
+    Groups and roles are not in the user CSV - export via Microsoft Graph.
+  </Accordion>
+</AccordionGroup>
+
+## GitHub (org members CSV)
+
+Organization &gt; People &gt; Export &gt; CSV (also available for GitHub Enterprise). Email is often empty because users hide it; team membership and org roles are not in this export - use the GitHub API for those.
+
+It pre-fills:
+
+- **Columns**: 6 (login, name, email, company, …)
+- **Mapping**: native id `login`, email `email`, department / title / location / manager mapped
+- **Active when**: `None` is one of , …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    login is the stable unique key; email is frequently blank.
+  </Accordion>
+  <Accordion title="Note 2">
+    Team membership and org/app roles are not in the member CSV - use the GitHub API.
+  </Accordion>
+</AccordionGroup>
+
+## GitLab (users CSV)
+
+GitLab has no native full-user CSV export from the admin UI. Export via the Users API (GET /api/v4/users with admin scope, which includes email) and flatten to CSV, or use the admin 'Export permissions as CSV' for a permissions-only list.
+
+It pre-fills:
+
+- **Columns**: 7 (id, username, name, email, …)
+- **Mapping**: native id `username`, email `email`, department / title / location / manager mapped
+- **Active when**: `state` is one of `active`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    No native user CSV: build this file from the Users API (GET /api/v4/users) and save as CSV.
+  </Accordion>
+  <Accordion title="Note 2">
+    state is active or blocked.
+  </Accordion>
+  <Accordion title="Note 3">
+    Group and project membership are not in this export - use the Groups/Projects API.
+  </Accordion>
+</AccordionGroup>
+
+## Google Workspace (users CSV)
+
+Admin console &gt; Directory &gt; Users &gt; Download users, choose the columns, then CSV. Groups and admin roles are not in the user CSV - export groups separately or use the Google Workspace (Directory API) source.
+
+It pre-fills:
+
+- **Columns**: 7 (Email Address, First Name, Last Name, Status, …)
+- **Mapping**: native id `Email Address`, email `Email Address`, department / title / location / manager mapped
+- **Active when**: `Status` is one of `Active`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    Column names follow the Google Admin console defaults; re-map if you choose different columns.
+  </Accordion>
+  <Accordion title="Note 2">
+    Status is Active, Suspended or Archived.
+  </Accordion>
+  <Accordion title="Note 3">
+    Groups and admin roles are not in this export.
+  </Accordion>
+</AccordionGroup>
+
+## Okta (users CSV)
+
+Okta has no single 'export all users' button in Directory &gt; People; download a CSV from Reports (e.g. the User Accounts or Okta Password Health report). Group memberships are a separate report (Reports &gt; Group membership) or the Groups API.
+
+It pre-fills:
+
+- **Columns**: 10 (login, email, firstName, lastName, …)
+- **Mapping**: native id `login`, email `email`, department / title / location / manager mapped
+- **Active when**: `status` is one of `ACTIVE`, `STAGED`, `PROVISIONED`, `RECOVERY`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    Report column names vary; re-map after upload.
+  </Accordion>
+  <Accordion title="Note 2">
+    Status values include ACTIVE, STAGED, PROVISIONED, RECOVERY, PASSWORD_EXPIRED, SUSPENDED, DEPROVISIONED.
+  </Accordion>
+  <Accordion title="Note 3">
+    Group memberships are not in the user report - export separately or use the Groups API.
   </Accordion>
 </AccordionGroup>
 
@@ -70,6 +266,27 @@ It pre-fills:
   </Accordion>
 </AccordionGroup>
 
+## Slack (members CSV)
+
+Admin &gt; Manage members &gt; Export full member list (CSV). Slack profile fields are customisable per workspace, so column names vary; channels and user groups are not in this export - use the Slack API (users.list, usergroups.list) for those.
+
+It pre-fills:
+
+- **Columns**: 6 (username, email, full name, status, …)
+- **Mapping**: native id `username`, email `email`, department / title / location / manager mapped
+- **Active when**: `status` is one of `Member`, `Owner`, `Admin`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    Slack profile fields vary per workspace - re-map after upload.
+  </Accordion>
+  <Accordion title="Note 2">
+    Channels and user groups are not in the member list - use the Slack API.
+  </Accordion>
+</AccordionGroup>
+
 ## Workday RaaS (Custom Report)
 
 Workday Report-as-a-Service (RaaS) custom report as JSON. Create a web-service-enabled custom report in Workday (Workday Writer output format JSON), share it with an integration system user, and use that user's credentials for HTTP Basic auth. Paging uses the report's page / limit parameters when the report is configured to page; a report that returns everything in one response works with pagination type none.
@@ -92,6 +309,27 @@ It pre-fills:
   </Accordion>
   <Accordion title="Note 3">
     Set base_url to your Workday tenant + integration system user, e.g. https://services1.myworkday.com/ccx/service/customreport2/&lt;tenant&gt;/&lt;is_user&gt;, and the endpoint to /&lt;report&gt;?format=json
+  </Accordion>
+</AccordionGroup>
+
+## Zendesk (users CSV)
+
+Admin Center &gt; People &gt; Team &gt; Team members &gt; Actions &gt; Export (CSV). This covers team members; end-user lists need the customer list add-on or the Users API. Map the role column as an entitlement.
+
+It pre-fills:
+
+- **Columns**: 6 (id, name, email, role, …)
+- **Mapping**: native id `email`, email `email`, department / title / location / manager mapped
+- **Active when**: `suspended` is one of `false`, …
+- **Correlation**: none
+- **Authoritative**: no
+
+<AccordionGroup>
+  <Accordion title="Note 1">
+    Team-member export is standard; end-user export needs the add-on or the API.
+  </Accordion>
+  <Accordion title="Note 2">
+    role is end-user, agent or admin; suspended is a boolean.
   </Accordion>
 </AccordionGroup>
 

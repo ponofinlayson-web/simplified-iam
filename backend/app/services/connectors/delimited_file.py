@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Any
 
 import openpyxl
@@ -144,13 +145,12 @@ def _split_multi(value: str | None, separator: str) -> list[str]:
     return seen
 
 
-def _lookup(data: dict[str, str], column: str | None) -> str | None:
-    """Resolve a mapped column, tolerating case differences between config and file."""
-    if not column:
-        return None
-    if column in data:
-        return _clean(data[column])
-    return _clean(data.get(column.lower()))
+@cache
+def _active_set(active_values: tuple[str, ...]) -> frozenset[str]:
+    """The normalized ``active_values`` set, computed once per distinct list."""
+    return frozenset(
+        item.strip().lower().replace("-", "_").replace(" ", "_") for item in active_values
+    )
 
 
 def _mapped_active(raw: str | None, active_values: list[str]) -> bool:
@@ -158,21 +158,39 @@ def _mapped_active(raw: str | None, active_values: list[str]) -> bool:
     if raw is None:
         return True
     if active_values:
-        return raw.strip().lower().replace("-", "_").replace(" ", "_") in {
-            item.strip().lower().replace("-", "_").replace(" ", "_") for item in active_values
-        }
+        normalized = raw.strip().lower().replace("-", "_").replace(" ", "_")
+        return normalized in _active_set(tuple(active_values))
     return truthy(raw) is not False
 
 
 def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecord | None:
     """Map one parsed row to an account record; returns None when no native id."""
     mapping = config.mapping
-    native_id = _lookup(data, mapping.native_id)
-    if not native_id:
-        return None
+
+    # Clean every column once (strip), then resolve every mapped field from that cleaned
+    # table. ``lookup`` carries a lower-cased alias per column so a case-tolerant lookup is a
+    # plain dict read — no re-strip, no per-field ``str(value)`` churn.
+    cleaned: dict[str, str] = {}
+    lookup: dict[str, str] = {}
+    for key, raw in data.items():
+        text = _clean(raw)
+        if text is None:
+            continue
+        cleaned[key] = text
+        lookup[key] = text
+        lowered = key.lower()
+        if lowered != key:
+            lookup.setdefault(lowered, text)
 
     def value(column: str | None) -> str | None:
-        return _lookup(data, column)
+        if not column:
+            return None
+        text = lookup.get(column)
+        return text if text is not None else lookup.get(column.lower())
+
+    native_id = value(mapping.native_id)
+    if not native_id:
+        return None
 
     record = MappedRecord(
         native_id=native_id,
@@ -190,7 +208,7 @@ def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecor
         record.account_name = record.display_name or native_id
     for column in mapping.entitlements:
         record.entitlements.extend(_split_multi(value(column), config.multi_value_sep))
-    record.attributes = {key: value(key) for key in data if value(key) is not None}
+    record.attributes = cleaned
     record.attributes["is_active"] = _mapped_active(value(mapping.is_active), mapping.active_values)
     # Canonical keys mirror the mapped/cleaned fields so identity profile
     # mappings can reference them regardless of the source column casing.
