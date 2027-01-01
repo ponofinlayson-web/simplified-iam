@@ -41,8 +41,8 @@ Microsoft Entra ID (formerly Azure AD) is aggregated through Microsoft Graph wit
   </Step>
   <Step title="Options">
     Page size (default 100, max 999), whether to include groups and app roles, which
-    `groupTypes` to keep (empty = every group type), and the `$select` list for users (must
-    contain `id`).
+    `groupTypes` to keep (empty = every group type), the `$select` list for users (must
+    contain `id`), and **Delta aggregation** (on by default, see [Delta sync](#delta-sync)).
   </Step>
   <Step title="Correlation and review">
     Usually *userPrincipalName equals identity email*. **Test configuration** fetches a token
@@ -64,6 +64,25 @@ otherwise. Graph `429` responses are retried once, honouring `Retry-After`.
 <Frame caption="The Entra source's accounts after a sync">
   <img src="/images/37-entra-source-accounts.png" alt="Entra source accounts tab with users, identities and entitlements" />
 </Frame>
+
+## Delta sync
+
+With **Delta aggregation** on, a re-sync fetches only the users and groups Microsoft Graph
+reports as changed, added or removed since the last run, instead of the whole tenant.
+
+- The first sync is always a full snapshot. It stores the Graph `@odata.deltaLink`.
+- Later syncs send that link to `/users/delta` and `/groups/delta`. The changed records are
+  merged into the previous snapshot, so the deletion guard and correlation run exactly as in a
+  full sync.
+- A removed object deactivates its account. Simplified-IAM never deletes it.
+- When Graph reports the link as expired (`resyncRequired`, HTTP 410), the run falls back to a
+  full read and stores a fresh link.
+
+The source's **Overview** tab shows a **Delta aggregation** card: whether delta is on, the
+mechanism (*Microsoft Graph delta query*), whether a delta link is stored and when it was last
+captured. An administrator can select **Force full sync** to clear the stored link, so the next
+run is a full snapshot. Editing the connection or the client secret clears it automatically.
+Each run's **Mode** column on the **Sync** tab reads **Delta** or **Full**.
 
 ## Microsoft single sign-on
 
