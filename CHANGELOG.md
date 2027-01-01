@@ -56,6 +56,30 @@ All notable changes to Simplified-IAM are documented here. Format follows
   **Cloudflare** (account-level roles), **HubSpot** (user permissions), **Zoom** (account roles)
   and **Workday** (delivered security groups). Sourced from each vendor's official
   documentation; the shipped catalog now totals 379 roles.
+- **Connector presets: ten vendor CSV presets** — ten new `delimited_file` presets for the
+  role-catalog SaaS vendors, each a non-authoritative account source (config-only: a field
+  mapping, no correlation rules and no identity profile, so a vendor export never creates
+  identities): **Atlassian** (users CSV), **AWS IAM** (credential report), **Datadog**,
+  **Microsoft Entra ID**, **GitHub** (org members), **GitLab**, **Google Workspace**, **Okta**,
+  **Slack** (members) and **Zendesk**. Each pre-fills a vendor-default mapping (native id,
+  name, email, department / title / location / manager where the export has them) and
+  `is_active` / `active_values` where the vendor reports a status column; the preset list grows
+  from three to thirteen. `connector_presets` now validates every preset against its own source
+  type's config model (`CONFIG_MODELS`), and `delimited_file.map_record` cleans each column once
+  per row and resolves mapped fields through a case-tolerant lookup dict.
+
+### Fixed
+
+- **Entra real-tenant onboarding** — the OAuth2 token / authorize and JWKS URLs were built by
+  appending `/oauth2/v2.0/...` to the `/v2.0` authority, producing
+  `.../{tenant}/v2.0/oauth2/v2.0/token`, which a real Microsoft Entra tenant 404s on (the mock
+  mirrored the bug, so smokes passed). The endpoints live one segment shorter under the tenant
+  base; `EntraConfig` and `entra_oidc` now derive them by dropping the `/v2.0` suffix, and the
+  mock's routes moved to the real Microsoft paths. Also fixed: `GET /users/{id}/memberOf`
+  returns directory roles alongside groups and `_fetch_directory_roles` returns them again, so
+  each directory role was listed twice per account and the second `account_entitlements` insert
+  hit `UNIQUE(account_id, entitlement_id)`. Deduped at the connector (`_assemble_snapshot`) and
+  defensively at the aggregation boundary (`apply_snapshot`).
 
 ### Marketing site (www/)
 
