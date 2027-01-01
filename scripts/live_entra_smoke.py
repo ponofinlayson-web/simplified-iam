@@ -43,9 +43,6 @@ CLIENT_ID = "00000000-0000-0000-0000-0000000000001111"
 CLIENT_SECRET = "mock-entra-secret"
 MOCK_HOST = os.environ.get("SIA_MOCK_ENTRA_HOST", "mock-entra")
 MOCK_PORT = os.environ.get("SIA_MOCK_ENTRA_PORT", "8080")
-# The app appends /oauth2/v2.0/{token,authorize} to the authority, so the authority is the
-# tenant base without a version suffix (see EntraConfig.token_url).
-AUTHORITY = f"http://{MOCK_HOST}:{MOCK_PORT}/{TENANT}/v2.0"
 
 EXPECTED_USERS = 3
 EXPECTED_GROUPS = 3
@@ -148,6 +145,7 @@ print(f"Simplified-IAM live Entra ID smoke test → {BASE} (mock tenant {MOCK_HO
 # `mock-entra`; this script runs on the host, so it talks to the container IP directly while
 # the source configuration keeps the compose hostname for the app to resolve.
 AUTHORITY_IN_APP = f"http://mock-entra:{MOCK_PORT}/{TENANT}/v2.0"
+OAUTH2_IN_APP = f"http://mock-entra:{MOCK_PORT}/{TENANT}"
 GRAPH_IN_APP = f"http://mock-entra:{MOCK_PORT}/v1.0"
 if MOCK_HOST == "mock-entra":
     resolved = _resolve_mock_ip()
@@ -316,7 +314,7 @@ check.ok(
 authorize_url = headers.get("Location", "")
 check.ok(
     "authorize URL points at the tenant authorize endpoint",
-    authorize_url.startswith(f"{AUTHORITY_IN_APP}/oauth2/v2.0/authorize"),
+    authorize_url.startswith(f"{OAUTH2_IN_APP}/oauth2/v2.0/authorize"),
     authorize_url.split("?")[0],
 )
 authorize_query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(authorize_url).query))

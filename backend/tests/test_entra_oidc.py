@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 import app.services.entra_oidc as oidc
 
 AUTHORITY = "https://login.microsoftonline.com/tenant-1/v2.0"
+OAUTH2_BASE = "https://login.microsoftonline.com/tenant-1"
 CLIENT_ID = "sso-client-1"
 CLIENT_SECRET = "sso-secret-value"
 TENANT = "tenant-1"
@@ -88,9 +89,9 @@ def mock_idp(
                 200,
                 json={
                     "issuer": AUTHORITY,
-                    "authorization_endpoint": f"{AUTHORITY}/oauth2/v2.0/authorize",
-                    "token_endpoint": f"{AUTHORITY}/oauth2/v2.0/token",
-                    "jwks_uri": f"{AUTHORITY}/discovery/v2.0/keys",
+                    "authorization_endpoint": f"{OAUTH2_BASE}/oauth2/v2.0/authorize",
+                    "token_endpoint": f"{OAUTH2_BASE}/oauth2/v2.0/token",
+                    "jwks_uri": f"{OAUTH2_BASE}/discovery/v2.0/keys",
                 },
             )
         if url.endswith("/discovery/v2.0/keys"):
@@ -408,7 +409,7 @@ async def test_discover_and_jwks_are_cached(signing_key: dict[str, Any]) -> None
             calls["discovery"] += 1
             return httpx.Response(
                 200,
-                json={"issuer": AUTHORITY, "jwks_uri": f"{AUTHORITY}/discovery/v2.0/keys"},
+                json={"issuer": AUTHORITY, "jwks_uri": f"{OAUTH2_BASE}/discovery/v2.0/keys"},
             )
         calls["jwks"] += 1
         return httpx.Response(200, json={"keys": [signing_key["jwk"]]})
@@ -506,7 +507,7 @@ async def test_login_endpoint_sets_httpOnly_state_cookie_and_redirects(sso_clien
     response = await sso_client.get("/api/auth/entra/login", follow_redirects=False)
     assert response.status_code == 302
     location = response.headers["location"]
-    assert location.startswith(f"{AUTHORITY}/oauth2/v2.0/authorize")
+    assert location.startswith(f"{OAUTH2_BASE}/oauth2/v2.0/authorize")
     assert "code_challenge_method=S256" in location
     assert "code_challenge=" in location
     assert "nonce=" in location

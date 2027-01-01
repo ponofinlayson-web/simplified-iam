@@ -150,6 +150,11 @@ def _cookie_decode(value: str | None) -> LoginAttempt | None:
     return LoginAttempt(state=state, nonce=nonce, verifier=verifier, created_at=float(created_at))
 
 
+def _tenant_base(authority: str) -> str:
+    """Tenant base for the ``/oauth2/v2.0/...`` endpoints (authority without its ``/v2.0``)."""
+    return authority.removesuffix("/v2.0")
+
+
 def build_authorize_url(
     attempt: LoginAttempt,
     *,
@@ -179,7 +184,8 @@ def build_authorize_url(
     }
     if login_hint:
         query["login_hint"] = login_hint
-    return str(httpx.Request("GET", f"{authority}/oauth2/v2.0/authorize", params=query).url)
+    authorize_endpoint = f"{_tenant_base(authority)}/oauth2/v2.0/authorize"
+    return str(httpx.Request("GET", authorize_endpoint, params=query).url)
 
 
 def _client() -> httpx.AsyncClient:
@@ -203,7 +209,7 @@ async def exchange_code(
     """Exchange the authorization code for tokens (PKCE verifier is always sent)."""
     if not code_verifier:
         raise OIDCError("invalid_request", "Missing PKCE verifier")
-    token_url = f"{authority}/oauth2/v2.0/token"
+    token_url = f"{_tenant_base(authority)}/oauth2/v2.0/token"
     assert_outbound_url(token_url, field="authority")
     async with _client() as client:
         response = await client.post(

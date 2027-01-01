@@ -263,23 +263,24 @@ async def healthz() -> dict[str, str]:
 @app.get("/{tenant}/v2.0/.well-known/openid-configuration")
 async def discovery(tenant: str) -> dict[str, Any]:
     base = f"http://mock-entra:8080/{tenant}/v2.0"
+    tenant_base = f"http://mock-entra:8080/{tenant}"
     return {
         "issuer": base,
-        "authorization_endpoint": f"http://mock-entra:8080/{tenant}/v2.0/oauth2/v2.0/authorize",
-        "token_endpoint": f"http://mock-entra:8080/{tenant}/v2.0/oauth2/v2.0/token",
-        "jwks_uri": f"{base}/discovery/v2.0/keys",
+        "authorization_endpoint": f"{tenant_base}/oauth2/v2.0/authorize",
+        "token_endpoint": f"{tenant_base}/oauth2/v2.0/token",
+        "jwks_uri": f"{tenant_base}/discovery/v2.0/keys",
         "scopes_supported": ["openid", "profile", "email"],
         "response_types_supported": ["code"],
         "id_token_signing_alg_values_supported": ["RS256"],
     }
 
 
-@app.get("/{tenant}/v2.0/discovery/v2.0/keys")
+@app.get("/{tenant}/discovery/v2.0/keys")
 async def jwks(tenant: str) -> dict[str, Any]:
     return _jwks()
 
 
-@app.post("/{tenant}/v2.0/oauth2/v2.0/token")
+@app.post("/{tenant}/oauth2/v2.0/token")
 async def token(tenant: str, request: Request) -> JSONResponse:
     form = urllib.parse.parse_qs((await request.body()).decode())
     grant_type = form.get("grant_type", [""])[0]
@@ -468,7 +469,7 @@ async def service_principal(principal_id: str, request: Request) -> dict[str, An
     }
 
 
-@app.get("/{tenant}/v2.0/oauth2/v2.0/authorize", response_class=HTMLResponse)
+@app.get("/{tenant}/oauth2/v2.0/authorize", response_class=HTMLResponse)
 async def authorize(tenant: str, request: Request) -> Any:
     """Stub consent page: auto-approves the demo user and redirects back with a code.
 

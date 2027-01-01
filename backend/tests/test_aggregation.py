@@ -156,6 +156,23 @@ async def test_apply_snapshot_replaces_junction_per_account(db: AsyncSession):
     assert len(junction) == 1
 
 
+async def test_apply_snapshot_dedupes_duplicate_entitlement_names(db: AsyncSession):
+    """A connector may emit the same entitlement name twice (group + role displayName clash);
+    the UNIQUE(account_id, entitlement_id) junction must not blow up."""
+    source = make_source()
+    db.add(source)
+    await db.flush()
+    await apply_snapshot(
+        db,
+        source,
+        [record("1", "Alice", "a@example.com", entitlements=["devs", "devs", "admins", "devs"])],
+    )
+    alice = (await db.execute(select(Account))).scalar_one()
+    assert sorted(e.name for e in alice.entitlements) == ["admins", "devs"]
+    junction = (await db.execute(select(AccountEntitlement))).scalars().all()
+    assert len(junction) == 2
+
+
 async def test_apply_snapshot_flags_missing_accounts_inactive(db: AsyncSession):
     source = make_source()
     db.add(source)

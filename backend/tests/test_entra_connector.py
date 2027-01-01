@@ -20,6 +20,7 @@ from app.services.connectors.entra import (
 )
 
 AUTHORITY = "https://login.microsoftonline.com/tenant-1/v2.0"
+OAUTH2_BASE = "https://login.microsoftonline.com/tenant-1"
 GRAPH = "https://graph.microsoft.com/v1.0"
 TENANT = "tenant-1"
 CLIENT = "client-1"
@@ -181,8 +182,8 @@ def _clean_cache():
 def test_config_resolves_endpoints_from_the_tenant() -> None:
     config = EntraConfig.model_validate({"tenant_id": "tid", "client_id": "cid"})
     assert config.resolved_authority == "https://login.microsoftonline.com/tid/v2.0"
-    assert config.token_url().endswith("/tid/v2.0/oauth2/v2.0/token")
-    assert config.jwks_url().endswith("/tid/v2.0/discovery/v2.0/keys")
+    assert config.token_url().endswith("/tid/oauth2/v2.0/token")
+    assert config.jwks_url().endswith("/tid/discovery/v2.0/keys")
     assert config.group_filter() is None
 
 
@@ -439,7 +440,7 @@ async def test_validate_fetches_only_a_token() -> None:
     result = await validate(CONFIG, SECRET, transport=transport(recorder))
     assert result["ok"] is True
     assert result["tenant_id"] == TENANT
-    assert recorder.urls() == [f"{AUTHORITY}/oauth2/v2.0/token"]
+    assert recorder.urls() == [f"{OAUTH2_BASE}/oauth2/v2.0/token"]
 
 
 async def test_validate_maps_invalid_credentials() -> None:
@@ -488,6 +489,53 @@ def test_config_secret_never_appears_in_errors_or_snapshots() -> None:
     """The client secret is write-only: no snapshot field may carry it."""
     snapshot = entra_module.EntraSnapshot()
     assert not hasattr(snapshot, "secret")
+
+
+def test_assemble_snapshot_dedupes_duplicate_entitlement_names() -> None:
+    """``memberOf`` returns directory roles alongside groups, so a group and a role can share
+    a displayName; the account must get one entitlement, not two (junction is UNIQUE)."""
+    snapshot = entra_module.EntraSnapshot()
+    entra_module._assemble_snapshot(
+        snapshot,
+        users=[user("u1", "alice@contoso.example")],
+        groups=[
+            {
+                "id": "g1",
+                "displayName": "Admins",
+                "groupTypes": [],
+                "mailEnabled": False,
+                "securityEnabled": True,
+                "mailNickname": "admins",
+            }
+        ],
+        membership={"u1": ["Admins", "Admins"]},
+        app_roles_per_user={},
+    )
+    assert snapshot.accounts[0].entitlements == ["Admins"]
+
+
+def test_assemble_snapshot_dedupes_group_and_app_role_name_clash() -> None:
+    """An app-role displayName that equals a group name collapses to one entitlement."""
+    snapshot = entra_module.EntraSnapshot()
+    entra_module._assemble_snapshot(
+        snapshot,
+        users=[user("u1", "alice@contoso.example")],
+        groups=[
+            {
+                "id": "g1",
+                "displayName": "Admins",
+                "groupTypes": [],
+                "mailEnabled": False,
+                "securityEnabled": True,
+                "mailNickname": "admins",
+            }
+        ],
+        membership={"u1": ["Admins"]},
+        app_roles_per_user={"u1": ["Admins"]},
+    )
+    alice = snapshot.accounts[0]
+    assert alice.entitlements == ["Admins"]
+    assert alice.entitlement_types["Admins"] == "app_role"
 
 
 async def test_snapshot_accounts_have_no_secret_material() -> None:

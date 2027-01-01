@@ -215,7 +215,10 @@ async def apply_snapshot(
         await db.execute(
             delete(AccountEntitlement).where(AccountEntitlement.account_id == account.id)
         )
-        for name in record.entitlements:
+        # A connector may list the same entitlement name more than once for an account
+        # (e.g. a group and a directory role share a displayName). The junction table is
+        # UNIQUE(account_id, entitlement_id), so dedupe here before inserting.
+        for name in dict.fromkeys(record.entitlements):
             entitlement = entitlement_by_name[name]
             await db.execute(
                 AccountEntitlement.__table__.insert().values(

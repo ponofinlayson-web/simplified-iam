@@ -396,17 +396,26 @@ class EntraConfig(ActivityFields):
 
     @property
     def resolved_authority(self) -> str:
-        """Authority base URL with ``{tenant}`` expanded."""
+        """Authority base URL with ``{tenant}`` expanded (the v2.0 metadata/issuer base)."""
         template = self.authority or DEFAULT_ENTRA_AUTHORITY_TEMPLATE
         return template.replace("{tenant}", self.tenant_id).rstrip("/")
 
+    def _tenant_base(self) -> str:
+        """Tenant base for the ``/oauth2/v2.0/...`` and ``/discovery/v2.0/keys`` endpoints.
+
+        Microsoft publishes the authority as ``…/{tenant}/v2.0`` (OpenID metadata + issuer), but
+        the token, authorize and JWKS endpoints live one segment shorter, under the tenant base
+        (``…/{tenant}/oauth2/v2.0/…`` and ``…/{tenant}/discovery/v2.0/keys``).
+        """
+        return self.resolved_authority.removesuffix("/v2.0")
+
     def token_url(self) -> str:
         """OAuth2 v2.0 token endpoint (client credentials and authorization code)."""
-        return f"{self.resolved_authority}/oauth2/v2.0/token"
+        return f"{self._tenant_base()}/oauth2/v2.0/token"
 
     def authorize_url(self) -> str:
         """OAuth2 v2.0 authorize endpoint."""
-        return f"{self.resolved_authority}/oauth2/v2.0/authorize"
+        return f"{self._tenant_base()}/oauth2/v2.0/authorize"
 
     def openid_configuration_url(self) -> str:
         """OIDC discovery document."""
@@ -414,7 +423,7 @@ class EntraConfig(ActivityFields):
 
     def jwks_url(self) -> str:
         """Default JWKS location (discovery may override it)."""
-        return f"{self.resolved_authority}/discovery/v2.0/keys"
+        return f"{self._tenant_base()}/discovery/v2.0/keys"
 
     def group_filter(self) -> str | None:
         """``$filter`` for ``GET /groups``, or ``None`` when every group type is wanted."""

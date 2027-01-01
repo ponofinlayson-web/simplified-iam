@@ -92,10 +92,12 @@ One line per notable choice, with rationale. Newest last.
   The cache is keyed by `(token_url, client_id)` so two sources against different tenants never
   share a token; it is never persisted and `clear_token_cache()` drops it in tests and after a
   config change. Access tokens are never logged.
-- **The authority includes the `/v2.0` suffix, endpoints append `/oauth2/v2.0/{token,authorize}`.**
-  `https://login.microsoftonline.com/{tenant}/v2.0` is what Microsoft publishes, and
-  `EntraConfig.token_url()` therefore yields `.../{tenant}/v2.0/oauth2/v2.0/token`. The mock
-  tenant mirrors that exact shape so the demo exercises the same path construction as production.
+- **The authority is the `/v2.0` metadata/issuer base; the oauth2 endpoints live under the tenant base.**
+  `https://login.microsoftonline.com/{tenant}/v2.0` is what Microsoft publishes for OpenID
+  discovery and the issuer, but the token/authorize/JWKS endpoints are one segment shorter:
+  `.../{tenant}/oauth2/v2.0/{token,authorize}` and `.../{tenant}/discovery/v2.0/keys`.
+  `EntraConfig` and `entra_oidc` derive those by dropping the `/v2.0` suffix; the mock mirrors
+  the real Microsoft paths.
 - **Membership is read from the cheaper side.** `GET /groups/{id}/members` costs one request per
   group, `GET /users/{id}/memberOf` one per user; `_membership_mode` picks whichever is fewer
   requests. Both produce the same `{user_id: [group names]}` shape.

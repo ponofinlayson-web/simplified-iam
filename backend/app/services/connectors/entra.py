@@ -2,7 +2,7 @@
 
 Flow
 ----
-1. ``POST {authority}/oauth2/v2.0/token`` with ``grant_type=client_credentials`` and scope
+1. ``POST {token_url}`` with ``grant_type=client_credentials`` and scope
    ``https://graph.microsoft.com/.default``. The token is cached in-process with its expiry
    and refreshed **once** on a 401.
 2. ``GET /users?$select=…&$top=page_size`` following ``@odata.nextLink``.
@@ -872,6 +872,11 @@ def _assemble_snapshot(
             record.entitlement_types[name] = (
                 DIRECTORY_ROLE_TYPE if name in role_names else APP_ROLE_TYPE
             )
+        # ``memberOf`` returns directory roles alongside groups, and an app-role or
+        # directory-role displayName can equal a group name. Entitlements are keyed by name
+        # and the junction table has a UNIQUE(account_id, entitlement_id) constraint, so a
+        # repeated name adds nothing — drop duplicates while preserving first-seen order.
+        record.entitlements = list(dict.fromkeys(record.entitlements))
 
 
 async def validate(

@@ -75,9 +75,19 @@ Gotchas learned in Phase C:
 - Auth is **cookie-based** (httpOnly session cookie), not bearer tokens: `curl -c/-b cookiejar`.
   `POST /api/auth/login` returns the user, not a JWT. Source test/sync are per-id
   (`POST /api/sources/{id}/test`); `/api/sources/validate-config` only validates.
-- The Entra authority **includes** `/v2.0`, so authorize/token/keys nest as
-  `/{tenant}/v2.0/oauth2/v2.0/authorize`. The mock initially omitted the inner `/v2.0/` and the
-  smoke could not follow the redirect chain.
+- The Entra authority is the `/v2.0` metadata base (`/{tenant}/v2.0`), but the oauth2 endpoints
+  are one segment shorter: `/{tenant}/oauth2/v2.0/{authorize,token}` and
+  `/{tenant}/discovery/v2.0/keys`. `EntraConfig._tenant_base()` / `entra_oidc._tenant_base()`
+  drop the `/v2.0` suffix. The first cut nested them as `/{tenant}/v2.0/oauth2/v2.0/authorize`,
+  which real Entra 404s on (the mock matched the bug, so smokes passed); fixed 2026-12-31.
+- Entra **directory roles are double-counted** unless deduped. `GET /users/{id}/memberOf` returns
+  directory roles and admin units *alongside* groups, and `_fetch_directory_roles`
+  (`transitiveMemberOf/microsoft.graph.directoryRole`) returns them again, so `_assemble_snapshot`
+  appended each role name twice and `apply_snapshot` hit `UNIQUE(account_entitlements.account_id,
+  entitlement_id)`. Fix: `record.entitlements = list(dict.fromkeys(...))` in `_assemble_snapshot`
+  (root cause) plus `for name in dict.fromkeys(record.entitlements)` in `apply_snapshot` (defensive
+  boundary). Only a **real** tenant reproduces it — the mock has no directory roles in `memberOf`.
+  Fixed 2026-12-31 (env-24).
 - `docker compose exec app python` is not the app interpreter (no pydantic); use
   `/app/.venv/bin/python` with `PYTHONPATH=/app`. To prove a production-default behaviour in the
   running demo, `exec -e SIA_ALLOW_PRIVATE_URLS=false app ...` overrides the overlay value.
