@@ -597,6 +597,15 @@ def _preset_summary(preset: dict[str, Any]) -> list[tuple[str, str]]:
         if preset.get("is_authoritative")
         else "no"
     )
+    active_column = mapping.get("is_active")
+    if active_column:
+        active_when = (
+            f"`{active_column}` is one of "
+            + ", ".join(f"`{value}`" for value in active_values)
+            + ", …"
+        )
+    else:
+        active_when = "always active (no active column mapped)"
     rows = [
         ("Columns", f"{len(columns)} ({column_text})"),
         (
@@ -604,12 +613,7 @@ def _preset_summary(preset: dict[str, Any]) -> list[tuple[str, str]]:
             f"native id `{mapping.get('native_id')}`, email `{mapping.get('email')}`, "
             "department / title / location / manager mapped",
         ),
-        (
-            "Active when",
-            f"`{mapping.get('is_active')}` is one of "
-            + ", ".join(f"`{value}`" for value in active_values)
-            + ", …",
-        ),
+        ("Active when", active_when),
         ("Correlation", correlation or "none"),
         ("Authoritative", authoritative),
     ]
