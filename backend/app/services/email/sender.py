@@ -29,6 +29,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Any
+from urllib.parse import urlencode
 
 import anyio
 
@@ -153,7 +154,9 @@ class _Xoauth2Client:
     def _fetch_token(self) -> tuple[str, int]:
         url = self.config.token_url()
         assert_outbound_url(url, field="oauth2_token_url")
-        payload = json.dumps(
+        # OAuth2 token endpoints take a form-encoded body (RFC 6749 §4.4.2); Microsoft's
+        # endpoint rejects JSON outright with AADSTS900144 "must contain grant_type".
+        payload = urlencode(
             {
                 "grant_type": "client_credentials",
                 "client_id": self.config.oauth2_client_id,
@@ -165,7 +168,10 @@ class _Xoauth2Client:
             url,
             data=payload,
             method="POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "application/json",
+            },
         )
         try:
             with urllib.request.urlopen(  # noqa: S310

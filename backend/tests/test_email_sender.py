@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 import pytest
 from cryptography import x509
@@ -301,13 +302,31 @@ class _TokenHandler(BaseHTTPRequestHandler):
     server: _TokenServer
 
     def do_POST(self) -> None:  # noqa: N802
+        """Model the real token endpoints: form-encoded bodies only (RFC 6749); JSON → 400."""
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
-        try:
-            payload = json.loads(raw or b"{}")
-        except json.JSONDecodeError:
-            payload = {"raw": raw.decode(errors="replace")}
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+        if content_type == "application/x-www-form-urlencoded":
+            payload = {
+                field: first[0] for field, first in parse_qs(raw.decode(errors="replace")).items()
+            }
+        else:
+            payload = {"_content_type": content_type, "_raw": raw.decode(errors="replace")}
         self.server.requests.append(payload)
+        if content_type != "application/x-www-form-urlencoded":
+            body = json.dumps(
+                {
+                    "error": "invalid_request",
+                    "error_description": "The request body must be form-encoded "
+                    "(AADSTS900144: missing 'grant_type').",
+                }
+            ).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         token = self.server.token_value
         body = json.dumps(
             {
@@ -356,7 +375,7 @@ async def test_xoauth2_fetches_token_and_authenticates(
                 username="sender@example.com",
                 oauth2_tenant="contoso.onmicrosoft.com",
                 oauth2_client_id="client-1",
-                oauth2_client_secret="client-secret",
+                oauth2_client_secret="test-secret",
                 oauth2_token_url=f"http://127.0.0.1:{token_server.server_port}/token",
                 oauth2_scope="https://outlook.office365.com/.default",
             ),
@@ -377,7 +396,7 @@ async def test_xoauth2_fetches_token_and_authenticates(
                 username="sender@example.com",
                 oauth2_tenant="contoso.onmicrosoft.com",
                 oauth2_client_id="client-1",
-                oauth2_client_secret="client-secret",
+                oauth2_client_secret="test-secret",
                 oauth2_token_url=f"http://127.0.0.1:{token_server.server_port}/token",
             ),
             to=["reviewer@example.com"],
@@ -409,7 +428,7 @@ async def test_xoauth2_expired_token_is_refreshed(
                 username="sender@example.com",
                 oauth2_tenant="contoso.onmicrosoft.com",
                 oauth2_client_id="client-1",
-                oauth2_client_secret="client-secret",
+                oauth2_client_secret="test-secret",
                 oauth2_token_url=f"http://127.0.0.1:{token_server.server_port}/token",
             ),
             to=["reviewer@example.com"],
@@ -429,7 +448,7 @@ async def test_xoauth2_expired_token_is_refreshed(
                 username="sender@example.com",
                 oauth2_tenant="contoso.onmicrosoft.com",
                 oauth2_client_id="client-1",
-                oauth2_client_secret="client-secret",
+                oauth2_client_secret="test-secret",
                 oauth2_token_url=f"http://127.0.0.1:{token_server.server_port}/token",
             ),
             to=["reviewer@example.com"],
