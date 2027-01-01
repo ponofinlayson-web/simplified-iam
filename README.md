@@ -666,6 +666,11 @@ All settings are environment variables prefixed `SIA_` (see [`.env.example`](.en
 | `SIA_ENTRA_OIDC_AUTO_PROVISION` | `true` | Create the app user row on first Microsoft sign-in. |
 | `SIA_ENTRA_OIDC_DEFAULT_ROLE` | `reviewer` | Role given to an auto-provisioned OIDC user. |
 
+The `SIA_ENTRA_OIDC_*` variables are the **bootstrap fallback**. Once an administrator saves the
+single sign-on configuration in the admin UI (**Settings → Single sign-on**), the database row wins
+and the environment is ignored. Pulling the image fresh, there is no row, so the operator
+configures Entra sign-in through the UI and tests it against the real tenant before enabling it.
+
 ## Screenshots
 
 Phase A screens live in [`docs/screenshots/`](docs/screenshots): login, dashboard (light and

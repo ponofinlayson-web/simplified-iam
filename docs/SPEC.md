@@ -152,7 +152,11 @@ many entitlements.
   configured authority). Validate ID token (issuer, audience, nonce, signature via JWKS), map the
   `preferred_username`/`email` claim to an identity, issue a session. Unknown users are rejected
   with a clear message (no auto-provisioning in v1) — configurable flag `auto_provision` may create
-  a placeholder identity when explicitly enabled.
+  a placeholder identity when explicitly enabled. Configuration is a DB-backed singleton edited in
+  the admin UI (**Settings → Single sign-on**); the `SIA_ENTRA_OIDC_*` environment variables are the
+  bootstrap fallback and lose precedence once a DB row is saved. SSO correlation matches the
+  identity/user by UPN and email (case-insensitive), so a token whose UPN differs from its email
+  still resolves the user created from the directory sync.
 - **F1.4** `GET /api/auth/me`, `POST /api/auth/logout`, password change for local users.
 - **F1.5** Admin bootstrap: first run creates `admin` from env (`SIA_BOOTSTRAP_ADMIN_PASSWORD`)
   or prints a one-time setup token. Setup page if no admin exists.

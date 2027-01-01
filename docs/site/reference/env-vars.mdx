@@ -23,7 +23,7 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 | <code>SIA_<wbr/>ENV</code> | str · default <code>dev</code> · `.env.example` <code>dev</code>. `dev`, `test` or anything else for production. Production requires `SIA_SECRET_KEY` and refuses insecure defaults. |
 | <code>SIA_<wbr/>DATABASE_<wbr/>URL</code> | str · default <code>sqlite+aiosqlite:///./<wbr/>data/<wbr/>simplified-<wbr/>iam.db</code> · `.env.example` <code>sqlite+aiosqlite:////app/<wbr/>data/<wbr/>simplified-<wbr/>iam.db</code>. SQLAlchemy async URL. SQLite needs no service; Postgres uses `postgresql+asyncpg://…` (compose `--profile postgres`). |
 | <code>SIA_<wbr/>SECRET_<wbr/>KEY</code> | str · default <code>dev-<wbr/>only-<wbr/>insecure-<wbr/>secret-<wbr/>change-<wbr/>me</code> · `.env.example` (unset). Session signing secret. **Required outside dev/test**; `openssl rand -base64 48`. |
-| <code>SIA_<wbr/>APP_<wbr/>BASE_<wbr/>URL</code> | str · default <code>http://localhost:8095</code> · `.env.example` (unset). External base URL of this instance; builds the default OIDC redirect URI and the links in emails. |
+| <code>SIA_<wbr/>APP_<wbr/>BASE_<wbr/>URL</code> | str · default <code>http://localhost:8095</code> · `.env.example` <code>http://localhost:8095</code>. External base URL of this instance; builds the default OIDC redirect URI and the links in emails. |
 | <code>SIA_<wbr/>FRONTEND_<wbr/>DIST</code> | str · default <code>../<wbr/>frontend/<wbr/>dist</code> · `.env.example` (unset). Where the production image finds the built SPA (override only for a custom layout). |
 
 ## First administrator
@@ -102,8 +102,8 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 | <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>CLIENT_<wbr/>SECRET</code> | str or empty · default — · `.env.example` —. Client secret (write-only). |
 | <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>AUTHORITY</code> | str or empty · default — · `.env.example` —. Optional authority override for a test double or national cloud. Default `https://login.microsoftonline.com/{tenant}/v2.0`. |
 | <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>REDIRECT_<wbr/>URL</code> | str or empty · default — · `.env.example` —. Optional redirect URI override. Default `{app_base_url}/api/auth/entra/callback`. |
-| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>AUTO_<wbr/>PROVISION</code> | bool · default `true` · `.env.example` (unset). Create the app user on first Microsoft sign-in (`true`). |
-| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>DEFAULT_<wbr/>ROLE</code> | str · default <code>reviewer</code> · `.env.example` (unset). Role for an auto-provisioned Microsoft user (`reviewer`). |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>AUTO_<wbr/>PROVISION</code> | bool · default `true` · `.env.example` <code>true</code>. Create the app user on first Microsoft sign-in (`true`). |
+| <code>SIA_<wbr/>ENTRA_<wbr/>OIDC_<wbr/>DEFAULT_<wbr/>ROLE</code> | str · default <code>reviewer</code> · `.env.example` <code>reviewer</code>. Role for an auto-provisioned Microsoft user (`reviewer`). |
 
 ## HTTP server
 

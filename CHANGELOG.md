@@ -5,6 +5,19 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Microsoft Entra single sign-on — DB-backed configuration
+
+- **Entra sign-in is configured in the admin UI**, not only in environment variables. A new
+  `auth_settings` singleton (migration `0019`) stores tenant id, client id, client secret
+  (encrypted at rest, write-only through the API), authority, redirect URL, auto-provision and
+  default role. **Settings → Single sign-on** now edits it, with a **Test connection** that
+  performs a real round-trip (discovery → JWKS → token-endpoint credential probe). The
+  `SIA_ENTRA_OIDC_*` variables remain as a bootstrap fallback only — the database row wins once
+  saved. Endpoints: `GET/PUT /api/settings/auth`, `POST /api/settings/auth/test`.
+- **UPN/email correlation** — SSO now matches the user and identity by both the token's UPN and
+  email (case-insensitive), so a tenant whose UPN differs from the email still resolves the user
+  created from the directory sync instead of auto-provisioning a duplicate.
+
 ### Business roles, birthright & role certification (Phase M, 1.6.0)
 
 - **Business roles** — a named bundle of access profiles with an owner, an active flag and a
