@@ -92,9 +92,7 @@ def seed() -> dict:
             or api("GET", "/api/catalog/roles?privileged=true&limit=1")[1]["items"][0]
         )
         target = next((e for e in ents["items"] if not e.get("catalog")), None)
-        assert target is not None, (
-            "no entitlement to link; create an Entra source or sync a source"
-        )
+        assert target is not None, "no entitlement to link; create an Entra source or sync a source"
         status, _ = api(
             "POST",
             "/api/catalog/links",
