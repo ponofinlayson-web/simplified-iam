@@ -87,22 +87,8 @@ Each run's **Mode** column on the **Sync** tab reads **Delta** or **Full**.
 ## Microsoft single sign-on
 
 Single sign-on is configured **separately** from the source — it uses the authorization-code
-flow with PKCE against the tenant so users click **Sign in with Microsoft**. See
-[Sign-in methods](/admin/security#microsoft-single-sign-on) for the redirect URI, the
-`SIA_ENTRA_OIDC_*` variables and the claim mapping.
-
-<Frame caption="Sign-in page with Microsoft single sign-on">
-  <img src="/images/31-login-microsoft-button.png" alt="Sign-in page with the Sign in with Microsoft button" />
-</Frame>
-
-## Try it with the mock tenant
-
-```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
-python3 scripts/live_entra_smoke.py     # Graph sync + full OIDC login as alice@contoso.example
-```
-
-The mock (`deploy/mock-entra/`) is a small FastAPI service on the compose network only. It
-serves the v2.0 token, discovery, JWKS and Graph endpoints with a key generated at startup, and
-a stub consent page that approves `alice@contoso.example` (role `reviewer`). The overlay sets
-`SIA_ENTRA_OIDC_*` for the app and `SIA_ALLOW_PRIVATE_URLS=true`.
+flow with PKCE against the tenant so users click **Sign in with Microsoft**. It is stored in the
+database and edited under **Settings → Single sign-on** (the `SIA_ENTRA_OIDC_*` environment
+variables are only a bootstrap fallback). See [Sign-in methods](/admin/security#microsoft-single-sign-on)
+for the redirect URI, the UPN/email correlation and the auto-provision rules, and
+[Single sign-on](/admin/settings#single-sign-on) for the card's fields and **Test connection**.

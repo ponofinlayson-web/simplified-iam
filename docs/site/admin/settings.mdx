@@ -1,48 +1,142 @@
 ---
 title: Settings
-description: General, authentication, single sign-on, aggregation, email, routing and notification policies — what each card changes and when a value is read-only because the deployment owns it.
+description: General, keyboard shortcuts, authentication, security, localization, single sign-on, email, routing, aggregation, scheduler, production readiness and instance — what each card changes and when a value is read-only because the deployment owns it.
 icon: sliders-horizontal
 ---
 
-**Settings** (admin) groups the runtime configuration. Values that come from the environment are
-shown read-only with the note *Configured by the environment; change the deployment to edit*.
+**Settings** (admin) groups the runtime configuration of a Simplified-IAM instance. Every save
+is written through the API, audited, and applied immediately — no restart is required. Values
+that come from the deployment (environment variables or the install secret) are shown read-only
+with a note saying so.
+
+The page is organised into cards, top to bottom:
+
+| Card | What it configures | Who can edit |
+|---|---|---|
+| General | Application name, session lifetime | Administrator |
+| Keyboard shortcuts | Whether the global-shortcut layer is on for this browser | Everyone (local preference) |
+| Authentication | Login lockout: max failed attempts and lockout window | Administrator |
+| Security | Where the secret key comes from and which columns are encrypted at rest | read-only |
+| Localization | Default language and time zone for users who have not chosen their own | Administrator |
+| Single sign-on | Microsoft Entra ID sign-in (tenant, client id, secret, roles) | Administrator |
+| Email | SMTP connection, templates, policies and a test message | Administrator |
+| Routing | Default approval / fulfilment / revocation routes and their limits | Administrator |
+| Aggregation | Delete-guard threshold and the background scheduler | Administrator |
+| Scheduler | Background job health and last-run timings | read-only |
+| Production readiness | Deployment hardening checks and how to fix each | Administrator |
+| Instance | Environment, masked database URL and the running version | read-only |
 
 ## General
 
 | Field | Effect |
 |---|---|
-| App name | Used in mails and the page title. |
-| Base URL | The absolute base for links in notifications (`http://localhost:8095` by default). |
-| Session lifetime | How long a login lasts. |
+| Application name | Used in emails and the page title. |
+| Session lifetime (minutes) | How long a sign-in lasts before the session cookie expires. |
+
+## Keyboard shortcuts
+
+A single toggle — **Keyboard shortcuts enabled** — turns the global-shortcut layer (global
+search, navigation, the shortcuts overlay) on or off. It is stored in the browser, so it is a
+per-person, per-browser preference rather than an instance setting.
 
 ## Authentication
 
 | Field | Effect |
 |---|---|
-| Max login attempts | Failed attempts before lockout (default 5). |
-| Lockout window | Minutes the counter stays (default 15). |
-| Password policy | Minimum length and complexity. |
-| Allow OIDC login | Shows the **Sign in with Microsoft** button on the login page when Entra ID is configured in the environment. |
+| Max login attempts | Failed attempts before an account is locked (default 5). |
+| Lockout duration (minutes) | How long the counter stays before it resets (default 15). |
 
-## Single sign-on
+A successful sign-in clears the counter. A directory (pass-through) bind failure counts exactly
+like a local password failure.
 
-Microsoft Entra ID OIDC settings are read from the environment (`SIA_ENTRA_*`). The card shows
-whether it is configured and the client ID / tenant, never a secret.
+## Security
 
-<Frame caption="The Settings page">
-  <img src="/images/58-settings.png" alt="Settings page with the General, Authentication and single sign-on cards and the top of the Email card" />
-</Frame>
+Read-only summary of the instance's secret handling:
 
-## Aggregation
+- **Secret key** — where `SIA_SECRET_KEY` comes from: the `SIA_SECRET_KEY` environment variable,
+  an install `secret.key` file, or *Not set*. It encrypts every stored secret.
+- **Encrypted columns** — the columns encrypted at rest: connector secrets, SMTP credentials and
+  OAuth2 client secrets.
+
+## Localization
 
 | Field | Effect |
 |---|---|
-| Sync interval (minutes) | How often each source with a schedule is synced. |
-| Correlation | The active identity profile and the uncorrelated policy. |
+| Default language | The UI language for users who have not picked one in their profile. |
+| Default time zone | The time zone applied to new users until they choose their own. |
+
+## Single sign-on
+
+Microsoft Entra ID sign-in is configured here, in the database, through an editable card. The
+`SIA_ENTRA_OIDC_*` environment variables remain a **bootstrap fallback**: if a row has never been
+saved, and the variables are set, the card shows the environment configuration read-only. Once an
+administrator saves a configuration in this card, the **database row wins** and the environment is
+ignored.
+
+A status badge summarises where the configuration stands:
+
+| Status | Meaning |
+|---|---|
+| Not configured | No saved row and no usable environment configuration. |
+| Disabled | Saved, but the enable toggle is off. |
+| Configured — not verified | Saved and enabled, but **Test connection** has not confirmed it since the last change. |
+| Verified | Saved, enabled, and **Test connection** passed for the stored client id / tenant / authority. |
+| Configured by environment | The `SIA_ENTRA_OIDC_*` variables are in effect; the card is read-only. |
+
+The card's fields:
+
+| Field | Effect |
+|---|---|
+| Tenant ID | The Entra **Directory (tenant) ID**. |
+| Application (client) ID | The app registration's **Application (client) ID**. |
+| Client secret | Write-only. Stored encrypted, never returned. Enter a value only to set or replace it; leave blank to keep the stored secret. |
+| Authority URL | Optional. Defaults to `https://login.microsoftonline.com/{tenant}/v2.0`. Override only for a test double or a national cloud. |
+| Redirect URL | Optional. Defaults to the callback URL shown below the fields. |
+| Auto-provision users | Create a user row on first sign-in when the Entra identity has no matching local user (default on). |
+| Default role for new SSO users | The role assigned to an auto-provisioned SSO user: **Reviewer**, **Auditor** or **Administrator**. |
+| Enable Microsoft Entra sign-in | Shows **Sign in with Microsoft** on the login page. Tenant ID and client ID are required to turn it on. |
+
+Below the fields the card prints the two values you must copy into the Entra app registration:
+
+- **Register this redirect URI in Entra** — the exact callback URL to add under
+  *Authentication → Platform configurations → Web → Redirect URIs*. It must match byte-for-byte
+  (scheme, host, port and path). If it is not registered, Entra returns `AADSTS500113: No reply
+  address is registered for the application`.
+- **Effective authority** — the resolved OIDC authority, with `{tenant}` expanded.
+
+### Test connection
+
+**Test connection** performs a real round-trip against the tenant and reports each step:
+
+1. **Configuration** — tenant ID, client ID and client secret are present.
+2. **Discovery** — fetches the tenant's OpenID Connect discovery document.
+3. **JWKS** — fetches the identity provider's signing keys.
+4. **Token** — posts an intentionally invalid authorization code to the token endpoint. The
+   response distinguishes two outcomes:
+   - `invalid_grant` means the **client credentials were accepted** (the code was bogus, so the
+     grant cannot succeed — that is the success signal);
+   - `invalid_client` / `unauthorized_client` means the **client secret is wrong**.
+
+A green test stamps the configuration as **Verified**. The test button is disabled until a tenant
+ID and client ID are filled in, and it requires a client secret to be present (a stored one
+counts).
+
+Note that **Test connection does not validate the redirect URI** — the token probe never redeems
+a real code, so it cannot see whether the reply address is registered. Only an actual browser
+sign-in exercises that, and it is the step that surfaces `AADSTS500113`.
+
+### Save
+
+**Save** writes the row (an upsert on the singleton `auth_settings` record), clears any previous
+`verified_at`, and records an audit entry. The client secret is omitted from the response and the
+audit log. After saving, the login page's **Sign in with Microsoft** button appears only when
+**Enable Microsoft Entra sign-in** is on and the configuration is complete.
 
 ## Email
 
-Opens the [email modal](/email/settings): connection, templates, policies, test.
+Opens the [email modal](/email/settings): connection (SMTP or a preset), templates, policies and
+a test message. The card itself shows the delivery status, the `From` address and the active
+preset.
 
 ## Routing
 
@@ -54,16 +148,34 @@ The **Routing** card holds the ordered default routes per kind of action:
 
 plus the **Default technician** used when a source has none, **Max open per identity** (default 5)
 and the independence toggles (**Allow self-review** is the default copied into new campaigns;
-**Allow deciding on behalf**, **Require justification** are the access-request defaults).
+**Allow deciding on behalf** and **Require justification** are the access-request defaults).
 
 A route is walked in order; a role is skipped when it resolves to nobody, to the person under
 review, or to somebody at the open-task limit, and the first role that resolves gives the
 assignee. When nothing resolves, the administrators are used and `route_used.is_admin_fallback`
 is `true`.
 
-<Frame caption="The Routing card on the Settings page">
-  <img src="/images/85-routing-settings.png" alt="Settings page routing card with ordered routes and the independence toggles" />
-</Frame>
+## Aggregation
+
+| Field | Effect |
+|---|---|
+| Default delete guard (%) | Abort a sync run when more accounts than this percentage disappear. |
+| Background scheduler | Whether the scheduler picks up sources whose next sync is due. |
+
+## Scheduler
+
+Read-only job health: whether the scheduler is enabled, its tick interval, and per-job last run,
+duration and holder.
+
+## Production readiness
+
+A checklist for deploying the instance for real. Each item is graded **pass**, **warn** or
+**fail** with the concrete fix. This card is only rendered for administrators.
+
+## Instance
+
+Read-only facts about the running instance: environment (`dev` / `production`), the masked
+database URL and the version.
 
 ## Source settings that feed routing
 
