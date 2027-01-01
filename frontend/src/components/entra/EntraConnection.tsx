@@ -104,7 +104,7 @@ export function EntraConnectionFields({
         <Field label="Verified domain" hint="Optional, e.g. contoso.onmicrosoft.com">
           <Input value={state.domain} onChange={(event) => onChange({ domain: event.target.value })} placeholder="contoso.onmicrosoft.com" />
         </Field>
-        <Field label="Graph base URL" hint="Override for a mock tenant or national cloud">
+        <Field label="Graph base URL" hint="Override for a test double or national cloud">
           <Input
             value={state.graphBase}
             onChange={(event) => onChange({ graphBase: event.target.value })}
