@@ -242,6 +242,61 @@ async def exchange_code(
     return payload
 
 
+async def probe_token_endpoint(
+    *,
+    authority: str,
+    client_id: str,
+    client_secret: str,
+    redirect_uri: str,
+) -> dict[str, Any]:
+    """Probe the token endpoint with an intentionally-invalid authorization code.
+
+    Entra authenticates the client before it inspects the code, so the error it returns
+    distinguishes the two failure classes: ``invalid_grant`` means the client id / secret were
+    accepted (the probe code was bogus, as expected), while ``invalid_client`` (or
+    ``unauthorized_client``) means the credentials were rejected.
+
+    Returns ``{"ok": bool, "error": str | None, "detail": str}``.
+    """
+    token_url = f"{_tenant_base(authority)}/oauth2/v2.0/token"
+    assert_outbound_url(token_url, field="authority")
+    async with _client() as client:
+        response = await client.post(
+            token_url,
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "code": "sia-probe-invalid-code",
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            headers={"Accept": "application/json"},
+        )
+    error = None
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            error = payload.get("error")
+    except ValueError:
+        payload = {}
+    if error in ("invalid_client", "unauthorized_client"):
+        return {
+            "ok": False,
+            "error": error,
+            "detail": "The client ID or client secret was rejected.",
+        }
+    if error == "invalid_grant":
+        return {
+            "ok": True,
+            "error": error,
+            "detail": "Client credentials accepted (the probe code was rejected as expected).",
+        }
+    detail = f"The token endpoint answered HTTP {response.status_code}"
+    if error:
+        detail += f" ({error})"
+    return {"ok": False, "error": error, "detail": detail}
+
+
 async def discover(authority: str) -> dict[str, Any]:
     """Fetch the OpenID discovery document (cached with the JWKS it points at)."""
     assert_outbound_url(f"{authority}/.well-known/openid-configuration", field="authority")
@@ -428,6 +483,7 @@ __all__ = [
     "is_used",
     "map_identity",
     "mark_used",
+    "probe_token_endpoint",
     "reset",
     "verify_id_token",
 ]

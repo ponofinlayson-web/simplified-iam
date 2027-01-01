@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import append_audit
@@ -19,6 +19,7 @@ from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.user import ROLES, User
 from app.services import entra_oidc
+from app.services.auth_settings import ResolvedAuthConfig, resolve_config
 
 logger = logging.getLogger("simplified-iam.entra_auth")
 
@@ -81,20 +82,24 @@ async def auth_providers(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, Any]:
     """Public: which sign-in methods this instance offers (drives the login page)."""
-    settings = get_settings()
+    config = await resolve_config(db)
     return {
         "local": True,
-        "entra": settings.entra_oidc_configured,
+        "entra": config.configured,
         "pta_hint": await _has_pta_profiles(db),
-        "auto_provision": settings.entra_oidc_auto_provision,
+        "auto_provision": config.auto_provision,
     }
 
 
 @router.get("/entra/login")
-async def entra_login(request: Request) -> RedirectResponse:
+async def entra_login(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> RedirectResponse:
     """Start the Microsoft sign-in flow: state + nonce + PKCE, then redirect to the IdP."""
     settings = get_settings()
-    if not settings.entra_oidc_configured:
+    config = await resolve_config(db)
+    if not config.configured:
         return _redirect_error("not_configured")
     attempt = entra_oidc.LoginAttempt(
         state=secrets.token_urlsafe(32),
@@ -103,10 +108,10 @@ async def entra_login(request: Request) -> RedirectResponse:
     )
     url = entra_oidc.build_authorize_url(
         attempt,
-        client_id=settings.entra_oidc_client_id or "",
-        authority=settings.entra_oidc_authority_url(),
-        redirect_uri=settings.entra_oidc_redirect_uri(),
-        scope=settings.entra_oidc_scope(),
+        client_id=config.client_id or "",
+        authority=config.authority_url(),
+        redirect_uri=config.redirect_uri(),
+        scope=config.scope(),
     )
     response = RedirectResponse(url, status_code=302)
     response.set_cookie(
@@ -127,8 +132,8 @@ async def entra_callback(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     """Complete the Microsoft sign-in flow and issue the application session."""
-    settings = get_settings()
-    if not settings.entra_oidc_configured:
+    config = await resolve_config(db)
+    if not config.configured:
         return _redirect_error("not_configured")
     if request.query_params.get("error"):
         logger.info(
@@ -147,13 +152,13 @@ async def entra_callback(
     if not code:
         return _redirect_error("missing_code")
     entra_oidc.mark_used(attempt.state)
-    authority = settings.entra_oidc_authority_url()
+    authority = config.authority_url()
     try:
         tokens = await entra_oidc.exchange_code(
             code,
-            client_id=settings.entra_oidc_client_id or "",
-            client_secret=settings.entra_oidc_client_secret or "",
-            redirect_uri=settings.entra_oidc_redirect_uri(),
+            client_id=config.client_id or "",
+            client_secret=config.client_secret or "",
+            redirect_uri=config.redirect_uri(),
             code_verifier=attempt.verifier,
             authority=authority,
         )
@@ -162,7 +167,7 @@ async def entra_callback(
         claims = entra_oidc.verify_id_token(
             str(tokens.get("id_token") or ""),
             authority=authority,
-            client_id=settings.entra_oidc_client_id or "",
+            client_id=config.client_id or "",
             nonce=attempt.nonce,
             jwks=keys,
         )
@@ -173,7 +178,7 @@ async def entra_callback(
     username = entra_oidc.resolve_identity(mapped["username"], mapped["email"])
     if not username:
         return _redirect_error("no_identity")
-    user, identity = await _resolve_user(db, username, mapped)
+    user, identity = await _resolve_user(db, username, mapped, config)
     if user is None:
         logger.info("Entra sign-in rejected for %r: no application user", username)
         return _redirect_error("unknown_user")
@@ -222,21 +227,61 @@ def _fill_missing_name(identity: Identity | None, mapped: dict[str, Any]) -> Non
             setattr(identity, column, value[:_NAME_MAX_LENGTH])
 
 
+def _correlation_keys(username: str, mapped: dict[str, Any]) -> list[str]:
+    """Ordered, deduplicated, case-folded candidate keys for SSO correlation.
+
+    Entra normally sets the UPN and email to the same value, but not always. When they differ a
+    user or identity may have been created keyed by *either* one (the Entra source connector
+    keys ``identity.username`` by UPN, while an HR feed or a manual entry may key by email), so
+    a single-key lookup would miss and auto-provision a duplicate. Both values are tried, most
+    specific (UPN) first.
+    """
+    keys: list[str] = []
+    for raw in (mapped.get("username"), mapped.get("email"), username):
+        key = (raw or "").strip().lower()
+        if key and key not in keys:
+            keys.append(key)
+    return keys
+
+
 async def _resolve_user(
-    db: AsyncSession, username: str, mapped: dict[str, Any]
+    db: AsyncSession,
+    username: str,
+    mapped: dict[str, Any],
+    config: ResolvedAuthConfig,
 ) -> tuple[User | None, Identity | None]:
     """Find (or auto-provision) the application user for an SSO identity.
 
-    Mirrors the PTA policy: with ``SIA_ENTRA_OIDC_AUTO_PROVISION`` (default true) a matching
-    identity gets a user row on first sign-in, and an unknown user gets a placeholder identity
-    plus user. Set it to false to reject unknown users, as the spec's default posture.
+    Correlation matches both ``User`` and ``Identity`` independently against the candidate keys
+    ([UPN, email]), trying ``username`` first and then ``email``, case-insensitively. With
+    ``auto_provision`` (default true) a matching identity gets a user row on first sign-in, and
+    an unknown user gets a placeholder identity plus user; set it to false to reject unknown
+    users.
     """
-    settings = get_settings()
+    keys = _correlation_keys(username, mapped)
     normalized = username.strip()
-    user = await db.scalar(select(User).where(User.username == normalized))
-    identity = await db.scalar(select(Identity).where(Identity.username == normalized))
-    if identity is None and mapped.get("email"):
-        identity = await db.scalar(select(Identity).where(Identity.email == mapped["email"]))
+
+    user: User | None = None
+    identity: Identity | None = None
+    for key in keys:
+        user = await db.scalar(select(User).where(func.lower(User.username) == key))
+        if user is not None:
+            break
+    for key in keys:
+        identity = await db.scalar(select(Identity).where(func.lower(Identity.username) == key))
+        if identity is not None:
+            break
+    if user is None:
+        for key in keys:
+            user = await db.scalar(select(User).where(func.lower(User.email) == key))
+            if user is not None:
+                break
+    if identity is None:
+        for key in keys:
+            identity = await db.scalar(select(Identity).where(func.lower(Identity.email) == key))
+            if identity is not None:
+                break
+
     if user is not None:
         if identity is not None and user.identity_id is None:
             user.identity_id = identity.id
@@ -246,9 +291,9 @@ async def _resolve_user(
             _fill_missing_name(identity, mapped)
         await db.flush()
         return user, identity
-    if not settings.entra_oidc_auto_provision:
+    if not config.auto_provision:
         return None, identity
-    role = _normalized_role(settings.entra_oidc_default_role)
+    role = _normalized_role(config.default_role)
     if identity is None:
         identity = Identity(
             username=normalized,

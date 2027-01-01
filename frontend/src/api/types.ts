@@ -891,6 +891,50 @@ export interface EmailPreset {
   sort_order?: number;
 }
 
+export interface AuthSettings {
+  enabled: boolean;
+  tenant_id: string | null;
+  client_id: string | null;
+  has_client_secret: boolean;
+  authority: string | null;
+  redirect_url: string | null;
+  auto_provision: boolean;
+  default_role: string;
+  source: string;
+  verified_at: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+  status: string;
+  can_edit: boolean;
+  configured: boolean;
+  authority_url: string;
+  redirect_uri: string;
+}
+
+export interface AuthSettingsPayload {
+  enabled: boolean;
+  tenant_id: string | null;
+  client_id: string | null;
+  client_secret?: string | null;
+  authority: string | null;
+  redirect_url: string | null;
+  auto_provision: boolean;
+  default_role: string;
+}
+
+export interface AuthTestConnectionStep {
+  step: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface AuthTestConnectionResult {
+  ok: boolean;
+  steps: AuthTestConnectionStep[];
+  error_code: string | null;
+  message: string | null;
+}
+
 export interface EmailSettings {
   enabled: boolean;
   preset: string;

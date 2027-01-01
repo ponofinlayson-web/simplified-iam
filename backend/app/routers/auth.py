@@ -35,6 +35,7 @@ from app.services.auth_service import (
     directory_login_available,
     resolve_auth_mode,
 )
+from app.services.auth_settings import resolve_config
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -202,10 +203,11 @@ async def _finish_login(
 async def auth_options(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, object]:
     """Public auth capabilities for the login screen (kept for older clients)."""
     directory = await directory_login_available(db)
+    config = await resolve_config(db)
     return {
         "pta_enabled": directory,
         "pta_hint": directory,
-        "entra_enabled": get_settings().entra_oidc_configured,
+        "entra_enabled": config.configured,
         "local_enabled": True,
         "auto_provision": get_settings().pta_auto_provision,
     }

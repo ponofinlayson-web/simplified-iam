@@ -3,6 +3,7 @@
 from app.models.access_profile import AccessProfile
 from app.models.account import Account, AccountEntitlement
 from app.models.audit import AuditChainHead, AuditEntry
+from app.models.auth_settings import AuthSettings
 from app.models.automation import AutomationRule, AutomationRun
 from app.models.business_role import BusinessRole
 from app.models.campaign import Campaign, CampaignItem
@@ -54,6 +55,7 @@ __all__ = [
     "ApprovalDelegation",
     "AuditChainHead",
     "AuditEntry",
+    "AuthSettings",
     "AutomationRule",
     "AutomationRun",
     "BusinessRole",

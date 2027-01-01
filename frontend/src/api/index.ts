@@ -5,6 +5,9 @@ import type {
   AccessRequest,
   Account,
   AppSettings,
+  AuthSettings,
+  AuthSettingsPayload,
+  AuthTestConnectionResult,
   AuditList,
   AuditVerify,
   Campaign,
@@ -465,6 +468,14 @@ export const settingsApi = {
   update: (body: Record<string, unknown>) => api.put<AppSettings>('/api/settings', body),
   scheduler: () => api.get<SchedulerOut>('/api/settings/scheduler'),
   readiness: () => api.get<ReadinessItem[]>('/api/settings/readiness'),
+  auth: () => api.get<AuthSettings>('/api/settings/auth'),
+  saveAuth: (body: AuthSettingsPayload) =>
+    api.put<AuthSettings>('/api/settings/auth', body as unknown as Record<string, unknown>),
+  testAuth: (body: AuthSettingsPayload) =>
+    api.post<AuthTestConnectionResult>(
+      '/api/settings/auth/test',
+      body as unknown as Record<string, unknown>,
+    ),
 };
 
 export const dashboardApi = {

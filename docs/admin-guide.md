@@ -148,17 +148,19 @@ click **Sign in with Microsoft** instead of typing a password.
 
 1. In the app registration from the previous section, add a **Web** redirect URI:
    `https://<your-host>/api/auth/entra/callback` (exactly — the callback compares the registered
-   URI with the one sent in the token request).
-2. Configure the environment (or `.env`) and restart:
+   URI with the one sent in the token request). The Settings page shows the effective redirect URI
+   to register.
+2. **Settings → Single sign-on**: enter the **Tenant ID**, **Application (client) ID** and
+   **Client secret**, then **Test connection**. The test performs a real round-trip against the
+   tenant: it fetches the OpenID discovery document and the signing keys, then probes the token
+   endpoint with an intentionally-invalid code — `invalid_grant` means the client credentials were
+   accepted, while `invalid_client` means the secret is wrong. Save the configuration and switch
+   **Enable Microsoft Entra sign-in** on.
 
-   | Variable | Purpose |
-   |---|---|
-   | `SIA_ENTRA_OIDC_ENABLED` | `true` to show the Microsoft button and enable the flow; `false` is a kill switch that keeps the credentials but turns SSO off. |
-   | `SIA_ENTRA_OIDC_TENANT_ID` | Tenant id or verified domain. |
-   | `SIA_ENTRA_OIDC_CLIENT_ID` | Application (client) id. |
-   | `SIA_ENTRA_OIDC_CLIENT_SECRET` | Client secret value (write-only). |
-   | `SIA_ENTRA_OIDC_AUTHORITY` | Optional override, for a test double. |
-   | `SIA_APP_BASE_URL` | External base URL, e.g. `https://iam.example.com`; used to build the redirect URI. |
+   The configuration is stored in the database (the client secret is encrypted at rest and
+   write-only). The `SIA_ENTRA_OIDC_*` environment variables are only a **bootstrap fallback**:
+   when no DB row has been saved the app uses them and the card shows "configured by environment"
+   read-only; saving in the UI takes precedence from then on.
 
    The tenant must be reachable on the public internet. A tenant, authority or Graph base that
    resolves to a loopback, private or link-local address (or any plain-`http` URL) is refused with
@@ -172,9 +174,13 @@ click **Sign in with Microsoft** instead of typing a password.
 4. **Claim mapping**: the ID token's `preferred_username` (falling back to `upn`, then the mail
    prefix) becomes the username; `given_name`/`family_name`/`name` fill the display name and
    `email` the e-mail address. A missing username claims fails closed (`no_identity`).
-5. **Auto-provisioning**: `SIA_ENTRA_OIDC_AUTO_PROVISION=true` (the default) creates the app user
-   row on first sign-in with role `SIA_ENTRA_OIDC_DEFAULT_ROLE` (`reviewer`). Set it to `false` to
-   require a pre-existing user; unknown users then get `unknown_user` and are never created.
+5. **Correlation**: the user and identity are each matched against the token's UPN and email,
+   case-insensitively, so a tenant whose UPN differs from the email still resolves the user
+   created from the directory sync (which keys the identity by UPN) or from an HR feed (which may
+   key it by email).
+6. **Auto-provisioning**: **Auto-provision users** (on by default) creates the app user row on
+   first sign-in with the selected **Default role** (`reviewer`). Turn it off to require a
+   pre-existing user; unknown users then get `unknown_user` and are never created.
 
 The flow is: `GET /api/auth/entra/login` issues a signed, httpOnly state cookie and redirects to
 the tenant's authorize endpoint with `code_challenge=S256` and a nonce; the callback validates

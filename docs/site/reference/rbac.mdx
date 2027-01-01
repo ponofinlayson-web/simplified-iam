@@ -70,6 +70,14 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>options</code> | Public auth capabilities for the login screen (kept for older clients). | Public |
 | `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>providers</code> | Public: which sign-in methods this instance offers (drives the login page). | Public |
 
+## `auth-settings`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>settings/<wbr/>auth</code> | Effective configuration (DB row, else environment). The secret is never returned. | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>settings/<wbr/>auth</code> | Persist the singleton. A save always creates the DB row (``source = db``). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>settings/<wbr/>auth/<wbr/>test</code> | Run a real IdP round-trip against the typed configuration (nothing is persisted). | Admin |
+
 ## `automation`
 
 | Method | Path | Operation | Role |
