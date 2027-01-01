@@ -261,6 +261,110 @@
         }
       }
     },
+    "/api/settings/auth": {
+      "get": {
+        "tags": [
+          "auth-settings"
+        ],
+        "summary": "Read Auth Settings",
+        "description": "Effective configuration (DB row, else environment). The secret is never returned.",
+        "operationId": "read_auth_settings_api_settings_auth_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "auth-settings"
+        ],
+        "summary": "Update Auth Settings",
+        "description": "Persist the singleton. A save always creates the DB row (``source = db``).",
+        "operationId": "update_auth_settings_api_settings_auth_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/auth/test": {
+      "post": {
+        "tags": [
+          "auth-settings"
+        ],
+        "summary": "Test Auth Connection",
+        "description": "Run a real IdP round-trip against the typed configuration (nothing is persisted).",
+        "operationId": "test_auth_connection_api_settings_auth_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTestConnectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/setup/status": {
       "get": {
         "tags": [
@@ -12981,6 +13085,303 @@
         ],
         "title": "AuditVerify",
         "description": "Result of walking the audit hash chain."
+      },
+      "AuthSettingsIn": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
+          },
+          "authority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authority"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "auto_provision": {
+            "type": "boolean",
+            "title": "Auto Provision",
+            "default": true
+          },
+          "default_role": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Default Role",
+            "default": "reviewer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AuthSettingsIn",
+        "description": "Payload for ``PUT /api/settings/auth`` (the client secret is write-only)."
+      },
+      "AuthSettingsOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "has_client_secret": {
+            "type": "boolean",
+            "title": "Has Client Secret"
+          },
+          "authority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authority"
+          },
+          "redirect_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Url"
+          },
+          "auto_provision": {
+            "type": "boolean",
+            "title": "Auto Provision"
+          },
+          "default_role": {
+            "type": "string",
+            "title": "Default Role"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "authority_url": {
+            "type": "string",
+            "title": "Authority Url"
+          },
+          "redirect_uri": {
+            "type": "string",
+            "title": "Redirect Uri"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "tenant_id",
+          "client_id",
+          "has_client_secret",
+          "authority",
+          "redirect_url",
+          "auto_provision",
+          "default_role",
+          "source",
+          "verified_at",
+          "updated_by",
+          "updated_at",
+          "status",
+          "can_edit",
+          "configured",
+          "authority_url",
+          "redirect_uri"
+        ],
+        "title": "AuthSettingsOut",
+        "description": "Effective Entra sign-in configuration (the client secret is never included)."
+      },
+      "AuthTestConnectionOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AuthTestConnectionStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "steps"
+        ],
+        "title": "AuthTestConnectionOut",
+        "description": "Result of ``POST /api/settings/auth/test``."
+      },
+      "AuthTestConnectionStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "ok",
+          "detail"
+        ],
+        "title": "AuthTestConnectionStep",
+        "description": "One step of the real IdP round-trip."
       },
       "AutomationRuleIn": {
         "properties": {

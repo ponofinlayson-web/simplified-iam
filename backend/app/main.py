@@ -33,6 +33,7 @@ from app.routers import (
     accounts,
     audit,
     auth,
+    auth_settings,
     automation,
     business_roles,
     campaign_export,
@@ -279,6 +280,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.include_router(auth.router)
 app.include_router(entra_auth.router)
+app.include_router(auth_settings.router)
 app.include_router(setup.router)
 app.include_router(dashboard.router)
 # Registered before ``sources`` so /api/sources/presets is not shadowed by /{source_id}.
