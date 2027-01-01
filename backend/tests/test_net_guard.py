@@ -87,7 +87,7 @@ def test_missing_host_is_refused():
 
 def test_allow_private_permits_http_and_private_hosts(resolves_to):
     resolves_to("127.0.0.1")
-    assert_outbound_url("http://mock-entra:8080/v1.0", allow_private=True)
+    assert_outbound_url("http://demo-connector:8080/v1.0", allow_private=True)
     assert_outbound_url("http://169.254.169.254/latest", allow_private=True)
 
 
@@ -102,10 +102,10 @@ def test_allow_private_reads_the_setting(monkeypatch, resolves_to):
     resolves_to("127.0.0.1")
     settings = get_settings()
     monkeypatch.setattr(settings, "allow_private_urls", True, raising=False)
-    assert_outbound_url("http://mock-entra:8080/v1.0")
+    assert_outbound_url("http://demo-connector:8080/v1.0")
     monkeypatch.setattr(settings, "allow_private_urls", False, raising=False)
     with pytest.raises(OutboundURLBlocked):
-        assert_outbound_url("http://mock-entra:8080/v1.0")
+        assert_outbound_url("http://demo-connector:8080/v1.0")
 
 
 def test_error_message_names_the_offending_field(resolves_to):

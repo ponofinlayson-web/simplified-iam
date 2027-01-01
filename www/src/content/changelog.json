@@ -19,6 +19,19 @@
           ]
         },
         {
+          "title": "Settings + Entra single sign-on documentation, and the mock Entra tenant is removed",
+          "items": [
+            {
+              "title": "The Settings page and Entra single sign-on are documented in full",
+              "text": "(`docs/site/admin/settings.mdx`, `docs/site/admin/security.mdx`, `docs/site/sources/entra-id.mdx`): every Settings card, the SSO fields, what **Test connection** proves (discovery → JWKS → token probe, with `invalid_grant` meaning credentials were accepted and `invalid_client` meaning a wrong secret), the redirect-URI registration steps (including `AADSTS500113`), UPN/email correlation and the auto-provision rules."
+            },
+            {
+              "title": "The mock Entra tenant is removed.",
+              "text": "`deploy/mock-entra`, `compose.mock-entra.yml` and the `mock-entra` compose service are gone, along with `scripts/live_entra_smoke.py`, `scripts/entra_screenshots.py` and the Entra half of `scripts/live_delta_smoke.py` (now LDAP delta only). Entra ID is exercised against a real tenant; the other connector mocks (SCIM, Google Workspace, LDAP, Web API) remain."
+            }
+          ]
+        },
+        {
           "title": "Business roles, birthright & role certification (Phase M, 1.6.0)",
           "items": [
             {

@@ -49,7 +49,7 @@ The login page offers what the configuration enables, and nothing else:
 |---|---|---|
 | Local account | Always | A bcrypt password stored in the app (`POST /api/auth/login`). |
 | Directory (pass-through) | An active identity profile uses directory authentication | An LDAP bind **as the user** with the directory's service account resolving the DN. |
-| Microsoft single sign-on | Not explicitly disabled (`SIA_ENTRA_OIDC_ENABLED` unset or `true`) **and** `SIA_ENTRA_OIDC_CLIENT_ID`, `_CLIENT_SECRET` and `_TENANT_ID` are all set | The ID token's signature (Microsoft's JWKS), issuer, audience, nonce and the `code` exchange (PKCE). |
+| Microsoft single sign-on | Configured and enabled under **Settings → Single sign-on** (tenant ID, client ID and client secret present) | The ID token's signature (Microsoft's JWKS), issuer, audience, nonce and the `code` exchange (PKCE). |
 
 The directory hint tells a synced user their password is the directory's; a failed bind
 counts toward the lockout exactly like a local failure.
@@ -60,16 +60,44 @@ counts toward the lockout exactly like a local failure.
 
 ### Microsoft single sign-on
 
-<Frame caption="The login page with the Sign in with Microsoft button">
-  <img src="/images/31-login-microsoft-button.png" alt="Login page with the Sign in with Microsoft button above the local account form" />
-</Frame>
+Single sign-on uses the authorization-code flow with PKCE against the tenant. It is configured
+**in the database** under **Settings → Single sign-on** (tenant ID, application/client ID, client
+secret), then enabled with the **Enable Microsoft Entra sign-in** toggle. The `SIA_ENTRA_OIDC_*`
+environment variables are only a bootstrap fallback: once a configuration is saved in the UI the
+database row wins and the environment is ignored. See [Single sign-on](/admin/settings#single-sign-on)
+for the full field reference and what **Test connection** proves.
 
-An SSO user has no local password (`password_hash="!"`): the row is created on first
-sign-in with `SIA_ENTRA_OIDC_DEFAULT_ROLE` (default `reviewer`), the identity's name is
-filled from the ID token when the sync left it empty, and the session is the same httpOnly
-cookie. The redirect URI registered on the app registration defaults to
-<code>&#123;SIA_APP_BASE_URL&#125;/<wbr/>api/<wbr/>auth/<wbr/>entra/<wbr/>callback</code>
-(`SIA_ENTRA_OIDC_REDIRECT_URL` overrides it). See [Microsoft Entra ID source](/sources/entra-id).
+#### Register the redirect URI
+
+The app registration must list the callback as a **Web** redirect URI. On the card, copy the
+value next to **Register this redirect URI in Entra** — it defaults to
+`{SIA_APP_BASE_URL}/api/auth/entra/callback`
+(`http://localhost:8095/api/auth/entra/callback` in a local dev stack). In the Entra admin
+center: **App registrations → your app → Authentication → Add a platform → Web**, paste the URI
+exactly, and **Configure**.
+
+The match is byte-for-byte — scheme, host, port and path. A missing or mismatched reply address
+fails the browser sign-in with `AADSTS500113: No reply address is registered for the application`
+(note that **Test connection does not catch this**: its token probe never redeems a real code, so
+it cannot see whether the reply address is registered).
+
+#### What first sign-in does
+
+An SSO user has no local password (`password_hash="!"`). When a Microsoft user signs in:
+
+1. The ID token's signature is verified against Microsoft's JWKS, along with the issuer,
+   audience and nonce, and the authorization code is exchanged (PKCE).
+2. Simplified-IAM resolves the directory-synced user by **UPN and email** — it matches the
+   token's username and email against both the local `User` and `Identity` records
+   (case-insensitive), so a token whose UPN differs from its email still finds the
+   directory-synced user instead of auto-provisioning a duplicate.
+3. If no user matches and **Auto-provision users** is on, a user row is created on first sign-in
+   with the **Default role for new SSO users** (`reviewer`, `auditor` or `administrator`); the
+   identity's name is filled from the ID token when the sync left it empty.
+4. The session is the same httpOnly cookie as a local login.
+
+If **Auto-provision users** is off and the Microsoft identity does not match an existing user,
+sign-in is refused.
 
 ## Deployment checklist
 

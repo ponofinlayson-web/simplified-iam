@@ -419,7 +419,7 @@ def map_identity(claims: dict[str, Any]) -> dict[str, str | None]:
     """Map Entra claims to a username/email/display name.
 
     ``preferred_username`` is the documented UPN claim for Entra v2 tokens; ``email`` and
-    ``upn`` are accepted as fallbacks (the mock tenant and some tenants emit them).
+    ``upn`` are accepted as fallbacks (some tenants emit them).
     """
     username = (
         claims.get("preferred_username")

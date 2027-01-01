@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Live role-catalog smoke test against a running Simplified-IAM.
 
-Boots nothing itself. Point it at the API (default http://localhost:8095) with the
-``mock-entra`` profile running and ``scripts/live_entra_smoke.py`` already executed (it
-leaves an Entra source with directory-role entitlements behind), then it:
+Boots nothing itself. Point it at the API (default http://localhost:8095). For the
+auto-link section it needs an existing Microsoft Entra ID source (created against your real
+tenant, with directory-role entitlements); the rest of the checks only need the shipped
+catalog. It then:
 
 1. logs in as the bootstrap admin and checks the catalog is seeded (≥ 4 vendors, ≥ 140
    Entra roles, privileged filter counts),
@@ -302,7 +303,7 @@ if entra_source:
         json.dumps(applied),
     )
 else:
-    print("  skip  auto-link (no Entra source on this instance; run live_entra_smoke.py first)")
+    print("  skip  auto-link (no Entra source on this instance; create an Entra source first)")
 
 status, settings = get(admin, "/api/catalog/settings")
 check.ok(

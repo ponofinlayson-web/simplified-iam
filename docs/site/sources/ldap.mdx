@@ -130,15 +130,15 @@ password `jdoepass`.
 
 ## Try it with the mock LDAP directory (delta)
 
-The delta-aggregation smoke proves both directory connectors' re-sync path against fakes that
-carry the fields real directories advertise: Entra's Graph `/delta` and an LDAP directory whose
-entries carry `modifyTimestamp` (glauth does not populate that attribute, so the demo directory
-above cannot demonstrate the delta filter).
+The delta-aggregation smoke proves the LDAP re-sync path against a directory whose entries
+carry `modifyTimestamp` (glauth does not populate that attribute, so the demo directory above
+cannot demonstrate the delta filter). Microsoft Entra ID delta aggregation is exercised against
+your real tenant, not a test double.
 
 ```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml up -d --build
+docker compose -f docker-compose.yml -f compose.mock-ldap.yml up -d --build
 docker cp scripts/live_delta_smoke.py simplified-iam-app:/tmp/ && \
-docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml exec app \
+docker compose -f docker-compose.yml -f compose.mock-ldap.yml exec app \
   /app/.venv/bin/python /tmp/live_delta_smoke.py   # run inside the app container, as its docstring says
 ```
 
