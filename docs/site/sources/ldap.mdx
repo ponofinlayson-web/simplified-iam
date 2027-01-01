@@ -59,6 +59,34 @@ turning it off shows a warning that is also written to the test result and the a
   <img src="/images/26-ldap-source-detail-overview.png" alt="LDAPS source overview with URL, bind DN and base DN" />
 </Frame>
 
+## Delta sync
+
+The **Delta aggregation** toggle in the wizard's connection step is **off by default** for LDAP.
+Turn it on only once you have confirmed your directory maintains `modifyTimestamp` (or
+`uSNChanged` on Active Directory). With it on, a re-sync fetches only the entries that changed
+since the last run:
+
+- When the server advertises the Active Directory **DirSync** control, the connector uses it
+  and stores its cookie.
+- Otherwise it filters on `modifyTimestamp` (or `uSNChanged` on Active Directory) since the
+  stored high-water mark.
+- Each delta run also reads every entry's id, so entries removed from the directory still
+  deactivate their accounts through the deletion guard.
+
+The first sync is always a full snapshot. The changed entries are merged into the previous
+snapshot, so a delta sync and a full sync produce the same result.
+
+The source's **Overview** tab shows a **Delta aggregation** card with the mechanism, the stored
+**Watermark** and when it was last captured. An administrator can select **Force full sync** to
+clear the stored state, so the next run is a full snapshot. Editing the connection or the bind
+password clears it automatically. Each run's **Mode** column on the **Sync** tab reads **Delta**
+or **Full**.
+
+<Note>
+  The demo glauth directory does not populate `modifyTimestamp`, so it cannot show a delta run.
+  Use the [mock LDAP directory](#try-it-with-the-mock-ldap-directory-delta) instead.
+</Note>
+
 ## Pass-through authentication
 
 With a directory source in place, an identity profile can let users sign in with their
