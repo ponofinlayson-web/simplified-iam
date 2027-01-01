@@ -6,6 +6,19 @@
       "date": null,
       "sections": [
         {
+          "title": "Microsoft Entra single sign-on — DB-backed configuration",
+          "items": [
+            {
+              "title": "Entra sign-in is configured in the admin UI",
+              "text": ", not only in environment variables. A new `auth_settings` singleton (migration `0019`) stores tenant id, client id, client secret (encrypted at rest, write-only through the API), authority, redirect URL, auto-provision and default role. **Settings → Single sign-on** now edits it, with a **Test connection** that performs a real round-trip (discovery → JWKS → token-endpoint credential probe). The `SIA_ENTRA_OIDC_*` variables remain as a bootstrap fallback only — the database row wins once saved. Endpoints: `GET/PUT /api/settings/auth`, `POST /api/settings/auth/test`."
+            },
+            {
+              "title": "UPN/email correlation",
+              "text": "SSO now matches the user and identity by both the token's UPN and email (case-insensitive), so a tenant whose UPN differs from the email still resolves the user created from the directory sync instead of auto-provisioning a duplicate."
+            }
+          ]
+        },
+        {
           "title": "Business roles, birthright & role certification (Phase M, 1.6.0)",
           "items": [
             {
