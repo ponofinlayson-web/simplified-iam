@@ -13,8 +13,8 @@ and resolve only to publicly routable addresses. Loopback, RFC 1918, link-local 
 several records is refused if **any** of them is non-public.
 
 On a local demo where the target genuinely is private, start the stack with the overlay that
-sets `SIA_ALLOW_PRIVATE_URLS=true` (`compose.mock-entra.yml`, `compose.demo-api.yml`), or set
-it yourself — and never in production. The client secret is never sent to a refused target.
+sets `SIA_ALLOW_PRIVATE_URLS=true` (`compose.demo-api.yml`), or set it yourself — and never in
+production. The client secret is never sent to a refused target.
 
 ## "I expected 45 accounts and got 20"
 

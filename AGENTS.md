@@ -98,8 +98,6 @@ Gotchas learned in Phase C:
 - pydantic-settings with `extra="ignore"` silently drops an env var that has no `Settings` field.
   `SIA_ENTRA_OIDC_ENABLED` was documented and set by compose but ignored until it became a real
   field. A field and a `@property` cannot share a name (`entra_oidc_configured` is the property).
-- The host cannot resolve the compose hostname `mock-entra`; `scripts/entra_screenshots.py` reads
-  the container IP with `docker inspect` and maps it into Chromium with `--host-resolver-rules`.
 - The wizard's `validateStep` applies the file-column `native_id` check to every type except LDAP;
   add `!isEntra` (and any future non-column type) or step 2 blocks with "Map a column to Native ID".
 - When a commit references a new `MappedRecord` field, commit the dataclass change in the same
@@ -191,8 +189,8 @@ Gotchas learned in Phase G:
   (ask the estimator — the identities list has no entitlement count, only `account_count`).
 - The production image contains no `scripts/`. To run a smoke inside the app container (so the
   compose hostname `mailpit` resolves), `docker cp` it to `/tmp` first; `/app/scripts/...` does
-  not exist. Only the `demo-api` / `mock-entra` overlays set `SIA_ALLOW_PRIVATE_URLS=true`;
-  without one of them the Web API smoke fails with "must use https".
+  not exist. Only the `demo-api` / `mock-scim` / `mock-google` overlays set
+  `SIA_ALLOW_PRIVATE_URLS=true`; without one of them the Web API smoke fails with "must use https".
 - A plain `docker compose up -d --build app` recreates the app **without** every overlay, so
   `SIA_SMTP_ENABLED` goes back to `false` and the governance/email smokes fail only on the
   "mail is in Mailpit" checks (everything else is green). Recreate with the overlays the smoke

@@ -476,8 +476,8 @@ setup screen).
 
 **Development login without the forced reset.** Only the built-in `admin` / `admin` default is
 flagged for change; a password you set explicitly is honoured as-is. For a local or demo stack
-put `SIA_BOOTSTRAP_ADMIN_PASSWORD=admin` in `.env` (the demo overlays `compose.mock-entra.yml`
-and `compose.demo-api.yml` already default it to `admin`). If the password was already rotated:
+put `SIA_BOOTSTRAP_ADMIN_PASSWORD=admin` in `.env` (the demo overlays, e.g.
+`compose.demo-api.yml`, already default it to `admin`). If the password was already rotated:
 
 ```bash
 docker compose exec -e PYTHONPATH=/app app /app/.venv/bin/python -m app.reset_admin --password admin
@@ -542,12 +542,9 @@ The directory answers on `ldap://localhost:13890` and `ldaps://localhost:1636` o
 `cn=svc-iam,ou=svc,dc=corp,dc=example,dc=com` / `iamsecret`; users `jdoe` etc. with password
 `jdoepass`.
 
-With the mock Microsoft Entra tenant (optional; sync + Microsoft single sign-on):
-
-```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
-python3 scripts/live_entra_smoke.py   # Graph sync, then a full OIDC login as alice@contoso.example
-```
+Microsoft Entra ID is configured against your real tenant — register an app, create a source
+under **Sources → New source → Microsoft Entra ID**, and enable sign-in under
+**Settings → Single sign-on** (see `docs/admin-guide.md`). There is no bundled Entra test double.
 
 With the demo Web API (optional; a 45-user REST source with limit-offset and cursor paging):
 
@@ -575,13 +572,13 @@ at `http://mock-scim:8080`; the Google mock (`deploy/mock-google`) verifies the 
 assertion with its own key pair at `http://mock-google:8080`. Both overlays set
 `SIA_ALLOW_PRIVATE_URLS=true` because the addresses are private.
 
-With the mock Microsoft Entra tenant and the mock LDAP directory (optional; delta aggregation):
+With the mock LDAP directory (optional; delta aggregation):
 
 ```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml up -d --build
+docker compose -f docker-compose.yml -f compose.mock-ldap.yml up -d --build
 docker cp scripts/live_delta_smoke.py simplified-iam-app:/tmp/ && \
-docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml exec app \
-  /app/.venv/bin/python /tmp/live_delta_smoke.py   # Entra graph_delta + LDAP modifyTimestamp delta, resync fallback
+docker compose -f docker-compose.yml -f compose.mock-ldap.yml exec app \
+  /app/.venv/bin/python /tmp/live_delta_smoke.py   # LDAP modifyTimestamp delta, deletion guard
 ```
 
 The LDAP mock (`deploy/mock-ldap`) serves a fake LDAPv3 directory whose entries carry
@@ -679,7 +676,7 @@ and audit. Phase B adds the LDAP wizard (connection, StartTLS, accounts), the LD
 and detail, the identity-profile auth editor and a directory (PTA) login: `20-…` to `30-…`.
 Phase C adds the Microsoft sign-in button, the Entra wizard, the Entra source detail, the
 `entra_oidc` identity-profile mode, the OIDC callback view and an SSO dashboard as `alice`:
-`31-…` to `41-…`, captured by `scripts/entra_screenshots.py`. Phase D adds the Web API wizard
+`31-…` to `41-…`. Phase D adds the Web API wizard
 (type card, connection, mapping with auto-map, live test preview) and the Web API source detail
 tabs: `42-…` to `48-…`, captured by `scripts/webapi_screenshots.py`. Phase H adds the precedence
 modal with its impact preview, the identity provenance card, the manager lock, source

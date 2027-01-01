@@ -189,21 +189,6 @@ signature, issuer, audience, expiry and nonce before a session cookie is issued.
 to the SPA with a machine-readable error code (`state_mismatch`, `invalid_nonce`, `unknown_user`,
 …); nothing about the tenant is revealed.
 
-### Trying it with the mock tenant
-
-```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
-python3 scripts/live_entra_smoke.py     # Graph sync + full OIDC login as alice@contoso.example
-```
-
-The mock (`deploy/mock-entra/`) is a small FastAPI service on the compose network only — it is not
-published on a host port and is never part of the default profile. It serves the v2.0 token,
-discovery, JWKS and Graph endpoints with a key generated at startup, plus a stub consent page that
-immediately approves `alice@contoso.example` (role `reviewer`). The overlay sets
-`SIA_ENTRA_OIDC_*` for the app and `SIA_ALLOW_PRIVATE_URLS=true` (the mock is a private
-compose-network address, which the guard would otherwise refuse); remove the overlay file from
-the command to run with SSO off.
-
 ### Connect a Web API source
 
 Any REST API that returns JSON can be a source: an HR SaaS, a ticketing system, a homegrown

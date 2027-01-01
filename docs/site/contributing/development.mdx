@@ -42,8 +42,8 @@ docker compose up -d --build
 ```
 
 The app answers on `http://localhost:8095`; a fresh volume bootstraps `admin/admin` with a
-forced password change. Add the optional overlays for the demo directory, the mock Entra ID,
-the demo API or Mailpit:
+forced password change. Add the optional overlays for the demo directory, the demo API or
+Mailpit (Microsoft Entra ID is configured against your real tenant, not a test double):
 
 ```bash
 docker compose --profile directory up -d
