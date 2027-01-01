@@ -575,6 +575,20 @@ at `http://mock-scim:8080`; the Google mock (`deploy/mock-google`) verifies the 
 assertion with its own key pair at `http://mock-google:8080`. Both overlays set
 `SIA_ALLOW_PRIVATE_URLS=true` because the addresses are private.
 
+With the mock Microsoft Entra tenant and the mock LDAP directory (optional; delta aggregation):
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml up -d --build
+docker cp scripts/live_delta_smoke.py simplified-iam-app:/tmp/ && \
+docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml exec app \
+  /app/.venv/bin/python /tmp/live_delta_smoke.py   # Entra graph_delta + LDAP modifyTimestamp delta, resync fallback
+```
+
+The LDAP mock (`deploy/mock-ldap`) serves a fake LDAPv3 directory whose entries carry
+`modifyTimestamp` (glauth does not populate that attribute), so the connector's generic LDAP
+delta filter can be proven live; an HTTP admin API on port 8080 mutates entries between syncs.
+It binds on `ldap://mock-ldap:389` on the compose network only.
+
 With Mailpit (optional; local SMTP sink for the email features):
 
 ```bash

@@ -99,3 +99,21 @@ password `jdoepass`.
 <Frame caption="A reviewer lands on My reviews after a pass-through login as jdoe">
   <img src="/images/30-pta-login-jdoe-reviews.png" alt="My reviews after a directory login as a reviewer" />
 </Frame>
+
+## Try it with the mock LDAP directory (delta)
+
+The delta-aggregation smoke proves both directory connectors' re-sync path against fakes that
+carry the fields real directories advertise: Entra's Graph `/delta` and an LDAP directory whose
+entries carry `modifyTimestamp` (glauth does not populate that attribute, so the demo directory
+above cannot demonstrate the delta filter).
+
+```bash
+docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml up -d --build
+docker cp scripts/live_delta_smoke.py simplified-iam-app:/tmp/ && \
+docker compose -f docker-compose.yml -f compose.mock-entra.yml -f compose.mock-ldap.yml exec app \
+  /app/.venv/bin/python /tmp/live_delta_smoke.py   # run inside the app container, as its docstring says
+```
+
+`deploy/mock-ldap` binds on `ldap://mock-ldap:389` and exposes an HTTP admin API on port 8080
+(compose network only) that mutates entries between syncs so the next run fetches only the
+changed subset.
