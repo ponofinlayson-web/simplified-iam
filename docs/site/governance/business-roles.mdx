@@ -1,0 +1,172 @@
+---
+title: Business roles and role certification
+description: Bundle access profiles from any source into a business role with rule-based membership, grant it as birthright access, and certify who keeps the role.
+icon: briefcase
+---
+
+A **business role** is a named bundle of [access profiles](/role-catalog/access-profiles) with an
+owner. Unlike an access profile, which stays within one source, a business role can bundle
+profiles from **any** source. Its members come from an attribute rule plus people you add by
+hand. With **Birthright** on, members automatically get requests for the bundled access, and a
+**role certification** reviews who should stay in the role.
+
+## Prerequisites
+
+- At least one [access profile](/role-catalog/access-profiles) to bundle.
+- The **Administrator** role to create, edit or delete roles, manage members, generate birthright
+  and create, start or complete certifications. Auditors see the **Business Roles** and
+  **Role Certifications** pages read-only.
+
+## Create a business role
+
+Open **Access → Business Roles**.
+
+<Steps>
+  <Step title="Start a role">
+    Click **New business role** (or **Create business role** when the list is empty).
+  </Step>
+  <Step title="Describe it">
+    Fill in **Name** and **Description**, and pick an **Owner** from your identities, or leave
+    **No owner…**.
+  </Step>
+  <Step title="Set the flags">
+    **Active** is on by default. Tick **Birthright** to turn the bundle into automatic access for
+    members (see [Birthright access](#birthright-access)).
+  </Step>
+  <Step title="Write the membership rule">
+    Enter a **Membership rule** as JSON, or leave it empty for a role with manual members only.
+    See [Membership](#membership).
+  </Step>
+  <Step title="Pick the access profiles">
+    Tick the **Access profiles** the role bundles. Each row shows its entitlement count.
+  </Step>
+  <Step title="Save">
+    Click **Create role** (**Save changes** when editing).
+  </Step>
+</Steps>
+
+Click a role in the list to open it. The detail shows its **Members**, **Access profiles** and
+**Birthright** counts, the bundled profiles, the rule, and every member with a `rule` or
+`manual` badge.
+
+### Suggested roles
+
+When access profiles are often assigned to the same people, a **Suggested roles** panel appears
+above the list. Each suggestion pairs two profiles held together by at least two identities and
+shows the number of shared holders. Click a suggestion to open **New business role** with those
+two profiles already ticked. Suggestions only read current assignments; nothing changes until you
+save a role.
+
+## Membership
+
+A role's members are the identities its rule matches plus its manual members. Simplified-IAM
+resolves them every time the role is read, so a sync that changes an attribute changes the
+membership straight away.
+
+The rule is a JSON object with an `all` list, an `any` list or both. Every `all` condition must
+hold, and at least one `any` condition must hold:
+
+```json
+{
+  "all": [
+    { "attribute": "department", "op": "eq", "value": "Engineering" },
+    { "attribute": "lifecycle_state", "op": "eq", "value": "active" }
+  ],
+  "any": [
+    { "attribute": "location", "op": "in", "value": ["London", "Berlin"] },
+    { "attribute": "title", "op": "contains", "value": "Engineer" }
+  ]
+}
+```
+
+| `op` | Matches when the attribute |
+|---|---|
+| `eq` / `ne` | equals / does not equal `value` |
+| `contains` | contains `value` |
+| `starts_with` / `ends_with` | starts / ends with `value` |
+| `in` | is one of the values in the `value` list |
+| `exists` | is set and not empty (no `value` needed) |
+
+An `attribute` is looked up in the identity's attributes first, then in its own fields:
+`department`, `title`, `location`, `lifecycle_state`, `email`, `username`, `display_name`,
+`first_name` and `last_name`. Only active identities match a rule.
+
+To add someone by hand, open the role, pick them in **Add manual member…** and click **Add**.
+**Remove** appears only on manual members.
+
+<Note>
+  A rule member cannot be removed from the role page. Change the rule or the identity's
+  attributes instead. When someone is both a rule match and a manual member, they show as `rule`.
+</Note>
+
+## Birthright access
+
+With **Birthright** on, each member gets one access request per bundled profile that is active
+and requestable, unless they already hold it or have an open request for it:
+
+- **Non-privileged** profiles are approved at once and open a
+  [grant task](/governance/remediation) for a technician, with no approvers involved. The request
+  is audited as `request.birthright_auto_approved`.
+- **Privileged** profiles go through the normal [approval route](/governance/access-requests),
+  with the justification "Birthright access from business role *name*".
+- A profile whose entitlements a separation-of-duties `block` policy would stop is skipped.
+
+Birthright runs when you add a manual member to a role with **Birthright** on. To sweep every
+current member, including rule members, open the role and click **Generate birthright**. A toast
+reports how many requests were auto-approved, routed and skipped.
+
+<Warning title="Birthright does not provision">
+  An auto-approved birthright request still ends in a grant task. Simplified-IAM never writes to
+  a source; the next sync confirms the access.
+</Warning>
+
+## Certify a role's members
+
+A role certification asks a reviewer to decide, member by member, who keeps the role. Open
+**Compliance → Role Certifications**.
+
+<Steps>
+  <Step title="Create the certification">
+    Click **New certification**, pick the **Business role**, and fill in **Name** and
+    **Description**. Pick a **Reviewer**, or leave **Administrators only…**. Click **Create**.
+    The certification snapshots the role's current members as items, in **draft**.
+  </Step>
+  <Step title="Start it">
+    Open the certification and click **Start**. It becomes **active**.
+  </Step>
+  <Step title="Decide each member">
+    The assigned reviewer or an administrator clicks **Keep** or **Remove** on each item.
+    **Remove** asks why, and the reason is required.
+  </Step>
+  <Step title="Complete it">
+    When nothing is pending, click **Complete**.
+  </Step>
+</Steps>
+
+The list shows each certification's **Status** and its **Members**, **Pending** and **Removed**
+counts.
+
+<Note>
+  **Remove** drops a manual membership. For a rule member it only records the decision, because
+  the rule stays authoritative: change the rule or the identity's attributes to take them out.
+  No source is changed either way.
+</Note>
+
+Only draft or cancelled certifications can be deleted.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Access profiles" icon="package" href="/role-catalog/access-profiles">
+    The bundles a business role is built from.
+  </Card>
+  <Card title="Access requests" icon="hand" href="/governance/access-requests">
+    How routed birthright requests are approved and fulfilled.
+  </Card>
+  <Card title="Remediation tasks" icon="wrench" href="/governance/remediation">
+    The grant tasks birthright opens.
+  </Card>
+  <Card title="Certification campaigns" icon="clipboard-check" href="/governance/campaigns">
+    Review entitlements and access across identities instead of one role.
+  </Card>
+</CardGroup>
