@@ -1079,3 +1079,46 @@ Phase L (lifecycle events & bounded automation rules):
   relaxed during implementation: the campaign reviewer and item assignees need their own
   uploads, and every download is audited by hash — permission tightening can ride a later
   policy hook without breaking the UI).
+
+## Phase Q (1.8.0) — integrations: webhooks, API keys, syslog, ITSM sync, ingestion, config transfer, launch links
+
+- **Webhook emission is one additive tail hook in `append_audit`, inside the caller's
+  transaction.** Phase P had just rewritten the chain, so Q touches it in exactly one place,
+  after the entry is flushed and the sequence synced: matching enabled webhooks get a
+  `webhook_events` outbox row in the same transaction, and the hook swallows every exception —
+  it must never roll back a claimed audit entry or alter a hash. A rolled-back write therefore
+  never emits, and `verify_chain` stays green (a test fires emissions through the hook and
+  re-verifies the chain).
+- **The outbox pattern runs three times, for the same reason each time.** Webhooks
+  (`webhook_events`), ITSM (`itsm_sync_queue`) and the syslog cursor are all claim-advance /
+  deliver-later: the caller's write never waits on a network, a failed delivery leaves the row
+  (or cursor) in place for the next scheduler tick, and CAS claims make double-delivery
+  impossible under concurrent pumps. Backoff is 1/5/15/60/240 minutes, exhausted after 12
+  webhook attempts.
+- **API keys are machine principals, not a parallel auth system.** A key mints a real users row
+  (`svc-…`, password hash `!` that never verifies) with a normal role, so RBAC, `require_roles`,
+  audit attribution and admin tooling all apply unchanged; `get_current_user` gained only an
+  additive fallback (cookie first, then `Authorization: Bearer sia_…` / `X-API-Key`). Secrets
+  are stored sha-256 with a display prefix, are returned exactly once, and support expiry and
+  revocation (revocation also deactivates the machine user).
+- **Syslog export walks the immutable audit ids and never mutates the chain.** A
+  `integration_state` cursor ships RFC 5424 lines with the entry's hash/prev_hash in a
+  `sia@48596` structured-data element so a SIEM can verify chain continuity off-box. A failed
+  batch keeps the cursor (UDP is fire-and-forget by protocol; TCP failures surface through the
+  state row) and retries next tick.
+- **ITSM status pull is visibility only, by decision.** The pump writes ServiceNow/Jira state
+  onto `external_status`, but nothing a remote system says ever decides a SIA task — close and
+  cancel stay technician actions. Push rows are enqueued in the *transition's* transaction, so
+  a rolled-back decision never opens a ticket, mirroring the webhook rollback guarantee.
+- **Config export carries no secrets by construction** (secret columns are simply not read) and
+  import is keyed by natural keys with `overwrite=false` create-missing semantics; `dry_run`
+  (the default) runs every section inside a `begin_nested()` savepoint — a full `db.rollback()`
+  would expire the caller's objects (the Phase G MissingGreenlet gotcha) — then rolls back only
+  the savepoint.
+- **Ingestion normalizes vendor logs at the boundary and dedupes in the database.** Each
+  connector maps its vendor payload to one shape (`occurred_at/external_id/actor/action/…`) and
+  `ingested_events` carries a unique (connector, external_id) constraint, so replay is idempotent
+  even across process restarts. A fresh connector's first empty pull establishes the cursor at
+  now minus a 15-minute lookback instead of ingesting the vendor's whole history.
+- **SAML stays out of scope** (the unit says "No SAML"): SSO identity-provider federation
+  remains the Entra OIDC work from earlier phases; Q adds no new SSO machinery.
