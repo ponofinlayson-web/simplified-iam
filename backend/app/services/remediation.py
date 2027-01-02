@@ -195,6 +195,10 @@ async def open_task_for_item(
         ip_address=None,
     )
     await _notify_task(db, task, campaign=campaign, actor=actor)
+    # Phase Q (additive): queue the outbound ITSM ticket when the integration is on.
+    from app.services.itsm import enqueue_for_task
+
+    await enqueue_for_task(db, task, "create")
     return task
 
 
@@ -336,6 +340,9 @@ async def mark_done(
         from app.services.requests.fulfilment import fulfil_from_task
 
         await fulfil_from_task(db, task, actor=actor, outcome="done")
+    from app.services.itsm import enqueue_for_task
+
+    await enqueue_for_task(db, task, "close")
     return task
 
 
@@ -451,6 +458,9 @@ async def cancel_task(
         from app.services.requests.fulfilment import fulfil_from_task
 
         await fulfil_from_task(db, task, actor=actor, outcome="cancelled")
+    from app.services.itsm import enqueue_for_task
+
+    await enqueue_for_task(db, task, "close")
     return task
 
 
@@ -638,6 +648,11 @@ async def task_out(db: AsyncSession, task: RemediationTask) -> dict[str, Any]:
         "last_verified_at": task.last_verified_at,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
+        "external_system": task.external_system,
+        "external_ref": task.external_ref,
+        "external_status": task.external_status,
+        "external_url": task.external_url,
+        "external_synced_at": task.external_synced_at,
         "accounts": [
             {
                 "id": account.id,

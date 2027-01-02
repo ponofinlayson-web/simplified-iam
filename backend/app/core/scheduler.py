@@ -36,6 +36,10 @@ JOB_NAMES = (
     "report_retention",
     "automation_rules",
     "time_bound_access",
+    "webhooks_pump",
+    "syslog_export",
+    "itsm_sync",
+    "ingestion_pull",
 )
 
 # The subset of jobs the pre-Phase-J ``scheduler_tick`` used to run on one session. The new
@@ -116,6 +120,55 @@ async def _job_time_bound_access(db: AsyncSession) -> dict[str, int]:
     return await sweep_time_bound(db)
 
 
+async def _job_webhooks_pump(db: AsyncSession) -> dict[str, int]:
+    from app.services.webhooks import pump
+
+    return await pump(db)
+
+
+async def _job_syslog_export(db: AsyncSession) -> dict[str, Any]:
+    from app.services.syslog_export import export_batch
+
+    return await export_batch(db)
+
+
+async def _job_itsm_sync(db: AsyncSession) -> dict[str, int]:
+    from app.services.itsm import pump
+
+    return await pump(db)
+
+
+async def _job_ingestion_pull(db: AsyncSession) -> dict[str, int]:
+    """Pull every enabled connector whose interval is due (one transaction per connector)."""
+    from app.db import SessionLocal
+    from app.models.integrations import IngestionConnector
+    from app.services.ingestion import pull_connector
+
+    pulled = 0
+    async with SessionLocal() as session:
+        connectors = (
+            (
+                await session.execute(
+                    select(IngestionConnector).where(IngestionConnector.enabled.is_(True))
+                )
+            )
+            .scalars()
+            .all()
+        )
+    for connector in connectors:
+        now = utcnow()
+        last = connector.last_pulled_at
+        interval = max(5, int(connector.interval_minutes or 15))
+        if last is not None and (now - last).total_seconds() < interval * 60:
+            continue
+        async with SessionLocal() as session:
+            row = await session.get(IngestionConnector, connector.id)
+            if row is not None:
+                await pull_connector(session, row)
+                pulled += 1
+    return {"pulled": pulled}
+
+
 JOBS: dict[str, Job] = {
     "sync_due": _job_sync_due,
     "email_pump": _job_email_pump,
@@ -126,6 +179,10 @@ JOBS: dict[str, Job] = {
     "report_retention": _job_report_retention,
     "automation_rules": _job_automation_rules,
     "time_bound_access": _job_time_bound_access,
+    "webhooks_pump": _job_webhooks_pump,
+    "syslog_export": _job_syslog_export,
+    "itsm_sync": _job_itsm_sync,
+    "ingestion_pull": _job_ingestion_pull,
 }
 
 
