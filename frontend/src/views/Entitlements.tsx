@@ -9,6 +9,8 @@ import { Badge, Card, DataTable, Drawer, PageSkeleton, Select, Toggle, useToast 
 import type { Column } from '../components/ui';
 import { CatalogRoleChip } from '../components/CatalogBadges';
 import { EntitlementCatalogCard } from '../components/catalog/EntitlementCatalogCard';
+import { EntitlementOwnerField } from '../components/catalog/EntitlementOwnerField';
+import { WhoHasPanel } from '../components/governance/WhoHasPanel';
 import { BulkBar } from '../components/BulkBar';
 import { SavedViewsMenu } from '../components/SavedViewsMenu';
 import type { SavedView } from '../api/types';
@@ -204,7 +206,13 @@ export function Entitlements() {
         {detailFresh ? (
           <div className="space-y-4">
             <EntitlementCatalogCard entitlement={detailFresh} canWrite={isAdmin} onChanged={() => void list.reload()} />
+            <EntitlementOwnerField
+              entitlement={detailFresh}
+              canWrite={isAdmin}
+              onChanged={() => void list.reload()}
+            />
             {detailFresh.description ? <p className="text-sm text-slate-600 dark:text-slate-300">{detailFresh.description}</p> : null}
+            <WhoHasPanel selector={{ entitlement_id: detailFresh.id }} kind="entitlement" />
             <Card title={`Holders (${holders?.length ?? '…'})`} padded={false}>
               <DataTable columns={holderColumns} rows={holders ?? []} loading={holders === null} rowKey={(row) => row.id} pageSize={10} emptyTitle="No holders" />
             </Card>

@@ -499,6 +499,9 @@ export interface Entitlement {
   effective_privileged: boolean;
   privileged_source: 'catalog' | 'entitlement';
   catalog: CatalogLinkSummary | null;
+  /** Phase P: designated owner (the entitlement_owner stage's reviewer); null clears it. */
+  owner_identity_id: number | null;
+  owner_locked: boolean;
 }
 
 export interface EntitlementList {
@@ -513,6 +516,22 @@ export interface Holder {
   display_name: string | null;
   email: string | null;
   identity_id: number | null;
+}
+
+/** One row of "who has this access?": the holder and the channel (via) that brings it. */
+export interface WhoHasEntry {
+  identity_id: number;
+  username: string;
+  display_name: string | null;
+  email: string | null;
+  lifecycle_state: string;
+  via: 'direct' | 'profile' | 'role';
+  account_id: number | null;
+  account_name: string | null;
+  profile_id: number | null;
+  profile_name: string | null;
+  request_id: number | null;
+  granted_at: string | null;
 }
 
 export interface AccessProfile {
@@ -816,6 +835,80 @@ export interface Campaign {
   allow_self_review: boolean;
   reminder_policy: Record<string, unknown> | null;
   metrics: CampaignMetrics;
+  /** Phase P: empty for a legacy single-stage campaign (the back-compat contract). */
+  stages: CampaignStage[];
+  stage_progress: StageProgress[];
+  signoffs: CampaignSignoff[];
+}
+
+/** One stage of a multi-stage campaign (manager → entitlement owner → source owner). */
+export interface CampaignStage {
+  position: number;
+  kind: 'manager' | 'entitlement_owner' | 'source_owner';
+  label: string;
+}
+
+export interface StageProgress {
+  position: number;
+  kind: CampaignStage['kind'];
+  label: string;
+  pending: number;
+  approved: number;
+  revoked: number;
+  skipped: number;
+}
+
+/** One reviewer's decision on one item at one stage. */
+export interface CampaignItemStageDecision {
+  id: number;
+  item_id: number;
+  stage_position: number;
+  decision: 'pending' | 'approved' | 'revoked' | 'skipped';
+  reviewer_identity_id: number | null;
+  reviewer_name: string | null;
+  comment: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+}
+
+/** A compliance sign-off: statement + the sha256 of the signed campaign summary PDF. */
+export interface CampaignSignoff {
+  id: number;
+  campaign_id: number;
+  signer_identity_id: number | null;
+  signer_name: string | null;
+  statement: string;
+  signed_at: string;
+  summary_sha256: string;
+  created_by: string | null;
+}
+
+/** Uploaded evidence metadata (the bytes live on disk; this row is the index). */
+export interface EvidenceItem {
+  id: number;
+  campaign_id: number;
+  filename: string;
+  mime: string;
+  size_bytes: number;
+  sha256: string;
+  description: string | null;
+  uploaded_by: string;
+  uploaded_at: string | null;
+}
+
+export interface EvidenceList {
+  items: EvidenceItem[];
+  total: number;
+  total_bytes: number;
+}
+
+export interface EvidenceUploadResult {
+  evidence_id: number;
+  campaign_id: number;
+  filename: string;
+  mime: string;
+  size_bytes: number;
+  sha256: string;
 }
 
 export interface CampaignItem {
@@ -846,6 +939,9 @@ export interface CampaignItem {
   reassigned_at?: string | null;
   reassignment_reason?: string | null;
   override_id?: number | null;
+  /** Phase P: the stage the item is waiting on (1-based; always 1 for a legacy campaign). */
+  current_stage?: number;
+  stage_decisions?: CampaignItemStageDecision[];
 }
 
 export interface ReviewQueueEntry {

@@ -17,6 +17,7 @@ interface Form {
   revoke_route: string[] | null;
   route_other_identity_id: number | null;
   allow_self_review: boolean;
+  stages: string[];
 }
 
 const EMPTY: Form = {
@@ -29,6 +30,16 @@ const EMPTY: Form = {
   revoke_route: null,
   route_other_identity_id: null,
   allow_self_review: false,
+  stages: [],
+};
+
+const STAGE_KINDS = ['manager', 'entitlement_owner', 'source_owner'] as const;
+type StageKind = (typeof STAGE_KINDS)[number];
+
+const STAGE_LABEL: Record<StageKind, string> = {
+  manager: 'Manager',
+  entitlement_owner: 'Entitlement owner',
+  source_owner: 'Source owner',
 };
 
 interface Estimate {
@@ -151,6 +162,7 @@ export function CampaignCreateModal({
         revoke_route: form.revoke_route ?? revokeRoute,
         route_other_identity_id: form.route_other_identity_id,
         allow_self_review: form.allow_self_review,
+        stages: form.stages.length > 0 ? form.stages : undefined,
       });
       toast('success', 'Campaign created', `"${created.name}" is ready. Generate review items to begin.`);
       onCreated?.(created);
@@ -401,6 +413,79 @@ export function CampaignCreateModal({
               />
             </div>
           ) : null}
+        </Field>
+
+        <Field
+          label="Review stages"
+          hint="Leave empty for a single-stage campaign. Each stage certifies before the item moves on; a revoke at any stage wins immediately."
+        >
+          <ol className="space-y-2" data-testid="stage-builder">
+            {form.stages.map((kind, index) => (
+              <li key={`${kind}-${index}`} className="flex items-center gap-2" data-testid={`stage-row-${index}`}>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                  {index + 1}
+                </span>
+                <span className="flex-1 text-sm text-slate-700 dark:text-slate-300">{STAGE_LABEL[kind as StageKind]}</span>
+                <Button
+                  variant="ghost"
+                  className="px-2 py-1"
+                  disabled={index === 0}
+                  aria-label={`Move stage ${index + 1} up`}
+                  onClick={() => {
+                    const next = [...form.stages];
+                    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                    setForm((current) => ({ ...current, stages: next }));
+                  }}
+                >
+                  <ArrowUp className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="px-2 py-1"
+                  disabled={index === form.stages.length - 1}
+                  aria-label={`Move stage ${index + 1} down`}
+                  onClick={() => {
+                    const next = [...form.stages];
+                    [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                    setForm((current) => ({ ...current, stages: next }));
+                  }}
+                >
+                  <ArrowDown className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="px-2 py-1"
+                  aria-label={`Remove stage ${index + 1}`}
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      stages: current.stages.filter((_, position) => position !== index),
+                    }))
+                  }
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+            <Select
+              value=""
+              onChange={(event) => {
+                const kind = event.target.value;
+                if (!kind) return;
+                setForm((current) => ({ ...current, stages: [...current.stages, kind] }));
+              }}
+              className="w-56"
+              aria-label="Add review stage"
+              data-testid="stage-add"
+            >
+              <option value="">Add stage…</option>
+              {STAGE_KINDS.map((kind) => (
+                <option key={kind} value={kind} disabled={form.stages.includes(kind)}>
+                  {STAGE_LABEL[kind]}
+                </option>
+              ))}
+            </Select>
+          </ol>
         </Field>
 
         <div className="flex items-start justify-between gap-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800">

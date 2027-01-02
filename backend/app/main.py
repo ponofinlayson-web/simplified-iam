@@ -36,6 +36,7 @@ from app.routers import (
     auth_settings,
     automation,
     business_roles,
+    campaign_evidence,
     campaign_export,
     campaign_items,
     campaign_templates,
@@ -301,6 +302,7 @@ app.include_router(business_roles.router)
 app.include_router(role_certifications.router)
 app.include_router(campaigns.router)
 app.include_router(campaign_items.router)
+app.include_router(campaign_evidence.router)
 app.include_router(campaign_export.router)
 app.include_router(campaign_templates.router)
 app.include_router(reports.router)

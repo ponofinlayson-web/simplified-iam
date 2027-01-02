@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Download, Lock, Play, RefreshCw, UserCog, XCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ArrowLeft, CheckCircle2, Download, FileSignature, Lock, Play, RefreshCw, UserCog, XCircle } from 'lucide-react';
 import { campaignsApi, overridesApi } from '../api';
 import { ApiError } from '../api/client';
 import type { Campaign, CampaignItem } from '../api/types';
@@ -23,16 +24,20 @@ import {
 } from '../components/ui';
 import type { Column } from '../components/ui';
 import { DecisionBadge, ProgressBar, StatusBadge, formatDue } from '../components/campaigns/CampaignBits';
+import { StageTimeline } from '../components/campaigns/StageTimeline';
+import { EvidencePanel } from '../components/campaigns/EvidencePanel';
+import { SignoffPanel } from '../components/campaigns/SignoffPanel';
 import { ReassignModal } from '../components/campaigns/ReassignModal';
 import { ROLE_LABEL } from '../components/governance/RoutingCard';
 
-type TabKey = 'overview' | 'queue' | 'items' | 'report';
+type TabKey = 'overview' | 'queue' | 'items' | 'evidence' | 'signoffs' | 'report';
 
 const SELF_REVIEW_CODE = 'self_review_requires_override';
 
 export function CampaignDetail() {
   const { id } = useParams<{ id: string }>();
   const { toast } = useToast();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const campaignId = Number(id);
   const isAdmin = user?.role === 'admin';
@@ -40,6 +45,7 @@ export function CampaignDetail() {
   const [tab, setTab] = useState<TabKey>('overview');
   const [items, setItems] = useState<CampaignItem[]>([]);
   const [decisionFilter, setDecisionFilter] = useState('');
+  const [stageFilter, setStageFilter] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<CampaignItem | null>(null);
   const [comment, setComment] = useState('');
@@ -71,13 +77,14 @@ export function CampaignDetail() {
     try {
       const result = await campaignsApi.items(campaignId, {
         decision: decisionFilter || undefined,
+        stage: stageFilter || undefined,
         limit: 500,
       });
       setItems(result.items);
     } catch (err) {
       toast('error', 'Could not load items', errorMessage(err));
     }
-  }, [campaignId, decisionFilter, toast]);
+  }, [campaignId, decisionFilter, stageFilter, toast]);
 
   useEffect(() => {
     void load();
@@ -212,7 +219,18 @@ export function CampaignDetail() {
     {
       key: 'decision',
       header: 'Decision',
-      render: (item) => <DecisionBadge decision={item.decision} />,
+      render: (item) => (
+        <div>
+          <DecisionBadge decision={item.decision} />
+          {(item.stage_decisions?.length ?? 0) > 0 ? (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="item-stage-trail">
+              {item.stage_decisions!
+                .map((row) => `S${row.stage_position}:${row.decision === 'skipped' ? 'skip' : row.decision}`)
+                .join(' · ')}
+            </p>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'assignee',
@@ -513,11 +531,14 @@ export function CampaignDetail() {
           // Overview tab `pending` is still empty, and a decision filter narrows `items`.
           { key: 'queue', label: 'Review queue', count: campaign.metrics.pending },
           { key: 'items', label: 'Items', count: campaign.metrics.total },
+          { key: 'evidence', label: t('phaseP.evidenceTab') },
+          { key: 'signoffs', label: t('phaseP.signoffTitle'), count: campaign.signoffs?.length || undefined },
           { key: 'report', label: 'Report' },
         ]}
         defaultTab="overview"
         onChange={(key) => setTab(key)}
       />
+      {campaign.stages.length > 0 ? <StageTimeline stages={campaign.stage_progress} /> : null}
       {tab === 'overview' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-5">
@@ -571,6 +592,18 @@ export function CampaignDetail() {
           />
         ) : (
           <div className="space-y-3">
+            {campaign.stages.length > 0 ? (
+              <Select
+                value={stageFilter}
+                onChange={(event) => setStageFilter(event.target.value)}
+                className="w-56"
+                aria-label="Filter by stage"
+                data-testid="stage-filter"
+              >
+                <option value="">{t('phaseP.queueAll')}</option>
+                <option value="mine">{t('phaseP.queueMine')}</option>
+              </Select>
+            ) : null}
             {canDecide && selected.size > 0 ? (
               <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
                 <span className="text-slate-600 dark:text-slate-300">
@@ -619,6 +652,17 @@ export function CampaignDetail() {
           />
         </div>
       ) : null}
+      {tab === 'evidence' ? <EvidencePanel campaignId={campaign.id} /> : null}
+      {tab === 'signoffs' ? (
+        <SignoffPanel
+          campaign={campaign}
+          canSign={isAdmin || isReviewer}
+          onChanged={(updated, signoffs) => {
+            setCampaign({ ...updated, signoffs });
+            void load();
+          }}
+        />
+      ) : null}
       {tab === 'report' ? (
         <Card className="p-5">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Report</p>
@@ -626,13 +670,24 @@ export function CampaignDetail() {
             Download the full decision record as CSV: identity, source, entitlement, decision, comment,
             decided-at and decided-by.
           </p>
-          <Button
-            className="mt-4"
-            icon={<Download className="h-4 w-4" />}
-            onClick={() => campaignsApi.exportCsv(campaign.id)}
-          >
-            Download CSV
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button
+              icon={<Download className="h-4 w-4" />}
+              onClick={() => campaignsApi.exportCsv(campaign.id)}
+            >
+              Download CSV
+            </Button>
+            <a
+              className="btn-secondary"
+              href={campaignsApi.summaryPdfUrl(campaign.id)}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="summary-pdf"
+            >
+              <FileSignature className="mr-1.5 inline h-4 w-4" />
+              {t('phaseP.signoffDownloadPdf')}
+            </a>
+          </div>
         </Card>
       ) : null}
 
