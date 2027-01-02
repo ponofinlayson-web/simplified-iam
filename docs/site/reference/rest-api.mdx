@@ -1,6 +1,6 @@
 ---
 title: REST API
-description: How to call the Simplified-IAM API — cookie sessions, the {items, total} list shape, {detail} errors, pagination limits — plus the generated OpenAPI reference for every operation.
+description: How to call the Simplified-IAM API — cookie sessions or API keys, the {items, total} list shape, {detail} errors, pagination limits — plus the generated OpenAPI reference for every operation.
 icon: square-terminal
 ---
 
@@ -9,8 +9,8 @@ The API lives under `/api`. The **REST API** tab of this site is generated from 
 
 ## Authentication
 
-Login sets an **httpOnly session cookie** — there is no bearer token and no API key for the app
-itself.
+A person's login sets an **httpOnly session cookie**; `POST /api/auth/login` returns no bearer
+token. Scripts and other machine integrations can use an [API key](#api-keys) instead.
 
 ```bash
 curl -c cookies.txt -X POST http://localhost:8095/api/auth/login \
@@ -27,10 +27,24 @@ curl -b cookies.txt http://localhost:8095/api/identities
 `POST /api/auth/login` returns the **user**, not a JWT. `GET /api/auth/me` reads the current
 session; `POST /api/auth/logout` clears it.
 
-<Warning title="A cookie, not a header">
-  Scripts must use a cookie jar (`curl -c` / `-b`, `requests.Session()`, `httpx.Client()`). A
-  header such as `Authorization: Bearer …` does nothing.
+<Warning title="A cookie, not a session token">
+  Scripts that sign in with a username and password must use a cookie jar (`curl -c` / `-b`,
+  `requests.Session()`, `httpx.Client()`). Only an API key works in an `Authorization: Bearer`
+  header.
 </Warning>
+
+### API keys
+
+An administrator creates a `sia_…` key on the [Integrations](/admin/integrations#api-keys) page
+and picks its role. Send it as `Authorization: Bearer sia_…` or `X-API-Key: sia_…`:
+
+```bash
+curl -H 'Authorization: Bearer sia_...' http://localhost:8095/api/identities
+```
+
+The key acts with its role's permissions, and every request is audited under the key's
+principal. A session cookie takes priority when a request carries both. An invalid, expired or
+revoked key returns `401`.
 
 ## List shape
 

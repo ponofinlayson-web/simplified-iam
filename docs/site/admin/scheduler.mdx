@@ -23,6 +23,10 @@ stops the others.
 | `cancel_stale_runs` | Marks sync runs still `pending` or `running` after 60 minutes as `cancelled` ("Run cancelled: worker stopped"). |
 | `report_retention` | Deletes completed and failed report runs older than `SIA_REPORT_RETENTION_DAYS` (default 90). |
 | `automation_rules` | Fires each unprocessed lifecycle event once against the automation rules. |
+| `webhooks_pump` | Delivers due [webhook](/admin/integrations#webhooks) events and schedules retries. |
+| `syslog_export` | Sends the next batch of audit entries to the [syslog](/admin/integrations#syslog) collector. |
+| `itsm_sync` | Pushes queued task creates and closes to ServiceNow or Jira and refreshes ticket status ([ITSM sync](/admin/integrations#itsm-sync)). |
+| `ingestion_pull` | Pulls each enabled [ingestion](/admin/integrations#ingestion) connector whose interval is due. |
 
 `SIA_SCHEDULER_JOBS` restricts a process to a comma-separated subset of these names; empty runs
 all of them. Remediation outcomes are not a scheduler job: they are detected after each sync of a
