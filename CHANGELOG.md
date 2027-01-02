@@ -3,6 +3,37 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
+## [Unreleased]
+
+### Verified export schemas staged for delimited file sources
+
+- **Research record.** For every vendor in the role catalog (24 vendors), the shipped data now
+  documents the vendor's own user access export exactly: how it is produced in the admin console
+  (or the canonical API/CLI/SQL output when no file export exists), file format and delimiter,
+  a per-column description, and per-vendor confidence with the documentation sources
+  (`docs/research/vendor-access-export-schemas.md`; shipped data
+  `backend/app/data/export_schemas/*.json`, validated on load).
+- **Staged and admin-editable.** The verified schemas stage into `source_export_schemas` on
+  first access (seeded by migration 0021 through the same loader the app uses). Administrators
+  edit the staged copy — column descriptions, the **entitlement** flag (columns whose values
+  load into Entitlements) and the **privileged** flag (implies entitlement) — through
+  `GET/PUT /api/sources/export-schemas`, with `POST …/{code}/reset` back to the verified copy
+  and `POST …/reload` to pick up data updates without touching tenant edits. Reads and writes
+  are administrator-only and every write is audited (`source_export_schema.update/reset/reload`);
+  a PUT must match the staged column names exactly, so a schema's shape is never silently
+  reshaped.
+- **Wizard integration.** The delimited-file mapping step starts from a staged schema: picking
+  the vendor prefills the columns, mapping hints, entitlement columns and privileged columns,
+  with the vendor's documentation linked. The entitlement/privileged chips show the verified
+  column descriptions.
+- **Downline semantics.** Entitlements loaded from a privileged column are flagged
+  `is_privileged` at aggregation — raise-only, consistent with connectors and catalog links —
+  so they flow into certifications (campaign items carry the flag) and the risk engine's
+  privileged-exposure signal.
+- **Admin surface.** Sources → **Verified export schemas**: the vendor table (format, column
+  counts, confidence, edited state), the per-column editor (description, entitlement, privileged)
+  and reset/reload. Documented in the delimited-file docs page and `docs/SPEC.md` (F2.9).
+
 ## [1.7.0] - 2027-01-01
 
 ### Phase P — multi-stage certifications, who-has-this-access, evidence, sign-offs

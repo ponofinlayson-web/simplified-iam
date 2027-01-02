@@ -245,6 +245,20 @@ write-only: API returns `has_secret: true/false`, never the value.
   credentials are always entered by the operator and the shapes were validated against recorded
   fixtures, not a live tenant.
   All three connectors are **read-only**: no provisioning, no write-back to the source.
+- **F2.9 Verified export schemas**: every role-catalog vendor ships a verified schema of its own
+  user access export (`app/data/export_schemas/<vendor>.json`): how the export is produced, its
+  file format and delimiter, confidence (`verified` / `partial` / `inferred` — `api_only`
+  vendors document the canonical API object an operator saves to file), sources, and one entry
+  per column with a description, a mapping hint and two flags — **entitlement** (values load
+  into Entitlements) and **privileged** (implies entitlement). The files stage into
+  `source_export_schemas` (migration seeds through the same loader as the app) and the staged
+  copy is editable **by administrators only** (`GET/PUT /api/sources/export-schemas`,
+  `POST …/{code}/reset`, `POST …/reload`; every write audited `source_export_schema.*`; PUT must
+  match the staged column names exactly — descriptions and the two flags are the editable
+  surface). The wizard's mapping step starts from a staged schema; the entitlements loaded from
+  a privileged column are flagged `is_privileged` at aggregation (raise-only: never un-flags a
+  connector or catalog-link decision). Privileged entitlements are carried into certifications,
+  role certifications and the risk engine's privileged-exposure signal.
 
 ### F3 — Aggregation & correlation
 

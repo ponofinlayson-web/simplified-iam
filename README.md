@@ -105,6 +105,12 @@ Engineering documents (not part of the public site):
   location / manager) whose `employment_status` drives the lifecycle: leavers become inactive,
   never deleted. Admin-only **presets** pre-fill a Web API source for Workday RaaS and SAP
   SuccessFactors (endpoint, mapping, paging — never credentials).
+- **Verified export schemas** — for every role-catalog vendor (24), the exact shape of the
+  vendor's own user access export (CSV/XLSX or the canonical API output), each column described,
+  staged per tenant and editable by administrators: descriptions, entitlement columns (they load
+  into Entitlements) and privileged flags (privileged access flows into certifications and risk).
+  The source wizard starts from them; the research record with sources lives in
+  `docs/research/vendor-access-export-schemas.md`.
 - **Delta aggregation (directory sources)** — Entra ID and LDAP sources can re-sync with only the
   records the directory reports changed instead of a full snapshot: Entra follows the Microsoft
   Graph `/users/delta` + `/groups/delta` query with a stored `@odata.deltaLink` (`@removed`
