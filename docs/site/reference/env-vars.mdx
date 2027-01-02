@@ -25,6 +25,9 @@ default guard, email, routing). Copy `.env.example` to `.env`, adjust, restart.
 | <code>SIA_<wbr/>SECRET_<wbr/>KEY</code> | str · default <code>dev-<wbr/>only-<wbr/>insecure-<wbr/>secret-<wbr/>change-<wbr/>me</code> · `.env.example` (unset). Session signing secret. **Required outside dev/test**; `openssl rand -base64 48`. |
 | <code>SIA_<wbr/>APP_<wbr/>BASE_<wbr/>URL</code> | str · default <code>http://localhost:8095</code> · `.env.example` <code>http://localhost:8095</code>. External base URL of this instance; builds the default OIDC redirect URI and the links in emails. |
 | <code>SIA_<wbr/>FRONTEND_<wbr/>DIST</code> | str · default <code>../<wbr/>frontend/<wbr/>dist</code> · `.env.example` (unset). Where the production image finds the built SPA (override only for a custom layout). |
+| <code>SIA_<wbr/>MEDIA_<wbr/>DIR</code> | str · default <code>./<wbr/>data/<wbr/>media</code> · `.env.example` <code>./<wbr/>data/<wbr/>media</code>. Directory for uploaded evidence files (Phase P). The database stores only the path, size, MIME and sha256 — never the bytes. |
+| <code>SIA_<wbr/>MEDIA_<wbr/>MAX_<wbr/>FILE_<wbr/>MB</code> | int · default <code>200</code> · `.env.example` (unset). Evidence upload cap per file in MB (Phase P). An upload over the cap is a 413. |
+| <code>SIA_<wbr/>MEDIA_<wbr/>MAX_<wbr/>TOTAL_<wbr/>MB</code> | int · default <code>2048</code> · `.env.example` (unset). Evidence cap per campaign in MB (Phase P). An upload that would exceed the campaign total is a 413. |
 
 ## First administrator
 

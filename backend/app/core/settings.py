@@ -156,6 +156,11 @@ class Settings(BaseSettings):
         default_factory=list
     )
     frontend_dist: str = "../frontend/dist"
+    # Phase P: evidence files live here (no BLOBs in the DB); the row stores the path + sha256.
+    media_dir: str = "./data/media"
+    # Phase P: upload guards (the brief's defaults — 200 MB per file, 2 GB per campaign).
+    media_max_file_mb: int = 200
+    media_max_total_mb: int = 2048
 
     @field_validator("database_url")
     @classmethod
