@@ -365,9 +365,6 @@ async def apply_settings(
         row.secret = payload.secret
     if payload.oauth2_client_secret:
         row.oauth2_client_secret = payload.oauth2_client_secret
-    # Any configuration change invalidates a previous verification.
-    row.verified_at = None
-    await db.flush()
     changes: dict[str, Any] = {}
     if before["enabled"] != bool(row.enabled):
         changes["enabled"] = {"before": before["enabled"], "after": bool(row.enabled)}
@@ -385,9 +382,12 @@ async def apply_settings(
         changes["username"] = {"before": before["username"], "after": row.username}
     if payload.secret:
         changes["secret"] = "***"
-    if before["oauth2_tenant"] != (row.oauth2_tenant or None):
+    # ``or None`` on BOTH sides: the UI stores empty OAuth2 fields as "" and the
+    # stored row keeps them, so a one-sided normalization flagged every save as a
+    # change and wiped the verification (audit showed before:"" / after:"").
+    if (before["oauth2_tenant"] or None) != (row.oauth2_tenant or None):
         changes["oauth2_tenant"] = {"before": before["oauth2_tenant"], "after": row.oauth2_tenant}
-    if before["oauth2_client_id"] != (row.oauth2_client_id or None):
+    if (before["oauth2_client_id"] or None) != (row.oauth2_client_id or None):
         changes["oauth2_client_id"] = {
             "before": before["oauth2_client_id"],
             "after": row.oauth2_client_id,
@@ -420,6 +420,12 @@ async def apply_settings(
         changes["headers"] = {"before": before["headers"], "after": dict(row.headers)}
     if before["dev_sink"] != row.dev_sink:
         changes["dev_sink"] = {"before": before["dev_sink"], "after": row.dev_sink}
+    # A real configuration change invalidates a previous verification; an identical
+    # save (nothing changed — the audit entry shows ``changes: {}``) keeps the
+    # recorded one. Re-entering a credential counts as a change (``***`` above).
+    if changes:
+        row.verified_at = None
+    await db.flush()
     return row, changes
 
 
@@ -501,6 +507,12 @@ def redact_context(context: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
-def new_message_id() -> str:
-    """Generate the Message-ID used for an outgoing message."""
-    return f"<{secrets_module.token_hex(16)}@simplified-iam.local>"
+def new_message_id(from_email: str | None = None) -> str:
+    """Generate the Message-ID used for an outgoing message.
+
+    The domain comes from the From address when there is one: a resolvable,
+    From-aligned Message-ID domain is a deliverability signal. ``localhost`` is
+    only the fallback for a not-yet-configured sender.
+    """
+    domain = from_email.rsplit("@", 1)[-1] if from_email and "@" in from_email else "localhost"
+    return f"<{secrets_module.token_hex(16)}@{domain}>"

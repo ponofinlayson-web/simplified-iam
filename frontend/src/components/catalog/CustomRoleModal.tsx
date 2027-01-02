@@ -137,6 +137,7 @@ export function CustomRoleModal({
         : await catalogApi.createCustomRole(vendorCode, body);
       toast('success', existing ? 'Custom role updated' : 'Custom role created', `${saved.name} is now part of ${vendorName}.`);
       onSaved(saved);
+      if (!existing) onClose(); // a created role closes; an edited one stays open
     } catch (err) {
       toast('error', existing ? 'Update failed' : 'Create failed', err instanceof Error ? err.message : 'Unexpected error');
     } finally {

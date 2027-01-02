@@ -169,14 +169,15 @@ export function EmailSettingsModal({
   open,
   onClose,
   onSaved,
+  onTested,
   onOpenLog,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: (settings: EmailSettings | null) => void;
+  onTested?: () => void;
   onOpenLog?: () => void;
-}) {
-  const { toast } = useToast();
+}) {  const { toast } = useToast();
   const { data: presets } = useAsync(() => emailApi.presets(), [], { enabled: open });
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -268,7 +269,10 @@ export function EmailSettingsModal({
     setBusyError(null);
     setTestResult(null);
     try {
-      setTestResult(await emailApi.testConnection(payload));
+      const result = await emailApi.testConnection(payload);
+      setTestResult(result);
+      // A passing test stamps verified_at on the stored config; refresh the card badge.
+      if (result.ok) onTested?.();
     } catch (err) {
       setBusyError(errorMessage(err));
     } finally {
@@ -307,7 +311,9 @@ export function EmailSettingsModal({
       const saved = await emailApi.saveSettings(payload);
       toast('success', 'Email settings saved', 'The change was recorded in the audit log.');
       onSaved?.(saved);
-      onClose();
+      // The modal stays open now; the saved payload becomes the new clean baseline so
+      // Cancel right after a save does not prompt "Discard unsaved email settings?".
+      setBaseline(payload);
     } catch (err) {
       setBusyError(errorMessage(err));
     } finally {

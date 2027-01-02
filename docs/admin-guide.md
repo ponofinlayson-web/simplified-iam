@@ -1016,7 +1016,6 @@ control back to the deployment.
 | Zoho Mail | `smtp.zoho.com` (.eu / .in) | 465 | SSL | password |
 | Yahoo / AOL | `smtp.mail.yahoo.com` | 465 | SSL | password (app password) |
 | Self-hosted relay (Postfix, Exchange, LAN) | your relay | 25 / 587 / 465 | none / STARTTLS / SSL | none or password |
-| Local development (Mailpit) | `mailpit` | 1025 | none | none |
 
 Internal relay names and private IP addresses are allowed by design — a self-hosted IAM is
 expected to talk to `mail.internal.corp`.

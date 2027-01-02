@@ -308,7 +308,6 @@ export function CatalogRoleDrawer({
         existing={role && editing ? role : undefined}
         onClose={() => setEditing(false)}
         onSaved={() => {
-          setEditing(false);
           void detail.reload();
           onChanged?.();
         }}

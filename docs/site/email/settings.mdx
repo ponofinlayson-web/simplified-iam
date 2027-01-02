@@ -61,7 +61,6 @@ locked and every field stays editable.
 | Zoho Mail | `smtp.zoho.com` (.eu / .in) · 465 · SSL | password |
 | Yahoo / AOL | `smtp.mail.yahoo.com` · 465 · SSL | password (app password) |
 | Self-hosted relay (Postfix, Exchange, LAN) | your relay · 25 / 587 / 465 · none / STARTTLS / SSL | none or password |
-| Local development (Mailpit) | `mailpit` · 1025 · none | none |
 
 Internal relay names and private IP addresses are allowed by design — a self-hosted IAM is
 expected to talk to `mail.internal.corp`.
@@ -100,16 +99,23 @@ A relay on the LAN usually presents a certificate signed by your own CA. Turn TL
 the CA certificate (PEM) into **Advanced → CA certificate**: verification then succeeds without
 disabling the check.
 
-## Try it with Mailpit
+## Test against Microsoft 365 for real
 
-```bash
-docker compose -f docker-compose.yml -f compose.mailpit.yml up -d --build
-```
+The OAuth2 client-credentials flow never signs in as a person, so it works with shared
+mailboxes (no password, no MFA, no license) and never touches a privileged admin account.
+One-time setup in your tenant:
 
-Mailpit listens on `mailpit:1025` (SMTP) and `mailpit:8025` (UI/API) inside the compose network
-only. Pick the **Local development (Mailpit)** preset and **Send test email**; the message appears
-in Mailpit's UI. The scheduler pumps the outbox every 30 seconds, so a message can be claimed
-before your own pump call — poll for it rather than asserting on the first read.
+1. **App registration** → API permissions → *APIs my organization uses* → **Office 365
+   Exchange Online** → Application permission **`SMTP.SendAsApp`** → **Grant admin consent**.
+2. **Exchange Online PowerShell** — register the app's service principal with Exchange.
+   The `-ObjectId` is the Object ID from the **Enterprise applications** blade (not the
+   App registration): `New-ServicePrincipal -AppId <client id> -ObjectId <enterprise app object id>`
+3. **Enable SMTP for the sending mailbox** (per-mailbox override works even when SMTP AUTH
+   is off tenant-wide): `Set-CASMailbox -Identity <mailbox> -SmtpClientAuthenticationDisabled $false`
+4. **Grant the app the mailbox**: `Add-MailboxPermission -Identity <mailbox> -User <enterprise app object id> -AccessRights FullAccess`
+   (permission propagation can take 10–30 minutes).
+5. In the modal choose the **Microsoft 365** preset, paste client id, secret, tenant id and
+   the sending mailbox, then **Send test email**.
 
 <Frame caption="A campaign launch mail in the delivery log">
   <img src="/images/77-email-campaign-mail.png" alt="Email delivery log with a campaign launch message" />

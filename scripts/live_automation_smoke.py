@@ -2,8 +2,8 @@
 """Live smoke test for Phase J governance automation and scheduled reports.
 
 Runs against a live Simplified-IAM stack that already has a bootstrapped ``admin``/``admin``
-(the ``scripts/smoke.py`` run) **and** the ``compose.mailpit.yml`` overlay. Because the
-scheduler's 30 s tick resolves the compose hostname ``mailpit``, run it inside the app container
+(the ``scripts/smoke.py`` run) and a reachable email sink for the assertions below (that
+sink is pending conversion - the Mailpit overlay was removed). Run it inside the app container
 with the app interpreter (the production image ships no ``scripts/``):
 
     docker cp scripts/live_automation_smoke.py <app>:/tmp/
@@ -18,6 +18,9 @@ Environment:
     SIA_SMOKE_USERNAME / SIA_SMOKE_PASSWORD   admin credentials (default admin/admin)
     SIA_MAILPIT_URL                           default http://mailpit:8025
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 

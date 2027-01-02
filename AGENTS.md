@@ -15,7 +15,9 @@ and why the spec says what it says.
 2. **Spec is law.** Build what `docs/SPEC.md` and the current phase brief say. If something is
    genuinely impossible, implement the closest safe alternative and note it in the phase summary.
 3. **Verification before claims.** Run the commands below and paste real output. Never claim a
-   test passes without running it. Never fabricate counts, SHAs, or screenshots.
+   test passes without running it. Never fabricate counts, SHAs, or screenshots. UI changes are
+   additionally proven **in a real browser against a running build** (Playwright drive of the
+   actual flow) before commit — and always before push; build-green alone is not verification.
 4. **Working tree hygiene.** Commit in logical chunks with clear messages. Before finishing a
    phase: `git status` clean, tests green, build green, CHANGELOG updated.
 5. **Security defaults.** Secrets write-only; session cookies httpOnly; RBAC on every route;

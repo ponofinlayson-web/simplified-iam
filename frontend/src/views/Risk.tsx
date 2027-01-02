@@ -53,7 +53,6 @@ function SettingsModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       });
       toast('success', 'Risk settings saved and re-evaluated');
       onSaved();
-      onClose();
     } catch (err) {
       toast('error', errorMessage(err));
     } finally {

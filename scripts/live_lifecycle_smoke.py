@@ -2,8 +2,8 @@
 """Live smoke test for Phase L lifecycle events + bounded automation rules (>= 14 checks).
 
 Boots nothing itself. The production image does not contain ``scripts/``, so copy the script
-into the app container and run it with the app interpreter so the compose hostname ``mailpit``
-resolves (the ``mailpit`` overlay must already be up):
+into the app container and run it with the app interpreter (email assertions are pending
+conversion - the Mailpit overlay was removed; see the note below):
 
     docker cp scripts/live_lifecycle_smoke.py <app>:/tmp/live_lifecycle_smoke.py
     docker exec <app> /app/.venv/bin/python /tmp/live_lifecycle_smoke.py http://127.0.0.1:8095
@@ -29,6 +29,9 @@ Environment:
     SIA_API_BASE                              default http://127.0.0.1:8095
     SIA_MAILPIT_URL                           default http://mailpit:8025
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 

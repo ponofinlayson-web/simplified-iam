@@ -19,7 +19,6 @@ import base64
 import contextlib
 import json
 import logging
-import secrets as secrets_module
 import smtplib
 import socket
 import ssl
@@ -29,11 +28,12 @@ import urllib.request
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Any
+from urllib.parse import urlencode
 
 import anyio
 
 from app.core.net import OutboundURLBlocked, assert_outbound_url
-from app.services.email.settings_service import ResolvedEmailConfig
+from app.services.email.settings_service import ResolvedEmailConfig, new_message_id
 
 logger = logging.getLogger("simplified-iam.email")
 
@@ -153,7 +153,9 @@ class _Xoauth2Client:
     def _fetch_token(self) -> tuple[str, int]:
         url = self.config.token_url()
         assert_outbound_url(url, field="oauth2_token_url")
-        payload = json.dumps(
+        # OAuth2 token endpoints take a form-encoded body (RFC 6749 §4.4.2); Microsoft's
+        # endpoint rejects JSON outright with AADSTS900144 "must contain grant_type".
+        payload = urlencode(
             {
                 "grant_type": "client_credentials",
                 "client_id": self.config.oauth2_client_id,
@@ -165,7 +167,10 @@ class _Xoauth2Client:
             url,
             data=payload,
             method="POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "application/json",
+            },
         )
         try:
             with urllib.request.urlopen(  # noqa: S310
@@ -477,7 +482,7 @@ async def send_message(
         from_name=config.from_name,
         reply_to=config.reply_to,
         headers=config.headers,
-        message_id=message_id or f"<{secrets_module.token_hex(16)}@simplified-iam.local>",
+        message_id=message_id or new_message_id(config.from_email),
     )
     if config.envelope_from:
         # ``envelope_from`` overrides the SMTP MAIL FROM (bounces go to that address).

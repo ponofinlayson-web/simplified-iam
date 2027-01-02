@@ -15,8 +15,8 @@ _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 def validate_recipient_email(value: str) -> str:
     """Validate an extra-recipient address, allowing local/dev dotless domains.
 
-    Mirrors the email settings rule: ``user@localhost`` and ``user@mailpit`` are accepted for
-    self-hosted relays, and anything with a dotted domain goes through pydantic's validator.
+    Mirrors the email settings rule: ``user@localhost`` is accepted for self-hosted relays,
+    and anything with a dotted domain goes through pydantic's validator.
     """
     value = value.strip()
     local, _, domain = value.partition("@")

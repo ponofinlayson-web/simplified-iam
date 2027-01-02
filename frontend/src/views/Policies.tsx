@@ -69,7 +69,7 @@ function PolicyEditor({ policy, open, onClose, onSaved }: EditorProps) {
       else await sodApi.create(body);
       toast('success', 'Policy saved');
       onSaved();
-      onClose();
+      if (!policy) onClose(); // a created policy closes; an edited one stays open
     } catch (err) {
       toast('error', errorMessage(err));
     } finally {

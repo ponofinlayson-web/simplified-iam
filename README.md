@@ -164,7 +164,7 @@ Engineering documents (not part of the public site):
 
 - **Email settings, one modal** — configure any SMTP setup in a single modal: provider presets
   that only pre-fill (Microsoft 365, Gmail, Google Workspace relay, Amazon SES, SendGrid, Mailgun,
-  Postmark, Brevo, Zoho, Yahoo/AOL, a self-hosted relay, local Mailpit), connection security
+  Postmark, Brevo, Zoho, Yahoo/AOL, a self-hosted relay), connection security
   (none / STARTTLS / implicit TLS), authentication (none / password / OAuth2 client credentials),
   a **write-only** secret, from/reply-to, TLS verification with an optional CA, HELO, timeout,
   extra headers and a dev sink. **Test connection** runs step by step (DNS, connect, TLS,
@@ -612,18 +612,6 @@ The LDAP mock (`deploy/mock-ldap`) serves a fake LDAPv3 directory whose entries 
 delta filter can be proven live; an HTTP admin API on port 8080 mutates entries between syncs.
 It binds on `ldap://mock-ldap:389` on the compose network only.
 
-With Mailpit (optional; local SMTP sink for the email features):
-
-```bash
-docker compose -f docker-compose.yml -f compose.mailpit.yml up -d --build
-docker cp scripts/live_email_smoke.py simplified-iam-app:/tmp/live_email_smoke.py
-docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \
-  /app/.venv/bin/python /tmp/live_email_smoke.py   # 32 checks; Mailpit UI on the compose network
-```
-
-Mailpit listens on `mailpit:1025` (SMTP) and `mailpit:8025` (UI/API) inside the compose network
-only; no host port is published. The production image has no `scripts/`, hence the `docker cp`.
-
 ### Local development
 
 Requirements: Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 20+.
@@ -646,11 +634,11 @@ cd backend && uv run pytest                 # backend test suite
 cd frontend && npm run build                 # tsc -b && vite build
 ./scripts/smoke.sh                           # end-to-end smoke against localhost:8095
 python3 scripts/acceptance_evidence.py       # deletion guard, correlation, audit tamper proof
-# with the mailpit overlay up, from inside the app container (hostname `mailpit`):
 docker cp scripts/live_governance_smoke.py simplified-iam-app:/tmp/ && \
-docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \
-  /app/.venv/bin/python /tmp/live_governance_smoke.py   # 101 checks: precedence, routing,
-                                                      # independence, remediation, policies
+docker compose exec app /app/.venv/bin/python /tmp/live_governance_smoke.py
+                                             # 101 checks: precedence, routing, independence,
+                                             # remediation, policies (email assertions pending
+                                             # conversion — the Mailpit overlay was removed)
 ```
 
 The smoke test needs a running instance and defaults to `admin` / `admin`; override with

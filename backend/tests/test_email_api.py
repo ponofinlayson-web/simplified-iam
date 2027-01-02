@@ -148,7 +148,7 @@ async def test_env_mode_reports_the_full_settings_shape(admin_client: AsyncClien
     config = ResolvedEmailConfig(
         enabled=True,
         preset="custom",
-        host="mailpit",
+        host="smtp.example.com",
         port=1025,
         security="none",
         auth="none",
@@ -250,7 +250,7 @@ async def test_settings_accepts_dev_addresses_and_rejects_bad_ones(
     assert response.status_code == 200, response.text
     assert response.json()["from_email"] == "sia@localhost"
     response = await admin_client.put(
-        "/api/email/settings", json={**base, "reply_to": "ops@mailpit"}
+        "/api/email/settings", json={**base, "reply_to": "ops@localhost"}
     )
     assert response.status_code == 200, response.text
     for bad in ("no-at-sign", "@", "user@", "@domain", "user@@x", "user@bad domain"):
@@ -293,7 +293,7 @@ async def test_presets_list(admin_client: AsyncClient) -> None:
     presets = response.json()
     codes = {item["code"] for item in presets}
     assert len(presets) >= 10
-    assert {"gmail", "m365", "custom", "mailpit"} <= codes
+    assert {"gmail", "m365", "custom"} <= codes
     gmail = next(item for item in presets if item["code"] == "gmail")
     assert gmail["host"] == "smtp.gmail.com"
     assert gmail["port"] == 587
@@ -337,6 +337,100 @@ async def test_test_connection_reports_steps_and_verifies(
         }
         stored = await db.scalar(select(EmailSettings).where(EmailSettings.id == 1))
         assert stored is not None and stored.verified_at is not None
+    finally:
+        server.stop()
+
+
+async def test_save_without_changes_keeps_verification(
+    admin_client: AsyncClient, db: AsyncSession
+) -> None:
+    """A passing test stamps ``verified_at``; only a real change invalidates it.
+
+    Regression: the save path used to clear ``verified_at`` on every save, so the
+    operator flow "test (ok) -> save (identical)" showed *unverified* right after a
+    green connection test. The UI never re-sends stored secrets, so an identical
+    save reaches the backend with no ``secret`` field and ``changes: {}``.
+    """
+    server = SMTPServer(require_auth=True).start()
+    try:
+        payload = {
+            "enabled": True,
+            "host": "127.0.0.1",
+            "port": server.port,
+            "security": "none",
+            "auth": "password",
+            "username": "mailer",
+            "secret": "app-password",
+            "from_email": "sia@example.com",
+        }
+        saved = await admin_client.put("/api/email/settings", json=payload)
+        assert saved.status_code == 200, saved.text
+        tested = await admin_client.post("/api/email/test-connection", json=payload)
+        assert tested.status_code == 200 and tested.json()["ok"] is True, tested.text
+        stored = await db.scalar(select(EmailSettings).where(EmailSettings.id == 1))
+        assert stored is not None and stored.verified_at is not None
+
+        # Identical re-save without re-entering the secret (what the UI sends).
+        identical = {key: value for key, value in payload.items() if key != "secret"}
+        resaved = await admin_client.put("/api/email/settings", json=identical)
+        assert resaved.status_code == 200, resaved.text
+        await db.refresh(stored)
+        assert stored.verified_at is not None, "an identical save wiped verified_at"
+
+        # Re-entering the credential counts as a change: verification must be redone.
+        retyped = await admin_client.put("/api/email/settings", json=payload)
+        assert retyped.status_code == 200, retyped.text
+        await db.refresh(stored)
+        assert stored.verified_at is None, "secret re-entry kept a stale verification"
+
+        # Test again, then a real field change clears the verification.
+        tested2 = await admin_client.post("/api/email/test-connection", json=payload)
+        assert tested2.status_code == 200 and tested2.json()["ok"] is True
+        await db.refresh(stored)
+        assert stored.verified_at is not None
+        changed = {key: value for key, value in payload.items() if key != "secret"}
+        changed["from_email"] = "other@example.com"
+        changed_save = await admin_client.put("/api/email/settings", json=changed)
+        assert changed_save.status_code == 200, changed_save.text
+        await db.refresh(stored)
+        assert stored.verified_at is None, "a real change kept a stale verification"
+    finally:
+        server.stop()
+
+
+async def test_empty_oauth2_fields_do_not_invalidate_verification(
+    admin_client: AsyncClient, db: AsyncSession
+) -> None:
+    """Empty OAuth2 fields stored as '' must not count as a change on every save.
+
+    Regression: the change summary compared ``before["oauth2_tenant"]`` (raw ``''``)
+    against ``row.oauth2_tenant or None``, so ``'' != None`` flagged every save as a
+    change and wiped ``verified_at`` for any config with empty OAuth2 fields
+    (e.g. the Custom preset, auth=none).
+    """
+    server = SMTPServer(require_auth=True).start()
+    try:
+        payload = {
+            "enabled": True,
+            "host": "127.0.0.1",
+            "port": server.port,
+            "security": "none",
+            "auth": "none",
+            "oauth2_tenant": "",
+            "oauth2_client_id": "",
+            "from_email": "sia@example.com",
+        }
+        saved = await admin_client.put("/api/email/settings", json=payload)
+        assert saved.status_code == 200, saved.text
+        tested = await admin_client.post("/api/email/test-connection", json=payload)
+        assert tested.status_code == 200 and tested.json()["ok"] is True, tested.text
+        stored = await db.scalar(select(EmailSettings).where(EmailSettings.id == 1))
+        assert stored is not None and stored.verified_at is not None
+
+        resaved = await admin_client.put("/api/email/settings", json=payload)
+        assert resaved.status_code == 200, resaved.text
+        await db.refresh(stored)
+        assert stored.verified_at is not None, "empty-string OAuth2 fields still wipe verified_at"
     finally:
         server.stop()
 

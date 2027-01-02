@@ -76,7 +76,7 @@ class EmailSettingsIn(BaseModel):
         if not local or not domain or len(local) > 64 or len(domain) > 253:
             raise ValueError("not a valid email address")
         if "." not in domain:
-            # Local/dev form (user@localhost, user@mailpit). Never resolvable publicly, so
+            # Local/dev form (user@localhost). Never resolvable publicly, so
             # it cannot be used to relay mail anywhere real.
             if not domain.isascii() or not all(ch.isalnum() or ch in "-_" for ch in domain):
                 raise ValueError("not a valid email address")

@@ -65,7 +65,6 @@ export function ManagerModal({ identity, open, onClose, onSaved }: Props) {
       const updated = await identitiesApi.setManager(identity.id, selected, locked);
       onSaved(updated);
       toast('success', locked ? 'Manager locked' : 'Manager unlocked', locked ? 'Sync will keep this manager.' : 'Sync may replace this manager from the authoritative source.');
-      onClose();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
