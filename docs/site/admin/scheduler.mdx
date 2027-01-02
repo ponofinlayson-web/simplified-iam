@@ -31,8 +31,8 @@ source, when open and done tasks are compared with the accounts just loaded.
 <Info>
   Because the scheduler pumps the outbox every tick, it can claim a queued message before
   a manual `POST /api/email/pump` does. The row is delivered exactly once (compare-and-set
-  claim), so this is a race you lose, not a bug — poll Mailpit instead of asserting on the
-  first read.
+  claim), so this is a race you lose, not a bug — poll the delivery log's row status instead
+  of asserting on the first read.
 </Info>
 
 ## Leases: one owner per job

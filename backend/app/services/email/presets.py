@@ -178,17 +178,6 @@ PRESETS: tuple[Preset, ...] = (
         sort_order=110,
     ),
     Preset(
-        code="mailpit",
-        label="Local development (Mailpit)",
-        host="mailpit",
-        port=1025,
-        security="none",
-        auth="none",
-        note="Compose profile `mailpit`: messages are caught locally and never leave the host.",
-        docs_url="https://github.com/axllent/mailpit",
-        sort_order=120,
-    ),
-    Preset(
         code="custom",
         label="Custom",
         host=None,

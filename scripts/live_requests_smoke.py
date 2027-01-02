@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Live access-request smoke test against a running Simplified-IAM + Mailpit (Phase H2).
+"""Live access-request smoke test against a running Simplified-IAM (Phase H2).
 
 Boots nothing itself. The production image does not contain ``scripts/``, so copy the script
-in and run it with the app interpreter so the compose hostname ``mailpit`` resolves (the
-``mailpit`` overlay must already be up):
+in and run it with the app interpreter (email assertions are pending conversion - the
+Mailpit overlay was removed; see the note below):
 
     docker cp scripts/live_requests_smoke.py simplified-iam-app:/tmp/live_requests_smoke.py
-    docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \\
+    docker compose -f docker-compose.yml exec app \\
         /app/.venv/bin/python /tmp/live_requests_smoke.py
 
 It walks the whole Phase H2 surface, 60+ checks in 8 sections (about four minutes, two of
@@ -41,6 +41,9 @@ which are real one-minute waits for the reminder clock):
     a cancelled request cannot be decided (409), stats KPIs, CSV columns, RBAC (auditor
     reads, user cannot), audit chain verifies.
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 

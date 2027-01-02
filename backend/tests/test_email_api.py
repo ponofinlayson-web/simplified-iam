@@ -148,7 +148,7 @@ async def test_env_mode_reports_the_full_settings_shape(admin_client: AsyncClien
     config = ResolvedEmailConfig(
         enabled=True,
         preset="custom",
-        host="mailpit",
+        host="smtp.example.com",
         port=1025,
         security="none",
         auth="none",
@@ -250,7 +250,7 @@ async def test_settings_accepts_dev_addresses_and_rejects_bad_ones(
     assert response.status_code == 200, response.text
     assert response.json()["from_email"] == "sia@localhost"
     response = await admin_client.put(
-        "/api/email/settings", json={**base, "reply_to": "ops@mailpit"}
+        "/api/email/settings", json={**base, "reply_to": "ops@localhost"}
     )
     assert response.status_code == 200, response.text
     for bad in ("no-at-sign", "@", "user@", "@domain", "user@@x", "user@bad domain"):
@@ -293,7 +293,7 @@ async def test_presets_list(admin_client: AsyncClient) -> None:
     presets = response.json()
     codes = {item["code"] for item in presets}
     assert len(presets) >= 10
-    assert {"gmail", "m365", "custom", "mailpit"} <= codes
+    assert {"gmail", "m365", "custom"} <= codes
     gmail = next(item for item in presets if item["code"] == "gmail")
     assert gmail["host"] == "smtp.gmail.com"
     assert gmail["port"] == 587

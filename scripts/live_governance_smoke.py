@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Live governance smoke test against a running Simplified-IAM + Mailpit (Phase H run 1).
+"""Live governance smoke test against a running Simplified-IAM (Phase H run 1).
 
 Boots nothing itself. The production image does not contain ``scripts/``, so copy the script
-in and run it with the app interpreter so the compose hostname ``mailpit`` resolves (the
-``mailpit`` overlay must already be up):
+in and run it with the app interpreter (email assertions are pending conversion - the
+Mailpit overlay was removed; see the note below):
 
     docker cp scripts/live_governance_smoke.py simplified-iam-app:/tmp/live_governance_smoke.py
-    docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \\
+    docker compose -f docker-compose.yml exec app \\
         /app/.venv/bin/python /tmp/live_governance_smoke.py
 
 It walks the whole Phase H run 1 surface, 40+ checks:
@@ -38,6 +38,9 @@ Environment:
     SIA_API_BASE                              default http://127.0.0.1:8095
     SIA_MAILPIT_URL                           default http://mailpit:8025
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 

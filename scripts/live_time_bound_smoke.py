@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Live time-bound access + delegation + bulk smoke test (Phase N).
 
-Boots nothing itself. Run it *inside* the app container after ``smoke.py`` with the ``mailpit``
-overlay up, so the compose hostname ``mailpit`` resolves (the production image has no
+Boots nothing itself. Run it *inside* the app container after ``smoke.py`` (email assertions
+are pending conversion - the Mailpit overlay was removed; see the note below). The
+production image has no
 ``scripts/``):
 
     docker cp scripts/live_time_bound_smoke.py simplified-iam-n-app:/tmp/live_time_bound_smoke.py
@@ -27,6 +28,9 @@ Bob (worker), Cara, Frank and Grace, then walks the Phase N surface in five sect
 Every check asserts an *invariant* (the fired/activated-once state), never an absolute count,
 so a warm volume cannot produce false failures (mirrors commit ``6899eed``).
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 

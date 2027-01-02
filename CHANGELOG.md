@@ -5,6 +5,22 @@ All notable changes to Simplified-IAM are documented here. Format follows
 
 ## [Unreleased]
 
+### Email mock (Mailpit) removed
+
+- The Mailpit compose overlay (`compose.mailpit.yml`), the **Local development (Mailpit)**
+  preset, and the Mailpit-based live email smokes (`live_email_smoke.py`,
+  `live_email_rules_smoke.py`) are removed. Email is verified against real providers: the
+  confirmed Microsoft 365 OAuth2 client-credentials walkthrough (Office 365 Exchange Online
+  application permission `SMTP.SendAsApp`, `New-ServicePrincipal`, the per-mailbox SMTP
+  override, and the app's mailbox permission) is documented in the admin guide and
+  `docs/site/email/settings.mdx`.
+- The SMTP transport stays unit-tested against an in-process SMTP server (aiosmtpd), so no
+  product behavior changes with this removal.
+- The remaining live smokes that assert notifications through Mailpit (governance, requests,
+  lifecycle, automation, time-bound, policy) are marked with a `PENDING MOCK REMOVAL` note
+  and will be converted to `dev_sink=outbox_only` assertions one at a time, as each feature's
+  real email path is confirmed.
+
 ### Microsoft Entra single sign-on — DB-backed configuration
 
 - **Entra sign-in is configured in the admin UI**, not only in environment variables. A new

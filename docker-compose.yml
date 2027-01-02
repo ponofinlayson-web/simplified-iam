@@ -23,8 +23,8 @@ services:
       SIA_ENTRA_OIDC_CLIENT_SECRET: ${SIA_ENTRA_OIDC_CLIENT_SECRET:-}
       SIA_ENTRA_OIDC_AUTHORITY: ${SIA_ENTRA_OIDC_AUTHORITY:-}
       SIA_APP_BASE_URL: ${SIA_APP_BASE_URL:-}
-      # Phase G: email (SMTP). Empty by default so nothing tries to send mail; the
-      # compose.mailpit.yml overlay points these at the in-network Mailpit service.
+      # Phase G: email (SMTP). Empty by default so nothing tries to send mail; configure a
+      # real provider in Settings → Email or via these variables.
       SIA_SMTP_ENABLED: ${SIA_SMTP_ENABLED:-false}
       SIA_SMTP_HOST: ${SIA_SMTP_HOST:-}
       SIA_SMTP_PORT: ${SIA_SMTP_PORT:-}

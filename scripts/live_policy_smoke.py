@@ -6,7 +6,7 @@ in and run it with the app interpreter so compose hostnames resolve:
 
     docker cp scripts/live_policy_smoke.py simplified-iam-i-app:/tmp/live_policy_smoke.py
     docker compose -p simplified-iam-i -f docker-compose.yml -f compose.mock-entra.yml \
-        -f compose.mailpit.yml -f /tmp/sia-i/compose.sandbox.yml exec app \\
+        -f /tmp/sia-i/compose.sandbox.yml exec app \\
         /app/.venv/bin/python /tmp/live_policy_smoke.py http://localhost:8095
 
 Sections: policy CRUD + evaluation (create → open, idempotent, acknowledge, reopen), the
@@ -14,6 +14,9 @@ what-if check, the request path (warn → ``policy_flags``; block → 409), prof
 (block → 409), CSV export, risk (dormant / service / leaver signals, list + summary +
 export), dashboard counts and the audit chain.
 """
+# PENDING MOCK REMOVAL: this script still asserts email delivery via the local Mailpit sink,
+# which was removed with the email mock (see CHANGELOG, Unreleased). Convert its assertions to
+# dev_sink=outbox_only (or the real inbox) when this feature's real email path is confirmed.
 
 from __future__ import annotations
 
