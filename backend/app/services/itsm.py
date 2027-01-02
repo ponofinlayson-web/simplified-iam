@@ -21,6 +21,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.net import assert_outbound_url
+from app.core.settings import get_settings
 from app.models.integrations import ITSM_KINDS, ItsmConfig, ItsmSyncQueue
 from app.models.mixins import utcnow
 from app.models.remediation import RemediationTask
@@ -354,6 +355,9 @@ def validate_config(*, kind: str, base_url: str) -> str | None:
     """Shape validation shared by the routes."""
     if kind not in ITSM_KINDS:
         return f"kind must be one of {', '.join(ITSM_KINDS)}"
-    if not base_url.startswith("https://"):
-        return "base_url must be https"
+    # ``http://`` is a demo/mock opt-in gated on the same switch that allows private URLs;
+    # a production instance (SIA_ALLOW_PRIVATE_URLS unset) keeps https-only.
+    demo_http = base_url.startswith("http://") and get_settings().allow_private_urls
+    if not base_url.startswith("https://") and not demo_http:
+        return "base_url must be https (http is allowed only in demo mode)"
     return None

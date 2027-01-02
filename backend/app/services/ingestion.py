@@ -310,14 +310,18 @@ async def fetch_okta(
     send = send or _default_send
     config = connector.config or {}
     credential = _credential_json(connector)
-    domain = str(config.get("domain") or "").removeprefix("https://").strip("/")
-    assert_outbound_url(f"https://{domain}")
+    raw_domain = str(config.get("domain") or "").strip("/")
+    # An explicit ``http://`` scheme is a demo/mock opt-in (compose smokes); everything else is
+    # https. The guard still applies to both branches (http only passes in demo mode).
+    https_base = f"https://{raw_domain.removeprefix('https://')}"
+    base = raw_domain if raw_domain.startswith("http://") else https_base
+    assert_outbound_url(base)
     since = (connector.cursor or {}).get("since") or _iso(
         utcnow() - timedelta(minutes=FIRST_PULL_LOOKBACK_MINUTES)
     )
     headers = {"Authorization": f"SSWS {credential.get('token')}"}
     events: list[dict[str, Any]] = []
-    url: str | None = f"https://{domain}{OKTA_LOGS_PATH}?since={since}&limit={PAGE_LIMIT}"
+    url: str | None = f"{base}{OKTA_LOGS_PATH}?since={since}&limit={PAGE_LIMIT}"
     while url:
         response = await send(url, headers=headers)
         if response.status_code != 200:

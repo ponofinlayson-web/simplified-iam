@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.audit import append_audit, verify_chain
+from app.core.settings import get_settings
 from app.models.identity import Identity
 from app.models.integrations import (
     IngestedEvent,
@@ -474,6 +475,14 @@ def test_itsm_validate_config():
     assert itsm_service.validate_config(kind="jira", base_url="http://x.example.com") is not None
 
 
+def test_itsm_http_base_url_needs_demo_mode(monkeypatch):
+    """``http://`` base URLs are a demo-mode opt-in on the private-URLs switch."""
+    assert itsm_service.validate_config(kind="servicenow", base_url="https://x.example.com") is None
+    assert itsm_service.validate_config(kind="servicenow", base_url="http://mock:8080") is not None
+    monkeypatch.setattr(get_settings(), "allow_private_urls", True)
+    assert itsm_service.validate_config(kind="servicenow", base_url="http://mock:8080") is None
+
+
 # ------------------------------------------------------------------ ingestion
 def _fake_send(responses: dict[str, httpx.Response] | None = None, calls=None):
     """A send() that answers from a table of (method-prefix, url-contains) keys."""
@@ -571,6 +580,35 @@ async def test_fetch_okta_paging(seeded_db):
     assert [event["external_id"] for event in events] == ["o1", "o2"]
     assert events[0]["target"] == "alice@example.com"
     assert cursor["since"].startswith("2027-01-02T09:30:00")
+
+
+async def test_fetch_okta_keeps_an_explicit_http_scheme(seeded_db, monkeypatch):
+    """``http://`` in the domain config is kept verbatim (demo opt-in; https is the default)."""
+    monkeypatch.setattr(get_settings(), "allow_private_urls", True)
+    connector = IngestionConnector(
+        name="okta-mock",
+        kind="okta",
+        config={"domain": "http://mock-integrations:8080"},
+        credential=json.dumps({"token": "t"}),
+        enabled=True,
+    )
+    seeded_db.add(connector)
+    await seeded_db.commit()
+    calls: list[dict] = []
+    page = httpx.Response(
+        200,
+        json=[
+            {
+                "eventId": "m1",
+                "eventType": "user.session.start",
+                "published": "2027-01-02T09:00:00.000Z",
+                "actor": {"login": "alice@example.com"},
+            }
+        ],
+    )
+    events, _ = await ingestion_service.fetch_okta(connector, _fake_send({"since=": page}, calls))
+    assert calls and calls[0]["url"].startswith("http://mock-integrations:8080/api/v1/logs?since=")
+    assert [event["external_id"] for event in events] == ["m1"]
 
 
 async def test_fetch_cloudtrail_sigv4(seeded_db):
