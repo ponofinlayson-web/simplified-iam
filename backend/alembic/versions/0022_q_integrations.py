@@ -1,7 +1,7 @@
 """Phase Q: integrations — webhooks, API keys, syslog export, ITSM sync, ingestion, launch links.
 
-Revision ID: 0021_q_integrations
-Revises: 0020_p_stages_evidence
+Revision ID: 0022_q_integrations
+Revises: 0021_export_schemas
 Create Date: 2027-01-02 05:00:00.000000
 
 New tables:
