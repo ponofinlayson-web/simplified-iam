@@ -48,6 +48,14 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>&#123;account_<wbr/>id&#125;/<wbr/>link</code> | Manually link an account to an identity. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>accounts/<wbr/>&#123;account_<wbr/>id&#125;/<wbr/>unlink</code> | Manually unlink an account from its identity. | Admin |
 
+## `api-keys`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>auth/<wbr/>api-<wbr/>keys</code> | list keys | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>auth/<wbr/>api-<wbr/>keys</code> | Create a key; the plaintext secret is returned exactly once. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>auth/<wbr/>api-<wbr/>keys/<wbr/>&#123;key_<wbr/>id&#125;</code> | revoke key | Admin |
+
 ## `audit`
 
 | Method | Path | Operation | Role |
@@ -255,6 +263,39 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles</code> | Create an identity profile for an authoritative source. | Admin |
 | `PUT` | <code>/<wbr/>api/<wbr/>identity-<wbr/>profiles/<wbr/>&#123;profile_<wbr/>id&#125;</code> | Update an identity profile. | Admin |
 
+## `integrations`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>audit/<wbr/>syslog/<wbr/>settings</code> | read syslog settings | Admin, Auditor |
+| `PUT` | <code>/<wbr/>api/<wbr/>audit/<wbr/>syslog/<wbr/>settings</code> | update syslog settings | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>audit/<wbr/>syslog/<wbr/>test</code> | test syslog | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>config/<wbr/>export</code> | export | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>config/<wbr/>import</code> | import  | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion</code> | list ingestion | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion</code> | create ingestion | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion/<wbr/>events</code> | Normalized inbound events (admin/auditor), newest first. | Admin, Auditor |
+| `DELETE` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion/<wbr/>&#123;connector_<wbr/>id&#125;</code> | delete ingestion | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion/<wbr/>&#123;connector_<wbr/>id&#125;</code> | update ingestion | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>ingestion/<wbr/>&#123;connector_<wbr/>id&#125;/<wbr/>pull</code> | One manual pull (admin); the scheduler pulls on the configured interval. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm</code> | list itsm | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm</code> | create itsm | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm/<wbr/>pump</code> | Manual pump (admin): pushes the queued operations and refreshes statuses. | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm/<wbr/>&#123;config_<wbr/>id&#125;</code> | delete itsm | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm/<wbr/>&#123;config_<wbr/>id&#125;</code> | update itsm | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>integrations/<wbr/>itsm/<wbr/>&#123;config_<wbr/>id&#125;/<wbr/>test</code> | test itsm | Admin |
+
+## `launch-links`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links</code> | list links | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links</code> | create link | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links/<wbr/>&#123;link_<wbr/>id&#125;</code> | delete link | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links/<wbr/>&#123;link_<wbr/>id&#125;</code> | update link | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links/<wbr/>&#123;link_<wbr/>id&#125;/<wbr/>launch</code> | Record the launch (who/when/where-from + audited) and hand the URL back to the browser. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>launch-<wbr/>links/<wbr/>&#123;link_<wbr/>id&#125;/<wbr/>launches</code> | The recorded launches of one link (auditor-visible evidence). | Admin, Auditor |
+
 ## `lifecycle`
 
 | Method | Path | Operation | Role |
@@ -315,6 +356,7 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;</code> | get task | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>cancel</code> | cancel task | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>done</code> | mark done | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>external-<wbr/>sync</code> | Phase Q: push this task to the ITSM system now (admin) and refresh its external status. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>remediation/<wbr/>&#123;task_<wbr/>id&#125;/<wbr/>reassign</code> | reassign task | Any signed-in user |
 
 ## `reports`
@@ -509,6 +551,19 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>acknowledge</code> | acknowledge violations | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>violations/<wbr/>export.csv</code> | export violations | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>reopen</code> | reopen violations | Admin |
+
+## `webhooks`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>events</code> | The event stream feed: outbox rows, newest first (admin/auditor). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>events/<wbr/>catalog</code> | The event catalog: domains, descriptions and today's known actions. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>webhooks</code> | list webhooks | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>webhooks</code> | create webhook | Admin |
+| `DELETE` | <code>/<wbr/>api/<wbr/>webhooks/<wbr/>&#123;webhook_<wbr/>id&#125;</code> | delete webhook | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>webhooks/<wbr/>&#123;webhook_<wbr/>id&#125;</code> | update webhook | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>webhooks/<wbr/>&#123;webhook_<wbr/>id&#125;/<wbr/>deliveries</code> | list deliveries | Admin, Auditor |
+| `POST` | <code>/<wbr/>api/<wbr/>webhooks/<wbr/>&#123;webhook_<wbr/>id&#125;/<wbr/>test</code> | test webhook | Admin |
 
 ## `who-has`
 

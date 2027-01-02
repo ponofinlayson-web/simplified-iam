@@ -31,6 +31,7 @@ from app.db import SessionLocal, engine, get_db, ping
 from app.routers import (
     access_profiles,
     accounts,
+    api_keys,
     audit,
     auth,
     auth_settings,
@@ -50,6 +51,8 @@ from app.routers import (
     entra_auth,
     identities,
     identity_profiles,
+    integrations,
+    launch_links,
     lifecycle,
     notification_rules,
     notifications,
@@ -77,6 +80,7 @@ from app.routers import (
     ui_settings,
     users,
     violations,
+    webhooks,
     who_has,
 )
 from app.routers import settings as settings_router
@@ -331,6 +335,10 @@ app.include_router(automation.router)
 app.include_router(delegations.router)
 app.include_router(time_bound.router)
 app.include_router(search.router)
+app.include_router(webhooks.router)
+app.include_router(api_keys.router)
+app.include_router(integrations.router)
+app.include_router(launch_links.router)
 app.include_router(saved_views.router)
 app.include_router(ui_settings.router)
 
