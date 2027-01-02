@@ -307,7 +307,6 @@ export function EmailSettingsModal({
       const saved = await emailApi.saveSettings(payload);
       toast('success', 'Email settings saved', 'The change was recorded in the audit log.');
       onSaved?.(saved);
-      onClose();
     } catch (err) {
       setBusyError(errorMessage(err));
     } finally {
