@@ -75,6 +75,7 @@ from app.routers import (
     ui_settings,
     users,
     violations,
+    who_has,
 )
 from app.routers import settings as settings_router
 from app.services.campaign_errors import CampaignError
@@ -289,6 +290,7 @@ app.include_router(sources.router)
 app.include_router(source_files.router)
 app.include_router(accounts.router)
 app.include_router(entitlements.router)
+app.include_router(who_has.router)
 app.include_router(syncs.router)
 app.include_router(precedence.recompute_router)
 app.include_router(precedence.router)
