@@ -202,7 +202,7 @@ async def send_test_message(
     subject, body_text, body_html = render(
         "test_message", {"recipient": payload.to, "sent_at": utcnow().isoformat()}
     )
-    message_id = outbox.new_message_id()
+    message_id = outbox.new_message_id(config.from_email)
     row = EmailMessage(
         to=[payload.to],
         cc=[],

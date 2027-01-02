@@ -438,3 +438,12 @@ async def test_address_less_recipients_keep_one_skipped_row_each(db: AsyncSessio
         respect_settings=False,
     )
     assert again.duplicate is True
+
+
+def test_new_message_id_uses_the_from_domain() -> None:
+    from app.services.email.settings_service import new_message_id
+
+    mid = new_message_id("notifications@example.com")
+    assert mid.startswith("<") and mid.endswith("@example.com>")
+    assert new_message_id("bare-string").endswith("@localhost>")
+    assert new_message_id(None).endswith("@localhost>")

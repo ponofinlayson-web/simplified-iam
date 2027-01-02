@@ -501,6 +501,12 @@ def redact_context(context: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
-def new_message_id() -> str:
-    """Generate the Message-ID used for an outgoing message."""
-    return f"<{secrets_module.token_hex(16)}@simplified-iam.local>"
+def new_message_id(from_email: str | None = None) -> str:
+    """Generate the Message-ID used for an outgoing message.
+
+    The domain comes from the From address when there is one: a resolvable,
+    From-aligned Message-ID domain is a deliverability signal. ``localhost`` is
+    only the fallback for a not-yet-configured sender.
+    """
+    domain = from_email.rsplit("@", 1)[-1] if from_email and "@" in from_email else "localhost"
+    return f"<{secrets_module.token_hex(16)}@{domain}>"

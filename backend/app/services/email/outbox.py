@@ -327,7 +327,9 @@ async def _pump_batch(
             subject=row.subject,
             body_text=row.body_text,
             body_html=row.body_html,
-            message_id=new_message_id() if row.message_id is None else row.message_id,
+            message_id=new_message_id(config.from_email)
+            if row.message_id is None
+            else row.message_id,
         )
         if result.ok:
             await _finish_row(

@@ -19,7 +19,6 @@ import base64
 import contextlib
 import json
 import logging
-import secrets as secrets_module
 import smtplib
 import socket
 import ssl
@@ -34,7 +33,7 @@ from urllib.parse import urlencode
 import anyio
 
 from app.core.net import OutboundURLBlocked, assert_outbound_url
-from app.services.email.settings_service import ResolvedEmailConfig
+from app.services.email.settings_service import ResolvedEmailConfig, new_message_id
 
 logger = logging.getLogger("simplified-iam.email")
 
@@ -483,7 +482,7 @@ async def send_message(
         from_name=config.from_name,
         reply_to=config.reply_to,
         headers=config.headers,
-        message_id=message_id or f"<{secrets_module.token_hex(16)}@simplified-iam.local>",
+        message_id=message_id or new_message_id(config.from_email),
     )
     if config.envelope_from:
         # ``envelope_from`` overrides the SMTP MAIL FROM (bounces go to that address).
