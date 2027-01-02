@@ -608,11 +608,11 @@ cd backend && uv run pytest                 # backend test suite
 cd frontend && npm run build                 # tsc -b && vite build
 ./scripts/smoke.sh                           # end-to-end smoke against localhost:8095
 python3 scripts/acceptance_evidence.py       # deletion guard, correlation, audit tamper proof
-# with the mailpit overlay up, from inside the app container (hostname `mailpit`):
 docker cp scripts/live_governance_smoke.py simplified-iam-app:/tmp/ && \
-docker compose -f docker-compose.yml -f compose.mailpit.yml exec app \
-  /app/.venv/bin/python /tmp/live_governance_smoke.py   # 101 checks: precedence, routing,
-                                                      # independence, remediation, policies
+docker compose exec app /app/.venv/bin/python /tmp/live_governance_smoke.py
+                                             # 101 checks: precedence, routing, independence,
+                                             # remediation, policies (email assertions pending
+                                             # conversion — the Mailpit overlay was removed)
 ```
 
 The smoke test needs a running instance and defaults to `admin` / `admin`; override with
