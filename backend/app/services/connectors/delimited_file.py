@@ -48,6 +48,8 @@ class MappedRecord:
     entitlements: list[str] = field(default_factory=list)
     # Entitlement name → type override; connectors that mix groups and app roles use it.
     entitlement_types: dict[str, str] = field(default_factory=dict)
+    # Entitlement names that are privileged access (from mapping.privileged_entitlements).
+    privileged_entitlements: set[str] = field(default_factory=set)
     attributes: dict[str, Any] = field(default_factory=dict)
 
 
@@ -207,7 +209,12 @@ def map_record(data: dict[str, str], config: DelimitedFileConfig) -> MappedRecor
     if not record.account_name:
         record.account_name = record.display_name or native_id
     for column in mapping.entitlements:
-        record.entitlements.extend(_split_multi(value(column), config.multi_value_sep))
+        values = _split_multi(value(column), config.multi_value_sep)
+        record.entitlements.extend(values)
+        if column in mapping.privileged_entitlements or column.lower() in (
+            name.lower() for name in mapping.privileged_entitlements
+        ):
+            record.privileged_entitlements.update(values)
     record.attributes = cleaned
     record.attributes["is_active"] = _mapped_active(value(mapping.is_active), mapping.active_values)
     # Canonical keys mirror the mapped/cleaned fields so identity profile

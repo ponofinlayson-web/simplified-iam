@@ -174,6 +174,11 @@ async def apply_snapshot(
                 entitlement_by_name[name] = entitlement
                 result.entitlements_created += 1
             entitlement.last_seen_at = now
+            # A privileged entitlement column raises the flag (verified export schema);
+            # never lowered here — de-selecting a privileged column in the staged schema
+            # cannot silently un-privilege access that a catalog link or connector flagged.
+            if name in record.privileged_entitlements:
+                entitlement.is_privileged = True
     for entry in entitlement_catalog or []:
         name = str(entry.get("name") or "").strip()
         if not name:
