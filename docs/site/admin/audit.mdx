@@ -37,6 +37,9 @@ trail from the first row to the last is intact; a red one names the first entry 
 **Export CSV** writes the filtered rows: `id, timestamp, action, actor, entity_type, entity_id,
 ip, payload, hash, previous_hash`.
 
+To stream the trail to a SIEM as it is written, use the [syslog export](/admin/integrations#syslog)
+or a [webhook](/admin/integrations#webhooks) on the **Integrations** page.
+
 ## What is audited
 
 The action vocabulary, by area (the list grows with every feature):
@@ -54,3 +57,4 @@ The action vocabulary, by area (the list grows with every feature):
 | Catalog | `catalog.link` / `.unlink` / `.override` / `.settings` / `.reload` / `.apply`, `catalog.vendor_enabled` / `_disabled`, `catalog.custom_role_created` / `_updated` / `_deleted` |
 | Email & notifications | `email.settings_update` / `.settings_reset` / `.test` / `.test_connection` / `.pump` / `.resend` / `.notification_settings`, `notification.policy_update` / `.policy_reset` / `.template_update` / `.template_reset` / `.scan` |
 | Administration | `user.create` / `.update` / `.delete`, `settings.update`, `settings.routing.update`, `setup.admin_created` |
+| Integrations | `webhook.created` / `.updated` / `.deleted` / `.tested`, `api_key.created` / `.revoked`, `syslog.settings_updated` / `.tested`, `itsm.config_updated` / `.tested`, `remediation.external_synced`, `ingestion.connector_created` / `_updated` / `_deleted`, `ingestion.pulled`, `config.exported` / `.imported`, `launch_link.created` / `.updated` / `.deleted` / `.launched` |

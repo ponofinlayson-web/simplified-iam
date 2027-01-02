@@ -68,6 +68,13 @@ reminders, reassignment, admin cancel. The technician grants the profile's entit
 the task done; the sync-end hook can also close it when the recipient's accounts hold every
 entitlement of the profile. The request becomes **fulfilled** when the grant task closes.
 
+## Sync to ServiceNow or Jira
+
+With an [ITSM connection](/admin/integrations#itsm-sync) enabled, opening a task creates a
+ServiceNow incident or Jira issue, and marking it done or cancelled closes that ticket. The task
+shows the external reference, link and status. The ticket status is for visibility only: the
+technician still closes the task in Simplified-IAM.
+
 ## Reassignment and export
 
 Tasks can be reassigned with a reason (audit `remediation.reassign`; a target already at the

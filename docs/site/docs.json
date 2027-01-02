@@ -188,6 +188,7 @@
             "pages": [
               "admin/users-and-roles",
               "admin/settings",
+              "admin/integrations",
               "admin/audit",
               "admin/scheduler",
               "admin/security",

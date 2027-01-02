@@ -1,0 +1,244 @@
+---
+title: Integrations
+description: Connect Simplified-IAM to other systems with webhooks, API keys, syslog audit export, ServiceNow or Jira task sync, audit-log ingestion, config transfer and launch links.
+icon: webhook
+---
+
+The **Integrations** page connects Simplified-IAM to the systems around it. Audit events go out
+through webhooks and syslog. Remediation tasks open tickets in ServiceNow or Jira. Vendor sign-in
+and audit logs come in through ingestion connectors. Scripts authenticate with API keys, and
+configuration moves between instances as a JSON file. Every change on this page is audited, and
+every outbound URL passes the [SSRF guard](/admin/security).
+
+**Prerequisites:** the `admin` role. Open **Integrations** in the **Admin** section of the
+sidebar. The page has seven tabs: **Webhooks**, **API keys**, **Syslog**, **ITSM sync**,
+**Ingestion**, **Config transfer** and **Launch links**. Auditors can read most of the same data
+through the API (see the [RBAC matrix](/reference/rbac)), but only administrators see the page.
+
+## Webhooks
+
+A webhook sends an HTTP `POST` to your URL each time a matching audit event is written. Use it to
+feed a chat channel, a SOAR playbook or your own automation.
+
+<Steps>
+  <Step title="Create the webhook">
+    On the **Webhooks** tab, select **New webhook**.
+  </Step>
+  <Step title="Fill in the fields">
+    - **Name**: a label for the list.
+    - **URL**: an `https` endpoint. The SSRF guard checks it when you save and again at every delivery.
+    - **Subscriptions**: comma-separated patterns. Use an exact action (`campaign.launched`), a domain prefix (`remediation.*`) or `*` for every event.
+    - **Signing secret**: optional. When set, each delivery carries an HMAC signature. The secret is stored encrypted.
+    - **Enabled**: on by default.
+  </Step>
+  <Step title="Save and test">
+    Select **Create webhook**, then **Test** on its row to send a signed sample payload.
+  </Step>
+</Steps>
+
+Each delivery is a JSON body with the audit entry's `id`, `event`, `actor`, `entity_type`,
+`entity_id`, `details`, `created_at`, `hash` and `prev_hash`, plus `webhook_id` and `sent_at`.
+It carries these headers:
+
+| Header | Value |
+|---|---|
+| `X-SIA-Event-Id` | The delivery id. Use it to drop duplicates. |
+| `X-SIA-Event-Type` | The audit action, for example `remediation.open`. |
+| `X-SIA-Signature` | `sha256=<hex>`: HMAC-SHA256 of the raw body with the signing secret. Only sent when a secret is set. |
+
+To verify a delivery, compute the HMAC over the raw request body before parsing it:
+
+```python
+import hashlib
+import hmac
+
+def is_valid(secret: str, body: bytes, header: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
+Any `2xx` response counts as delivered. Simplified-IAM retries other responses and transport
+errors after 1, 5, 15, 60 and then every 240 minutes. After 12 attempts the delivery is marked
+`exhausted`. **Recent deliveries** lists the latest deliveries across all webhooks with their
+status, attempts and last error.
+
+`GET /api/events` returns the event stream, newest first. `GET /api/events/catalog` lists every
+action you can subscribe to, grouped by domain.
+
+<Note>
+  Events are queued in the same transaction as the audit entry. A write that rolls back never
+  sends a webhook.
+</Note>
+
+## API keys
+
+An API key lets a script, CI job or ticketing poller call the [REST API](/reference/rest-api)
+without a human login. Each key is a machine principal with a real role, so the
+[RBAC matrix](/reference/rbac) and the audit trail apply to it exactly as to a user.
+
+<Steps>
+  <Step title="Create the key">
+    On the **API keys** tab, select **New API key**.
+  </Step>
+  <Step title="Choose a name, role and expiry">
+    Enter a **Name**, pick the **Role** (`auditor`, `reviewer` or `admin`) and optionally set
+    **Expires at**. Pick the least privilege the integration needs.
+  </Step>
+  <Step title="Copy the secret">
+    Select **Create key**. The **API key created** dialog shows the `sia_…` secret once. Copy it
+    before you select **Done**. Afterwards the list shows only the key's prefix.
+  </Step>
+</Steps>
+
+Send the key in either header:
+
+```bash
+curl -H 'Authorization: Bearer sia_...' http://localhost:8095/api/identities
+curl -H 'X-API-Key: sia_...' http://localhost:8095/api/identities
+```
+
+The list shows each key's **State** (`active`, `expired` or `revoked`) and **Last used**, so you
+can tell whether an integration is still calling. **Revoke** stops a key immediately. Creating
+and revoking keys is audited as `api_key.created` and `api_key.revoked`.
+
+## Syslog
+
+The **Syslog** tab streams the audit trail to a SIEM or log collector as RFC 5424 lines.
+
+<Steps>
+  <Step title="Point it at your collector">
+    Under **Audit export to syslog**, turn on **Enabled** and set **Host**, **Port** (default
+    514), **Protocol** (`udp` or `tcp`), **Facility** (`local0` to `local7`), **App name**
+    (default `simplified-iam`) and **Max batch** (entries per run, default 100).
+  </Step>
+  <Step title="Save and test">
+    Select **Save**, then **Test** to send one line immediately.
+  </Step>
+</Steps>
+
+Each line carries a `sia@48596` structured-data element with the entry's `hash` and `prev_hash`,
+so the SIEM can check [chain continuity](/admin/audit#verify-the-chain) without database access.
+The card shows how many entries have been exported so far. The export walks the audit entries in
+order with a cursor. When a batch fails, the cursor stays put and the next scheduler tick retries
+it.
+
+<Note>
+  UDP has no acknowledgement, so a UDP send that reaches nobody is not reported as an error. Use
+  TCP when you need delivery failures to surface.
+</Note>
+
+## ITSM sync
+
+The **ITSM sync** tab opens a ServiceNow incident or Jira issue for each
+[remediation task](/governance/remediation) and closes it when the task closes.
+
+<Steps>
+  <Step title="Add a connection">
+    Under **ServiceNow / Jira sync**, select **New connection**.
+  </Step>
+  <Step title="Fill in the fields">
+    - **Name** and **Kind** (**ServiceNow** or **Jira**).
+    - **Base URL**: `https`; the SSRF guard applies.
+    - **Username** and **Credential** (password or API token, stored encrypted). On edit, leave **Credential** blank to keep the existing one.
+    - ServiceNow: **Table** (default `incident`). Jira: **Project key** and **Issue type** (default `Task`).
+    - **Enabled**, **Sync on task create** (on by default) and **Verify TLS** (on by default).
+  </Step>
+  <Step title="Save and test">
+    Select **Save**, then **Test** on the connection's row.
+  </Step>
+</Steps>
+
+Only one connection is active at a time: enabling one disables the others. When a task opens,
+Simplified-IAM creates the ticket, unless **Sync on task create** is off. When a task is marked
+done or cancelled, it closes the ticket. The task then records the external system, reference,
+URL and status. Push one task now with `POST /api/remediation/{task_id}/external-sync`.
+
+<Warning>
+  The ticket's status is pulled back for visibility only. Closing a ticket in ServiceNow or Jira
+  never closes the Simplified-IAM task; the technician still does that.
+</Warning>
+
+## Ingestion
+
+The **Ingestion** tab pulls vendor sign-in and audit logs into Simplified-IAM, normalised into one
+event list.
+
+<Steps>
+  <Step title="Add a connector">
+    Under **Audit-log ingestion**, select **New connector**.
+  </Step>
+  <Step title="Pick the kind and credentials">
+    Enter a **Name**, choose the **Kind** and set **Interval (minutes)** (minimum 5):
+
+    | Kind | Credentials |
+    |---|---|
+    | **Entra sign-in logs** | **Tenant ID**, **Client ID**, **Client secret** |
+    | **AWS CloudTrail** | **Access key ID**, **Secret access key**, **Region** (default `us-east-1`) |
+    | **Okta system log** | **Okta domain** (for example `https://example.okta.com`), **SSWS token** |
+  </Step>
+  <Step title="Create it">
+    Select **Create connector**. The scheduler pulls on the interval; **Pull now** on the row runs
+    a pull immediately.
+  </Step>
+</Steps>
+
+A new connector's first pull looks back only 15 minutes, never the vendor's whole history.
+Events are de-duplicated per connector by the vendor's event id. Simplified-IAM links an event to
+an identity when the actor's email or UPN matches. **Ingested events** lists the latest events
+with the connector, actor, action, target and IP. `GET /api/integrations/ingestion/events` returns
+the same list.
+
+## Config transfer
+
+The **Config transfer** tab moves configuration between instances, for example from staging to
+production.
+
+- **Export configuration** downloads a versioned JSON file with sources (connection, correlation
+  and schema), notification rules, routing defaults, automation rules, webhooks, syslog, ITSM,
+  ingestion connectors and launch links.
+- **Import** applies such a file. Choose the file, set the toggles and select **Run import**. The
+  result lists created, updated and skipped rows per section.
+
+| Toggle | Default | Effect |
+|---|---|---|
+| **Dry run** | On | Reports what would change without writing anything. |
+| **Overwrite existing** | Off | Off: only creates rows that do not exist yet, matched by name. On: also updates existing rows. |
+
+<Warning>
+  Secrets are never exported. After an import, re-enter every password, token and client secret.
+  References to identities and profiles are imported as-is, not remapped; check them after
+  importing into a different instance.
+</Warning>
+
+## Launch links
+
+A launch link is a named operational URL (a runbook, an admin console, a ticket queue) whose use
+is recorded. On the **Launch links** tab, select **New launch link** and enter a **Name**,
+**URL** (`http` or `https`) and **Description**, then **Create**.
+
+**Launch** opens the URL in a new tab and records who launched it, when and from which IP. The
+list shows **Launches** and **Last launched**. Administrators manage links; auditors can read the
+links and their launch history through `GET /api/launch-links` and
+`GET /api/launch-links/{link_id}/launches`.
+
+## Scheduler jobs
+
+Four [scheduler](/admin/scheduler) jobs run the integrations in the background: `webhooks_pump`,
+`syslog_export`, `itsm_sync` and `ingestion_pull`.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Audit log" icon="scroll-text" href="/admin/audit">
+    The hash-chained trail that webhooks and syslog export.
+  </Card>
+  <Card title="Remediation tasks" icon="wrench" href="/governance/remediation">
+    The tasks ITSM sync turns into tickets.
+  </Card>
+  <Card title="REST API" icon="square-terminal" href="/reference/rest-api">
+    Call the API with a session cookie or an API key.
+  </Card>
+  <Card title="Security hardening" icon="shield" href="/admin/security">
+    Encrypted secrets and the SSRF guard.
+  </Card>
+</CardGroup>
