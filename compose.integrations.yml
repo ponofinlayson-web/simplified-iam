@@ -1,0 +1,25 @@
+# Phase Q integrations smoke overlay. Adds the mock integrations server (compose network
+# only, no published ports), relaxes the SSRF guard so the app may reach it, renames the
+# containers so the stack can run next to the main 8095 instance, and publishes no app
+# port at all — the smoke runs INSIDE the app container:
+#
+#   docker compose -f docker-compose.yml -f compose.integrations.yml up -d --build
+#   docker compose -f docker-compose.yml -f compose.integrations.yml cp ../scripts/live_integrations_smoke.py app:/tmp/
+#   docker compose -f docker-compose.yml -f compose.integrations.yml exec app /app/.venv/bin/python /tmp/live_integrations_smoke.py
+#
+# A fresh volume bootstraps admin/admin via /api/setup; the smoke does that itself.
+services:
+  app:
+    container_name: simplified-iam-q-app
+    image: simplified-iam:q-smoke
+    ports: !override []
+    environment:
+      SIA_ALLOW_PRIVATE_URLS: "true"
+    depends_on:
+      - mock-integrations
+  mock-integrations:
+    build: ./deploy/mock-integrations
+    container_name: simplified-iam-q-mock-integrations
+    restart: unless-stopped
+    expose:
+      - "8080"
