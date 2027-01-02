@@ -45,7 +45,16 @@ class Entitlement(Base):
     attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Phase P: an editable owner for the entitlement-owner review stage. Sync never overwrites a
+    # hand-set owner (``owner_locked`` mirrors ``manager_locked`` on identities).
+    owner_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("identities.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    owner_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     accounts: Mapped[list] = relationship(  # noqa: RUF012
         "Account", secondary="account_entitlements", viewonly=True
+    )
+    owner: Mapped[Identity | None] = relationship(  # noqa: F821
+        foreign_keys=[owner_identity_id], viewonly=True
     )

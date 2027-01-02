@@ -188,6 +188,9 @@ class EntitlementUpdate(BaseModel):
         default=None, pattern=r"^(group|role|permission|app_role|license)$"
     )
     is_privileged: bool | None = None
+    # Phase P: designated owner (the entitlement_owner stage's reviewer); null clears it.
+    owner_identity_id: int | None = Field(default=None, ge=1)
+    owner_locked: bool | None = None
 
 
 class EntitlementOut(BaseModel):
@@ -210,6 +213,9 @@ class EntitlementOut(BaseModel):
     # Phase F: where the flag came from and the linked catalog role (or null).
     privileged_source: Literal["catalog", "entitlement"] = "entitlement"
     catalog: CatalogLinkSummary | None = None
+    # Phase P: a designated owner identity (used by entitlement_owner certification stages).
+    owner_identity_id: int | None = None
+    owner_locked: bool = False
 
 
 class EntitlementList(BaseModel):
@@ -230,6 +236,28 @@ class Holder(BaseModel):
     display_name: str | None
     email: str | None
     identity_id: int | None
+
+
+class WhoHasEntry(BaseModel):
+    """Phase P: one answer row of "who has this access?".
+
+    ``via`` is ``direct`` (account grant), ``profile`` (assigned access profile) or ``role``
+    (a granted access request whose profile includes the entitlement). Exactly one of
+    ``account_id`` / ``profile_id`` / ``request_id`` identifies the grant channel.
+    """
+
+    identity_id: int
+    username: str
+    display_name: str | None = None
+    email: str | None = None
+    lifecycle_state: str
+    via: str
+    account_id: int | None = None
+    account_name: str | None = None
+    profile_id: int | None = None
+    profile_name: str | None = None
+    request_id: int | None = None
+    granted_at: datetime | None = None
 
 
 class AccessProfileBase(BaseModel):

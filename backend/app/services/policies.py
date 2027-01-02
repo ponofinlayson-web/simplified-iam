@@ -78,6 +78,8 @@ PLACEHOLDERS = (
     "{decided_by}",
     "{assignee_name}",
     "{assignee_email}",
+    # Stage variables (Phase P)
+    "{stage_name}",
     # Structured variables
     "{sources}",
     "{entitlements_table}",
@@ -109,6 +111,8 @@ EVENT_LABELS = {
     "request_expired": "Access window ended",
     # Lifecycle event notifications (Phase L — sent by an automation rule's ``notify`` action).
     "lifecycle_event": "Identity lifecycle event",
+    # Multi-stage campaigns (Phase P — one-off stage-ready notice).
+    "campaign_stage_ready": "Campaign stage ready",
 }
 
 # The repeating reminder events that may be digested into one mail per recipient per interval.
@@ -153,6 +157,7 @@ PLACEHOLDER_HELP = {
     "{decided_by}": "Who decided the item",
     "{assignee_name}": "Current assignee (name)",
     "{assignee_email}": "Current assignee (email)",
+    "{stage_name}": "Review stage label (manager, entitlement owner, source owner)",
     "{sources}": "Sources in scope, comma-separated",
     "{entitlements_table}": "The entitlements in scope (a table in HTML)",
     "{total_count}": "Total items in scope",

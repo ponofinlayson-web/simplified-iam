@@ -54,9 +54,12 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
         # nullable (0008 made it NOT NULL; 0010 documented the change but never applied it).
         columns = {c["name"]: c for c in inspect(engine).get_columns("remediation_tasks")}
         assert columns["entitlement_id"]["nullable"] is True
+        # Phase P: entitlement owner columns exist after the full walk.
+        p_columns = {c["name"] for c in inspect(engine).get_columns("entitlements")}
+        assert {"owner_identity_id", "owner_locked"} <= p_columns
     finally:
         engine.dispose()
-    assert version == "0019_auth_settings"
+    assert version == "0020_p_stages_evidence"
 
 
 @pytest.mark.skipif(
