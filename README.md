@@ -403,6 +403,25 @@ Engineering documents (not part of the public site):
   + load harness proving p95 under target (list < 200 ms, search < 300 ms, dashboard < 500 ms) on
   Postgres at 100k identities. Screenshots `200-…`, captured by `scripts/phase_u_screenshots.py`.
 
+### Available in Phase P (v1.7.0)
+
+- **Multi-stage certification campaigns** — order stages `manager → entitlement_owner →
+  source_owner` at creation (validated, no duplicates, ≤ 5). Each item advances stage by stage;
+  a revoke at any stage wins immediately through the existing revocation path, and a stage with
+  no resolvable reviewer is skipped audited. The detail page renders a stage timeline, a "my
+  stage queue" filter and a per-item stage trail; campaigns without stages behave exactly as
+  before.
+- **Who-has-this-access** — for an entitlement, access profile or business role, admins and
+  auditors see every identity that holds the access and the channel that brings it (direct
+  account, profile, role, birthright), embedded in each object's detail view and audited.
+- **Evidence packages** — reviewers attach notes, screenshots and screen recordings to a
+  campaign: MIME whitelist, per-file and total caps, sha-256 recorded in the audit entry (and
+  audited again on every download). Bytes live on disk under `SIA_MEDIA_DIR`; only metadata is
+  in the database.
+- **Compliance sign-offs** — an admin or the campaign reviewer signs off with role, scope and
+  attestation, pinning the sha-256 of a deterministic, reportlab-rendered summary PDF
+  (`/api/campaigns/{id}/summary.pdf`) whose same data always yields the same bytes.
+
 ### Available in Phase M (v1.6.0)
 
 - **Business roles** — a role bundles access profiles from any source with an owner and an
@@ -446,8 +465,9 @@ Engineering documents (not part of the public site):
 ### Roadmap
 
 - **Shipped** — Phases A–N, U and the connector pack (SCIM, Google Workspace, HR feed,
-  Workday/SuccessFactors presets) with delta aggregation (v1.5.0), and Phase M (business roles,
-  birthright, role certification) in v1.6.0. See [TASKS.md](TASKS.md).
+  Workday/SuccessFactors presets) with delta aggregation (v1.5.0), Phase M (business roles,
+  birthright, role certification) in v1.6.0 and Phase P (multi-stage campaigns, who-has-this-access,
+  evidence, sign-offs) in v1.7.0. See [TASKS.md](TASKS.md).
 
 ## Quick start
 

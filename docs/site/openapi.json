@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Simplified-IAM",
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "paths": {
     "/api/auth/login": {
@@ -2011,6 +2011,139 @@
                     "$ref": "#/components/schemas/Holder"
                   },
                   "title": "Response Entitlement Holders Api Entitlements  Entitlement Id  Holders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entitlements/{entitlement_id}/who-has-access": {
+      "get": {
+        "tags": [
+          "entitlements"
+        ],
+        "summary": "Who Has Access",
+        "description": "Phase P \"who has this access?\": every holder of the entitlement and how they hold it.\n\nRows carry ``via`` \u2014 ``direct`` (account), ``profile`` (assigned access profile) or\n``role`` (a granted access request whose profile includes the entitlement).",
+        "operationId": "who_has_access_api_entitlements__entitlement_id__who_has_access_get",
+        "parameters": [
+          {
+            "name": "entitlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entitlement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WhoHasEntry"
+                  },
+                  "title": "Response Who Has Access Api Entitlements  Entitlement Id  Who Has Access Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/who-has": {
+      "get": {
+        "tags": [
+          "who-has"
+        ],
+        "summary": "Who Has",
+        "description": "Every holder of the addressed object and how they hold it.\n\nExactly one of ``entitlement_id`` / ``access_profile_id`` / ``business_role_id`` must be\nsent; anything else is a 422. Unknown ids answer ``[]`` (the object may have been deleted\nbetween the listing and the question).",
+        "operationId": "who_has_api_who_has_get",
+        "parameters": [
+          {
+            "name": "entitlement_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entitlement Id"
+            }
+          },
+          {
+            "name": "access_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Profile Id"
+            }
+          },
+          {
+            "name": "business_role_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Business Role Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WhoHasEntry"
+                  },
+                  "title": "Response Who Has Api Who Has Get"
                 }
               }
             }
@@ -4706,7 +4839,7 @@
           "campaigns"
         ],
         "summary": "List Campaign Items",
-        "description": "List a campaign's items, optionally filtered by decision.",
+        "description": "List a campaign's items, optionally filtered by decision.\n\n``stage=mine`` (Phase P) narrows a multi-stage campaign to the items whose *current* stage\nresolves to the viewer \u2014 the per-stage review queue. For a legacy campaign (or a viewer the\nengine cannot attribute) it answers the plain list, so an old client's URL keeps working.",
         "operationId": "list_campaign_items_api_campaigns__campaign_id__items_get",
         "parameters": [
           {
@@ -4732,6 +4865,22 @@
                 }
               ],
               "title": "Decision"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
             }
           },
           {
@@ -4788,7 +4937,7 @@
           "campaigns"
         ],
         "summary": "Decide Campaign Item",
-        "description": "Approve or revoke one item; revocation requires a comment.\n\nAn admin may decide any campaign; anyone else must be the item's effective assignee (the\nper-item assignee, else the campaign reviewer). Phase H: nobody may certify their own\naccess without an approved override, administrators included.",
+        "description": "Approve or revoke one item; revocation requires a comment.\n\nAn admin may decide any campaign; anyone else must be the item's effective assignee (the\nper-item assignee, else the campaign reviewer). Phase H: nobody may certify their own\naccess without an approved override, administrators included.\n\nPhase P: in a multi-stage campaign the actor must be the *current stage's* reviewer (or the\ncampaign reviewer); an approve advances the stage, a revoke wins immediately. A stage whose\nreviewer cannot be resolved is skipped audited and the item falls through.",
         "operationId": "decide_campaign_item_api_campaigns__campaign_id__items__item_id__decide_post",
         "parameters": [
           {
@@ -4883,6 +5032,402 @@
                   "additionalProperties": true,
                   "title": "Response Reassign Campaign Items Api Campaigns  Campaign Id  Items Reassign Post"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/stages": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "List Campaign Stages",
+        "description": "The campaign's ordered stages (empty for a legacy single-stage campaign).",
+        "operationId": "list_campaign_stages_api_campaigns__campaign_id__stages_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {},
+                  "title": "Response List Campaign Stages Api Campaigns  Campaign Id  Stages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/evidence": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "List Evidence",
+        "description": "The campaign's evidence index (metadata only; download is a separate endpoint).",
+        "operationId": "list_evidence_api_campaigns__campaign_id__evidence_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Upload Evidence",
+        "description": "Upload one evidence file (MIME whitelist, per-file/total MB caps).\n\nThe actor must be an administrator, the campaign reviewer or an item assignee. 415 on an\nunsupported media type, 413 on either cap \u2014 nothing is written when rejected, and every 413\nis audited (``evidence.quota_exceeded``) so the pressure on the quota is visible.",
+        "operationId": "upload_evidence_api_campaigns__campaign_id__evidence_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_evidence_api_campaigns__campaign_id__evidence_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceUploadOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/evidence/{evidence_id}/download": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Download Evidence",
+        "description": "Download one evidence file (the sha256 lets the client verify integrity).\n\nEvery download is audited with the hash \u2014 an auditor can prove who took a copy of what.",
+        "operationId": "download_evidence_api_campaigns__campaign_id__evidence__evidence_id__download_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Evidence Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/evidence/{evidence_id}": {
+      "delete": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Delete Evidence",
+        "description": "Delete an evidence item (file + row); the audit entry keeps the hash for the trail.",
+        "operationId": "delete_evidence_api_campaigns__campaign_id__evidence__evidence_id__delete",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Evidence Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Evidence Api Campaigns  Campaign Id  Evidence  Evidence Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/signoffs": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "List Signoffs",
+        "description": "The campaign's compliance sign-offs (statement + the signed summary's sha256).",
+        "operationId": "list_signoffs_api_campaigns__campaign_id__signoffs_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {},
+                  "title": "Response List Signoffs Api Campaigns  Campaign Id  Signoffs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Create Signoff",
+        "description": "Record a compliance sign-off; the audit entry carries the signed summary's sha256.",
+        "operationId": "create_signoff_api_campaigns__campaign_id__signoffs_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignoffIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/summary.pdf": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Campaign Summary Pdf",
+        "description": "Render the campaign summary PDF (deterministic; the sign-off hash binds these bytes).",
+        "operationId": "campaign_summary_pdf_api_campaigns__campaign_id__summary_pdf_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -13600,6 +14145,21 @@
         ],
         "title": "Body_preview_source_file_api_sources__source_id__preview_post"
       },
+      "Body_upload_evidence_api_campaigns__campaign_id__evidence_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_evidence_api_campaigns__campaign_id__evidence_post"
+      },
       "Body_upload_source_file_api_sources__source_id__upload_post": {
         "properties": {
           "file": {
@@ -14427,6 +14987,13 @@
               }
             ],
             "title": "Reminder Policy"
+          },
+          "stages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stages"
           }
         },
         "type": "object",
@@ -14483,6 +15050,91 @@
         "type": "object",
         "title": "CampaignHealth",
         "description": "Campaign activity across the whole portfolio."
+      },
+      "CampaignItemDecisionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "stage_position": {
+            "type": "integer",
+            "title": "Stage Position"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "reviewer_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Identity Id"
+          },
+          "reviewer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Name"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "stage_position",
+          "decision"
+        ],
+        "title": "CampaignItemDecisionOut",
+        "description": "One reviewer's decision on one item at one stage (Phase P history rows)."
       },
       "CampaignItemList": {
         "properties": {
@@ -14757,6 +15409,18 @@
               }
             ],
             "title": "Created At"
+          },
+          "current_stage": {
+            "type": "integer",
+            "title": "Current Stage",
+            "default": 1
+          },
+          "stage_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignItemDecisionOut"
+            },
+            "type": "array",
+            "title": "Stage Decisions"
           }
         },
         "type": "object",
@@ -14983,6 +15647,27 @@
               }
             ],
             "title": "Reminder Policy"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignStageOut"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "stage_progress": {
+            "items": {
+              "$ref": "#/components/schemas/StageProgressOut"
+            },
+            "type": "array",
+            "title": "Stage Progress"
+          },
+          "signoffs": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignSignoffOut"
+            },
+            "type": "array",
+            "title": "Signoffs"
           }
         },
         "type": "object",
@@ -15034,6 +15719,98 @@
         "type": "object",
         "title": "CampaignScope",
         "description": "What a campaign certifies: every source, or a subset, optionally by entitlement type.\n\n``identity_ids`` (Phase J) pins the review to a fixed set of identities \u2014 templates use it\nfor manager-grouped campaigns; the manual campaign creator leaves it empty."
+      },
+      "CampaignSignoffOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "campaign_id": {
+            "type": "integer",
+            "title": "Campaign Id"
+          },
+          "signer_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Identity Id"
+          },
+          "signer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Name"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "signed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Signed At"
+          },
+          "summary_sha256": {
+            "type": "string",
+            "title": "Summary Sha256"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "campaign_id",
+          "statement",
+          "signed_at",
+          "summary_sha256"
+        ],
+        "title": "CampaignSignoffOut",
+        "description": "A compliance sign-off: statement + the sha256 of the signed campaign summary."
+      },
+      "CampaignStageOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "kind",
+          "label"
+        ],
+        "title": "CampaignStageOut",
+        "description": "One stage of a multi-stage campaign (position 1-based, kinds are fixed)."
       },
       "CampaignTemplateIn": {
         "properties": {
@@ -15589,6 +16366,20 @@
               }
             ],
             "title": "Reminder Policy"
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stages"
           }
         },
         "type": "object",
@@ -18217,6 +19008,22 @@
                 "type": "null"
               }
             ]
+          },
+          "owner_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Identity Id"
+          },
+          "owner_locked": {
+            "type": "boolean",
+            "title": "Owner Locked",
+            "default": false
           }
         },
         "type": "object",
@@ -18279,6 +19086,29 @@
               }
             ],
             "title": "Is Privileged"
+          },
+          "owner_identity_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Identity Id"
+          },
+          "owner_locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Locked"
           }
         },
         "type": "object",
@@ -18318,6 +19148,139 @@
         ],
         "title": "EstimateOut",
         "description": "Estimated review item count for a scope."
+      },
+      "EvidenceItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "campaign_id": {
+            "type": "integer",
+            "title": "Campaign Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "mime": {
+            "type": "string",
+            "title": "Mime"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "uploaded_by": {
+            "type": "string",
+            "title": "Uploaded By"
+          },
+          "uploaded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "campaign_id",
+          "filename",
+          "mime",
+          "size_bytes",
+          "sha256",
+          "uploaded_by"
+        ],
+        "title": "EvidenceItemOut",
+        "description": "Uploaded evidence metadata (the bytes live on disk; this is the index row)."
+      },
+      "EvidenceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "total_bytes"
+        ],
+        "title": "EvidenceList",
+        "description": "Paginated evidence list for one campaign."
+      },
+      "EvidenceUploadOut": {
+        "properties": {
+          "evidence_id": {
+            "type": "integer",
+            "title": "Evidence Id"
+          },
+          "campaign_id": {
+            "type": "integer",
+            "title": "Campaign Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "mime": {
+            "type": "string",
+            "title": "Mime"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "campaign_id",
+          "filename",
+          "mime",
+          "size_bytes",
+          "sha256"
+        ],
+        "title": "EvidenceUploadOut",
+        "description": "An upload result: the stored row plus its audit-bound hash."
       },
       "ExtraRecipientIn": {
         "properties": {
@@ -25224,6 +26187,22 @@
         ],
         "title": "SideMemberOut"
       },
+      "SignoffIn": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Statement"
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement"
+        ],
+        "title": "SignoffIn",
+        "description": "Sign-off payload: a non-empty statement is required."
+      },
       "SodEvaluateOut": {
         "properties": {
           "policies_evaluated": {
@@ -26189,6 +27168,50 @@
         "type": "object",
         "title": "SourceUpdate",
         "description": "Partial update payload for a source."
+      },
+      "StageProgressOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "default": 0
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved",
+            "default": 0
+          },
+          "revoked": {
+            "type": "integer",
+            "title": "Revoked",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "kind",
+          "label"
+        ],
+        "title": "StageProgressOut",
+        "description": "Per-stage decision counts across the campaign's items."
       },
       "SyncDayPoint": {
         "properties": {
@@ -27970,6 +28993,124 @@
         "type": "object",
         "title": "WebApiPreviewRequest",
         "description": "Pre-creation preview payload: config + optional secret, nothing is persisted."
+      },
+      "WhoHasEntry": {
+        "properties": {
+          "identity_id": {
+            "type": "integer",
+            "title": "Identity Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "lifecycle_state": {
+            "type": "string",
+            "title": "Lifecycle State"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "profile_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Name"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "granted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "identity_id",
+          "username",
+          "lifecycle_state",
+          "via"
+        ],
+        "title": "WhoHasEntry",
+        "description": "Phase P: one answer row of \"who has this access?\".\n\n``via`` is ``direct`` (account grant), ``profile`` (assigned access profile) or ``role``\n(a granted access request whose profile includes the entitlement). Exactly one of\n``account_id`` / ``profile_id`` / ``request_id`` identifies the grant channel."
       },
       "app__routers__source_presets__PresetOut": {
         "properties": {

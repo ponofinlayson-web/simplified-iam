@@ -172,6 +172,18 @@ POLICY_DEFAULTS: tuple[tuple[Any, ...], ...] = (
         "Hello {recipient_name}, the access window for {item_name} for {identity_name} ended "
         "on {expires_at}; revocation is open.",
     ),
+    (
+        # Phase P: one-off — a multi-stage campaign reached the recipient's stage for an item.
+        "campaign_stage_ready",
+        True,
+        1,
+        "days",
+        1,
+        None,
+        "Your review stage is ready: {campaign_name} ({stage_name})",
+        "Hello {recipient_name}, {campaign_name} reached your {stage_name} review stage for "
+        "{identity_name} ({item_name}). Due {due_date}.",
+    ),
 )
 
 

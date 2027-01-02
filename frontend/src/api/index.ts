@@ -11,6 +11,10 @@ import type {
   AuditList,
   AuditVerify,
   Campaign,
+  CampaignSignoff,
+  CampaignStage,
+  EvidenceList,
+  EvidenceUploadResult,
   CatalogPendingSuggestion,
   CatalogRole,
   CatalogRoleDetail,
@@ -36,6 +40,7 @@ import type {
   Entitlement,
   EntitlementList,
   Holder,
+  WhoHasEntry,
   Identity,
   IdentityAccessProfile,
   IdentityEntitlement,
@@ -350,6 +355,10 @@ export const entitlementsApi = {
   update: (id: number, body: Record<string, unknown>) =>
     api.put<Entitlement>(`/api/entitlements/${id}`, body),
   holders: (id: number) => api.get<Holder[]>(`/api/entitlements/${id}/holders`),
+  whoHas: (id: number) =>
+    api.get<WhoHasEntry[]>(`/api/entitlements/${id}/who-has-access`),
+  whoHasBy: (selector: { entitlement_id?: number; access_profile_id?: number; business_role_id?: number }) =>
+    api.get<WhoHasEntry[]>('/api/who-has', selector),
   exportCsvUrl: (ids: number[]) => `/api/entitlements/export.csv?ids=${ids.join(',')}`,
 };
 
@@ -393,11 +402,29 @@ export const campaignsApi = {
   complete: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/complete`),
   cancel: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/cancel`),
   reopen: (id: number) => api.post<Campaign>(`/api/campaigns/${id}/reopen`),
-  items: (id: number, params?: { decision?: string; limit?: number; offset?: number }) =>
+  items: (id: number, params?: { decision?: string; stage?: string; limit?: number; offset?: number }) =>
     api.get<{ items: CampaignItem[]; total: number }>(`/api/campaigns/${id}/items`, params),
   decide: (id: number, itemId: number, decision: 'approved' | 'revoked', comment?: string) =>
     api.post<Campaign>(`/api/campaigns/${id}/items/${itemId}/decide`, { decision, comment }),
   exportCsv: (id: number) => window.open(`/api/campaigns/${id}/export`, '_blank'),
+  // Phase P: stages, sign-offs, evidence, summary PDF.
+  stages: (id: number) => api.get<CampaignStage[]>(`/api/campaigns/${id}/stages`),
+  signoffs: (id: number) => api.get<CampaignSignoff[]>(`/api/campaigns/${id}/signoffs`),
+  signOff: (id: number, statement: string) =>
+    api.post<Campaign>(`/api/campaigns/${id}/signoffs`, { statement }),
+  evidence: (id: number) =>
+    api.get<EvidenceList>(`/api/campaigns/${id}/evidence`),
+  uploadEvidence: (id: number, file: File, description?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (description) form.append('description', description);
+    return api.upload<EvidenceUploadResult>(`/api/campaigns/${id}/evidence`, form);
+  },
+  deleteEvidence: (id: number, evidenceId: number) =>
+    api.delete<{ deleted: number; sha256: string }>(`/api/campaigns/${id}/evidence/${evidenceId}`),
+  downloadEvidence: (id: number, evidenceId: number) =>
+    window.open(`/api/campaigns/${id}/evidence/${evidenceId}/download`, '_blank'),
+  summaryPdfUrl: (id: number) => `/api/campaigns/${id}/summary.pdf`,
 };
 
 export const campaignTemplatesApi = {

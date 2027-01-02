@@ -66,6 +66,21 @@ class Campaign(Base, TimestampMixin):
     items: Mapped[list[CampaignItem]] = relationship(  # noqa: F821
         back_populates="campaign", cascade="all, delete-orphan", lazy="selectin"
     )
+    # Phase P: ordered review stages (empty = legacy single-stage flow, byte-compatible).
+    stages: Mapped[list[CampaignStage]] = relationship(  # noqa: F821
+        back_populates="campaign",
+        cascade="all, delete-orphan",
+        order_by="CampaignStage.position",
+        lazy="selectin",
+    )
+    signoffs: Mapped[list[CampaignSignoff]] = relationship(  # noqa: F821
+        back_populates="campaign",
+        cascade="all, delete-orphan",
+        order_by="CampaignSignoff.signed_at",
+    )
+    evidence: Mapped[list[EvidenceItem]] = relationship(  # noqa: F821
+        back_populates="campaign", cascade="all, delete-orphan"
+    )
 
     @property
     def is_closed(self) -> bool:
@@ -110,6 +125,9 @@ class CampaignItem(Base):
     override_id: Mapped[int | None] = mapped_column(
         ForeignKey("self_approval_overrides.id", ondelete="SET NULL"), nullable=True
     )
+    # Phase P: 1-based stage position for multi-stage campaigns (legacy campaigns stay at 1 and
+    # behave exactly as before — the stage engine only engages when campaign_stages rows exist).
+    current_stage: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     campaign: Mapped[Campaign] = relationship(back_populates="items")
     identity: Mapped[Identity] = relationship(

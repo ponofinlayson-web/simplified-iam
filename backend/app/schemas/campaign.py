@@ -42,6 +42,10 @@ class CampaignBase(BaseModel):
     route_other_identity_id: int | None = None
     allow_self_review: bool | None = None
     reminder_policy: dict[str, Any] | None = None
+    # Phase P: ordered stage kinds. Empty/omitted = the legacy single-stage flow. The order is
+    # the review order (position 1-based); kinds are "manager" | "entitlement_owner" |
+    # "source_owner".
+    stages: list[str] = Field(default_factory=list)
 
 
 class CampaignCreate(CampaignBase):
@@ -61,6 +65,8 @@ class CampaignUpdate(BaseModel):
     route_other_identity_id: int | None = None
     allow_self_review: bool | None = None
     reminder_policy: dict[str, Any] | None = None
+    # Phase P: replace the stage list (drafts only; an empty list reverts to single-stage).
+    stages: list[str] | None = None
 
 
 class CampaignMetrics(BaseModel):
@@ -95,6 +101,11 @@ class CampaignOut(BaseModel):
     route_other_identity_id: int | None = None
     allow_self_review: bool = False
     reminder_policy: dict[str, Any] | None = None
+    # Phase P: multi-stage traversal, per-stage progress and compliance sign-offs. Empty lists
+    # mean the legacy single-stage flow — payloads for old campaigns gain only the empty keys.
+    stages: list[CampaignStageOut] = Field(default_factory=list)
+    stage_progress: list[StageProgressOut] = Field(default_factory=list)
+    signoffs: list[CampaignSignoffOut] = Field(default_factory=list)
 
 
 class CampaignList(BaseModel):
@@ -136,6 +147,9 @@ class CampaignItemOut(BaseModel):
     decided_at: datetime | None
     decided_by: str | None
     created_at: datetime | None
+    # Phase P: multi-stage position + per-stage decision history (empty for legacy campaigns).
+    current_stage: int = 1
+    stage_decisions: list[CampaignItemDecisionOut] = Field(default_factory=list)
 
 
 class CampaignItemList(BaseModel):
@@ -150,6 +164,86 @@ class DecisionIn(BaseModel):
 
     decision: Literal["approved", "revoked"]
     comment: str | None = Field(default=None, max_length=2000)
+
+
+class CampaignStageOut(BaseModel):
+    """One stage of a multi-stage campaign (position 1-based, kinds are fixed)."""
+
+    position: int
+    kind: str
+    label: str
+
+
+class StageProgressOut(BaseModel):
+    """Per-stage decision counts across the campaign's items."""
+
+    position: int
+    kind: str
+    label: str
+    pending: int = 0
+    approved: int = 0
+    revoked: int = 0
+    skipped: int = 0
+
+
+class CampaignItemDecisionOut(BaseModel):
+    """One reviewer's decision on one item at one stage (Phase P history rows)."""
+
+    id: int
+    item_id: int
+    stage_position: int
+    decision: str
+    reviewer_identity_id: int | None = None
+    reviewer_name: str | None = None
+    comment: str | None = None
+    decided_at: datetime | None = None
+    decided_by: str | None = None
+
+
+class CampaignSignoffOut(BaseModel):
+    """A compliance sign-off: statement + the sha256 of the signed campaign summary."""
+
+    id: int
+    campaign_id: int
+    signer_identity_id: int | None = None
+    signer_name: str | None = None
+    statement: str
+    signed_at: datetime
+    summary_sha256: str
+    created_by: str | None = None
+
+
+class EvidenceItemOut(BaseModel):
+    """Uploaded evidence metadata (the bytes live on disk; this is the index row)."""
+
+    id: int
+    campaign_id: int
+    filename: str
+    mime: str
+    size_bytes: int
+    sha256: str
+    description: str | None = None
+    uploaded_by: str
+    uploaded_at: datetime | None = None
+
+
+class EvidenceList(BaseModel):
+    """Paginated evidence list for one campaign."""
+
+    items: list[EvidenceItemOut]
+    total: int
+    total_bytes: int
+
+
+class EvidenceUploadOut(BaseModel):
+    """An upload result: the stored row plus its audit-bound hash."""
+
+    evidence_id: int
+    campaign_id: int
+    filename: str
+    mime: str
+    size_bytes: int
+    sha256: str
 
 
 class EstimateIn(BaseModel):

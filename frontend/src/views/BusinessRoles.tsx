@@ -10,6 +10,7 @@ import type {
 } from '../api/types';
 import { useAsync, errorMessage } from '../hooks/useAsync';
 import { useAuth } from '../auth/AuthContext';
+import { WhoHasPanel } from '../components/governance/WhoHasPanel';
 import {
   Badge,
   Button,
@@ -404,6 +405,7 @@ function RoleDetailModal({
   return (
     <Modal open title={role.name} description={role.description ?? undefined} onClose={onClose} size="lg">
       <div className="space-y-5">
+        <WhoHasPanel selector={{ business_role_id: role.id }} kind="business role" />
         <div className="grid grid-cols-3 gap-3">
           <Card><p className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{role.member_count}</p><p className="text-xs text-slate-500">Members</p></Card>
           <Card><p className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{role.access_profiles.length}</p><p className="text-xs text-slate-500">Access profiles</p></Card>

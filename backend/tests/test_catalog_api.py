@@ -594,6 +594,9 @@ ENTITLEMENT_KEYS = {
     "effective_privileged",
     "privileged_source",
     "catalog",
+    # Phase P: editable entitlement owner (multi-stage reviewer resolution).
+    "owner_identity_id",
+    "owner_locked",
 }
 CATALOG_SUMMARY_KEYS = {
     "catalog_role_id",

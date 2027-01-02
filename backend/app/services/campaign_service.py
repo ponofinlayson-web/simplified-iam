@@ -219,13 +219,20 @@ async def generate_items(
 
 
 async def start_campaign(db: AsyncSession, campaign: Campaign) -> Campaign:
-    """Move a draft to active; a campaign with nothing to review cannot start."""
+    """Move a draft to active; a campaign with nothing to review cannot start.
+
+    Phase P: a multi-stage campaign seeds the first stage's pending decision rows here; a legacy
+    campaign (no stage rows) skips that entirely.
+    """
     if campaign.status != "draft":
         raise CampaignError(409, f"Cannot start a {campaign.status} campaign")
     if not campaign.items:
         raise CampaignError(409, "Generate review items before starting the campaign")
     campaign.status = "active"
     await db.flush()
+    from app.services import campaign_stages as stage_engine
+
+    await stage_engine.seed_stage_decisions(db, campaign)
     return campaign
 
 
@@ -281,6 +288,11 @@ async def update_draft(db: AsyncSession, campaign: Campaign, payload: CampaignUp
         campaign.allow_self_review = payload.allow_self_review
     if payload.reminder_policy is not None:
         campaign.reminder_policy = payload.reminder_policy
+    # Phase P: replace the stage list wholesale (None = untouched; [] = back to single-stage).
+    if payload.stages is not None:
+        from app.services import campaign_stages as stage_engine
+
+        stage_engine.replace_stages(campaign, payload.stages)
     await db.flush()
     return campaign
 
@@ -319,6 +331,11 @@ async def decide_item(
 
     Phase H: a ``revoked`` decision opens a remediation task (routed to a technician), and
     the decision closes the item's open reminder states.
+
+    Phase P: a campaign with stage rows runs the stage engine instead — an approve advances the
+    item's stage (the item columns stay ``pending`` until the final stage approves), a revoke at
+    any stage wins immediately through the very same code path below. A campaign without stage
+    rows reaches none of that and behaves exactly as before.
     """
     if campaign.status != "active":
         raise CampaignError(409, f"Cannot decide items in a {campaign.status} campaign")
@@ -326,6 +343,33 @@ async def decide_item(
         raise CampaignError(409, f"Item already {item.decision}")
     if decision == "revoked" and not (comment or "").strip():
         raise CampaignError(400, "A comment is required to revoke access")
+    from app.services import campaign_stages as stage_engine
+
+    if stage_engine.is_multi_stage(campaign):
+        # A revoke wins immediately; an approve advances and only the final approval completes.
+        await stage_engine.decide_at_stage(
+            db,
+            campaign,
+            item,
+            decision=decision,
+            comment=comment,
+            actor=actor,
+        )
+        if decision != "revoked" and item.decision == "pending":
+            # Still travelling: no item-level decision yet, but close stale reminder states.
+            from app.services.policies import close_all_for_reference
+
+            await close_all_for_reference(db, reference_type="campaign_item", reference_id=item.id)
+            remaining = await db.scalar(
+                select(CampaignItem.id)
+                .where(CampaignItem.campaign_id == campaign.id, CampaignItem.decision == "pending")
+                .limit(1)
+            )
+            if remaining is None:
+                campaign.status = "completed"
+                campaign.completed_at = utcnow()
+                await db.flush()
+            return campaign
     item.decision = decision
     item.comment = (comment or "").strip() or None
     item.decided_at = utcnow()

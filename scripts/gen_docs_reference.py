@@ -72,6 +72,20 @@ ENV_GROUPS: dict[str, list[tuple[str, str]]] = {
             "frontend_dist",
             "Where the production image finds the built SPA (override only for a custom layout).",
         ),
+        (
+            "media_dir",
+            "Directory for uploaded evidence files (Phase P). The database stores only the "
+            "path, size, MIME and sha256 — never the bytes.",
+        ),
+        (
+            "media_max_file_mb",
+            "Evidence upload cap per file in MB (Phase P). An upload over the cap is a 413.",
+        ),
+        (
+            "media_max_total_mb",
+            "Evidence cap per campaign in MB (Phase P). An upload that would exceed the "
+            "campaign total is a 413.",
+        ),
     ],
     "First administrator": [
         ("bootstrap_admin_username", "Admin created on first boot while no user exists."),

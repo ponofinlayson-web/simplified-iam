@@ -868,6 +868,71 @@ always requires it.
 **Access requests** page (KPI chips, filters, a drawer with approvals / overrides / comments /
 timeline, decide / reassign / cancel, CSV export). Identity detail lists the person's requests.
 
+### Multi-stage campaigns
+
+A campaign can route each review item through **ordered stages** instead of a single reviewer:
+**manager → entitlement owner → source owner**. Add stages while creating (or editing) a draft
+campaign — each stage is a kind, and the reviewer for an item is resolved when the item reaches
+the stage: the identity's **manager**, the entitlement's **owner** (falling back to the source
+owner), or the source's **owner**.
+
+- An item starts at stage 1. **Approve** sends it to the next stage; **approve at the last stage**
+  completes it. A **revoke at any stage wins immediately** and opens the remediation task through
+  the normal path — later stages never see it.
+- A stage whose reviewer cannot be resolved is **skipped audited** (`campaign.stage_skipped`,
+  reason `no_reviewer`) and the item falls through to the next stage. If the *final* stage has no
+  reviewer, the campaign reviewer decides — accountability never disappears. Nothing is ever
+  auto-approved.
+- Only the resolved stage reviewer (or the campaign reviewer, or an administrator) may decide;
+  anyone else gets `403`.
+- Campaigns without stages behave exactly as before — the stage engine only runs when stage rows
+  exist. Stages can be edited while the campaign is a draft (`PUT /api/campaigns/{id}` with
+  `stages`); `GET /api/campaigns/{id}/stages` lists them.
+
+Every stage decision is audited; item metrics, exports and reports keep their meaning (the item's
+own columns reflect the final outcome only).
+
+### Compliance sign-offs
+
+When a campaign completes, an **administrator or the campaign reviewer** can record a **sign-off**:
+a required free-text statement plus the sha-256 of the campaign summary. Several sign-offs can be
+recorded; each is audited (`campaign.signoff`) with the hash, so the signed summary is bound into
+the audit chain. `GET /api/campaigns/{id}/signoffs` lists them.
+
+### Evidence package
+
+Attach **screenshots, video or voice** to a completed review as evidence, bound to the audit chain:
+
+- **Upload** (`POST /api/campaigns/{id}/evidence`, multipart): allowed for an administrator, the
+  campaign reviewer or an item assignee. The file is stored on disk under `SIA_MEDIA_DIR`
+  (default `./data/media`); only metadata plus the **sha-256** live in the database, and the hash
+  is carried inside the `evidence.uploaded` audit entry — the binding between the bytes and the
+  certification record.
+- **Guards**: a MIME whitelist — images (png/jpeg/webp), video (mp4/webm), voice (wav/mp3/m4a) —
+  anything else is `415`; a per-file cap (`SIA_MEDIA_MAX_FILE_MB`, default 200) and a
+  per-campaign total cap (`SIA_MEDIA_MAX_TOTAL_MB`, default 2048), answered `413` with an
+  `evidence.quota_exceeded` audit entry before anything is written.
+- **Download** is audited with the hash (`evidence.download`), so you can prove who took a copy of
+  what. **Delete** is administrator-only and audited (`evidence.deleted`).
+- **Summary PDF**: `GET /api/campaigns/{id}/summary.pdf` renders the stage-by-stage decisions, the
+  sign-offs (statements + hashes), the evidence index and the live audit-chain verification
+  (`verify_chain`) — the sign-off hash binds exactly these bytes.
+
+`scripts/backup.sh` includes the media directory in the archive (and prints its total size);
+`scripts/restore.sh` restores it.
+
+### Who has this access
+
+`GET /api/who-has` answers, for exactly one of `entitlement_id`, `access_profile_id` or
+`business_role_id` (none or several is `422`), every identity that holds the access and **the path
+it came through**: directly via an account, via an assigned access profile, or via a catalog role
+grant. Administrators and auditors only. The UI adds a **Who has this access** panel on
+entitlement and business role pages.
+
+Entitlements also gain an **owner** field (editable on the entitlement page; a hand-set owner is
+never overwritten by a sync). It feeds the *entitlement owner* campaign stage and the ownership
+work in later phases.
+
 ## 10. Separation of duties policies
 
 A **policy** names two *sides* of access that must never sit on one identity. Each side is a list

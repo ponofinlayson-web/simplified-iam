@@ -27,6 +27,7 @@ from app.schemas.campaign import (
     GenerateOut,
 )
 from app.services import campaign_service as service
+from app.services import campaign_stages as stage_engine
 from app.services import notifications as notifications_service
 from app.services import policies as policies_service
 from app.services.campaign_errors import CampaignError
@@ -135,6 +136,7 @@ async def create_campaign(
     reviewer = await db.get(Identity, payload.reviewer_identity_id)
     if reviewer is None:
         raise HTTPException(status_code=422, detail="Reviewer identity does not exist")
+    stage_engine.validate_stages(payload.stages)
     routing_settings = await load_routing_settings(db)
     campaign = Campaign(
         name=payload.name,
@@ -153,6 +155,7 @@ async def create_campaign(
         ),
         reminder_policy=payload.reminder_policy,
     )
+    stage_engine.replace_stages(campaign, payload.stages)
     db.add(campaign)
     await db.flush()
     await _audit(db, request, admin, "create", campaign, scope=campaign.scope)
@@ -186,6 +189,8 @@ async def update_campaign(
         and await db.get(Identity, payload.reviewer_identity_id) is None
     ):
         raise HTTPException(status_code=422, detail="Reviewer identity does not exist")
+    if payload.stages is not None:
+        stage_engine.validate_stages(payload.stages)
     await service.update_draft(db, campaign, payload)
     await _audit(db, request, admin, "update", campaign)
     await db.commit()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -63,6 +64,23 @@ def test_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     global TEST_DB_PATH
     TEST_DB_PATH = path
     return path
+
+
+@pytest.fixture(autouse=True)
+def isolated_media_dir(monkeypatch, tmp_path: Path):
+    """Point SIA_MEDIA_DIR at a throwaway directory so evidence files never outlive a test.
+
+    The evidence service reads ``get_settings().media_dir`` at call time and the settings
+    object is cached process-wide, so patch the setting attribute directly; files land under
+    ``tmp_path`` and vanish with it.
+    """
+    media_root = tmp_path / "media"
+    media_root.mkdir()
+    from app.core.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_dir", str(media_root))
+    yield
+    shutil.rmtree(media_root, ignore_errors=True)
 
 
 @pytest_asyncio.fixture
@@ -135,7 +153,7 @@ async def client(engine, seeded_db) -> AsyncIterator[AsyncClient]:
     from app.db import get_db
 
     app.dependency_overrides[get_db] = _override
-    transport = ASGITransport(app=app)
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
         yield ac
     app.dependency_overrides.clear()

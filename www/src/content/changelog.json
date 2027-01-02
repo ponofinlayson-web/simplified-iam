@@ -2,6 +2,33 @@
   "generatedFrom": "CHANGELOG.md",
   "entries": [
     {
+      "version": "1.7.0",
+      "date": "2027-01-01",
+      "sections": [
+        {
+          "title": "Phase P — multi-stage certifications, who-has-this-access, evidence, sign-offs",
+          "items": [
+            {
+              "title": "Multi-stage certification campaigns.",
+              "text": "A campaign can now be created with ordered stages — `manager → entitlement_owner → source_owner` (`stages` on create; validated: known kinds, no duplicates, at most five). Each item advances stage by stage: the current stage's reviewer decides, an approve moves the item to the next stage, a revoke at any stage finalises the item immediately through the existing revocation path (no second machinery), and a stage with no resolvable reviewer is skipped audited (`stage_skipped: no_reviewer`). The item carries `current_stage`, the campaign carries `stages`, `stage_progress` and `stage_decisions`; the legacy single-stage payload shape is unchanged byte-for-byte when no stages are configured. The Review queue gains `GET /api/campaigns/{id}/items?stage=mine` and the detail page renders a stage timeline, a \"my stage queue\" filter and a per-item `S1:approved · S2:pending` trail."
+            },
+            {
+              "title": "Who-has-this-access",
+              "text": "`GET /api/who-has` plus per-object routes (`/api/entitlements/{id}/who-has`, `/api/access-profiles/{id}/who-has`, `/api/business-roles/{id}/who-has`) answer, for exactly one of `entitlement_id`, `access_profile_id` or `business_role_id` (else 422), every identity that holds the access and the channel that brings it (direct account, access profile, business role, birthright), including the source account. Read-only, admin and auditor only, audited `who_has.viewed`; a **Who has this access** panel is embedded in the entitlement, access-profile and business role detail views."
+            },
+            {
+              "title": "Evidence packages.",
+              "text": "`GET/POST /api/campaigns/{id}/evidence` and `GET/DELETE /api/campaigns/{id}/evidence/{eid}` store reviewer notes, screenshots and screen recordings as metadata rows with the bytes on disk under `SIA_MEDIA_DIR` (no BLOBs). Uploads are whitelisted by MIME (png/jpeg/webp/mp4/webm/wav/mpeg — 415 otherwise) and capped per file and per campaign total (413, audited `evidence.quota_exceeded`); the computed sha-256 is written **into** the `evidence.uploaded` audit entry, and every download is audited with the hash so an auditor can trace who took a copy of what. Writers: admin, campaign reviewer, item assignee; delete: admin only. Campaign detail gains an **Evidence** tab with preview links and per-row checksums."
+            },
+            {
+              "title": "Compliance sign-offs with a signed deterministic PDF.",
+              "text": "`POST /api/campaigns/{id}/signoffs` records an admin-or-campaign-reviewer sign-off (role, scope, attestation text, sha256), the list endpoint shows them alongside the audit trail, and `GET /api/campaigns/{id}/summary.pdf` renders the reportlab summary (deterministic, seeded IDs; same bytes for the same data) whose sha256 is pinned in each sign-off. The detail page gains a **Sign-offs** tab and a signed **Summary PDF** download on the Report tab."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2027-01-01",
       "sections": [

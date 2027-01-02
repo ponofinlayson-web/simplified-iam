@@ -129,13 +129,21 @@ refuses anyone who is not the assignee or an admin. |
 | `PUT` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;</code> | Edit a draft campaign. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>cancel</code> | Cancel an open campaign; the record is kept for its report. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>complete</code> | Close a campaign manually. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>evidence</code> | The campaign's evidence index (metadata only; download is a separate endpoint). | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>evidence</code> | Upload one evidence file (MIME whitelist, per-file/total MB caps). | Any signed-in user |
+| `DELETE` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>evidence/<wbr/>&#123;evidence_<wbr/>id&#125;</code> | Delete an evidence item (file + row); the audit entry keeps the hash for the trail. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>evidence/<wbr/>&#123;evidence_<wbr/>id&#125;/<wbr/>download</code> | Download one evidence file (the sha256 lets the client verify integrity). | Any signed-in user |
 | `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>export</code> | Stream the campaign report as CSV. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>generate</code> | Create one review item per (identity, entitlement) pair currently held in scope. | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items</code> | List a campaign's items, optionally filtered by decision. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items/<wbr/>reassign</code> | Reassign pending items (brief path); same semantics as ``POST /api/reviews/reassign``. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>items/<wbr/>&#123;item_<wbr/>id&#125;/<wbr/>decide</code> | Approve or revoke one item; revocation requires a comment. | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>reopen</code> | Return a cancelled campaign to draft. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>signoffs</code> | The campaign's compliance sign-offs (statement + the signed summary's sha256). | Any signed-in user |
+| `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>signoffs</code> | Record a compliance sign-off; the audit entry carries the signed summary's sha256. | Any signed-in user |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>stages</code> | The campaign's ordered stages (empty for a legacy single-stage campaign). | Any signed-in user |
 | `POST` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>start</code> | Activate a draft campaign that has review items. | Admin |
+| `GET` | <code>/<wbr/>api/<wbr/>campaigns/<wbr/>&#123;campaign_<wbr/>id&#125;/<wbr/>summary.pdf</code> | Render the campaign summary PDF (deterministic; the sign-off hash binds these bytes). | Any signed-in user |
 
 ## `catalog`
 
@@ -204,6 +212,7 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;</code> | Return one entitlement. | Admin, Auditor |
 | `PUT` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;</code> | Update an entitlement (including the privileged flag). | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;/<wbr/>holders</code> | List accounts (and their identities) holding an entitlement. | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>entitlements/<wbr/>&#123;entitlement_<wbr/>id&#125;/<wbr/>who-<wbr/>has-<wbr/>access</code> | Phase P "who has this access?": every holder of the entitlement and how they hold it. | Admin, Auditor |
 
 ## `health`
 
@@ -496,3 +505,9 @@ refuses anyone who is not the assignee or an admin. |
 | `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>acknowledge</code> | acknowledge violations | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>violations/<wbr/>export.csv</code> | export violations | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>violations/<wbr/>reopen</code> | reopen violations | Admin |
+
+## `who-has`
+
+| Method | Path | Operation | Role |
+|---|---|---|---|
+| `GET` | <code>/<wbr/>api/<wbr/>who-<wbr/>has</code> | Every holder of the addressed object and how they hold it. | Admin, Auditor |

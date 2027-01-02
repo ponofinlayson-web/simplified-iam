@@ -7,6 +7,12 @@ from app.models.auth_settings import AuthSettings
 from app.models.automation import AutomationRule, AutomationRun
 from app.models.business_role import BusinessRole
 from app.models.campaign import Campaign, CampaignItem
+from app.models.campaign_stages import (
+    CampaignItemDecision,
+    CampaignSignoff,
+    CampaignStage,
+    EvidenceItem,
+)
 from app.models.campaign_template import CampaignTemplate, CampaignTemplateRun
 from app.models.catalog import (
     CatalogMeta,
@@ -61,6 +67,9 @@ __all__ = [
     "BusinessRole",
     "Campaign",
     "CampaignItem",
+    "CampaignItemDecision",
+    "CampaignSignoff",
+    "CampaignStage",
     "CampaignTemplate",
     "CampaignTemplateRun",
     "CatalogMeta",
@@ -74,6 +83,7 @@ __all__ = [
     "EmailSettings",
     "Entitlement",
     "EntitlementCatalogLink",
+    "EvidenceItem",
     "Identity",
     "IdentityProfile",
     "IdentitySettings",

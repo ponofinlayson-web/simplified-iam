@@ -5,6 +5,7 @@ import { accessProfilesApi, identitiesApi } from '../../api';
 import type { AccessProfile, Identity } from '../../api/types';
 import { errorMessage } from '../../hooks/useAsync';
 import { Badge, Button, Drawer, EmptyState, Field, Input, Modal, useToast } from '../ui';
+import { WhoHasPanel } from '../governance/WhoHasPanel';
 import { roleLabel } from '../requests/parts';
 
 interface Holder {
@@ -99,6 +100,8 @@ export function ProfileDetailDrawer({
                 </Button>
               ) : null}
             </div>
+
+            <WhoHasPanel selector={{ access_profile_id: profile.id }} kind="access profile" />
 
             <section>
               <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">Entitlements</h3>

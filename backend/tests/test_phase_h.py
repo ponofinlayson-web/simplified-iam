@@ -1607,6 +1607,8 @@ SEEDED = {
     # Phase N: the one-off time-bound access outcomes.
     "request_activated": (1, "days", 1, None),
     "request_expired": (1, "days", 1, None),
+    # Phase P: the one-off "your stage is ready" nudge to the next stage's reviewer.
+    "campaign_stage_ready": (1, "days", 1, None),
 }
 
 
