@@ -60,3 +60,81 @@ Every lifecycle action and every decision is audited (`campaign.create`, `.gener
   The dashboard's **Campaign health** card tracks active campaigns, pending and overdue items and
   overall completion; **Upcoming due** lists the campaigns closest to their due date.
 </Info>
+
+## Multi-stage campaigns
+
+A campaign with review stages sends every item through each stage in order. The reviewer for an
+item is resolved when the item reaches the stage:
+
+| Stage | Reviewer |
+| --- | --- |
+| **Manager** | The manager of the identity under review |
+| **Entitlement owner** | The entitlement's [designated owner](/identities/accounts-entitlements), or the source owner when it has none |
+| **Source owner** | The owner of the item's source |
+
+- An item starts at stage 1. **Approve** moves it to the next stage. An approve at the last
+  stage completes the item.
+- A **revoke at any stage wins immediately**. The item ends as revoked and opens a
+  [remediation task](/governance/remediation) through the normal revocation path. Later stages
+  never see it.
+- A stage whose reviewer cannot be resolved is skipped and audited (`campaign.stage_skipped`,
+  reason `no_reviewer`), and the item moves to the next stage. When the final stage has no
+  reviewer, the campaign reviewer decides. Nothing is auto-approved.
+- Only the current stage's reviewer, the campaign reviewer or an administrator can decide an
+  item. Anyone else gets `403`.
+- When an item reaches a new stage, Simplified-IAM notifies that stage's reviewer.
+- You can edit stages while the campaign is a draft. Campaigns without stages behave exactly as
+  single-stage campaigns always have.
+
+On the campaign detail page, a multi-stage campaign shows a stage timeline below the tabs with
+each stage's pending, approved, revoked and skipped counts. Each item in the **Review queue**
+carries its stage trail (for example `S1:approved · S2:pending`). Use the queue's filter to
+switch between **All items** and **My stage queue**, which shows only the items waiting at a stage
+you review.
+
+Every stage decision is audited. Item metrics, the CSV report and reports reflect the final
+outcome of each item.
+
+## Evidence
+
+The **Evidence** tab holds an **Evidence package** for the campaign: screenshots, video or voice
+recordings that back up the review, bound to the audit chain.
+
+- **Upload**: drop a file on the tab or click to choose one, with an optional description. An
+  administrator, the campaign reviewer or an item assignee can upload.
+- **File types**: PNG, JPEG, WebP, MP4, WebM, WAV, MP3 or M4A. Any other type is refused with
+  `415`.
+- **Size caps**: one cap per file and one total per campaign, set by `SIA_MEDIA_MAX_FILE_MB` and
+  `SIA_MEDIA_MAX_TOTAL_MB` (see [environment variables](/reference/env-vars)). An upload over
+  either cap is refused with `413` and audited as `evidence.quota_exceeded`. The tab shows how
+  much of the campaign total is used.
+- **Integrity**: Simplified-IAM computes each file's sha-256 and records it in the
+  `evidence.uploaded` audit entry. The table shows the hash with **Copy sha256**.
+- **Download** is audited with the hash (`evidence.download`), so you can show who took a copy
+  of which file. **Delete** is administrator-only and audited (`evidence.deleted`).
+
+Files are stored on disk under `SIA_MEDIA_DIR`. The database holds only their metadata and hash.
+
+## Compliance sign-off
+
+The **Compliance sign-off** tab records a formal sign-off on the campaign's decisions. An
+administrator or the campaign reviewer can sign once every item is decided.
+
+<Steps>
+  <Step title="Write the statement">
+    Enter a **Statement (required)**, for example that you reviewed the decisions and confirm the
+    removals were carried out.
+  </Step>
+  <Step title="Sign off">
+    Click **Sign off**. The sign-off records the sha-256 of the campaign summary, so the certified
+    state is provable. It is audited as `campaign.signoff`.
+  </Step>
+</Steps>
+
+You can record several sign-offs. The **Sign-offs** list shows each one with its statement and
+**Summary sha256**.
+
+**Summary PDF** (on the **Compliance sign-off** and **Report** tabs) downloads the campaign
+summary: stage-by-stage decisions, the sign-offs with their hashes, the evidence index and the
+audit-chain verification. The PDF is deterministic: the same data always renders the same bytes,
+so its sha-256 matches the hash pinned in each sign-off.
