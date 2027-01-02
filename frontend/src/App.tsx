@@ -12,6 +12,7 @@ import { ForcedPasswordChange } from './views/ForcedPasswordChange';
 import { Dashboard } from './views/Dashboard';
 import { Sources } from './views/Sources';
 import { SourceWizard } from './views/SourceWizard';
+import { ExportSchemas } from './views/ExportSchemas';
 import { SourceDetail } from './views/SourceDetail';
 import { Identities } from './views/Identities';
 import { IdentityDetail } from './views/IdentityDetail';
@@ -100,6 +101,7 @@ export function App() {
           <Route index element={<HomeOrReviews />} />
           <Route path="sources" element={<Sources />} />
           <Route path="sources/new" element={<SourceWizard />} />
+            <Route path="sources/export-schemas" element={<RequireAuth adminOnly><ExportSchemas /></RequireAuth>} />
           <Route path="sources/:id" element={<SourceDetail />} />
           <Route path="identities" element={<Identities />} />
           <Route path="identities/profiles" element={<IdentityProfiles />} />

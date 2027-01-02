@@ -21,6 +21,7 @@ import type {
   AttributeMapping,
   ConnectionTestStep,
   CorrelationCriterion,
+  ExportSchema,
   FileMapping,
   PreviewRecord,
   SourcePreset,
@@ -203,7 +204,8 @@ export function SourceWizard() {
   const [detected, setDetected] = useState<{ columns: string[]; row_count: number } | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [entitlementColumns, setEntitlementColumns] = useState<string[]>([]);
-  const [criteria, setCriteria] = useState<CorrelationCriterion[]>([{ account_attr: 'email', identity_attr: 'email', ignore_case: true }]);
+  const [privilegedColumns, setPrivilegedColumns] = useState<string[]>([]);
+  const [appliedSchema, setAppliedSchema] = useState<ExportSchema | null>(null);  const [criteria, setCriteria] = useState<CorrelationCriterion[]>([{ account_attr: 'email', identity_attr: 'email', ignore_case: true }]);
 
   const [ldap, setLdap] = useState(initialLdapState);
   const [entra, setEntra] = useState(initialEntraState);
@@ -219,6 +221,8 @@ export function SourceWizard() {
   const presetItems = presets.data?.items ?? [];
   const webApiPresets = presetItems.filter((preset) => preset.source_type === 'web_api');
   const hrPresetItem = presetItems.find((preset) => preset.code === 'hr_feed') ?? null;
+  const exportSchemas = useAsync(() => sourcesApi.exportSchemas(), [{}]);
+  const schemaItems = exportSchemas.data?.items ?? [];
 
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -325,6 +329,7 @@ export function SourceWizard() {
       if (column) fileMapping[key] = column;
     }
     fileMapping.entitlements = entitlementColumns;
+    fileMapping.privileged_entitlements = privilegedColumns;
     return {
       delimiter,
       has_header: hasHeader,
@@ -335,7 +340,7 @@ export function SourceWizard() {
       columns,
       mapping: fileMapping,
     };
-  }, [mapping, entitlementColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, isWebApi, isScim, isGoogle, ldap, entra, webApi, scim, google]);
+  }, [mapping, entitlementColumns, privilegedColumns, delimiter, hasHeader, encoding, multiValueSep, columns, isLdap, isEntra, isWebApi, isScim, isGoogle, ldap, entra, webApi, scim, google]);
 
   const secretFor = (): string | undefined => {
     if (isLdap) return ldap.bindPassword || undefined;
@@ -346,9 +351,23 @@ export function SourceWizard() {
     return undefined;
   };
 
+  /** Apply a verified export schema: columns, mapping hints, entitlement + privileged flags. */
+  const applySchema = (schema: ExportSchema) => {
+    setAppliedSchema(schema);
+    setDelimiter(schema.delimiter || ',');
+    setDetected({ columns: schema.columns.map((column) => column.name), row_count: 0 });
+    const mappingDraft: Record<string, string> = {};
+    for (const column of schema.columns) {
+      if (column.attribute) mappingDraft[column.attribute] = column.name;
+    }
+    setMapping(mappingDraft);
+    setEntitlementColumns(schema.columns.filter((column) => column.is_entitlement).map((column) => column.name));
+    setPrivilegedColumns(schema.columns.filter((column) => column.is_privileged).map((column) => column.name));
+    if (!name.trim()) setName(schema.vendor);
+  };
+
   /** Apply a preset: file template (mapping + criteria + profile) or Web API config. */
-  const applyPreset = (preset: SourcePreset) => {
-    setAppliedPreset(preset.code);
+  const applyPreset = (preset: SourcePreset) => {    setAppliedPreset(preset.code);
     if (preset.source_type === 'web_api') {
       setWebApi(webApiStateFromConfig(preset.config as unknown as WebApiConfig));
       if (!name.trim()) setName(preset.label.replace(/\s*\(.*\)$/, ''));
@@ -1042,6 +1061,41 @@ export function SourceWizard() {
             }
           >
             <div className="space-y-6">
+              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-testid="export-schema-panel">
+                <Field
+                  label="Start from a verified export schema"
+                  hint="One per role-catalog vendor: the vendor's own admin-console user export, verified against its documentation. Column descriptions, entitlement and privileged flags are managed under Sources → Verified export schemas."
+                >
+                  <Select
+                    value=""
+                    onChange={(event) => {
+                      const schema = schemaItems.find((item) => item.code === event.target.value);
+                      if (schema) applySchema(schema);
+                    }}
+                  >
+                    <option value="">— pick a vendor —</option>
+                    {schemaItems.map((schema) => (
+                      <option key={schema.code} value={schema.code}>
+                        {schema.vendor} · {schema.export_name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {appliedSchema ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">{appliedSchema.export_name}</span>
+                    <Badge tone={appliedSchema.confidence === 'verified' ? 'emerald' : appliedSchema.confidence === 'partial' ? 'indigo' : 'slate'}>
+                      {appliedSchema.confidence}
+                    </Badge>
+                    <span>reviewed {appliedSchema.reviewed_at}</span>
+                    {appliedSchema.docs_url ? (
+                      <a href={appliedSchema.docs_url} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline dark:text-indigo-400">
+                        vendor documentation
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
               {hrPreset ? (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/5" data-testid="hr-profile-preview">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1102,6 +1156,7 @@ export function SourceWizard() {
                       <button
                         key={column}
                         type="button"
+                        title={appliedSchema?.columns.find((item) => item.name === column)?.description || undefined}
                         onClick={() =>
                           setEntitlementColumns((current) =>
                             current.includes(column) ? current.filter((item) => item !== column) : [...current, column],
@@ -1119,6 +1174,38 @@ export function SourceWizard() {
                   })}
                 </div>
               </div>
+              {entitlementColumns.length > 0 ? (
+                <div>
+                  <p className="label">Privileged entitlement columns</p>
+                  <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+                    Values from these columns load as privileged access — privileged entitlements are flagged through certifications and risk.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {entitlementColumns.map((column) => {
+                      const selected = privilegedColumns.includes(column);
+                      return (
+                        <button
+                          key={column}
+                          type="button"
+                          title={appliedSchema?.columns.find((item) => item.name === column)?.description || undefined}
+                          onClick={() =>
+                            setPrivilegedColumns((current) =>
+                              current.includes(column) ? current.filter((item) => item !== column) : [...current, column],
+                            )
+                          }
+                          className={`rounded-full border px-3 py-1.5 text-sm ${
+                            selected
+                              ? 'border-rose-500 bg-rose-50 text-rose-700 dark:border-rose-400 dark:bg-rose-500/10 dark:text-rose-300'
+                              : 'border-slate-300 text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {column}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
         </StepPanel>
         )

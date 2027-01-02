@@ -53,8 +53,10 @@ import type {
   SourceDeltaState,
   SourceList,
   SourcePresetList,
-  ReviewCounts,
-  ReviewQueue,
+  ExportSchema,
+  ExportSchemaColumn,
+  ExportSchemaList,
+  ReviewCounts,  ReviewQueue,
   SyncRunList,
   UncorrelatedAccount,
   User,
@@ -200,6 +202,17 @@ export const sourcesApi = {
     api.get<SourceList>('/api/sources', params),
   /** Phase O: shipped connector presets (admin only; the wizard pre-fills from them). */
   presets: () => api.get<SourcePresetList>('/api/sources/presets'),
+  /** Verified export schemas: staged per vendor, admin-editable (descriptions, entitlement
+   * and privileged column flags). Read is admin-only, like the presets. */
+  exportSchemas: () => api.get<ExportSchemaList>('/api/sources/export-schemas'),
+  updateExportSchema: (code: string, columns: ExportSchemaColumn[]) =>
+    api.put<ExportSchema>(`/api/sources/export-schemas/${code}`, { columns }),
+  resetExportSchema: (code: string) =>
+    api.post<ExportSchema>(`/api/sources/export-schemas/${code}/reset`),
+  reloadExportSchemas: () =>
+    api.post<{ created: number; updated: number; unchanged: number }>(
+      '/api/sources/export-schemas/reload',
+    ),
   get: (id: number) => api.get<Source>(`/api/sources/${id}`),
   create: (body: Record<string, unknown>) => api.post<Source>('/api/sources', body),
   update: (id: number, body: Record<string, unknown>) => api.put<Source>(`/api/sources/${id}`, body),

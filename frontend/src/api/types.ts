@@ -49,6 +49,8 @@ export interface FileMapping {
   title?: string | null;
   location?: string | null;
   entitlements: string[];
+  /** Columns whose loaded values are privileged access (verified export schema flag). */
+  privileged_entitlements?: string[];
 }
 
 export interface DelimitedFileConfig {
@@ -148,7 +150,39 @@ export interface SourcePresetList {
   total: number;
 }
 
-export type WebApiAuthType = 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2_client_credentials';
+/** One column of a verified vendor export schema (what the admin editor renders and saves). */
+export interface ExportSchemaColumn {
+  name: string;
+  description: string;
+  /** Mapping hint: the account attribute this column prefills in the wizard (or null). */
+  attribute: string | null;
+  is_entitlement: boolean;
+  is_privileged: boolean;
+}
+
+/** A verified vendor export schema, staged per tenant and editable by administrators. */
+export interface ExportSchema {
+  code: string;
+  vendor: string;
+  product: string;
+  export_name: string;
+  format: string;
+  delimiter: string;
+  docs_url: string;
+  reviewed_at: string;
+  confidence: 'verified' | 'partial' | 'inferred';
+  notes: string[];
+  sources: string[];
+  columns: ExportSchemaColumn[];
+  updated_by: string | null;
+  updated_at: string | null;
+  edited: boolean;
+}
+
+export interface ExportSchemaList {
+  items: ExportSchema[];
+  total: number;
+}export type WebApiAuthType = 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2_client_credentials';
 
 export interface WebApiAuth {
   type: WebApiAuthType;

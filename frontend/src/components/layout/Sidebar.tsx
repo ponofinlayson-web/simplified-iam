@@ -22,6 +22,7 @@ import {
   UserCog,
   History,
   Workflow,
+  FileCheck,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { Inbox, ListChecks, Wrench, CalendarClock, FileText } from 'lucide-react';
@@ -59,6 +60,7 @@ const GROUPS: NavGroup[] = [
     label: 'Sources',
     items: [
       { to: '/sources', label: 'Sources', icon: Database, roles: ['admin', 'auditor'] },
+      { to: '/sources/export-schemas', label: 'Verified Export Schemas', icon: FileCheck, roles: ['admin'] },
       { to: '/syncs', label: 'Sync Runs', icon: Activity, roles: ['admin', 'auditor'] },
       { to: '/uncorrelated', label: 'Uncorrelated Accounts', icon: Link2, roles: ['admin', 'auditor'] },
     ],
