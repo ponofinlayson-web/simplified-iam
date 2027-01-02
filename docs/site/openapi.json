@@ -473,6 +473,150 @@
         }
       }
     },
+    "/api/sources/export-schemas": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "List Export Schemas",
+        "description": "List the staged export schemas, one per role-catalog vendor (admin only).\n\nRead-only, so no audit entry; the seed runs here so a fresh database stages on first\naccess the same way the catalog does.",
+        "operationId": "list_export_schemas_api_sources_export_schemas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportSchemaList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/export-schemas/{code}": {
+      "put": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Update Export Schema",
+        "description": "Edit one staged schema's columns: descriptions, entitlement flags, privileged flags.\n\nColumn names must match the staged schema exactly \u2014 this edits the annotations of a\nverified schema, not its shape. Administrators only; every write is audited.",
+        "operationId": "update_export_schema_api_sources_export_schemas__code__put",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportSchemaUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportSchemaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/export-schemas/{code}/reset": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Reset Export Schema",
+        "description": "Restore one schema's staged columns from the shipped verified copy (admin only).",
+        "operationId": "reset_export_schema_api_sources_export_schemas__code__reset_post",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportSchemaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/export-schemas/reload": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Reload Export Schemas",
+        "description": "Re-read the shipped files: refresh verified data, keep tenant edits (admin only).",
+        "operationId": "reload_export_schemas_api_sources_export_schemas_reload_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Reload Export Schemas Api Sources Export Schemas Reload Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sources": {
       "get": {
         "tags": [
@@ -19281,6 +19425,236 @@
         ],
         "title": "EvidenceUploadOut",
         "description": "An upload result: the stored row plus its audit-bound hash."
+      },
+      "ExportColumnIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
+          },
+          "attribute": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "native_id",
+                  "account_name",
+                  "display_name",
+                  "first_name",
+                  "last_name",
+                  "email",
+                  "manager",
+                  "department",
+                  "title",
+                  "location",
+                  "is_active"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribute"
+          },
+          "is_entitlement": {
+            "type": "boolean",
+            "title": "Is Entitlement",
+            "default": false
+          },
+          "is_privileged": {
+            "type": "boolean",
+            "title": "Is Privileged",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExportColumnIn",
+        "description": "One column edit. ``name`` identifies the column; only its annotations are editable."
+      },
+      "ExportColumnOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "attribute": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribute"
+          },
+          "is_entitlement": {
+            "type": "boolean",
+            "title": "Is Entitlement",
+            "default": false
+          },
+          "is_privileged": {
+            "type": "boolean",
+            "title": "Is Privileged",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExportColumnOut",
+        "description": "One column of a staged schema (what the editor renders and PUTs back)."
+      },
+      "ExportSchemaList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExportSchemaOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ExportSchemaList"
+      },
+      "ExportSchemaOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "vendor": {
+            "type": "string",
+            "title": "Vendor"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product"
+          },
+          "export_name": {
+            "type": "string",
+            "title": "Export Name"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "delimiter": {
+            "type": "string",
+            "title": "Delimiter"
+          },
+          "docs_url": {
+            "type": "string",
+            "title": "Docs Url"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "title": "Reviewed At"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "notes": {
+            "items": {},
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          },
+          "sources": {
+            "items": {},
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ExportColumnOut"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "updated_at": {
+            "title": "Updated At"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "vendor",
+          "product",
+          "export_name",
+          "format",
+          "delimiter",
+          "docs_url",
+          "reviewed_at",
+          "confidence",
+          "columns"
+        ],
+        "title": "ExportSchemaOut",
+        "description": "One staged schema as the API returns it (list and detail)."
+      },
+      "ExportSchemaUpdate": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ExportColumnIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "columns"
+        ],
+        "title": "ExportSchemaUpdate",
+        "description": "PUT body: the full column list; names must match the staged schema exactly."
       },
       "ExtraRecipientIn": {
         "properties": {

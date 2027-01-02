@@ -68,6 +68,7 @@ from app.routers import (
     search,
     setup,
     sod,
+    source_export_schemas,
     source_files,
     source_presets,
     sources,
@@ -287,6 +288,7 @@ app.include_router(setup.router)
 app.include_router(dashboard.router)
 # Registered before ``sources`` so /api/sources/presets is not shadowed by /{source_id}.
 app.include_router(source_presets.router)
+app.include_router(source_export_schemas.router)
 app.include_router(sources.router)
 app.include_router(source_files.router)
 app.include_router(accounts.router)

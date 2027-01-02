@@ -451,6 +451,10 @@ refuses anyone who is not the assignee or an admin. |
 | `GET` | <code>/<wbr/>api/<wbr/>sources</code> | List sources with account/entitlement counts. | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>sources</code> | Create a source after validating its connector configuration. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>detect-<wbr/>columns</code> | Detect columns from an uploaded file before a mapping exists (wizard step 2). | Admin, Auditor |
+| `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>export-<wbr/>schemas</code> | List the staged export schemas, one per role-catalog vendor (admin only). | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>export-<wbr/>schemas/<wbr/>reload</code> | Re-read the shipped files: refresh verified data, keep tenant edits (admin only). | Admin |
+| `PUT` | <code>/<wbr/>api/<wbr/>sources/<wbr/>export-<wbr/>schemas/<wbr/>&#123;code&#125;</code> | Edit one staged schema's columns: descriptions, entitlement flags, privileged flags. | Admin |
+| `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>export-<wbr/>schemas/<wbr/>&#123;code&#125;/<wbr/>reset</code> | Restore one schema's staged columns from the shipped verified copy (admin only). | Admin |
 | `GET` | <code>/<wbr/>api/<wbr/>sources/<wbr/>presets</code> | List the shipped presets: HR feed, Workday RaaS, SAP SuccessFactors, and vendor CSVs. | Admin |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>validate-<wbr/>config</code> | Validate a connector configuration without saving it (wizard test step). | Admin, Auditor |
 | `POST` | <code>/<wbr/>api/<wbr/>sources/<wbr/>web-<wbr/>api/<wbr/>preview</code> | Fetch page 1 of a Web API source and return the mapped sample rows. | Admin |
