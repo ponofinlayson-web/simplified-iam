@@ -23,6 +23,7 @@ import {
   History,
   Workflow,
   FileCheck,
+  Webhook,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { Inbox, ListChecks, Wrench, CalendarClock, FileText } from 'lucide-react';
@@ -99,6 +100,7 @@ const GROUPS: NavGroup[] = [
     label: 'Admin',
     items: [
       { to: '/users', label: 'Users & Roles', icon: Shield, adminOnly: true },
+      { to: '/integrations', label: 'Integrations', icon: Webhook, adminOnly: true },
       { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
     ],
   },

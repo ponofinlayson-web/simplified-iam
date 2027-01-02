@@ -2305,3 +2305,227 @@ export interface RoleCertificationIn {
   reviewer_identity_id?: number | null;
   due_at?: string | null;
 }
+
+// ---------------------------------------------------------------- Phase Q integrations
+
+export interface Webhook {
+  id: number;
+  name: string;
+  url: string;
+  enabled: boolean;
+  events: string[];
+  has_secret: boolean;
+  created_by: string | null;
+  last_delivery_at: string | null;
+  last_error: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface WebhookPayload {
+  name: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+  secret?: string | null;
+}
+
+export interface WebhookList {
+  items: Webhook[];
+  total: number;
+}
+
+export interface EventDelivery {
+  id: number;
+  webhook_id: number;
+  audit_entry_id: number | null;
+  event_type: string;
+  status: 'pending' | 'sending' | 'delivered' | 'exhausted';
+  attempts: number;
+  next_attempt_at: string | null;
+  last_error: string | null;
+  delivered_at: string | null;
+  created_at: string | null;
+}
+
+export interface EventDeliveryList {
+  items: EventDelivery[];
+  total: number;
+}
+
+export interface EventDomainDoc {
+  domain: string;
+  description: string;
+  actions: string[];
+}
+
+export interface TestResult {
+  ok: boolean;
+  error?: string | null;
+}
+
+export interface ApiKey {
+  id: number;
+  name: string;
+  prefix: string;
+  role: Role;
+  username: string;
+  created_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface ApiKeyCreated extends ApiKey {
+  secret: string;
+}
+
+export interface ApiKeyList {
+  items: ApiKey[];
+  total: number;
+}
+
+export interface SyslogSettings {
+  enabled: boolean;
+  host: string | null;
+  port: number;
+  protocol: 'udp' | 'tcp';
+  facility: number;
+  app_name: string;
+  max_batch: number;
+  source: string;
+  updated_at: string | null;
+  cursor: number;
+}
+
+export interface SyslogSettingsPayload {
+  enabled: boolean;
+  host?: string | null;
+  port?: number;
+  protocol?: 'udp' | 'tcp';
+  facility?: number;
+  app_name?: string;
+  max_batch?: number;
+}
+
+export interface ItsmConfig {
+  id: number;
+  name: string;
+  kind: 'servicenow' | 'jira';
+  base_url: string;
+  username: string | null;
+  has_credential: boolean;
+  table: string;
+  project: string | null;
+  issue_type: string;
+  verify_tls: boolean;
+  enabled: boolean;
+  sync_on_create: boolean;
+  last_test_at: string | null;
+  last_test_ok: boolean | null;
+  updated_at: string | null;
+}
+
+export interface ItsmConfigPayload {
+  name: string;
+  kind: string;
+  base_url: string;
+  username?: string | null;
+  credential?: string | null;
+  table?: string;
+  project?: string | null;
+  issue_type?: string;
+  verify_tls?: boolean;
+  enabled?: boolean;
+  sync_on_create?: boolean;
+}
+
+export interface IngestionConnector {
+  id: number;
+  name: string;
+  kind: 'entra_signins' | 'cloudtrail' | 'okta';
+  enabled: boolean;
+  config: Record<string, unknown>;
+  has_credential: boolean;
+  interval_minutes: number;
+  last_pulled_at: string | null;
+  last_error: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface IngestionConnectorList {
+  items: IngestionConnector[];
+  total: number;
+}
+
+export interface IngestionConnectorPayload {
+  name: string;
+  kind: string;
+  enabled?: boolean;
+  config?: Record<string, unknown>;
+  credential?: Record<string, unknown> | null;
+  interval_minutes?: number;
+}
+
+export interface IngestedEvent {
+  id: number;
+  connector_id: number;
+  connector_name: string | null;
+  occurred_at: string | null;
+  actor: string | null;
+  actor_ip: string | null;
+  action: string;
+  target: string | null;
+  identity_id: number | null;
+  created_at: string | null;
+}
+
+export interface IngestedEventList {
+  items: IngestedEvent[];
+  total: number;
+}
+
+export interface PullResult {
+  fetched: number;
+  inserted: number;
+  duplicates: number;
+  error?: string | null;
+}
+
+export interface ConfigTransferSection {
+  created: number;
+  updated: number;
+  skipped: number;
+}
+
+export interface ConfigImportReport {
+  dry_run: boolean;
+  overwrite: boolean;
+  sections: Record<string, ConfigTransferSection>;
+  totals: ConfigTransferSection;
+}
+
+export interface LaunchLink {
+  id: number;
+  name: string;
+  url: string;
+  description: string | null;
+  source_id: number | null;
+  enabled: boolean;
+  created_by: string | null;
+  launch_count: number;
+  last_launched_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface LaunchLinkList {
+  items: LaunchLink[];
+  total: number;
+}
+
+export interface LaunchResult {
+  url: string;
+  launched: boolean;
+}
