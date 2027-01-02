@@ -169,14 +169,15 @@ export function EmailSettingsModal({
   open,
   onClose,
   onSaved,
+  onTested,
   onOpenLog,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: (settings: EmailSettings | null) => void;
+  onTested?: () => void;
   onOpenLog?: () => void;
-}) {
-  const { toast } = useToast();
+}) {  const { toast } = useToast();
   const { data: presets } = useAsync(() => emailApi.presets(), [], { enabled: open });
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -268,7 +269,10 @@ export function EmailSettingsModal({
     setBusyError(null);
     setTestResult(null);
     try {
-      setTestResult(await emailApi.testConnection(payload));
+      const result = await emailApi.testConnection(payload);
+      setTestResult(result);
+      // A passing test stamps verified_at on the stored config; refresh the card badge.
+      if (result.ok) onTested?.();
     } catch (err) {
       setBusyError(errorMessage(err));
     } finally {

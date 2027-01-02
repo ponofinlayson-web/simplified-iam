@@ -444,6 +444,7 @@ function EmailCard() {
           setSettings(saved);
           void reload();
         }}
+        onTested={() => void reload()}
         onOpenLog={() => {
           setOpen(false);
           navigate('/email/log');
