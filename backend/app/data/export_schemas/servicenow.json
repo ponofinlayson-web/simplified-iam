@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "code": "servicenow",
+  "vendor": "ServiceNow",
+  "product": "Now Platform (base system roles)",
+  "export_name": "List Export (sys_user and sys_user_has_role) — CSV / Excel (.xlsx)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/export-list-data.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced from any list view: right-click a column header or use the list context menu, then Export > CSV (or Export > Excel (.xlsx)); docs quote these menu items verbatim. There is no fixed 'user report' — the admin opens the Users [sys_user] list (or the Roles related list backed by sys_user_has_role) and exports it.",
+    "CSV headers are the list's column labels; the docs explicitly note list layouts/columns are configurable per table and per admin, so the exact header set is tenant-specific — confidence lowered to partial.",
+    "The official 'User record' page states user records 'consist of a user name, a password, and information relating to the individual, such as contact information, location, and job title', but does not enumerate an export column list; field names below are the standard sys_user/sys_user_has_role dictionary fields exposed on the default form/list.",
+    "Role grants are a separate companion export from sys_user_has_role (one row per user-role assignment; User, Role, Inherited, Granted by columns; see Role Management FAQ KB0965712 for granted_by semantics).",
+    "is_entitlement=true only on Role (the grant that gives the user access); is_privileged=true because ServiceNow roles include administrative ones by nature (admin, security_admin) and role = access.",
+    "Reference columns export the display value (e.g. Manager shows the user's name, not sys_id) unless 'Export all fields' is used; multi-value behavior is one row per record, so role multiplicity lives in the sys_user_has_role file, not inside a cell."
+  ],
+  "sources": [
+    "https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/export-list-data.html",
+    "https://www.servicenow.com/docs/r/xanadu/platform-administration/user-administration/user.html",
+    "https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB0965712"
+  ],
+  "columns": [
+    {
+      "name": "User name",
+      "description": "sys_user.user_name: the user's login ID (User ID) used to sign in — the native unique identifier.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "First name",
+      "description": "sys_user.first_name: the user's given name.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last name",
+      "description": "sys_user.last_name: the user's family name.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email",
+      "description": "sys_user.email: the user's primary email address.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Title",
+      "description": "sys_user.title: the user's job title.",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Department",
+      "description": "sys_user.department: reference to the user's department (display value).",
+      "attribute": "department",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Manager",
+      "description": "sys_user.manager: reference to the user's manager (display value, typically the manager's name).",
+      "attribute": "manager",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Location",
+      "description": "sys_user.location: reference to the user's physical location (display value).",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Active",
+      "description": "sys_user.active: boolean (true/false) indicating whether the user account is active/enabled.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "User",
+      "description": "sys_user_has_role.user: reference to the user holding the role (display value) — join key for the companion role export.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Role",
+      "description": "sys_user_has_role.role: the role granted to the user (e.g. admin, itil, security_admin) — the user's actual access grant in ServiceNow.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Inherited",
+      "description": "sys_user_has_role.inherited: true when the role was granted via group membership rather than directly.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Granted by",
+      "description": "sys_user_has_role.granted_by: the group or delegator through which the role was granted (per Role Management FAQ, populated for delegated/inherited grants).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

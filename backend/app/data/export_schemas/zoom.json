@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "code": "zoom",
+  "vendor": "Zoom",
+  "product": "Workplace",
+  "export_name": "Users CSV export (User management > Users > Export > All users in the table)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0068315",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced in the admin UI: Zoom web portal > User management > Users > Export > 'All users in the table'; the export captures the users currently displayed, so search filters control scope (use no filter for all users). Requires admin with privilege to edit account settings.",
+    "Confidence is 'partial' because Zoom documents the export procedure but not a raw-export column schema; the columns below are quoted verbatim from the official 'Required CSV format' section, which specifies the exact column set the exported file must conform to when it is edited and re-imported to update users ('This is particularly important when exporting the list of users and utilizing that CSV for uploading to update users'). The docs also say the batch export covers 'all current users, their Zoom license and add-on assignments, their role, and more' - role and user-type columns are not enumerated anywhere.",
+    "Multi-value behavior: Phone Number holds up to 3 numbers comma-separated in 'Label: +<country code><number>' format (e.g. 'Mobile: +1 8887999666, +1 8888999666'); user types (Licensed/Basic) and licenses/features are selected in the import dialog, not stored as separate 'User Type' CSV columns; only 1 user group per user can be applied via CSV import.",
+    "Entitlement/privileged flags: Licenses plus the four add-on columns (Large Meeting, Zoom Webinars, Zoom Revenue Accelerator, Zoom Events) contain the user's license/add-on assignments (e.g. 'Zoom Meetings', 'Zoom Webinars 500') and are entitlements; none carry administrative roles, so no column is privileged. User Groups is an entitlement (group assignment; a non-existent group name auto-creates a group under 5000 groups). Zoom admin roles are managed in Role Management and are not part of this CSV.",
+    "Configurability caveats: 'Depending on the features available on your account, you may have other columns available' per docs, so the effective column set can vary by account/add-ons; Email is the row key (unique identifier) although it is mapped to the email attribute; no user status/enabled column exists in the documented format (deactivation is done via a separate batch flow)."
+  ],
+  "sources": [
+    "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0068315"
+  ],
+  "columns": [
+    {
+      "name": "Email",
+      "description": "User's work email address; required and serves as the row's unique user identifier.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "First Name",
+      "description": "User's first (given) name.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last Name",
+      "description": "User's last (family) name.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Phone Number",
+      "description": "User's external profile phone number(s), up to 3 comma-separated entries in 'Label: +<country code><number>' format.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Department",
+      "description": "User's department.",
+      "attribute": "department",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Manager",
+      "description": "User's manager.",
+      "attribute": "manager",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "User Groups",
+      "description": "User group assignment; only one group per user can be applied via CSV, and unknown group names auto-create groups.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Licenses",
+      "description": "Zoom license assignment for the user (e.g. Zoom Meetings, Unassigned with Zoom Meetings Basic, Zoom Workplace for Education Enterprise Essentials).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Large Meeting",
+      "description": "Large Meeting add-on assignment (e.g. Large 100, Large 500).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Zoom Webinars",
+      "description": "Zoom Webinars add-on assignment (e.g. Zoom Webinars 500, Zoom Webinars 1000).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Zoom Revenue Accelerator",
+      "description": "Zoom Revenue Accelerator add-on assignment.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Zoom Events",
+      "description": "Zoom Events add-on assignment (e.g. Zoom Events 500).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Job Title",
+      "description": "User's job title.",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Location",
+      "description": "User's location.",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Cost Center",
+      "description": "User's cost center.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

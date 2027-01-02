@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "code": "databricks",
+  "vendor": "Databricks",
+  "product": "Data Intelligence Platform",
+  "export_name": "Databricks Account SCIM Users (GET /api/2.0/accounts/{account_id}/scim/v2/Users)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://docs.databricks.com/api/scim/v1/list-account-users",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "Produced via API: there is no native CSV export; a script calls Account SCIM 'List users' (GET /api/2.0/accounts/{account_id}/scim/v2/Users, API scope: scim, query params attributes/excludedAttributes/filter/sortBy/sortOrder/startIndex/count) and serializes the returned AccountUser JSON objects (wrapper: itemsPerPage/Resources/startIndex/totalResults) to JSON, JSONL, or a flattened CSV.",
+    "Scope caveat: the documented account-level AccountUser object does not include groups or entitlements; groups and entitlements are SCIM attributes of the workspace SCIM User object, so a complete access export needs the account users call plus a per-workspace SCIM pass. Account-admin status is visible in roles (Databricks documents roles as the admin-role indicator).",
+    "Multi-value behavior: emails, roles, groups, entitlements are SCIM arrays of {display, primary, $ref, type, value} objects; at most one email has primary=true. When flattening to CSV, join values with a separator (e.g. ';' or '|') or emit one row per group/entitlement; attributes/excludedAttributes (comma-separated query params) make the returned column set configurable.",
+    "Flag rationale: roles is entitlement+privileged because it carries administrative access (documented as the admin-role indicator); groups is entitlement (membership confers workspace access, including the admins group) but not privileged; entitlements is entitlement but not privileged because its documented API names (workspace-consume, workspace-access, databricks-sql-access, allow-cluster-create, allow-instance-pool-create) are access/compute toggles, not administrative rights.",
+    "Caveats: count is constrained <=100 despite a documented default of 10000; filter supports only eq/co/sw/ne combined with and/or; externalId is reserved and currently not supported; userName is the user's email address and cannot be changed via SCIM PATCH/PUT."
+  ],
+  "sources": [
+    "https://docs.databricks.com/api/scim/v1/list-account-users.md",
+    "https://docs.databricks.com/api/scim/v1/get-account-user.md",
+    "https://docs.databricks.com/api/scim/v1/user",
+    "https://docs.databricks.com/aws/en/security/auth/entitlements"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "Databricks user ID; unique ID for a user in the Databricks account.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "userName",
+      "description": "Email address of the Databricks user, used as the login name; cannot be updated via SCIM PATCH/PUT.",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "displayName",
+      "description": "String that represents a concatenation of given and family names, e.g. 'John Smith'.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "active",
+      "description": "SCIM boolean indicating whether the account user is active.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "emails",
+      "description": "Array of email objects (display, primary, $ref, type, value); at most one entry has primary=true.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "name.givenName",
+      "description": "Given name of the Databricks user (child attribute of the name object).",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "name.familyName",
+      "description": "Family name of the Databricks user (child attribute of the name object).",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "externalId",
+      "description": "SCIM external ID, reserved for future use and currently not supported by Databricks.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "roles",
+      "description": "Array of role objects; Databricks documents it as the indicator that the user (or group) has the admin role.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "groups",
+      "description": "Array of SCIM group references the user belongs to (workspace SCIM User attribute); membership is the user's workspace access.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "entitlements",
+      "description": "Array of entitlement objects whose documented API names are workspace-consume, workspace-access, databricks-sql-access, allow-cluster-create, allow-instance-pool-create.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "account_id",
+      "description": "Databricks account ID (UUID) that owns the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

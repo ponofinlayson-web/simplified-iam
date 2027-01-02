@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "code": "mongodb-atlas",
+  "vendor": "MongoDB Atlas",
+  "product": "Atlas",
+  "export_name": "MongoDB Cloud users in one organization (GET /api/atlas/v2/orgs/{orgId}/users, flattened to a delimited/JSON file)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-listorgusers",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "No native CSV/XLSX export exists in Atlas; a file is produced by calling the Atlas Administration API 'Return All MongoDB Cloud Users in One Organization' (GET /api/atlas/v2/orgs/{orgId}/users) with a service-account bearer token or API-key digest auth, paginating (itemsPerPage/pageNum), and flattening results[] to CSV/JSON. Returns 'pending and active' organization users (both ACTIVE and PENDING unless filtered with orgMembershipStatuses).",
+    "Version caveat (verified in MongoDB's official OpenAPI specs): under API version v2-{2025-02-19} the user object (OrgUserResponse) is slim: id, orgMembershipStatus, roles, teamIds, username. Under v2-{2023-01-01} (CloudAppUser) it additionally includes emailAddress, firstName, lastName, mobileNumber, country, createdAt, lastAuth; profile fields can also be fetched per user via the MongoDB Cloud Users endpoints. Documented columns cover the union; drop columns your API version omits. password is a write-only schema field that MongoDB Cloud never returns - never exported.",
+    "Multi-value: roles is an array of role-assignment objects; orgRoles values are the enum strings ORG_OWNER, ORG_GROUP_CREATOR, ORG_BILLING_ADMIN, ORG_BILLING_READ_ONLY, ORG_STREAM_PROCESSING_ADMIN, ORG_READ_ONLY, ORG_MEMBER; project roles live in roles[].groupRoleAssignments[] ({groupId, groupRoles[]}, project-level role names such as GROUP_OWNER). teamIds is an array of team ids. When flattened, join org+project role names and team ids with a separator of choice.",
+    "Entitlement flag: roles carries all organization- and project-level role assignments (e.g., 'Org Owner', 'Project Owner'/GROUP_OWNER), which is the user's access. is_privileged=true because the role set includes ORG_OWNER (organization owner) and the project-level GROUP_OWNER role - rows with owner/admin role values must be treated as privileged.",
+    "orgMembershipStatus is the documented membership status enum: ACTIVE, PENDING, INVITATION_EXPIRED, INVITATION_REJECTED - map is_active = (orgMembershipStatus == 'ACTIVE').",
+    "username is documented as 'Email address that represents the username of the MongoDB Cloud user', so it duplicates emailAddress in the v2023-01-01 view; emailAddress is deprecated in that spec in favor of username. Fields above are quoted verbatim from the official docs/OpenAPI spec; confidence is 'inferred' only because Atlas has no native file export."
+  ],
+  "sources": [
+    "https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-listorgusers",
+    "https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-listorgusers.md",
+    "https://raw.githubusercontent.com/mongodb/openapi/main/openapi/v2/openapi-2025-02-19.json",
+    "https://raw.githubusercontent.com/mongodb/openapi/main/openapi/v2/openapi-2023-01-01.json"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "Unique 24-hexadecimal digit string that identifies the MongoDB Cloud user.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "username",
+      "description": "Email address that represents the username of the MongoDB Cloud user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "emailAddress",
+      "description": "Email address that belongs to the MongoDB Cloud user (present in the v2023-01-01 user object).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "firstName",
+      "description": "First or given name that belongs to the MongoDB Cloud user.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "lastName",
+      "description": "Last name, family name, or surname that belongs to the MongoDB Cloud user.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "mobileNumber",
+      "description": "Mobile phone number that belongs to the MongoDB Cloud user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "country",
+      "description": "Two ISO 3166-1a2 alphabet characters identifying the MongoDB Cloud user's geographic location.",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "createdAt",
+      "description": "Date and time when the current account is created (ISO 8601, UTC).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "lastAuth",
+      "description": "Date and time when the current account last authenticated (ISO 8601, UTC).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "orgMembershipStatus",
+      "description": "Membership status enum: ACTIVE, PENDING, INVITATION_EXPIRED, or INVITATION_REJECTED.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "roles",
+      "description": "List of the user's role assignments: orgRoles (ORG_OWNER, ORG_GROUP_CREATOR, ORG_BILLING_ADMIN, ORG_BILLING_READ_ONLY, ORG_STREAM_PROCESSING_ADMIN, ORG_READ_ONLY, ORG_MEMBER) and groupRoleAssignments (project-level roles per groupId).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "teamIds",
+      "description": "List of unique 24-hexadecimal digit strings identifying the teams to which this MongoDB Cloud user belongs.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

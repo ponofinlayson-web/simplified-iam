@@ -32,6 +32,7 @@ backend/app/data/*
 !www/src/data/
 !backend/app/data/connector_presets/
 !backend/app/data/policies/
+!backend/app/data/export_schemas/
 *.db
 *.db-journal
 *.sqlite

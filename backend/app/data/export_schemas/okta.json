@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "code": "okta",
+  "vendor": "Okta",
+  "product": "Okta Platform",
+  "export_name": "Users CSV export (Directory > People > More Actions > Export Users)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://help.okta.com/en-us/content/topics/reports/access/user-account-report.htm",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced in the Admin Console: Directory > People > More Actions > Export Users generates a CSV of org users. Okta does not publish a help page stating this export's exact column list; the officially documented user-list CSV exports are Reports > Reports > Entitlements and Access (User Accounts, Group membership, User app access), each downloaded via a 'CSV Export' button (User Accounts report: 'Use this report to view users with accounts in Okta and their profile information').",
+    "Column behavior (documented indirectly): per Okta's 'Import users from a CSV file' page, the first row of an Okta user CSV 'contains the headers for the attributes that are defined for the current Okta user profile' - i.e. the 31 default base attributes (SCIM-based; Universal Directory docs name firstName, lastName, email verbatim) plus any custom attributes added via Profile Editor. The exported column set is therefore org-specific and configurable; only attribute names quoted verbatim from Okta docs are listed above.",
+    "Entitlement/privileged flags: no group or admin-role column exists in the user CSV, so no entitlement columns are flagged. Group memberships come from the separate Group membership report (CSV Export), and privileged access from the Admin role assignments report (emailed; documented output fields, quoted verbatim: Resource set, Contained resource, Role, Contained permission, Permissions constrained with conditions, Admin, Login, Email, Last login, Is third party admin, Role assigned to, Expires in, Bundle name). The User Accounts report filter fields (Okta user status, Okta username, Primary email, Status change date, User, User fullname) indicate user/status/account-lifecycle data is included, and lifecycle Status values (e.g. STAGED, ACTIVE) are standard on Okta user records.",
+    "Multi-value behavior is not documented for Okta CSV exports; the import doc notes CSV cells need no quoting.",
+    "Confidence is partial because no official page enumerates the People > Export Users column list; ingest logic should derive columns from the org's user profile schema (Profile Editor) rather than a fixed header list."
+  ],
+  "sources": [
+    "https://help.okta.com/en-us/content/topics/reports/access/user-account-report.htm",
+    "https://help.okta.com/en-us/content/topics/users-groups-profiles/usgp-import-users-csv.htm",
+    "https://help.okta.com/en-us/content/topics/reports/access/group-membership-report.htm",
+    "https://help.okta.com/en-us/content/topics/reports/access/user-app-access-report.htm",
+    "https://help.okta.com/en-us/content/topics/reports/admin-role-assignments-report.htm",
+    "https://help.okta.com/en-us/content/topics/users-groups-profiles/usgp-view-user-profile.htm",
+    "https://developer.okta.com/docs/concepts/universal-directory/"
+  ],
+  "columns": [
+    {
+      "name": "login",
+      "description": "Okta username, usually the user's email address; the unique identifier Okta uses to sign users in.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "firstName",
+      "description": "User's first name; default base attribute of the SCIM-based Okta user profile (only First Name and Last Name base attributes are modifiable).",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "lastName",
+      "description": "User's last name; default base attribute of the Okta user profile.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "email",
+      "description": "User's primary email address; default base attribute of the Okta user profile.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "userType",
+      "description": "User type profile attribute on the default profile (a profile attribute, not a reference to the profile type).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "manager",
+      "description": "User's manager attribute retained on the default Employee user profile (often sourced from an HR system).",
+      "attribute": "manager",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "costCenter",
+      "description": "User's cost center attribute retained on the default Employee user profile.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "employeeID",
+      "description": "Employee identifier attribute named in Okta's Universal Directory documentation for the default profile.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

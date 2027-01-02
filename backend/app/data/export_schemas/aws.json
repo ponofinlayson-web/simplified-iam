@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "code": "aws",
+  "vendor": "AWS",
+  "product": "IAM job functions",
+  "export_name": "AWS IAM account authorization details (UserDetailList from aws iam get-account-authorization-details)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetAccountAuthorizationDetails.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced via CLI/API: there is no native CSV export of IAM users; the canonical export is the single JSON document from 'aws iam get-account-authorization-details' (IAM GetAccountAuthorizationDetails API), whose response contains UserDetailList.member.N (the IAM users) alongside GroupDetailList.member.N, RoleDetailList.member.N and managed-policy detail lists; the saved artifact is a JSON document even though this ingest contract is flagged api_only because no delimited export exists. Alternative: list-users plus list-attached-user-policies / list-groups-for-user per user. IAM Identity Center users and permission sets are separate (sso-admin APIs: ListUsers, ListPermissionSets, ListAccountAssignments) and are not part of this document.",
+    "Multi-value behavior: UserDetailList is an array of UserDetail objects; GroupList.member.N is an array of group-name strings; AttachedManagedPolicies.member.N is an array of AttachedPolicy objects (PolicyName, PolicyArn); UserPolicyList.member.N is an array of PolicyDetail objects (PolicyName plus a PolicyDocument JSON string). Flattening requires joined values with a separator or one row per group/policy attachment.",
+    "Flag rationale: GroupList is entitlement (group membership is the path through which the user receives policies); AttachedManagedPolicies and UserPolicyList are entitlement+privileged because their values ARE permission grants (managed policy ARNs range up to AdministratorAccess and inline policy documents define permissions verbatim); PermissionsBoundary is left unflagged because it caps the user's permissions rather than granting them.",
+    "Caveats: the response is paginated (IsTruncated/Marker) and dumps account-wide authorization data, so it is sensitive to store; UserName is documented as the friendly name while UserId is the stable unique identifier; PasswordLastUsed exists on the User object (GetUser/list-users) but is NOT a member of UserDetail, so it is not a column of this export; the full member list below is enumerated by the API_UserDetail reference page (confidence=verified)."
+  ],
+  "sources": [
+    "https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetAccountAuthorizationDetails.html",
+    "https://docs.aws.amazon.com/IAM/latest/APIReference/API_UserDetail.html",
+    "https://docs.aws.amazon.com/cli/latest/reference/iam/get-account-authorization-details.html"
+  ],
+  "columns": [
+    {
+      "name": "Arn",
+      "description": "The Amazon Resource Name (ARN) of the user; ARNs are unique identifiers for AWS resources.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "AttachedManagedPolicies",
+      "description": "A list of the managed policies attached to the user (AttachedPolicy objects: PolicyName, PolicyArn).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "CreateDate",
+      "description": "The date and time, in ISO 8601 date-time format, when the user was created.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "GroupList",
+      "description": "A list of IAM groups that the user is in (array of group-name strings).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Path",
+      "description": "The path to the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "PermissionsBoundary",
+      "description": "The ARN of the policy used to set the permissions boundary for the user (AttachedPermissionsBoundary object); caps permissions rather than granting them.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Tags",
+      "description": "A list of tags associated with the user (Tag objects, maximum 50).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "UserId",
+      "description": "The stable and unique string identifying the user.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "UserName",
+      "description": "The friendly name identifying the user.",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "UserPolicyList",
+      "description": "A list of the inline policies embedded in the user (PolicyDetail objects with PolicyName and PolicyDocument).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

@@ -47,6 +47,7 @@ from app.models.scheduler import SchedulerLease
 from app.models.sod import PolicyViolation, SodPolicy
 from app.models.source import DataSource, SourceFile
 from app.models.source_delta import SourceDeltaState
+from app.models.source_export_schema import SourceExportSchema
 from app.models.sync import SyncRun
 from app.models.ui_settings import UiSettings
 from app.models.user import User
@@ -108,6 +109,7 @@ __all__ = [
     "SodPolicy",
     "PolicyViolation",
     "SourceDeltaState",
+    "SourceExportSchema",
     "SourceFile",
     "SyncRun",
     "UiSettings",

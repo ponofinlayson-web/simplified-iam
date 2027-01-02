@@ -144,6 +144,11 @@ class FileMapping(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     entitlements: list[str] = Field(default_factory=list)
+    # Columns whose loaded values are privileged access. Delimited exports carry access as
+    # plain columns; this flag is how a verified export schema marks, per column, that the
+    # entitlements it loads are privileged (they drive certification focus and risk signals).
+    # Applied at aggregation as a raise-only update: it never un-flags an entitlement.
+    privileged_entitlements: list[str] = Field(default_factory=list)
     # Column whose value decides ``is_active``. With ``active_values`` a row is active iff
     # its (normalised) value is listed — an HR ``employment_status`` column; without it the
     # value is read with the usual truthy vocabulary (true/1/yes/active …).

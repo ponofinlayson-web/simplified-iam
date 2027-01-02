@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "code": "oracle-fusion",
+  "vendor": "Oracle Fusion Cloud Applications",
+  "product": "Fusion Cloud Applications",
+  "export_name": "User Role Membership Report (Scheduled Process)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://docs.oracle.com/en/cloud/saas/applications-common/faser/user-role-membership-report.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "How produced: Scheduled Processes work area - run the 'User Role Membership Report' process; it produces a UserRoleMemberships_processID_CSV.zip file (the report output in CSV format) plus a Diagnostics_processID.zip file.",
+    "Parameters: User Name Begins With, First Name Begins With, Last Name Begins With, Department, Location - any combination; running for all users can take a long time.",
+    "Multi-value behavior: none documented - each row carries one role assignment for the user (user details followed by role memberships), so there are no multi-value separator conventions.",
+    "Column names are quoted verbatim from the documentation's column table. The doc prose also says the user details include 'user status', but the documented column table contains no status column; the table is authoritative here.",
+    "This report does NOT distinguish directly assigned vs inherited roles and has no role-category column; the Security Console itself offers only on-screen drill-down (no bulk export of users and roles).",
+    "For direct-vs-inherited hierarchy data the 'User and Role Access Audit Report' scheduled process is the deeper alternative: it emits CSV zip files whose documented column references include 'Role Name' (only top-of-hierarchy roles in the All roles report), 'Inherited Role Hierarchy' and 'Application Name' (the Product Name parameter maps to the Application Name column); Debug adds the role GUID; Include Descriptions toggles the description column.",
+    "Cross-check route for application-role assignments of Fusion apps: the OCI IAM identity domain 'Export users and groups for Oracle application roles' CSV (Integrated applications > application > Application roles > Export) covers Fusion application roles registered in the domain.",
+    "is_entitlement=true on the three Assigned Role columns because their values are the roles provisioned to the user; Policy Stripe only identifies the policy-store application stripe where the membership exists.",
+    "is_privileged=true on Assigned Role Name and Assigned Role Display Name because these columns carry job roles such as IT Security Manager (required for Security Console access) and other administrative Fusion job roles.",
+    "Configurability caveat: per the doc tip, First Name, Last Name, Department and Location are populated only for users linked to a person/worker record."
+  ],
+  "sources": [
+    "https://docs.oracle.com/en/cloud/saas/applications-common/faser/user-role-membership-report.html",
+    "https://docs.oracle.com/en/cloud/saas/applications-common/faser/overview-of-security-console.html",
+    "https://docs.oracle.com/en/cloud/saas/applications-common/faser/user-and-role-access-audit-report.html",
+    "https://docs.oracle.com/en-us/iaas/Content/Identity/datatransfer/export-users-and-groups-oracle-application-roles.htm"
+  ],
+  "columns": [
+    {
+      "name": "User Name",
+      "description": "User ID assigned to the user; the unique user identifier in the report.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "First Name",
+      "description": "First name of the user.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last Name",
+      "description": "Last name of the user.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "LDAP User",
+      "description": "Indicates whether the user exists in the Identity Store.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Department",
+      "description": "Department of the user (from the primary assignment).",
+      "attribute": "department",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Location",
+      "description": "Location of the user (from the primary assignment).",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Policy Stripe",
+      "description": "The policy store's application stripe where the user to role membership exists.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Assigned Role Name",
+      "description": "Role code of the role assigned to the user.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Assigned Role Display Name",
+      "description": "Role display name of the role assigned to the user.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Assigned Role Description",
+      "description": "Description of the role assigned to the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

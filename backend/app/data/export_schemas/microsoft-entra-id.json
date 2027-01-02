@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "code": "microsoft-entra-id",
+  "vendor": "Microsoft Entra ID",
+  "product": "Entra ID",
+  "export_name": "Users list CSV export (Users > All users > Download users)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in the Microsoft Entra admin center: Identity > Users > All users > Download users (the docs page is titled 'Download a list of users in Azure portal'), then select Start; a CSV listing user profile properties is generated and can be retrieved from the Bulk operation results page. The download reflects any filters applied on the All users list.",
+    "Enhanced preview: 'Download users (Preview)' on the All users command bar supports customizable columns mirroring the User List View selection (Manage columns), and adds 27 exportable attributes verbatim: Assigned licenses, Authorization info, Employee ID, Employee hire date, Employee org data, Employee type, Extension attributes, External user state change date time, Fax number, IM addresses, Last password change date time, Last interactive sign-in date, Last non-interactive sign-in date, On-premises SAM account name, On-premises distinguished name, On-premises domain name, On-premises immutable ID, On-premises last sync date time, On-premises provisioning errors, On-premises security identifier, On-premises user principal name, Password policies, Password profile, Preferred data location, Preferred language, Proxy addresses, Sign in sessions valid from date time.",
+    "Chosen as best single user-access export: the users list download is the only org-wide per-user identity+status file; Access-reviews and Access-packages exports are scoped assignment lists, not a per-user directory export. Group memberships are NOT included here - they require the separate 'Bulk download group members' CSV (Users > All users > Bulk operation results / group members download).",
+    "Entitlement/privileged flags: the DEFAULT (non-preview) column set carries no entitlement columns - no roles, licenses, or groups. If an admin customizes the preview export, 'Assigned licenses' and 'Authorization info' become entitlement-bearing columns (license assignment and role assignments); complex properties are exported whole, e.g. downloading 'Last interactive sign-in date' includes the entire signInActivity property.",
+    "The 25 default column names above are the attribute names quoted verbatim from the official docs; these are the CSV headers in the fixed default export.",
+    "userType is Member/Guest; accountEnabled is the sign-in enabled flag used as is_active."
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download",
+    "https://learn.microsoft.com/en-us/entra/identity/users/groups-bulk-download-members"
+  ],
+  "columns": [
+    {
+      "name": "userPrincipalName",
+      "description": "The user's sign-in user principal name (UPN).",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "displayName",
+      "description": "The full display name of the user as shown in the directory.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "surname",
+      "description": "The user's family name (last name).",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "mail",
+      "description": "The user's primary SMTP email address (routing address may differ from UPN).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "givenName",
+      "description": "The user's given (first) name.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "objectId",
+      "description": "The immutable unique identifier (object id) of the user object in the tenant.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "userType",
+      "description": "Member or Guest - whether the account is an organizational member or an external guest.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "jobTitle",
+      "description": "The user's job title.",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "department",
+      "description": "The user's department name.",
+      "attribute": "department",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "accountEnabled",
+      "description": "Whether sign-in to the tenant is enabled for the user (true/false).",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "usageLocation",
+      "description": "Two-letter country code used to check license/service availability for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "streetAddress",
+      "description": "The user's street address.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "state",
+      "description": "The user's state or province.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "country",
+      "description": "The user's country/region.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "physicalDeliveryOfficeName",
+      "description": "The user's office location.",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "city",
+      "description": "The user's city.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "postalCode",
+      "description": "The user's postal code.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "telephoneNumber",
+      "description": "The user's primary business phone number.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "mobile",
+      "description": "The user's mobile phone number.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "authenticationAlternativePhoneNumber",
+      "description": "Alternative phone number registered for authentication.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "authenticationEmail",
+      "description": "Email address registered for authentication.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "alternateEmailAddress",
+      "description": "Alternate (secondary) email address for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "ageGroup",
+      "description": "Age group classification of the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "consentProvidedForMinor",
+      "description": "Whether consent has been provided for a minor.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "legalAgeGroupClassification",
+      "description": "Legal age group classification computed for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

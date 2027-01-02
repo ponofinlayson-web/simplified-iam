@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "code": "confluent-cloud",
+  "vendor": "Confluent Cloud",
+  "product": "Confluent Cloud",
+  "export_name": "Confluent Cloud IAM Users + Role Bindings (iam/v2 REST API objects)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://docs.confluent.io/cloud/current/api.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "Produced via API: no native CSV export exists; a script calls GET https://api.confluent.cloud/iam/v2/users (returns iam.v2.UserList with api_version/kind/metadata/data[] of iam.v2.User) and GET /iam/v2/role-bindings (returns iam.v2.RoleBinding objects; query params principal and role_name are SearchFilter, crn_pattern is required; page_size<=1000 with page_token), then flattens the JSON to CSV/JSONL; the Console 'Users' tab has no bulk download.",
+    "Join/multi-value behavior: each User is one JSON object and each RoleBinding one row, so the access file is long-format; join RoleBinding.principal (pattern ^User:.+$, e.g. 'User:u-111aaa') to User.id. Documented required fields: User = api_version, kind, id, email (+ metadata); RoleBinding = id, metadata, principal, role_name, crn_pattern.",
+    "Flag rationale: role_name is the entitlement column and is privileged because every value is an RBAC role grant whose documented example is the admin role CloudClusterAdmin (the RBAC catalog also includes OrganizationAdmin/EnvironmentAdmin); crn_pattern is the resource scope the role applies to, not the access itself, so it is left unflagged. The documented iam.v2.User object has NO active/disabled field, so there is no is_active column; deactivation must be inferred from elsewhere (e.g. deleted state in metadata, invitations, or license usage).",
+    "Configurability caveats: email is immutable (x-immutable) and auth_type is a readOnly enum (AUTH_TYPE_LOCAL, AUTH_TYPE_SSO); list endpoints accept SearchFilter query parameters and page_size/page_token pagination capped at 1000 items per page, and the column set is fixed by the OpenAPI schema."
+  ],
+  "sources": [
+    "https://docs.confluent.io/cloud/current/ccloud/get-iam-v-2-user",
+    "https://docs.confluent.io/cloud/current/ccloud/list-iam-v-2-users",
+    "https://docs.confluent.io/cloud/current/ccloud/list-iam-v-2-role-bindings",
+    "https://docs.confluent.io/cloud/current/api.html"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "Natural unique identifier of the user (readOnly, e.g. 'u-111aaa'); join key for RoleBinding.principal.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "email",
+      "description": "The user's email address; immutable (x-immutable) and required.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "full_name",
+      "description": "The user's full name (example: 'Marty McFly').",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "auth_type",
+      "description": "The user's authentication method; readOnly enum AUTH_TYPE_LOCAL or AUTH_TYPE_SSO.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "metadata",
+      "description": "ObjectMeta all persisted resources carry, including self (URL) and resource_name (URI/CRN).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "api_version",
+      "description": "Schema version of this representation of the resource; readOnly enum iam/v2.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "kind",
+      "description": "The object type this REST resource represents; readOnly enum User.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "principal",
+      "description": "The principal User the role binding grants the role to; pattern ^User:.+$ (example: 'User:u-111aaa').",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "role_name",
+      "description": "The name of the RBAC role bound to the principal (documented example: 'CloudClusterAdmin').",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "crn_pattern",
+      "description": "CRN that specifies the scope and resource patterns the role binding applies to (example: 'crn://confluent.cloud/organization=.../environment=.../cloud-cluster=...').",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

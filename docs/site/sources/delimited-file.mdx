@@ -52,6 +52,23 @@ choose, and can be re-uploaded or synced on a schedule.
 | Each entitlement column, split on the separator | One **entitlement** per distinct value, with holders |
 | The `manager` column (if mapped) | The identity's manager when the source is authoritative |
 
+## Verified export schemas
+
+Every vendor in the [role catalog](/role-catalog/overview) ships a **verified export schema**:
+the exact shape of that vendor's own user access export — the CSV/XLSX the admin console
+produces (or, for vendors without a file export, the API/CLI output you save to a file), with
+every column described. Each column carries two flags: **entitlement** (its values load into
+Entitlements) and **privileged** (those values are privileged access, which drives
+certification focus and the privileged-exposure risk signal).
+
+Start from one in the wizard's **Schema & mapping** step — pick the vendor and the columns,
+mapping hints, entitlement and privileged flags prefill. Administrators edit the staged copies
+under **Sources → Verified export schemas**: column descriptions, entitlement and privileged
+flags are per-tenant, and every edit is audited. **Reset to verified** restores the shipped
+research; **Reload verified data** picks up catalog updates without touching tenant edits.
+The research behind each schema (how the export is produced, confidence, sources) lives in
+[`docs/research/vendor-access-export-schemas.md`](https://github.com/ponofinlayson-web/simplified-iam/blob/main/docs/research/vendor-access-export-schemas.md).
+
 ## Re-syncing
 
 A file source syncs when you **Sync now**, when you re-upload a file on the source page, or on

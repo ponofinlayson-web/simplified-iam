@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "code": "google-workspace",
+  "vendor": "Google Workspace",
+  "product": "Admin console",
+  "export_name": "Download users CSV (Directory > Users > Download users)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://knowledge.workspace.google.com/admin/users/advanced/download-a-list-of-users",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in the Google Admin console: Menu > Directory > Users (requires User management privilege); optionally filter the list or set columns via 'Manage columns'; click 'Download users' at the top; under 'Select columns' choose 'Currently selected columns' (only columns displayed in the Users list) or 'All user info columns and currently selected columns' (all available columns); under 'Select format' choose Google Sheets, Comma-separated values (.csv), or JSON (.json); click Download and pick the file from the Tasks list. Time values in the list are in US/Canada Pacific time (UTC-7) regardless of local time zone.",
+    "Configurable columns: the download is configurable (selected vs all columns). The DEFAULT documented column set is Google's official 'Column reference' for admin-console user CSV files (the 'Add or update multiple users from a CSV file' page): required columns are titled with a [Required] suffix (docs: the columns must be titled 'First Name [Required]', 'Last Name [Required]', 'Email Address [Required]', 'Password [Required]', 'Org Unit Path [Required]'); template-only columns carry an [Upload Only] suffix and never appear in downloaded user lists. The exact header strings of the bulk-downloaded file are not separately enumerated; downloads mirror the user profile attributes / selected columns of this column reference.",
+    "Multi-value behavior (documented): multiple values in one column (e.g. phones, emails) are separated with a comma and no spaces, e.g. username1@example.com,username2@example.com; values containing commas or line breaks are enclosed in double quotes; non-ASCII names require saving the file UTF-8. Bulk CSV limits: 35 MB, 150,000 records per file.",
+    "Group membership is NOT in this export - groups and group members are managed/exported separately in the Admin console (Directory > Groups), so no group entitlement column exists here. There is also no admin-role column; admin role assignments are visible under Admin roles, not in the user CSV.",
+    "Entitlement flags: 'New Licenses [Upload Only]' is flagged is_entitlement because it carries license SKU IDs (license -> access/seat data), but it is an upload-only action column and is absent from downloaded files; hence downloads contain no entitlement columns. 'New Status [Upload Only]' (values Active/Suspended/Archived) is an upload action column, not a status-of-record column, so it is not mapped to is_active.",
+    "'Work/Home Address' is quoted verbatim from the docs row covering the work and home address columns; 'Recovery Email' and 'Recovery Phone' are quoted verbatim from the docs text."
+  ],
+  "sources": [
+    "https://knowledge.workspace.google.com/admin/users/advanced/download-a-list-of-users",
+    "https://knowledge.workspace.google.com/admin/users/add-or-update-multiple-users-from-a-csv-file"
+  ],
+  "columns": [
+    {
+      "name": "First Name [Required]",
+      "description": "The user's first name (up to 60 characters).",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last Name [Required]",
+      "description": "The user's last name (up to 60 characters).",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email Address [Required]",
+      "description": "The user's sign-in name in username@example.com format - the unique user key; entering it for an existing user turns the row into an update.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Password [Required]",
+      "description": "Account password (at least 8 characters; enter **** to leave unchanged); passwords only apply to uploads, not downloads.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Org Unit Path [Required]",
+      "description": "Organizational unit path placing the user, e.g. / for the top-level unit or /Sales or /Students/First Grade.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Password Hash Function [Upload Only]",
+      "description": "Hash function (MD5, SHA-1, or crypt) used for the supplied password value; upload-only.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Recovery Email",
+      "description": "Recovery email address outside the domain, used for login challenges.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Recovery Phone",
+      "description": "Recovery phone in E.164 format (e.g. +16505551212), unique per user, used for login challenges.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Employee ID",
+      "description": "Employee identifier; some login challenges ask users to enter it (numbers, letters, and symbols allowed).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Work/Home Address",
+      "description": "The user's work and home address columns; values with commas or line breaks must be quoted, e.g. \"123 Anystreet, Anytown\".",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "New Primary Email [Upload Only]",
+      "description": "New primary email (username) for renaming an existing account; upload-only.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Building ID",
+      "description": "Building identifier for the user's location.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Floor Name",
+      "description": "Floor name for the user's location.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Floor Section",
+      "description": "Floor section for the user's location.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Change Password at Next Sign-In",
+      "description": "Enter TRUE to require a password change at next sign-in; empty or FALSE otherwise.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "New Status [Upload Only]",
+      "description": "Target account status when updating existing users: Archived, Suspended, or Active; upload-only action column.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "New Licenses [Upload Only]",
+      "description": "Comma-separated license SKU IDs to assign (e.g. 1010020020,1010330002); upload-only license assignment column, up to 200 such users per file.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    }
+  ]
+}

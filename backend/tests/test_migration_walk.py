@@ -57,9 +57,14 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
         # Phase P: entitlement owner columns exist after the full walk.
         p_columns = {c["name"] for c in inspect(engine).get_columns("entitlements")}
         assert {"owner_identity_id", "owner_locked"} <= p_columns
+        # 0021: verified export schemas are staged by the walk's final upgrade — one row
+        # per shipped vendor file, proving the migration seeds through the real loader.
+        with engine.connect() as connection:
+            staged = connection.execute(text("SELECT COUNT(*) FROM source_export_schemas")).scalar()
     finally:
         engine.dispose()
-    assert version == "0020_p_stages_evidence"
+    assert version == "0021_export_schemas"
+    assert staged == 24
 
 
 @pytest.mark.skipif(
