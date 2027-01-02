@@ -34,10 +34,21 @@ async def _load_user(db: AsyncSession, token: str | None) -> User | None:
 
 
 async def get_current_user(request: Request, db: Annotated[AsyncSession, Depends(get_db)]) -> User:
-    """Resolve the session cookie to an active user."""
+    """Resolve the session cookie to an active user (Phase Q: API keys as a fallback principal)."""
     token = request.cookies.get("sia_session")
     user = await _load_user(db, token)
     if not user:
+        # Phase Q (additive): ``Authorization: Bearer sia_…`` or ``X-API-Key`` resolves to the
+        # key's machine user. Cookie sessions keep absolute priority; an invalid key still
+        # answers 401 exactly like a missing cookie.
+        secret = _api_key_secret(request)
+        if secret:
+            from app.services.api_keys import resolve_api_key
+
+            key_user = await resolve_api_key(db, secret)
+            if key_user is not None:
+                request.state.user = key_user
+                return key_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
@@ -45,6 +56,17 @@ async def get_current_user(request: Request, db: Annotated[AsyncSession, Depends
         )
     request.state.user = user
     return user
+
+
+def _api_key_secret(request: Request) -> str | None:
+    """The presented API key secret, from ``Authorization: Bearer`` or ``X-API-Key``."""
+    header = request.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        candidate = header[7:].strip()
+        if candidate.startswith("sia_"):
+            return candidate
+    candidate = (request.headers.get("x-api-key") or "").strip()
+    return candidate or None
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
