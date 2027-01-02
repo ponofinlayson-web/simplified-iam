@@ -57,13 +57,16 @@ def test_migration_walk_sqlite(tmp_path: Path, monkeypatch) -> None:
         # Phase P: entitlement owner columns exist after the full walk.
         p_columns = {c["name"] for c in inspect(engine).get_columns("entitlements")}
         assert {"owner_identity_id", "owner_locked"} <= p_columns
-        # 0021: verified export schemas are staged by the walk's final upgrade — one row
+        # 0021: verified export schemas are staged by the walk's upgrade — one row
         # per shipped vendor file, proving the migration seeds through the real loader.
         with engine.connect() as connection:
             staged = connection.execute(text("SELECT COUNT(*) FROM source_export_schemas")).scalar()
+        # Phase Q: remediation external-sync columns exist after the full walk.
+        q_columns = {c["name"] for c in inspect(engine).get_columns("remediation_tasks")}
+        assert {"external_system", "external_ref", "external_status"} <= q_columns
     finally:
         engine.dispose()
-    assert version == "0021_export_schemas"
+    assert version == "0022_q_integrations"
     assert staged == 24
 
 
@@ -101,4 +104,4 @@ def test_migration_walk_postgres(monkeypatch) -> None:
         finally:
             await connection.close()
 
-    assert asyncio.run(_read_version()) == "0019_auth_settings"
+    assert asyncio.run(_read_version()) == "0022_q_integrations"

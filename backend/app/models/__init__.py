@@ -28,6 +28,19 @@ from app.models.entitlement import Entitlement
 from app.models.identity import Identity
 from app.models.identity_profile import IdentityProfile
 from app.models.identity_settings import IdentitySettings
+from app.models.integrations import (
+    ApiKey,
+    IngestedEvent,
+    IngestionConnector,
+    IntegrationState,
+    ItsmConfig,
+    ItsmSyncQueue,
+    LaunchLink,
+    LaunchLinkLaunch,
+    SyslogSettings,
+    Webhook,
+    WebhookEvent,
+)
 from app.models.lifecycle import LifecycleEvent
 from app.models.notifications import (
     Notification,
@@ -59,6 +72,7 @@ __all__ = [
     "AccessRequestComment",
     "Account",
     "AccountEntitlement",
+    "ApiKey",
     "ApprovalDelegation",
     "AuditChainHead",
     "AuditEntry",
@@ -88,6 +102,13 @@ __all__ = [
     "Identity",
     "IdentityProfile",
     "IdentitySettings",
+    "IngestedEvent",
+    "IngestionConnector",
+    "IntegrationState",
+    "ItsmConfig",
+    "ItsmSyncQueue",
+    "LaunchLink",
+    "LaunchLinkLaunch",
     "LifecycleEvent",
     "Notification",
     "NotificationPolicy",
@@ -111,7 +132,10 @@ __all__ = [
     "SourceDeltaState",
     "SourceExportSchema",
     "SourceFile",
+    "SyslogSettings",
     "SyncRun",
     "UiSettings",
     "User",
+    "Webhook",
+    "WebhookEvent",
 ]

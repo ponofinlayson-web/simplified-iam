@@ -42,6 +42,9 @@ ENCRYPTED_COLUMNS = (
     ("email_settings", "secret", "id"),
     ("email_settings", "oauth2_client_secret", "id"),
     ("auth_settings", "entra_client_secret", "id"),
+    ("webhooks", "secret", "id"),
+    ("itsm_configs", "credential", "id"),
+    ("ingestion_connectors", "credential", "id"),
 )
 
 
