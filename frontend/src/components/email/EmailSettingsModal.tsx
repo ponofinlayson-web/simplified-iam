@@ -307,6 +307,9 @@ export function EmailSettingsModal({
       const saved = await emailApi.saveSettings(payload);
       toast('success', 'Email settings saved', 'The change was recorded in the audit log.');
       onSaved?.(saved);
+      // The modal stays open now; the saved payload becomes the new clean baseline so
+      // Cancel right after a save does not prompt "Discard unsaved email settings?".
+      setBaseline(payload);
     } catch (err) {
       setBusyError(errorMessage(err));
     } finally {
