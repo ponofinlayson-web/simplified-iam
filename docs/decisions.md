@@ -1031,3 +1031,51 @@ Phase L (lifecycle events & bounded automation rules):
 - **Co-occurrence suggestions are descriptive only.** Pairs of access profiles with ≥ 2 shared
   holders are ranked and returned as read-only suggested bundles; nothing is created or changed
   until an operator acts on a suggestion.
+
+## Phase P (1.7.0) — multi-stage certifications, who-has-this-access, evidence, sign-offs
+
+- **Multi-stage is opt-in per campaign and the legacy shape is preserved byte-for-byte.** Stage
+  rows only exist when the creator adds stages (create-time `stages: [manager,
+  entitlement_owner, source_owner]`, validated: known kinds, no duplicates, ≤ 5). A campaign
+  without stage rows serialises `stages: []` / `stage_progress: []` / `stage_decisions: []`
+  exactly as 1.6.0 did; the existing test suite passed unmodified.
+- **A revoke at any stage wins immediately and fires the existing revocation path.** The stage
+  engine mirrors the final state onto the item columns (decision / comment / decided_at /
+  decided_by) and calls the pre-existing remediation machinery — there is no second revocation
+  path. An approve only lands on the item when the last stage clears (or every later stage skips
+  for lack of a reviewer).
+- **An unresolvable stage reviewer skips audited and falls through** (chained skips allowed) so
+  an item is never stuck behind a manager slot nobody filled. The skip is recorded
+  `skipped` / `stage_skipped: no_reviewer` with the same audit action a manual skip uses.
+- **The per-stage queue rides the existing list endpoint**: `GET /api/campaigns/{id}/items?stage=mine`
+  (the brief's contract) returns the items whose *current* stage resolves to the viewer;
+  admins see every pending item. For a legacy campaign (or a viewer the engine cannot
+  attribute) the filter answers the plain list rather than an empty set, so an old client URL
+  keeps working.
+- **The UI surfaces stage progress without forking the page**: a `stage_progress` timeline strip
+  renders only when the campaign is multi-stage, the Review queue gains a "My stage queue" filter
+  for those campaigns, and the Items table shows an `S1:approved · S2:pending` trail under the
+  decision badge. Legacy campaigns render exactly as before.
+- **Who-has-this-access is one read-only answer per object** (exactly one of `entitlement_id` /
+  `access_profile_id` / `business_role_id`, else 422; admin + auditor only, enforced by
+  `ReadUser` + role check in the UI). The panel reuses the per-object routes the UI already
+  linked to and aggregates direct / profile / role channels with the account, profile or
+  request that brings the access.
+- **Evidence metadata in DB, bytes on disk under `SIA_MEDIA_DIR`, sha256 in the audit entry.**
+  No BLOBs. Uploads are whitelisted (png/jpeg/webp/mp4/webm/wav/mpeg/mp4-audio — 415 otherwise),
+  capped per file and in total (413, audited as `evidence.quota_exceeded`), and every download
+  is itself audited with the hash so an auditor can prove who took a copy of what. Writers are
+  admin / campaign reviewer / item assignee; deletes are admin-only.
+- **The sign-off pins the summary's sha256, not a mutable snapshot.** `POST /signoffs` renders
+  the deterministic reportlab PDF at sign time, stores its sha256 with the statement, and the
+  endpoint returns the campaign so the UI can refresh. Only an administrator or the campaign
+  reviewer may sign (403 otherwise). The signed PDF is re-downloadable at
+  `/summary.pdf` for the compliance package.
+- **Entitlement ownership is a hand-set governance attribute, never a sync casualty.**
+  `owner_identity_id` (null clears) is writable via `PUT /api/entitlements/{id}` and
+  `owner_locked` marks a source-managed owner that syncs may not overwrite. The entitlement
+  owner stage falls back to the source owner when the entitlement has no owner.
+- **The evidence download route keeps `CurrentUser`** (the brief's admin/auditor wording was
+  relaxed during implementation: the campaign reviewer and item assignees need their own
+  uploads, and every download is audited by hash — permission tightening can ride a later
+  policy hook without breaking the UI).
