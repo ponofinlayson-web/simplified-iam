@@ -7,7 +7,7 @@ be proven live (glauth does not populate ``modifyTimestamp``, so the real direct
 cannot demonstrate the filter path).
 
 An HTTP admin API on a second port mutates entries (bumping ``modifyTimestamp``), removes
-entries and reports how many entries each search served — mirroring the mock-entra pattern.
+entries and reports how many entries each search served.
 
 This is demo/mock only. It must never be reachable from the public internet.
 """

@@ -17,8 +17,8 @@ surface, asserts rendered text (not only the absence of console errors), and cap
     66-dashboard-privileged-kpi   dashboard privileged KPI + "Privileged by vendor" card
 
 Prerequisites: a running instance (default http://localhost:8095) whose admin password is
-``admin``. The mock-entra profile is optional: when its source exists the directory roles
-are used, otherwise an existing entitlement is linked to a privileged catalog role.
+``admin``. A Microsoft Entra ID source is optional: when it exists its directory-role
+entitlements are used, otherwise an existing entitlement is linked to a privileged catalog role.
 
     uv venv /tmp/pw && uv pip install --python /tmp/pw/bin/python playwright
     /tmp/pw/bin/python scripts/phase_f_screenshots.py [base_url]
@@ -81,7 +81,7 @@ def seed() -> dict:
     status, vendors = api("GET", "/api/catalog/vendors")
     assert status == 200 and vendors["total"] >= 4, f"catalog not seeded: {status}"
 
-    # Prefer a directory-role entitlement from the mock Entra tenant (auto-linked on sync).
+    # Prefer a directory-role entitlement from an Entra source (auto-linked on sync).
     status, ents = api("GET", "/api/entitlements?limit=200")
     linked = [e for e in ents["items"] if e.get("catalog") and e.get("is_privileged")]
     if not linked:
@@ -92,9 +92,7 @@ def seed() -> dict:
             or api("GET", "/api/catalog/roles?privileged=true&limit=1")[1]["items"][0]
         )
         target = next((e for e in ents["items"] if not e.get("catalog")), None)
-        assert target is not None, (
-            "no entitlement to link; run live_entra_smoke.py or sync a source"
-        )
+        assert target is not None, "no entitlement to link; create an Entra source or sync a source"
         status, _ = api(
             "POST",
             "/api/catalog/links",

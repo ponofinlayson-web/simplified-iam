@@ -96,8 +96,7 @@ One line per notable choice, with rationale. Newest last.
   `https://login.microsoftonline.com/{tenant}/v2.0` is what Microsoft publishes for OpenID
   discovery and the issuer, but the token/authorize/JWKS endpoints are one segment shorter:
   `.../{tenant}/oauth2/v2.0/{token,authorize}` and `.../{tenant}/discovery/v2.0/keys`.
-  `EntraConfig` and `entra_oidc` derive those by dropping the `/v2.0` suffix; the mock mirrors
-  the real Microsoft paths.
+  `EntraConfig` and `entra_oidc` derive those by dropping the `/v2.0` suffix.
 - **Membership is read from the cheaper side.** `GET /groups/{id}/members` costs one request per
   group, `GET /users/{id}/memberOf` one per user; `_membership_mode` picks whichever is fewer
   requests. Both produce the same `{user_id: [group names]}` shape.
@@ -117,23 +116,20 @@ One line per notable choice, with rationale. Newest last.
   copy prevents an attacker who can set cookies from inventing a state they later replay.
 - **`state` is single-use.** `is_used` / `mark_used` make a captured callback URL worthless on
   replay (`state_replayed`), which complements PKCE rather than replacing it.
-- **PKCE S256 + nonce are mandatory, and the nonce is bound to the code server-side.** The mock
-  keeps a `code → nonce` map because the OIDC token request does not carry the nonce; a token whose
-  nonce does not match the attempt is rejected (`invalid_nonce`).
+- **PKCE S256 + nonce are mandatory, and the nonce is bound to the code server-side.** The login
+  attempt keeps a `state → nonce` map because the OIDC token request does not carry the nonce; a
+  token whose nonce does not match the attempt is rejected (`invalid_nonce`).
 - **The callback redirects to an SPA route, never renders tokens into HTML.** `/api/auth/entra/callback`
   validates everything, sets the httpOnly session cookie and 302s to `/auth/entra/callback`;
   failures 302 with a machine-readable `error=` code so the UI can toast without leaking detail.
 - **Identity resolution on SSO is claim-based and fails closed.** `preferred_username` → `upn` →
   mail prefix gives the username; no usable claim is `no_identity`, and an unknown or inactive
-  user is rejected unless auto-provisioning is on (`SIA_ENTRA_OIDC_AUTO_PROVISION`, default true).
-- **The mock tenant is a separate compose service on the compose network only, no host port.**
-  AGENTS.md forbids publishing extra host ports unless the brief names one, so the host-side smoke
-  script resolves the container IP with `docker inspect` while the app keeps using `mock-entra`.
-- **OIDC env vars come from an overlay file (`compose.mock-entra.yml`), not from the base service.**
-  The default stack therefore starts with single sign-on off, which is the correct secure default
-  and keeps `docker compose up -d --build` from pointing at a fake tenant.
-- **The mock generates its RSA key at startup instead of shipping one.** The smoke test reads the
-  JWKS over HTTP, so no key material needs to be trusted or committed, and every rebuild rotates it.
+  user is rejected unless auto-provisioning is on (the **Auto-provision users** setting, default true).
+- **Entra SSO configuration is a DB-backed singleton, edited in the admin UI.** `auth_settings`
+  (id 1) holds the tenant, client id, encrypted client secret, authority, redirect URL,
+  auto-provision flag and default role. The `SIA_ENTRA_OIDC_*` variables are only a bootstrap
+  fallback: the database row wins once an administrator saves a configuration in
+  Settings → Single sign-on, and the default stack therefore starts with single sign-on off.
 - **`APP_VERSION` derives from installed package metadata** (`app/core/version.py`), falling back
   to `pyproject.toml` and then a literal. `/api/health` can no longer disagree with the release,
   and a test asserts the equality.
@@ -146,9 +142,10 @@ One line per notable choice, with rationale. Newest last.
   1918, loopback, link-local incl. `169.254.169.254`, CGNAT `100.64.0.0/10`, IPv4-mapped IPv6 and
   multicast are refused); an unresolvable host is an error, not a pass-through. `ipaddress` reports
   CGNAT as *not private*, so it needs its own explicit check — worth remembering for Phase D.
-- **The mock-entra overlay is the only place private URLs are allowed.** The base compose file
-  defaults `SIA_ALLOW_PRIVATE_URLS=false`, so the guard is active for real deployments; the demo
-  turns it on because its fake tenant is a private compose-network address.
+- **Demo overlays are the only place private URLs are allowed.** The base compose file defaults
+  `SIA_ALLOW_PRIVATE_URLS=false`, so the guard is active for real deployments; the demo overlays
+  (`compose.demo-api.yml`, `compose.mock-scim.yml`, `compose.mock-google.yml`) turn it on because
+  their fakes live on a private compose-network address.
 - **Tests stub DNS at the resolver seam, not the guard.** conftest patches `_resolve_all`, so the
   guard's own logic (scheme, mixed records, error text, cache) still runs in every suite while no
   test touches the network; `test_net_guard.py` supplies the addresses each case needs.

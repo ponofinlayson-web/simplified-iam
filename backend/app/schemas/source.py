@@ -334,7 +334,7 @@ class EntraConfig(ActivityFields):
     """Connector configuration for a Microsoft Entra ID source.
 
     ``authority`` is optional: the real tenant uses
-    ``https://login.microsoftonline.com/{tenant}/v2.0`` and the mock tenant overrides it.
+    ``https://login.microsoftonline.com/{tenant}/v2.0`` and a test double overrides it.
     ``{tenant}`` is substituted when present so callers can pass a template.
     """
 

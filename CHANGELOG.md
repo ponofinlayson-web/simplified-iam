@@ -3,7 +3,7 @@
 All notable changes to Simplified-IAM are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), dates are ISO, versions semver.
 
-## [Unreleased]
+## [1.6.0] - 2027-01-01
 
 ### Email mock (Mailpit) removed
 
@@ -33,6 +33,20 @@ All notable changes to Simplified-IAM are documented here. Format follows
 - **UPN/email correlation** — SSO now matches the user and identity by both the token's UPN and
   email (case-insensitive), so a tenant whose UPN differs from the email still resolves the user
   created from the directory sync instead of auto-provisioning a duplicate.
+
+### Settings + Entra single sign-on documentation, and the mock Entra tenant is removed
+
+- **The Settings page and Entra single sign-on are documented in full** (`docs/site/admin/settings.mdx`,
+  `docs/site/admin/security.mdx`, `docs/site/sources/entra-id.mdx`): every Settings card, the
+  SSO fields, what **Test connection** proves (discovery → JWKS → token probe, with
+  `invalid_grant` meaning credentials were accepted and `invalid_client` meaning a wrong secret),
+  the redirect-URI registration steps (including `AADSTS500113`), UPN/email correlation and the
+  auto-provision rules.
+- **The mock Entra tenant is removed.** `deploy/mock-entra`, `compose.mock-entra.yml` and the
+  `mock-entra` compose service are gone, along with `scripts/live_entra_smoke.py`,
+  `scripts/entra_screenshots.py` and the Entra half of `scripts/live_delta_smoke.py` (now LDAP
+  delta only). Entra ID is exercised against a real tenant; the other connector mocks (SCIM,
+  Google Workspace, LDAP, Web API) remain.
 
 ### Business roles, birthright & role certification (Phase M, 1.6.0)
 

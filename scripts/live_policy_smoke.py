@@ -5,7 +5,7 @@ Boots nothing itself. The production image does not contain ``scripts/``, so cop
 in and run it with the app interpreter so compose hostnames resolve:
 
     docker cp scripts/live_policy_smoke.py simplified-iam-i-app:/tmp/live_policy_smoke.py
-    docker compose -p simplified-iam-i -f docker-compose.yml -f compose.mock-entra.yml \
+    docker compose -p simplified-iam-i -f docker-compose.yml \
         -f /tmp/sia-i/compose.sandbox.yml exec app \\
         /app/.venv/bin/python /tmp/live_policy_smoke.py http://localhost:8095
 

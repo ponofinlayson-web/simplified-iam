@@ -72,11 +72,10 @@ compose network unless the brief names a host port:
 | Compose | Starts | Try |
 |---|---|---|
 | `--profile directory` | glauth (LDAP + LDAPS) with six users and groups | `scripts/live_ldap_smoke.sh`, then an LDAP source on `ldaps://directory:636` |
-| `-f compose.mock-entra.yml` | a mock Microsoft tenant (Graph + OIDC) | `scripts/live_entra_smoke.py`, then **Sign in with Microsoft** |
 | `-f compose.demo-api.yml` | a 45-user JSON API with two paging styles | `scripts/live_webapi_smoke.py` |
 | `--profile mock-scim` | a fake SCIM 2.0 server (64 users in 8 groups) | `scripts/live_scim_smoke.py` (in the app container) |
 | `--profile mock-google` | a fake Google Workspace Directory API | `scripts/live_google_smoke.py` (in the app container) |
-| `--profile mock-ldap` | a fake LDAP directory with `modifyTimestamp` | `scripts/live_delta_smoke.py` (with mock-entra; in the app container) |
+| `--profile mock-ldap` | a fake LDAP directory with `modifyTimestamp` | `scripts/live_delta_smoke.py` (in the app container) |
 
 ## Reset a lost admin password
 

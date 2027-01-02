@@ -8,7 +8,7 @@ origin of the request, which is how internal-only services get reached.
 The rule is simple and deny-by-default:
 
 - ``https`` is required. Plaintext ``http`` is only honoured when private targets are allowed
-  (the mock tenant runs on the compose network over plain HTTP).
+  (demo fakes run on the compose network over plain HTTP).
 - Hosts that resolve to loopback, private, link-local or otherwise non-global addresses are
   rejected unless ``SIA_ALLOW_PRIVATE_URLS=true``.
 

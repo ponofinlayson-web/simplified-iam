@@ -41,8 +41,8 @@ Microsoft Entra ID (formerly Azure AD) is aggregated through Microsoft Graph wit
   </Step>
   <Step title="Options">
     Page size (default 100, max 999), whether to include groups and app roles, which
-    `groupTypes` to keep (empty = every group type), and the `$select` list for users (must
-    contain `id`).
+    `groupTypes` to keep (empty = every group type), the `$select` list for users (must
+    contain `id`), and **Delta aggregation** (on by default, see [Delta sync](#delta-sync)).
   </Step>
   <Step title="Correlation and review">
     Usually *userPrincipalName equals identity email*. **Test configuration** fetches a token
@@ -65,25 +65,30 @@ otherwise. Graph `429` responses are retried once, honouring `Retry-After`.
   <img src="/images/37-entra-source-accounts.png" alt="Entra source accounts tab with users, identities and entitlements" />
 </Frame>
 
+## Delta sync
+
+With **Delta aggregation** on, a re-sync fetches only the users and groups Microsoft Graph
+reports as changed, added or removed since the last run, instead of the whole tenant.
+
+- The first sync is always a full snapshot. It stores the Graph `@odata.deltaLink`.
+- Later syncs send that link to `/users/delta` and `/groups/delta`. The changed records are
+  merged into the previous snapshot, so the deletion guard and correlation run exactly as in a
+  full sync.
+- A removed object deactivates its account. Simplified-IAM never deletes it.
+- When Graph reports the link as expired (`resyncRequired`, HTTP 410), the run falls back to a
+  full read and stores a fresh link.
+
+The source's **Overview** tab shows a **Delta aggregation** card: whether delta is on, the
+mechanism (*Microsoft Graph delta query*), whether a delta link is stored and when it was last
+captured. An administrator can select **Force full sync** to clear the stored link, so the next
+run is a full snapshot. Editing the connection or the client secret clears it automatically.
+Each run's **Mode** column on the **Sync** tab reads **Delta** or **Full**.
+
 ## Microsoft single sign-on
 
 Single sign-on is configured **separately** from the source — it uses the authorization-code
-flow with PKCE against the tenant so users click **Sign in with Microsoft**. See
-[Sign-in methods](/admin/security#microsoft-single-sign-on) for the redirect URI, the
-`SIA_ENTRA_OIDC_*` variables and the claim mapping.
-
-<Frame caption="Sign-in page with Microsoft single sign-on">
-  <img src="/images/31-login-microsoft-button.png" alt="Sign-in page with the Sign in with Microsoft button" />
-</Frame>
-
-## Try it with the mock tenant
-
-```bash
-docker compose -f docker-compose.yml -f compose.mock-entra.yml up -d --build
-python3 scripts/live_entra_smoke.py     # Graph sync + full OIDC login as alice@contoso.example
-```
-
-The mock (`deploy/mock-entra/`) is a small FastAPI service on the compose network only. It
-serves the v2.0 token, discovery, JWKS and Graph endpoints with a key generated at startup, and
-a stub consent page that approves `alice@contoso.example` (role `reviewer`). The overlay sets
-`SIA_ENTRA_OIDC_*` for the app and `SIA_ALLOW_PRIVATE_URLS=true`.
+flow with PKCE against the tenant so users click **Sign in with Microsoft**. It is stored in the
+database and edited under **Settings → Single sign-on** (the `SIA_ENTRA_OIDC_*` environment
+variables are only a bootstrap fallback). See [Sign-in methods](/admin/security#microsoft-single-sign-on)
+for the redirect URI, the UPN/email correlation and the auto-provision rules, and
+[Single sign-on](/admin/settings#single-sign-on) for the card's fields and **Test connection**.

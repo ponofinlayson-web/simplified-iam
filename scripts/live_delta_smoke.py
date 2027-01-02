@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Live delta-aggregation smoke test for the Phase O2 directory connectors.
+"""Live LDAP delta-aggregation smoke test for the Phase O2 directory connector.
 
-Boots nothing itself. Point it at a running Simplified-IAM that has the ``mock-entra`` and
-``mock-ldap`` compose profiles up (and can resolve their compose hostnames), then it:
+Boots nothing itself. Point it at a running Simplified-IAM that has the ``mock-ldap`` compose
+profile up (and can resolve its compose hostname), then it:
 
-1. logs in as the bootstrap admin and removes any Entra / LDAP sources it created before,
-2. resets both mock directories and proves the Entra delta path: a first sync is a full
-   snapshot that captures the Graph ``@odata.deltaLink``; after a mutation the next sync is
-   a delta that fetches only the changed subset (asserted against the mock's served counter);
-   a removed object lands in the missing-account report rather than being hard-deleted; and a
-   simulated ``resyncRequired`` falls back to a full read,
-3. proves the LDAP delta path against ``mock-ldap``: a full sync captures the modifyTimestamp
-   watermark, a touched entry makes the next sync fetch only that entry (modifyTimestamp >=
-   watermark), and a removed entry is caught by the deletion guard,
+1. logs in as the bootstrap admin and removes any LDAP source it created before,
+2. resets the mock directory and proves the LDAP delta path: a first sync is a full run that
+   captures the ``modifyTimestamp`` watermark, a touched entry makes the next sync fetch only
+   that entry (``modifyTimestamp`` >= watermark), and a removed entry is caught by the deletion
+   guard,
+3. proves ``POST /delta/reset`` clears the stored state so the next run is full again,
 4. asserts audit entries exist for each sync and for the force-full-sync reset, and that the
-   connector secret / bind password never appears in any API response.
+   bind password never appears in any API response.
+
+Microsoft Entra ID delta aggregation is exercised against a real tenant, not a test double
+(see docs/site/sources/entra-id.mdx); this smoke covers the LDAP ``modifyTimestamp`` path only.
 
 Every assertion prints; the first failure exits non-zero. stdlib only, and written to run
-*inside the app container* (where ``mock-entra`` / ``mock-ldap`` resolve):
+*inside the app container* (where ``mock-ldap`` resolves):
 
     docker cp scripts/live_delta_smoke.py <app-container>:/tmp/ && \
     docker exec -e PYTHONPATH=/app <app-container> /app/.venv/bin/python /tmp/live_delta_smoke.py http://127.0.0.1:8095
@@ -27,7 +27,7 @@ Usage:
 
 Environment:
     SIA_SMOKE_USERNAME / SIA_SMOKE_PASSWORD   admin credentials (default admin/admin)
-    SIA_MOCK_ENTRA_HOST / SIA_MOCK_LDAP_HOST  compose hostnames (default mock-entra / mock-ldap)
+    SIA_MOCK_LDAP_HOST  compose hostname (default mock-ldap)
 """
 
 from __future__ import annotations
@@ -43,23 +43,14 @@ BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:8095"
 USERNAME = os.environ.get("SIA_SMOKE_USERNAME", "admin")
 PASSWORD = os.environ.get("SIA_SMOKE_PASSWORD", "admin")
 
-MOCK_ENTRA_HOST = os.environ.get("SIA_MOCK_ENTRA_HOST", "mock-entra")
 MOCK_LDAP_HOST = os.environ.get("SIA_MOCK_LDAP_HOST", "mock-ldap")
-MOCK_ENTRA_ADMIN = f"http://{MOCK_ENTRA_HOST}:8080"
 MOCK_LDAP_ADMIN = f"http://{MOCK_LDAP_HOST}:8080"
 
-# Values baked into deploy/mock-entra/app.py.
-TENANT = "contoso.onmicrosoft.com"
-CLIENT_ID = "00000000-0000-0000-0000-0000000000001111"
-CLIENT_SECRET = "mock-entra-secret"
+# Values baked into deploy/mock-ldap/app.py.
 LDAP_BIND_PASSWORD = "mock-ldap-password"
-# The app resolves the compose hostnames (it runs on the compose network).
-GRAPH_IN_APP = "http://mock-entra:8080/v1.0"
-AUTHORITY_IN_APP = f"http://mock-entra:8080/{TENANT}/v2.0"
+# The app resolves the compose hostname (it runs on the compose network).
 LDAP_URL_IN_APP = "ldap://mock-ldap:389"
 
-EXPECTED_USERS = 3
-EXPECTED_GROUPS = 3
 EXPECTED_LDAP_ACCOUNTS = 5
 
 jar = http.cookiejar.CookieJar()
@@ -157,169 +148,22 @@ def _list_sources():
     return status, None, payload
 
 
-print(f"Simplified-IAM live delta-aggregation smoke test → {BASE}")
-print(f"  mock-entra admin: {MOCK_ENTRA_ADMIN}   mock-ldap admin: {MOCK_LDAP_ADMIN}")
+print(f"Simplified-IAM live LDAP delta-aggregation smoke test → {BASE}")
+print(f"  mock-ldap admin: {MOCK_LDAP_ADMIN}")
 
 # --- reset-first ------------------------------------------------------------
 status, _ = login(USERNAME, PASSWORD)
 check.ok("bootstrap admin login", status == 200)
 status, _ = request("GET", "/api/sources?limit=500")
 check.ok("GET /api/sources", status == 200)
-removed_entra = remove_existing("entra")
 removed_ldap = remove_existing("ldap")
-print(f"  ..    removed {removed_entra} Entra and {removed_ldap} LDAP source(s) from prior runs")
+print(f"  ..    removed {removed_ldap} LDAP source(s) from prior runs")
 
-status, reset = mock_admin(MOCK_ENTRA_ADMIN, "POST", "/admin/reset")
-check.ok(
-    "mock-entra /admin/reset",
-    status == 200 and reset.get("users") == EXPECTED_USERS,
-    f"reset={reset}",
-)
 status, reset_ldap = mock_admin(MOCK_LDAP_ADMIN, "POST", "/admin/reset")
 check.ok(
     "mock-ldap /admin/reset",
     status == 200 and reset_ldap.get("entries") == EXPECTED_LDAP_ACCOUNTS,
     f"reset={reset_ldap}",
-)
-
-# ============================================================================
-# Entra delta (Microsoft Graph delta query)
-# ============================================================================
-
-status, source = request(
-    "POST",
-    "/api/sources",
-    {
-        "name": "contoso-entra-delta",
-        "source_type": "entra",
-        "connector_config": {
-            "tenant_id": TENANT,
-            "client_id": CLIENT_ID,
-            "domain": "contoso.example",
-            "graph_base": GRAPH_IN_APP,
-            "authority": AUTHORITY_IN_APP,
-            "page_size": 2,
-            "include_groups": True,
-            "include_app_roles": True,
-            "include_directory_roles": True,
-        },
-        "connector_secret": CLIENT_SECRET,
-        "is_authoritative": True,
-        "is_active": True,
-        # The demo tenant has only 3 users, so a single confirmed removal is 33%;
-        # raise the guard above the default 10% so the *explicit* @removed tombstone
-        # lands in the missing-account report instead of tripping the mass-delete abort.
-        "delete_guard_percent": 50,
-    },
-)
-check.ok("POST /api/sources (entra)", status in (200, 201), f"id={source.get('id')}")
-entra_id = source["id"]
-
-# --- first run: full snapshot, capture deltaLink ----------------------------
-_, stats_before = mock_admin(MOCK_ENTRA_ADMIN, "GET", "/admin/stats")
-full_run = sync_source(entra_id)
-full_stats = full_run.get("stats") or {}
-check.ok(
-    "Entra first sync is a full run (delta=false)",
-    bool(full_stats.get("full")) is True and bool(full_stats.get("delta")) is False,
-    f"stats={json.dumps({k: full_stats.get(k) for k in ('delta', 'full', 'records_fetched')})}",
-)
-check.ok(
-    "Entra first sync fetches the full user+group snapshot",
-    full_stats.get("records_fetched") == EXPECTED_USERS + EXPECTED_GROUPS,
-    f"records_fetched={full_stats.get('records_fetched')}",
-)
-
-status, delta_state = request("GET", f"/api/sources/{entra_id}/delta")
-check.ok(
-    "delta state stored after the first Entra sync",
-    status == 200
-    and delta_state.get("has_state") is True
-    and delta_state.get("delta_enabled") is True,
-    f"state={json.dumps(delta_state)}",
-)
-check.ok(
-    "Entra delta state carries a Graph delta link (not the raw token)",
-    delta_state.get("has_delta_link") is True and delta_state.get("mechanism") == "graph_delta",
-    f"mechanism={delta_state.get('mechanism')}",
-)
-_, stats_after = mock_admin(MOCK_ENTRA_ADMIN, "GET", "/admin/stats")
-check.ok(
-    "mock-entra served the full user set on the first (link-less) delta read",
-    stats_after.get("users_delta_served", 0)
-    == stats_before.get("users_delta_served", 0) + EXPECTED_USERS,
-    f"served={stats_after.get('users_delta_served')}",
-)
-
-# --- mutate one user, delta sync fetches only that user ---------------------
-# displayName is the one attribute the account API exposes, so it is the cleanest
-# proof that a delta change was actually applied (attributes[] is not in AccountOut).
-status, _ = mock_admin(
-    MOCK_ENTRA_ADMIN, "POST", "/admin/users/user-bob/touch", {"displayName": "Robert Brown"}
-)
-check.ok("mock-entra: touch user-bob", status == 200)
-_, stats_before = mock_admin(MOCK_ENTRA_ADMIN, "GET", "/admin/stats")
-delta_run = sync_source(entra_id)
-delta_stats = delta_run.get("stats") or {}
-check.ok(
-    "Entra second sync is a delta run (delta=true)",
-    bool(delta_stats.get("delta")) is True and bool(delta_stats.get("full")) is False,
-    f"stats={json.dumps({k: delta_stats.get(k) for k in ('delta', 'full', 'records_fetched')})}",
-)
-check.ok(
-    "Entra delta sync fetches only the changed user subset",
-    delta_stats.get("records_fetched") == 1,
-    f"records_fetched={delta_stats.get('records_fetched')}",
-)
-_, stats_after = mock_admin(MOCK_ENTRA_ADMIN, "GET", "/admin/stats")
-check.ok(
-    "mock-entra served exactly the changed user on the delta read",
-    stats_after.get("users_delta_served", 0) == stats_before.get("users_delta_served", 0) + 1,
-    f"served delta="
-    f"{stats_after.get('users_delta_served', 0) - stats_before.get('users_delta_served', 0)}",
-)
-status, accounts = request("GET", f"/api/sources/{entra_id}/accounts?limit=100")
-bob = next((a for a in accounts or [] if a.get("native_id") == "user-bob"), None)
-check.ok(
-    "the changed user's attribute is reflected on the account",
-    bob is not None and bob.get("display_name") == "Robert Brown",
-    f"bob={json.dumps(bob) if bob else None}",
-)
-
-# --- removed object → missing-account report, never a silent hard delete -----
-status, _ = mock_admin(MOCK_ENTRA_ADMIN, "DELETE", "/admin/users/user-carol")
-check.ok("mock-entra: remove user-carol", status == 200)
-delta_run = sync_source(entra_id)
-delta_stats = delta_run.get("stats") or {}
-check.ok(
-    "removed Entra user is counted as missing (deletion guard)",
-    delta_stats.get("accounts_missing") == 1,
-    f"accounts_missing={delta_stats.get('accounts_missing')}",
-)
-status, accounts = request("GET", f"/api/sources/{entra_id}/accounts?limit=100")
-carol = next((a for a in accounts or [] if a.get("native_id") == "user-carol"), None)
-check.ok(
-    "the removed user is deactivated, not hard-deleted",
-    carol is not None and bool(carol.get("is_active")) is False,
-    f"carol is_active={carol.get('is_active') if carol else None}",
-)
-
-# --- resyncRequired → full fallback ----------------------------------------
-status, _ = mock_admin(MOCK_ENTRA_ADMIN, "POST", "/admin/reset")
-check.ok("mock-entra: reset before resyncRequired fallback", status == 200)
-status, _ = mock_admin(MOCK_ENTRA_ADMIN, "POST", "/admin/resync-required")
-check.ok("mock-entra: signal resyncRequired", status == 200)
-fallback_run = sync_source(entra_id)
-fallback_stats = fallback_run.get("stats") or {}
-check.ok(
-    "expired delta link falls back to a full sync",
-    bool(fallback_stats.get("full")) is True,
-    f"stats={json.dumps({k: fallback_stats.get(k) for k in ('delta', 'full', 'records_fetched')})}",
-)
-check.ok(
-    "the full fallback re-reads the users in full",
-    fallback_stats.get("records_fetched") >= EXPECTED_USERS,
-    f"records_fetched={fallback_stats.get('records_fetched')}",
 )
 
 # ============================================================================
@@ -429,7 +273,7 @@ check.ok(
 status, audit = request("GET", "/api/audit?action=sync.run&limit=200")
 check.ok(
     "sync runs are audited",
-    status == 200 and (audit or {}).get("total", 0) >= 6,
+    status == 200 and (audit or {}).get("total", 0) >= 3,
     f"total={audit.get('total') if audit else None}",
 )
 status, audit = request("GET", "/api/audit?action=source.delta_reset&limit=50")
@@ -437,12 +281,6 @@ check.ok(
     "the force-full-sync reset is audited",
     status == 200 and (audit or {}).get("total", 0) >= 1,
     f"total={audit.get('total') if audit else None}",
-)
-entra_raw = request_raw("GET", f"/api/sources/{entra_id}")
-check.ok(
-    "Entra client secret is never echoed in the source detail",
-    CLIENT_SECRET not in entra_raw,
-    "",
 )
 ldap_raw = request_raw("GET", f"/api/sources/{ldap_id}")
 check.ok(

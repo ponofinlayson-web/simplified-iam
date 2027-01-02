@@ -15,8 +15,9 @@ services:
       SIA_SCHEDULER_ENABLED: ${SIA_SCHEDULER_ENABLED:-true}
       SIA_CORS_ORIGINS: ${SIA_CORS_ORIGINS:-}
       SIA_TRUSTED_HOSTS: ${SIA_TRUSTED_HOSTS:-}
-      # Phase C demo: the mock-entra profile sets these to point single sign-on at the fake
-      # tenant. They are empty by default so SSO stays off until configured for a real tenant.
+      # Entra single sign-on. Empty by default so SSO stays off until an administrator
+      # configures a real tenant under Settings -> Single sign-on (or sets these bootstrap
+      # variables).
       SIA_ENTRA_OIDC_ENABLED: ${SIA_ENTRA_OIDC_ENABLED:-false}
       SIA_ENTRA_OIDC_TENANT_ID: ${SIA_ENTRA_OIDC_TENANT_ID:-}
       SIA_ENTRA_OIDC_CLIENT_ID: ${SIA_ENTRA_OIDC_CLIENT_ID:-}
@@ -34,8 +35,8 @@ services:
       SIA_SMTP_PASSWORD: ${SIA_SMTP_PASSWORD:-}
       SIA_SMTP_FROM_EMAIL: ${SIA_SMTP_FROM_EMAIL:-}
       SIA_SMTP_FROM_NAME: ${SIA_SMTP_FROM_NAME:-}
-      # SSRF guard: keep false outside a local demo. The mock-entra overlay turns it on
-      # because the fake tenant lives on a private compose-network address.
+      # SSRF guard: keep false outside a local demo. The demo overlays turn it on because
+      # their fakes live on a private compose-network address.
       SIA_ALLOW_PRIVATE_URLS: ${SIA_ALLOW_PRIVATE_URLS:-false}
     volumes:
       - sia-data:/app/data
@@ -82,24 +83,6 @@ services:
     entrypoint: ["/bin/sh", "/etc/glauth/entrypoint.sh"]
     # No healthcheck: the glauth image is distroless (no nc/curl/bash), and the app does
     # not depend on the directory, so startup ordering does not need one.
-
-  mock-entra:
-    # Demo-only fake Microsoft Entra tenant (Graph + OIDC endpoints) for the Phase C smoke
-    # test. Not in the default profile, and deliberately not published on any host port:
-    # the app reaches it over the compose network only.
-    profiles: ["mock-entra"]
-    build: ./deploy/mock-entra
-    image: simplified-iam/mock-entra:local
-    container_name: simplified-iam-mock-entra
-    restart: unless-stopped
-    expose:
-      - "8080"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
   demo-api:
     # Demo-only fake SaaS REST API for the generic Web API connector (Phase D). Not in the
