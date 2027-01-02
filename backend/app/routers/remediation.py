@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +14,10 @@ from app.core.auth import AdminUser, CurrentUser
 from app.db import get_db
 from app.models.campaign import Campaign
 from app.models.identity import Identity
+from app.models.mixins import utcnow
 from app.models.remediation import RemediationTask
 from app.schemas.governance import TaskList, TaskNoteIn, TaskOut, TaskReassignIn
+from app.services import itsm as itsm_service
 from app.services import remediation
 
 router = APIRouter(prefix="/api/remediation", tags=["remediation"])
@@ -151,6 +153,66 @@ async def get_task(
     user: CurrentUser,
 ) -> Any:
     task = await remediation.get_task(db, task_id)
+    return await remediation.task_out(db, task)
+
+
+@router.post("/{task_id}/external-sync", response_model=TaskOut)
+async def external_sync(
+    task_id: int,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: CurrentUser,
+) -> Any:
+    """Phase Q: push this task to the ITSM system now (admin) and refresh its external status."""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    task = await _load(db, task_id)
+    config = await itsm_service.resolve_config(db)
+    if config is None:
+        raise HTTPException(status_code=409, detail="No enabled ITSM connection")
+    forwarded = request.headers.get("x-forwarded-for")
+    if task.status == "open" and not task.external_ref:
+        await itsm_service.enqueue_for_task(db, task, "create")
+        detail = await remediation.task_out(db, task)
+        await append_audit(
+            db,
+            actor=user.username,
+            action="remediation.external_synced",
+            entity_type="remediation_task",
+            entity_id=task.id,
+            details={"operation": "create", "queued": True},
+            ip_address=forwarded.split(",")[0].strip() if forwarded else None,
+        )
+        await db.commit()
+        return detail
+    if task.status in ("done", "cancelled") and task.external_ref:
+        await itsm_service.enqueue_for_task(db, task, "close")
+        await append_audit(
+            db,
+            actor=user.username,
+            action="remediation.external_synced",
+            entity_type="remediation_task",
+            entity_id=task.id,
+            details={"operation": "close", "queued": True},
+            ip_address=forwarded.split(",")[0].strip() if forwarded else None,
+        )
+        await db.commit()
+        return await remediation.task_out(db, task)
+    # An open task already linked: refresh the remote status instead of opening another ticket.
+    status, error = await itsm_service.pull_status(config, task.external_ref or "")
+    if status is not None:
+        task.external_status = status
+        task.external_synced_at = utcnow()
+    await append_audit(
+        db,
+        actor=user.username,
+        action="remediation.external_synced",
+        entity_type="remediation_task",
+        entity_id=task.id,
+        details={"operation": "status", "status": status, "error": error},
+        ip_address=forwarded.split(",")[0].strip() if forwarded else None,
+    )
+    await db.commit()
     return await remediation.task_out(db, task)
 
 

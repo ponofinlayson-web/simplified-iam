@@ -1623,3 +1623,70 @@ instance-wide `ui_settings` singleton supplies the defaults (`en` / `UTC`) for u
 chosen their own. The database keeps storing UTC throughout — the offset is applied only at render
 time. Seeded data, catalog descriptions, audit detail payloads and backend error strings stay in
 English (they are data, not UI).
+
+## 19. Integrations (webhooks, API keys, syslog, ITSM sync, ingestion, config transfer, launch links)
+
+Phase Q wires Simplified-IAM outward: events leave through webhooks, audit flows to syslog,
+tasks sync to ServiceNow/Jira, vendor audit logs come in, configuration moves between
+instances, and machine principals authenticate with API keys. Every write is audited; every
+outbound URL passes the SSRF guard.
+
+### Webhooks & the event stream
+
+Every audit entry can notify the outside world. A webhook subscribes with patterns — `*`
+(everything), `domain.*` (e.g. `remediation.*`) or exact actions — and each matching entry
+queues a delivery with `X-SIA-Event-Id`, `X-SIA-Event-Type` and an `X-SIA-Signature: sha256=…`
+HMAC header computed from the webhook secret. Delivery is retried on a 1/5/15/60/240-minute
+backoff and exhausts after 12 attempts; the per-webhook deliveries list shows every attempt and
+its response. `GET /api/events` browses the raw stream, `GET /api/events/catalog` lists every
+emittable action by domain, and **Test** sends a signed sample payload. Admin only.
+
+### API keys
+
+Machine integrations (CI, ticketing pollers) authenticate with `sia_…` keys instead of a human
+login. Create one under `POST /api/auth/api-keys` with a name and any existing role — the
+secret is shown exactly once, the row then shows only its prefix. The key rides
+`Authorization: Bearer sia_…` or `X-API-Key` and carries the role's full RBAC; every request is
+audited under the machine principal. Keys support expiry and revocation, and `last_used_at`
+shows whether an integration is still alive.
+
+### Audit export to syslog
+
+`/api/audit/syslog/settings` points the export at a UDP or TCP collector (host, port, facility
+local0–local7, app name). A cursor walks the immutable audit ids and ships RFC 5424 lines whose
+`sia@48596` structured data carries the entry's hash and the previous hash — a SIEM can verify
+chain continuity without database access. A failed batch keeps the cursor and retries on the
+next scheduler tick; **Test** sends one line immediately.
+
+### ServiceNow / Jira task sync
+
+Configure one enabled ITSM connection (`/api/integrations/itsm`: kind, base URL, username,
+credential, table or project, `sync_on_create`). Opening a remediation task creates the
+incident/issue; marking it done or cancelled closes it; the task row then carries
+`external_system`, `external_ref`, `external_url` and `external_status`. The remote status is
+refreshed for **visibility only** — closing a SIA task stays a technician decision. Push a
+specific task now with `POST /api/remediation/tasks/{id}/external-sync`.
+
+### Ingestion connectors
+
+Point a connector at Entra sign-in logs (client credentials), AWS CloudTrail `LookupEvents`
+(access key + secret) or the Okta system log (SSWS token) and the scheduler pulls on its
+interval into `ingested_events` — vendor ids dedupe per connector, actor emails correlate to
+identities where possible, and the first pull looks back only 15 minutes rather than importing
+history. `GET /api/integrations/ingestion/events` browses what arrived; **Pull now** forces a
+run.
+
+### Configuration export / import
+
+`GET /api/config/export` downloads a versioned JSON envelope of instance configuration —
+sources (connection, correlation, schema; **no secrets, ever**), notification rules, routing
+defaults, automation rules, webhooks, syslog, ITSM, ingestion and launch links.
+`POST /api/config/import` applies one: `dry_run` (the default) reports what would change,
+`overwrite` defaults to false so import only creates missing rows keyed by natural keys.
+Credentials are never transferred — re-enter them after import.
+
+### Launch links
+
+Operational URLs (runbooks, consoles, tickets) recorded with their usage: every
+`POST /api/launch-links/{id}/launch` records who launched what, when and from which IP, and
+returns the URL for a new tab. Auditor-visible, admin-managed.

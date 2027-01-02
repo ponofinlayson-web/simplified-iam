@@ -76,6 +76,14 @@ class RemediationTask(Base, TimestampMixin):
         String(16), default="pending", nullable=False, index=True
     )
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Phase Q: outbound ITSM sync (ServiceNow / Jira). Null until the task was pushed;
+    # ``external_status`` mirrors the ticket state for visibility only — the technician
+    # still decides the task here.
+    external_system: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    external_ref: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    external_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    external_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    external_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     identity: Mapped[Identity] = relationship(  # noqa: F821
         foreign_keys=[identity_id], lazy="joined", viewonly=True

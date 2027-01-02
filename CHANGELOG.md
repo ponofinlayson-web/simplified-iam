@@ -34,6 +34,55 @@ All notable changes to Simplified-IAM are documented here. Format follows
   counts, confidence, edited state), the per-column editor (description, entitlement, privileged)
   and reset/reload. Documented in the delimited-file docs page and `docs/SPEC.md` (F2.9).
 
+## [1.8.0] - 2027-01-02
+
+### Phase Q — integrations: webhooks, API keys, syslog export, ITSM sync, ingestion connectors, config transfer, launch links
+
+- **Outbound webhooks / event stream.** Subscriptions (`*`, `domain.*` or exact actions) on any
+  audit event: when `append_audit` commits, matching enabled webhooks get a `webhook_events`
+  outbox row **inside the same transaction**, so a rolled-back write never emits (the hook is the
+  single additive edit to the audit chain; `verify_chain` stays green). The scheduler pump
+  delivers with `X-SIA-Event-Id/Type` and an `X-SIA-Signature: sha256=…` HMAC header (secret
+  stored encrypted), backs off 1/5/15/60/240 min and exhausts after 12 attempts; `GET /api/events`
+  browses the stream, `GET /api/events/catalog` lists every emittable action, and
+  `/api/webhooks` CRUD + test + per-webhook deliveries are admin-only. Audited
+  `webhook.created/updated/deleted/tested`.
+- **API keys for machine principals.** `POST /api/auth/api-keys` mints a `sia_…` key (returned
+  once) backed by a real users row with an unusable password hash, so existing RBAC and audit
+  apply unchanged; `Authorization: Bearer sia_…` and `X-API-Key` both authenticate (cookie first,
+  additive fallback). sha-256 stored with a display prefix, optional expiry, revocation, and
+  `last_used_at`. Audited `api_key.created/revoked`.
+- **Audit export to syslog (RFC 5424).** A read-only cursor (`syslog.last_audit_id`) walks the
+  immutable audit ids and ships `<PRI>1 … [sia@48596 hash="…" prev_hash="…"] action` lines over
+  UDP or TCP (local facility, app name configurable; failure-shaped actions map to warning
+  severity). The structured data carries the chain hashes so a SIEM can verify chain continuity
+  off-box; a failed batch keeps the cursor and records the error for the next tick. Settings,
+  test endpoint and scheduler job under `/api/audit/syslog/*`.
+- **ServiceNow / Jira remediation-task sync.** Task transitions enqueue `create`/`close` rows in
+  an `itsm_sync_queue` (same transaction as the decision — a rolled-back task never opens a
+  ticket); the pump pushes through the ServiceNow Table API or Jira REST v2 (basic auth,
+  SSRF-guarded base URL, optional TLS verification toggle) and writes `external_ref/url/status`
+  back onto the task. Status pull is **visibility only** — nothing a remote system says decides a
+  SIA task. Manual per-task `POST /api/remediation/tasks/{id}/external-sync`.
+- **Audit-log ingestion connectors.** Entra sign-ins (client credentials + Graph `$filter`
+  paging), AWS CloudTrail `LookupEvents` (SigV4) and Okta system log (SSWS + Link-header paging)
+  normalize vendor events into `ingested_events`, deduped per connector + external id, with
+  best-effort identity correlation by email/UPN and watermark cursors (a fresh connector starts
+  at now minus a 15-minute lookback, never the vendor's whole history). Events browsable at
+  `GET /api/integrations/ingestion/events`; pulls audited `ingestion.pulled`.
+- **Configuration export / import.** `GET /api/config/export` (admin) emits a versioned envelope
+  of sources (config/correlation/schema — **never secrets**), notification rules, routing
+  defaults, automation rules, webhooks, syslog, ITSM, ingestion and launch links;
+  `POST /api/config/import` runs `dry_run` (default) inside a savepoint and honours
+  `overwrite=false` (create-missing by natural keys only), reporting per-section
+  created/updated/skipped. Audited `config.exported/imported`.
+- **Recorded launch links.** Named operational URLs with an audit trail: every
+  `POST /api/launch-links/{id}/launch` records who, when and from which IP, increments the
+  counter and returns the URL for a new tab. Admin writes, auditor reads.
+- Scheduler gains `webhooks_pump`, `syslog_export`, `itsm_sync`, `ingestion_pull` (13 jobs
+  total); migration `0022_q_integrations` adds the 11 integration tables plus nullable
+  `external_*` columns on remediation tasks. SAML remains out of scope by design.
+
 ## [1.7.0] - 2027-01-01
 
 ### Phase P — multi-stage certifications, who-has-this-access, evidence, sign-offs

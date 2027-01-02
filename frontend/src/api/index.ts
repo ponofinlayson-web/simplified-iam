@@ -10,6 +10,27 @@ import type {
   AuthTestConnectionResult,
   AuditList,
   AuditVerify,
+  ApiKeyCreated,
+  ApiKeyList,
+  ConfigImportReport,
+  EventDeliveryList,
+  EventDomainDoc,
+  IngestedEventList,
+  IngestionConnector,
+  IngestionConnectorList,
+  IngestionConnectorPayload,
+  ItsmConfig,
+  ItsmConfigPayload,
+  LaunchLink,
+  LaunchLinkList,
+  LaunchResult,
+  PullResult,
+  SyslogSettings,
+  SyslogSettingsPayload,
+  TestResult,
+  Webhook,
+  WebhookList,
+  WebhookPayload,
   Campaign,
   CampaignSignoff,
   CampaignStage,
@@ -906,4 +927,51 @@ export const roleCertificationsApi = {
       comment,
     }),
   remove: (id: number) => api.delete<void>(`/api/role-certifications/${id}`),
+};
+
+export const integrationsApi = {
+  // --- event stream & webhooks
+  events: (params?: { webhook_id?: number; event_type?: string; status?: string; limit?: number; offset?: number }) =>
+    api.get<EventDeliveryList>('/api/events', params),
+  eventCatalog: () => api.get<EventDomainDoc[]>('/api/events/catalog'),
+  webhooks: () => api.get<WebhookList>('/api/webhooks'),
+  createWebhook: (body: WebhookPayload) => api.post<Webhook>('/api/webhooks', body),
+  updateWebhook: (id: number, body: Partial<WebhookPayload>) => api.put<Webhook>(`/api/webhooks/${id}`, body),
+  deleteWebhook: (id: number) => api.delete<void>(`/api/webhooks/${id}`),
+  testWebhook: (id: number) => api.post<TestResult>(`/api/webhooks/${id}/test`),
+  webhookDeliveries: (id: number, params?: { limit?: number; offset?: number }) =>
+    api.get<EventDeliveryList>(`/api/webhooks/${id}/deliveries`, params),
+  // --- API keys (machine principals)
+  apiKeys: () => api.get<ApiKeyList>('/api/auth/api-keys'),
+  createApiKey: (body: { name: string; role: string; expires_at?: string | null }) =>
+    api.post<ApiKeyCreated>('/api/auth/api-keys', body),
+  revokeApiKey: (id: number) => api.delete<void>(`/api/auth/api-keys/${id}`),
+  // --- syslog export
+  syslogSettings: () => api.get<SyslogSettings>('/api/audit/syslog/settings'),
+  updateSyslog: (body: SyslogSettingsPayload) => api.put<SyslogSettings>('/api/audit/syslog/settings', body),
+  testSyslog: () => api.post<TestResult>('/api/audit/syslog/test'),
+  // --- ITSM sync
+  itsmConfigs: () => api.get<{ items: ItsmConfig[]; total: number }>('/api/integrations/itsm'),
+  createItsmConfig: (body: ItsmConfigPayload) => api.post<ItsmConfig>('/api/integrations/itsm', body),
+  updateItsmConfig: (id: number, body: Partial<ItsmConfigPayload>) =>
+    api.put<ItsmConfig>(`/api/integrations/itsm/${id}`, body),
+  deleteItsmConfig: (id: number) => api.delete<void>(`/api/integrations/itsm/${id}`),
+  testItsmConfig: (id: number) => api.post<TestResult>(`/api/integrations/itsm/${id}/test`),
+  // --- ingestion connectors
+  connectors: () => api.get<IngestionConnectorList>('/api/integrations/ingestion'),
+  createConnector: (body: IngestionConnectorPayload) => api.post<IngestionConnector>('/api/integrations/ingestion', body),
+  deleteConnector: (id: number) => api.delete<void>(`/api/integrations/ingestion/${id}`),
+  pullConnector: (id: number) => api.post<PullResult>(`/api/integrations/ingestion/${id}/pull`),
+  ingestedEvents: (params?: { connector_id?: number; actor?: string; action?: string; limit?: number; offset?: number }) =>
+    api.get<IngestedEventList>('/api/integrations/ingestion/events', params),
+  // --- configuration transfer
+  exportConfig: () => api.get<Record<string, unknown>>('/api/config/export'),
+  importConfig: (body: { schema_version: number; data: Record<string, unknown>; dry_run: boolean; overwrite: boolean }) =>
+    api.post<ConfigImportReport>('/api/config/import', body),
+  // --- launch links
+  launchLinks: () => api.get<LaunchLinkList>('/api/launch-links'),
+  createLaunchLink: (body: { name: string; url: string; description?: string | null }) =>
+    api.post<LaunchLink>('/api/launch-links', body),
+  deleteLaunchLink: (id: number) => api.delete<void>(`/api/launch-links/${id}`),
+  launch: (id: number) => api.post<LaunchResult>(`/api/launch-links/${id}/launch`),
 };

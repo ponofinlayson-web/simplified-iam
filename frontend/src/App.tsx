@@ -31,6 +31,7 @@ import { Campaigns } from './views/Campaigns';
 import { CampaignDetail } from './views/CampaignDetail';
 import { CampaignTemplates } from './views/CampaignTemplates';
 import { Reports } from './views/Reports';
+import { Integrations } from './views/Integrations';
 import { MyReviews } from './views/MyReviews';
 import { Approvals } from './views/Approvals';
 import { AccessRequests } from './views/AccessRequests';
@@ -208,6 +209,14 @@ export function App() {
             }
           />
           <Route path="audit" element={<Audit />} />
+          <Route
+            path="integrations"
+            element={
+              <RequireAuth adminOnly>
+                <Integrations />
+              </RequireAuth>
+            }
+          />
           <Route
             path="users"
             element={

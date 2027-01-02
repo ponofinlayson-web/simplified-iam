@@ -263,6 +263,12 @@ class TaskOut(BaseModel):
     # Phase H run 2: grant tasks belong to an access request.
     access_request_id: int | None = None
     entitlements: list[dict[str, Any]] = Field(default_factory=list)
+    # Phase Q: outbound ITSM sync (ServiceNow / Jira), null until pushed.
+    external_system: str | None = None
+    external_ref: str | None = None
+    external_status: str | None = None
+    external_url: str | None = None
+    external_synced_at: datetime | None = None
 
 
 # ------------------------------------------------------------------------------------------

@@ -173,6 +173,13 @@ async def append_audit(
             db.add(entry)
             await db.flush()
         await _sync_sequence(db, next_id)
+        # Phase Q emission hook (additive): queue webhook deliveries for this entry inside the
+        # caller's transaction, so a rolled-back write never emits. The hook swallows its own
+        # failures — the chain code above is untouched and an enqueue problem must never be able
+        # to roll back an already-claimed audit entry.
+        from app.services.webhooks import enqueue_audit_event
+
+        await enqueue_audit_event(db, entry)
         return entry
     raise last_error or RuntimeError("Audit chain head is contended")
 
