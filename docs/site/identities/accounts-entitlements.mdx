@@ -46,6 +46,38 @@ Select a row to open the drawer:
   <img src="/images/63-entitlement-catalog-card.png" alt="Entitlement drawer with description, privileged reason, catalog role and holders" />
 </Frame>
 
+### Designated owner
+
+The drawer's **Designated owner** field names the person accountable for the entitlement.
+Administrators pick an identity from the list, or **Unassigned** to clear it; the change is saved
+at once and audited. The owner reviews the entitlement when a campaign has an entitlement-owner
+stage; when no owner is set, that stage goes to the source owner instead. See
+[Campaigns](/governance/campaigns).
+
+A sync never overwrites a hand-set owner. When the owner is locked (a lock icon next to the
+label), the field is read-only until the lock is cleared.
+
+## Who has this access?
+
+Administrators and auditors see a read-only **Who has this access?** panel in the entitlement
+drawer, the [access profile](/role-catalog/access-profiles) drawer and the
+[business role](/governance/business-roles) detail. It lists every identity holding that access
+and the path that brings it:
+
+| Via | Meaning | Channel column |
+| --- | --- | --- |
+| **Direct account** | One of the identity's accounts holds the entitlement. | The account name |
+| **Access profile** | The identity is assigned an access profile that includes it. | The profile name |
+| **Granted request** | A fulfilled access request granted it, and the grant has not expired. | — |
+
+Inactive identities are listed first, so a leaver who still holds access stands out. For a
+business role, the panel shows each member once per access profile the role bundles.
+
+The same answer is available from the API: `GET /api/who-has` with exactly one of
+`entitlement_id`, `access_profile_id` or `business_role_id`. Sending none or more than one returns
+`422`; an unknown id returns an empty list. See the [REST API reference](/reference/rest-api) and
+[RBAC](/reference/rbac).
+
 ## Access profiles
 
 An access profile is a named bundle of entitlements **from one source** that can be requested and
