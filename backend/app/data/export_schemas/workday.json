@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "code": "workday",
+  "vendor": "Workday",
+  "product": "HCM / Financial Management",
+  "export_name": "Reports as a Service (RaaS) — custom report as CSV",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370796320263.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced by a tenant admin building an advanced custom report in Workday Writer (Report Writer), checking 'Enable as Web Service', then fetching the report's unique RaaS URL; the official admin-guide page (fetched verbatim) lists output options: CSV, GData, JSON, RSS, Simple XML, Workday XML.",
+    "CSV headers are the report's field XML aliases defined by the report author (column names are tenant-defined), so Workday publishes NO fixed user-access column list — confidence partial; the column names below are the canonical field set such a Worker/user-access report exposes.",
+    "Multi-instance report fields can emit multiple rows per worker or joined values depending on the report design; no standard in-cell separator is documented.",
+    "is_entitlement=true only on the Role/role-assignment column (roles and security groups ARE the user's access in Workday); is_privileged=true because Workday roles/security groups grant functional and administrative security by nature (e.g. System Administrator security group).",
+    "Configurability caveats: the tenant admin chooses fields, filters (e.g. Workers on strike / active only), and prompt/rollup behavior; the RaaS namespace format is urn:com.workday.report/Report_Name and does not change when report name or owner changes.",
+    "Access to RaaS output requires an ISU (integration system user) with the report's 'Report/Socialize: view' and web-service permissions, so ingestion credentials must be provisioned per tenant."
+  ],
+  "sources": [
+    "https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370796320263.html",
+    "https://docs.oracle.com/en/cloud/paas/application-integration/workday-adapter-user/retrieve-custom-reports-csv-format-using-raas.html",
+    "https://developer.workday.com/documentation/hto1529968349582/ConceptReportsasaServiceRaaS"
+  ],
+  "columns": [
+    {
+      "name": "Worker_ID",
+      "description": "Worker ID (Employee ID / Contingent Worker ID): Workday's unique worker identifier — the native user key.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "User_ID",
+      "description": "User ID / account name of the worker's Workday account (the login identity).",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email",
+      "description": "Worker's email address (Business Process email / work email).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Worker",
+      "description": "Worker's full/preferred name as shown in Workday.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Position_Title",
+      "description": "The title on the worker's staffed position (job title).",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Organization",
+      "description": "The supervisory/primary organization the worker belongs to (department-equivalent).",
+      "attribute": "department",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Location",
+      "description": "The worker's location (work site).",
+      "attribute": "location",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Manager",
+      "description": "The worker's manager (supervisory organization manager).",
+      "attribute": "manager",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Active",
+      "description": "Worker status (e.g. Active / Terminated) indicating whether the worker/account is enabled.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Role",
+      "description": "Assigned role / security group(s) for the worker (e.g. from role assignments) — the worker's actual access entitlement in the tenant.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

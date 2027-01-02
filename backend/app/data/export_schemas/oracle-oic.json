@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "code": "oracle-oic",
+  "vendor": "Oracle Integration Cloud (OIC / Oracle Integration 3)",
+  "product": "Integration Cloud (OIC)",
+  "export_name": "Export Users and Groups for Oracle Application Roles (OCI IAM Identity Domains)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://docs.oracle.com/en-us/iaas/Content/Identity/datatransfer/export-users-and-groups-oracle-application-roles.htm",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "How produced: Oracle Integration has no user store of its own - users, groups and application-role assignments for an OIC instance are managed in the OCI IAM identity domain, and the OIC admin UI has no user-role report/export. The documented export is OCI IAM's 'Export users and groups for Oracle application roles' (Domains > Integrated applications > the Oracle Integration application > Application roles > select role > Export), or the bulk 'Export Application Role Memberships' job (AppRoleExport) described in the identity domains bulk import/export docs.",
+    "Column headers are not enumerated in the doc prose; they are quoted verbatim from Oracle's official bulk CSV template (bulkImportSampleFilesCSV.zip, file AppRoleMembership.csv) which the same documentation page links as the app-role membership format for import/export round-trips.",
+    "Multi-value behavior: none - one row per grantee-role assignment; Grantee Type distinguishes User vs Group (a Group row conveys the role to all of its members).",
+    "Export CSV escaping: any cell value beginning with @ + - = | % is escaped with a leading apostrophe on export (CSV-injection guard); the apostrophe is removed again on import.",
+    "Entitlement Value carries the Oracle Integration service/application roles; current Oracle Integration 3 predefined roles are ServiceAdministrator, ServiceDeveloper, ServiceMonitor, ServiceDeployer, ServiceUser, ServiceInvoker and ServiceViewer; legacy Generation 2 documentation instead used names such as IntegrationDesigner, Monitor and ServiceInvokeUser.",
+    "is_privileged=true on Entitlement Value because its values include ServiceAdministrator, the documented super user who manages and administers all features provisioned in the OIC instance.",
+    "User profile attributes (name, email, active status) live in OCI IAM, not in this export - see the oracle-oci schema; the companion Users.csv template (UserExport job) covers user profiles, not role assignments.",
+    "Configurability caveat: the UI export can target selected application roles or Export All; the AppRoleExport bulk job exports memberships of app roles across all applications in the domain, so scope it by selecting the OIC application when using the UI route. Confidence is partial because the documentation page itself never states the export-file column list."
+  ],
+  "sources": [
+    "https://docs.oracle.com/en-us/iaas/Content/Identity/datatransfer/export-users-and-groups-oracle-application-roles.htm",
+    "https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/BulkImportExport.htm",
+    "http://www.oracle.com/webfolder/technetwork/tutorials/obe/cloud/idcs/UI_Help_Files/bulkImportSampleFilesCSV.zip",
+    "https://docs.oracle.com/en/cloud/paas/application-integration/oracle-integration-oci/oracle-integration-roles.html"
+  ],
+  "columns": [
+    {
+      "name": "Entitlement Value",
+      "description": "Application role name the grantee holds (for Oracle Integration: ServiceAdministrator, ServiceDeveloper, ServiceMonitor, ServiceDeployer, ServiceUser, ServiceInvoker, ServiceViewer).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Grantee Name",
+      "description": "Login name of the user (or name of the group) holding the application role; the unique user identifier in this file.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Grantee Type",
+      "description": "Whether the grantee is a User or a Group.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

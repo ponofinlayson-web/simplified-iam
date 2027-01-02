@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "code": "atlassian",
+  "vendor": "Atlassian",
+  "product": "Cloud administration",
+  "export_name": "User list CSV export (Atlassian Administration > Directory > Users > More actions > Export users)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://support.atlassian.com/organization-administration/docs/export-users-from-a-site/",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in the admin UI: Atlassian Administration (admin.atlassian.com) > Directory > Users > More actions > Export users; pick a single site or unit, choose All users or Only users in selected groups, choose user status scope (All users / Only active users), optionally tick additional data 'Group membership' (with optional 'Pivot to column') and 'App access and role'; the CSV is delivered by email ('We'll email you when your CSV file is ready to download'). Requires Organization admin, Unit admin, Site admin or User access admin role.",
+    "Multi-value behavior: default 'Group membership' column is a comma-separated list of groups; the '[App name] - [workspace name]' role column is a comma-separated list when a user holds multiple roles in a workspace. With 'Pivot to column' selected, group membership expands so 'Group membership' becomes 'Group name' and a new 'Group id' column is added (one row per user-group pair).",
+    "Entitlement/privileged flags: 'Org role' carries organization admin roles (None, Org Admin, Site Admin, Unit Admin) and '[App name] - [workspace name]' carries per-workspace access types including Admin and User access admin (plus app-specific roles Basic, Contributor, Stakeholder, Viewer, Customer) - both are privileged because their value space contains administrative roles. Group membership columns are entitlements (access via groups) but not privileged.",
+    "Configurability caveats: two optional add-on selections change the column set - omitting 'Group membership' and 'App access and role' yields the core columns only; 'Pivot to column' changes shape from one-row-per-user to one-row-per-group-membership. 'Last seen in [App name] - [workspace name]' and '[App name] - [workspace name]' are per-app template headers instantiated once per app workspace the org has.",
+    "Managed accounts, and group memberships for the organization as a whole, have their own separate exports (Export managed accounts; Export members from authentication policies); this export covers the site/unit user list as documented on the cited page."
+  ],
+  "sources": [
+    "https://support.atlassian.com/organization-administration/docs/export-users-from-a-site/",
+    "https://support.atlassian.com/organization-administration/docs/export-user-accounts/"
+  ],
+  "columns": [
+    {
+      "name": "User id",
+      "description": "The unique identifier (Atlassian account ID) for a user.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "User name",
+      "description": "The user's name as shown in the directory.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "email",
+      "description": "The user's email address (header is lowercase in the docs).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "User status",
+      "description": "Status of the user in the organization: Active, Suspended or Deactivated.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Added to org",
+      "description": "Date the user was added to the organization's user list (day, month, year).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Org role",
+      "description": "Admin role the user has in the organization: None, Org Admin, Site Admin or Unit Admin.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Last seen in [App name] - [workspace name]",
+      "description": "Date the user last viewed the app's workspace for at least 2 seconds, or 'Never accessed'.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "[App name] - [workspace name]",
+      "description": "Type of access the user has to the app workspace: None, Guest, User, Admin, User access admin, or app-specific roles such as Basic, Contributor, Stakeholder, Viewer, Customer (comma-separated if multiple).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Group membership",
+      "description": "Comma-separated list of groups the user is a member of (default format, no pivot).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Group name",
+      "description": "Single group the user is a member of (replaces Group membership when 'Pivot to column' is selected).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Group id",
+      "description": "Id of the group the user is a member of (only present when 'Pivot to column' is selected).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    }
+  ]
+}

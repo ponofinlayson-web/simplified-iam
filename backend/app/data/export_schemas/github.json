@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "code": "github",
+  "vendor": "GitHub",
+  "product": "Organizations",
+  "export_name": "Organization membership information report (People > Export)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://docs.github.com/en/organizations/managing-membership-in-your-organization/exporting-member-information-for-your-organization",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced in the web UI: click your profile picture > Organizations > the organization > People tab > Export dropdown to the right of the search bar > CSV or JSON. Organization owners only. The report is generated from github.com/orgs/<organization>/people (feature shipped October 2021 per the GitHub changelog).",
+    "GitHub's official docs describe the report contents - 'Username and display name details', 'Whether the user has two-factor authentication enabled', 'Whether the membership is public or private', 'Whether the user is an organization owner or member' - but do NOT publish the exact CSV header strings; column names above quote the docs verbatim where names exist (saml_name_id, 'GitHub com verified domain emails') and otherwise use the docs' own wording, so header matching should be fuzzy. Community guidance (KyanComply) confirms: 'GitHub lists what the export contains, but not the exact column headers. Open your file to see what each column is called.'",
+    "Entitlement/privileged flags: the only access-bearing field is the organization owner/member role, flagged is_privileged because organization owners hold full administrative control of the org (docs list it among report contents; community guides treat it as 'Who holds administrative rights?').",
+    "Repository roles and team memberships are NOT in this export - docs and community guides note a review still needs team and repository permission views; outside collaborators and pending invitations are also not part of the members export (outside collaborators appear only on repository People pages).",
+    "The report does not include a last-activity date; that field was removed from the export in September 2025 (community-documented), so older blog posts listing it are out of date.",
+    "GHEC-only extra columns (saml_name_id, GitHub com verified domain emails, and Visual Studio subscription data) depend on the org's configuration (SAML SSO, verified domains, GitHub Connect) and are absent on GitHub Free/Team."
+  ],
+  "sources": [
+    "https://docs.github.com/en/organizations/managing-membership-in-your-organization/exporting-member-information-for-your-organization",
+    "https://raw.githubusercontent.com/github/docs/main/content/organizations/managing-membership-in-your-organization/exporting-member-information-for-your-organization.md",
+    "https://github.blog/changelog/2021-10-06-export-organization-members/",
+    "https://www.kyancomply.com/resources/guides/export-github-users",
+    "https://safeguard.sh/resources/blog/export-github-member-list-for-access-review-evidence"
+  ],
+  "columns": [
+    {
+      "name": "Username",
+      "description": "The member's GitHub account username (login) - personal handle identifying the account.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Display name",
+      "description": "The member's display name from their GitHub profile.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Two-factor authentication enabled",
+      "description": "Whether the member has two-factor authentication turned on.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Membership (public or private)",
+      "description": "Whether the member's membership in the organization is public or private.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Organization owner or member",
+      "description": "Whether the user is an organization owner (full administrative rights) or a regular member.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "saml_name_id",
+      "description": "GHEC only: the SAML NameID from the user's linked SAML identity, typically the user's email address.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "GitHub com verified domain emails",
+      "description": "GHEC only: email addresses for the user on the organization's verified domains.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

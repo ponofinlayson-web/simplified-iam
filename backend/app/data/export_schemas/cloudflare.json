@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "code": "cloudflare",
+  "vendor": "Cloudflare",
+  "product": "Cloudflare account (CDN / Zero Trust)",
+  "export_name": "Account members (GET /accounts/{account_id}/members, flattened to a delimited/JSON file)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://developers.cloudflare.com/api/accounts/members/methods/list",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "No native CSV/XLSX export of account members exists in the Cloudflare dashboard; a file is produced by calling GET /accounts/{account_id}/members (https://api.cloudflare.com/client/v4/accounts/{account_id}/members) with an API token (accepted token permissions include 'Account Settings Read') or API key (X-Auth-Email/X-Auth-Key) and flattening result[] to CSV/JSON. The response is the standard envelope {errors, messages, success, result_info, result}.",
+    "Multi-value: roles is an array of role objects ({id, name, description, permissions}); policies is an array of policy objects each containing permission_groups[] (with name and meta.label) and resource_groups[]. When flattened, join role names (roles[].name) and permission-group names (policies[].permission_groups[].name) with a separator of choice.",
+    "Entitlement flags: roles (e.g., 'Account Administrator' - 'Administrative access to the entire Account') and policies (access policies binding permission_groups such as 'Zone Read' to resource groups) ARE the member's access. is_privileged=true on both: the roles column can carry 'Account Administrator' and policies can bind administrative permission groups, so rows with admin roles/admin permission groups must be treated as privileged.",
+    "status is the member's status in the account: 'accepted', 'pending', or 'rejected' (values from the documented filter parameter; response example shows 'accepted') - map is_active = (status == 'accepted').",
+    "result.id is the MEMBERSHIP identifier tag, not the user id; user.id identifies the Cloudflare user (36-char format) and is used as native_id. user.email duplicates the top-level result.email.",
+    "Pagination: per_page maximum is 50 (default 20), so multiple calls may be needed to build a full export file. Fields above are quoted verbatim from the official API reference; confidence is 'inferred' only because there is no native file export."
+  ],
+  "sources": [
+    "https://developers.cloudflare.com/api/accounts/members/methods/list",
+    "https://developers.cloudflare.com/api/accounts/members/methods/list/index.md",
+    "https://developers.cloudflare.com/api/accounts/members"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "Membership identifier tag (result.id) - identifies the membership, not the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "email",
+      "description": "The contact email address of the user (result.email).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "status",
+      "description": "A member's status in the account: accepted, pending, or rejected.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "user.id",
+      "description": "Identifier of the Cloudflare user account (user.id).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "user.email",
+      "description": "The user's email address (duplicate of result.email).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "user.first_name",
+      "description": "User's first name.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "user.last_name",
+      "description": "User's last name.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "user.two_factor_authentication_enabled",
+      "description": "Whether two-factor authentication is enabled for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "roles",
+      "description": "Array of account roles assigned to the member (roles[].name, e.g. 'Account Administrator').",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "policies",
+      "description": "Access policies for the membership, each binding permission_groups[] (e.g. 'Zone Read') to resource_groups[].",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

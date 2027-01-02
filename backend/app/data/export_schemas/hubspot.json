@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "code": "hubspot",
+  "vendor": "HubSpot",
+  "product": "Smart CRM",
+  "export_name": "Settings > Users & Teams > Export all users (or Export view)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://knowledge.hubspot.com/user-management/export-users",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in-app by a Super admin: Settings > Users & Teams > Actions dropdown > 'Export all users' (or filter users then 'Export view'), choose a file format, then the download link arrives in the notification center and by email — steps and the column list are stated verbatim in the official KB article.",
+    "The KB states a 'File format' dropdown without enumerating its options; CSV is the standard HubSpot export format (community reports confirm CSV), so format is set to csv — if a tenant picks another option, re-check the delimiter.",
+    "Assigned teams is a multi-value column (a user can be on several teams); values are expected as a separated list within the cell, with the Permissions column likewise carrying the user's effective permission scopes.",
+    "is_entitlement=true on Assigned teams, Assigned role and Permissions because these ARE the user's access in HubSpot; is_privileged=true on Assigned role and Permissions because HubSpot roles/permissions include Super Admin, an administrative tier by nature (Super admin rights are required to run this export at all).",
+    "Last login date is informational (recency of authentication), not a status flag — no attribute mapping.",
+    "Fallback/parallel source: the User Provisioning (Settings) API users endpoint exposes id, email, roleId, primaryTeamId, secondaryTeamIds, superAdmin, archived, seatState — usable when API-only ingestion is preferred."
+  ],
+  "sources": [
+    "https://knowledge.hubspot.com/user-management/export-users",
+    "https://developers.hubspot.com/docs/api-reference/latest/account/settings/user-provisioning/users/get-user"
+  ],
+  "columns": [
+    {
+      "name": "User ID",
+      "description": "HubSpot's unique numeric identifier for the user (userId, as also returned by the Users API).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "First name",
+      "description": "The user's first name from their HubSpot profile.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last name",
+      "description": "The user's last name from their HubSpot profile.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email address",
+      "description": "The user's email address, which doubles as their login identity in HubSpot.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last login date",
+      "description": "Timestamp of the user's most recent login to the HubSpot account.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Assigned teams",
+      "description": "Teams the user belongs to (primary team plus additional teams); team membership carries collaboration/permission scope, making it an entitlement.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "Assigned role",
+      "description": "The permission role assigned to the user (e.g. Super Admin, Sales member) — the user's principal access tier.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Permissions",
+      "description": "The user's effective permission scopes/details granted via their role and seat — carries administrative access by nature.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

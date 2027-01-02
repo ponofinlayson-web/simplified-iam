@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "code": "zendesk",
+  "vendor": "Zendesk",
+  "product": "Support",
+  "export_name": "Team member data export (CSV) - Admin Center > People > Team > Team members > Actions > Export team members",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://support.zendesk.com/hc/en-us/articles/5407034434842-Exporting-team-member-data",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in Admin Center: People > Team > Team members, click the Actions menu, select 'Export team members'; Zendesk emails a download link to the CSV when generation completes. Requires admin (or agent in custom role with permission to manage team members). Activating account data exports is NOT required for this export. Note: this export covers team members (staff, agents, admins); end-users are not included. The separate Admin Center > Account > Tools > Reports data export exports users only as JSON (NDJSON) or XML - its CSV export is tickets-only, so it is not the delimited user export.",
+    "Multi-value: the docs state 'Group names are separated by a pipe ( | )' and 'Tag names are separated by a pipe ( | )' - i.e., the Groups and Tags columns are pipe-separated lists. Primary Group is a single default group.",
+    "Entitlement flags: the five product-role columns (Chat role, Explore role, Guide role, Support role, Talk role) carry the user's assigned roles per product and are the access entitlements. Docs note: 'All product roles appear in the export. If your account doesn't have a product or a team member has not been assigned a role in a product, \"No role\" appears.'",
+    "Privileged flags: each product-role column can carry an admin-tier product role (Support role='Admin' is the account-level administrative role; Chat/Explore/Guide/Talk roles likewise have Admin variants), so all five are flagged is_privileged=true; at ingestion treat rows whose role value is an Admin role as privileged and 'No role' as no product access.",
+    "Suspended column is inverted relative to active status: it 'Displays either TRUE or FALSE depending on whether the team member has been suspended', so is_active = (Suspended == FALSE).",
+    "Configurability caveats: the column list is fixed; custom user fields are NOT part of this export. A custom user field with the field key 'role' makes the export fail (key collides with the system field) - docs say to delete such a field. The Reports data export is account-level, requires the account owner to have enabled data exports via Zendesk Customer Support, and is unavailable on Team plans and in sandboxes."
+  ],
+  "sources": [
+    "https://support.zendesk.com/hc/en-us/articles/5407034434842-Exporting-team-member-data",
+    "https://support.zendesk.com/hc/en-us/articles/4408886165402-Exporting-ticket-user-or-organization-data-from-your-account"
+  ],
+  "columns": [
+    {
+      "name": "ID",
+      "description": "The team member's numeric ID.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Name",
+      "description": "The team member's full name.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email",
+      "description": "The team member's email address; may differ from the primary email if that address is unverified or undeliverable.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Suspended",
+      "description": "TRUE or FALSE depending on whether the team member has been suspended (inverted is_active).",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Date created",
+      "description": "The date when the team member's profile was created.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last updated",
+      "description": "The date the team member's profile was last updated.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Last sign-in",
+      "description": "The date the team member last signed in.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Time zone",
+      "description": "The time zone in which the team member is located.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Language",
+      "description": "The language set in the team member's profile.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Primary Group",
+      "description": "The team member's default group.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Groups",
+      "description": "A list of all the groups the team member is part of; group names separated by a pipe ( | ).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Tags",
+      "description": "A list of all tags added to the team member; tag names separated by a pipe ( | ).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Organization",
+      "description": "The organization to which the team member belongs.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Notes",
+      "description": "Any notes added to the team member's profile.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Details",
+      "description": "Additional details added to the team member's profile (for example, an address).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Chat role",
+      "description": "The team member's assigned role in live chat or messaging; 'No role' if unassigned.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Explore role",
+      "description": "The team member's assigned role in Explore; 'No role' if unassigned.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Guide role",
+      "description": "The team member's assigned role in Guide; 'No role' if unassigned.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Support role",
+      "description": "The team member's assigned role in Support (the system role: Admin/Agent/contributor or custom); 'No role' if unassigned.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Talk role",
+      "description": "The team member's assigned role in Talk; 'No role' if unassigned.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

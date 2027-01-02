@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "code": "datadog",
+  "vendor": "Datadog",
+  "product": "Observability platform",
+  "export_name": "Organization users (GET /api/v2/users, flattened to a delimited/JSON file)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://docs.datadoghq.com/api/latest/users/list-all-users",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "No native CSV/XLSX export exists in the Datadog UI for organization users; a file is produced by calling GET /api/v2/users (List all users, docs page 'List all users') with Datadog API and application keys and flattening the JSON:api response (data[] plus included[]) to CSV/JSON. The docs state the list 'includes all users even if they are deactivated or unverified'.",
+    "Multi-value: each user's roles are data[].relationships.roles.data[] (array of {id, type:'roles'}); role names are resolved from the response's included[] role objects (included[].attributes.name). When flattened, join role names with a separator of choice (e.g., ',' or ';').",
+    "Entitlement flag: relationships.roles carries the user's RBAC roles (included[].attributes.name, e.g. 'Datadog Admin Role'). is_privileged=true because the role set includes the managed administrative role 'Datadog Admin Role' (managed roles named in docs: 'Datadog Admin Role', 'Datadog Standard Role', 'Datadog Read Only Role'); treat rows with admin role names as privileged.",
+    "attributes.status values are 'Active', 'Pending', 'Disabled' (same values as the documented filter parameter); attributes.disabled is a boolean that also encodes deactivation ('Disabled users cannot log in') - use status for is_active and treat disabled=true as inactive.",
+    "No configurability: the field set is fixed by the API schema (attributes: created_at, disabled, email, handle, icon, last_login_time, mfa_enabled, modified_at, name, service_account, status, title, uuid, verified); there is no column selection.",
+    "Fields above are quoted verbatim from the official 'List all users' API reference; confidence is 'inferred' only because Datadog has no native file export, not because the fields are unverified."
+  ],
+  "sources": [
+    "https://docs.datadoghq.com/api/latest/users/list-all-users.md",
+    "https://docs.datadoghq.com/api/latest/users.md",
+    "https://docs.datadoghq.com/api/latest/users/"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "ID of the user (data.id).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.name",
+      "description": "The full display name of the user as shown in the Datadog UI.",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.email",
+      "description": "The email address of the user, used for login and notifications.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.handle",
+      "description": "The unique handle (username) of the user, typically matching their email prefix.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.status",
+      "description": "The current status of the user account (for example, Active, Pending, or Disabled).",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.title",
+      "description": "The job title of the user (for example, \"Senior Engineer\" or \"Product Manager\").",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.disabled",
+      "description": "Whether the user account is deactivated; disabled users cannot log in.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.verified",
+      "description": "Whether the user's email address has been verified.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.mfa_enabled",
+      "description": "Whether multi-factor authentication (MFA) is enabled for the user's account (read-only).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.service_account",
+      "description": "Whether this is a service account rather than a human user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.created_at",
+      "description": "The ISO 8601 timestamp of when the user account was created.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.modified_at",
+      "description": "The ISO 8601 timestamp of when the user account was last modified.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "attributes.last_login_time",
+      "description": "The ISO 8601 timestamp of the user's most recent login, or null if the user has never logged in.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "relationships.roles",
+      "description": "Array of role references whose names are resolved from included[].attributes.name (the user's RBAC roles).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

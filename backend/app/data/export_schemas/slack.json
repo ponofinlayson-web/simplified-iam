@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "code": "slack",
+  "vendor": "Slack",
+  "product": "Slack",
+  "export_name": "Member list CSV export (Admin > Manage members > Export full member list)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://slack.com/help/articles/4405848563603-Download-a-list-of-members-in-your-workspace",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced in the admin UI: desktop client Admin > Manage members > 'Export full member list' at the top of the page; the CSV arrives via a Slack notification when the export is ready. Available to Workspace Owners/Admins and Org Owners/Admins on all plans.",
+    "The official help article does NOT publish the CSV column headers, so no verbatim CSV headers exist; confidence is therefore 'partial'. The columns listed below are the canonical SCIM user attributes from Slack's official SCIM API reference (docs.slack.dev/reference/scim-api/), i.e. the documented user-object fields SCIM provisioning maintains, offered as the closest documented per-user field set for ingestion.",
+    "Multi-value behavior: emails, photos and groups are multi-valued in SCIM (JSON arrays); Slack docs do not define a separator convention for flattening them into a CSV cell, so treat multi-value columns as unparsed lists.",
+    "Entitlement/privileged flags: 'groups' is the only column whose values are access (group memberships synced from the IdP), so it is the sole entitlement column. Slack workspace/org admin roles (Workspace Owner/Admin, Org Owner/Admin) are NOT part of the documented SCIM attribute mapping, so no column can be flagged privileged; admin roles must be obtained elsewhere.",
+    "Configurability caveats: none documented for the member list export. Alternative official ACCESS sources: workspace data export (Admin > Workspace settings > Security > Import/Export data) whose users.json carries is_admin/is_owner/is_bot flags, and SCIM GET /Users for API-based ingestion.",
+    "Attribute mapping caveat: userName is the required unique SCIM identifier used as native_id here; Slack's immutable internal user id (U...) is returned by the SCIM/API user object as 'id' but is not in the profile-mapping table, so no separate column is listed for it."
+  ],
+  "sources": [
+    "https://slack.com/help/articles/4405848563603-Download-a-list-of-members-in-your-workspace",
+    "https://docs.slack.dev/reference/scim-api/"
+  ],
+  "columns": [
+    {
+      "name": "userName",
+      "description": "Required unique Slack username/handle for the member (SCIM primary identifier).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "name.familyName",
+      "description": "Family name inside the SCIM 'name' attribute used to populate the Slack Full Name field.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "nickName",
+      "description": "Nickname attribute mapped to the Slack Nickname profile field.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "displayName",
+      "description": "Display name attribute mapped to the Slack Display Name field (falls back to userName if unset).",
+      "attribute": "display_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "emails[0]['value']",
+      "description": "Primary email address (first value of the multi-valued emails attribute).",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "profileUrl",
+      "description": "Profile URL attribute mapped to the Slack Profile URL field.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "photos[0]['values']",
+      "description": "Profile photo URL (first value of the multi-valued photos attribute).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "groups",
+      "description": "Multi-valued list of IdP groups the user belongs to (Slack Groups profile field).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": false
+    },
+    {
+      "name": "title",
+      "description": "Job title attribute mapped to the Slack Title profile field.",
+      "attribute": "title",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "timezone",
+      "description": "Timezone attribute mapped to the Slack Timezone profile field.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "active",
+      "description": "Boolean determining whether the user's account is active; not shown in the profile but governs account status.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "profile.startDate",
+      "description": "User start date (ISO 8601) mapped from the SCIM startDate attribute.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

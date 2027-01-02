@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "code": "oracle-epm",
+  "vendor": "Oracle EPM Cloud (Oracle Fusion Cloud Enterprise Performance Management)",
+  "product": "Enterprise Performance Management Cloud",
+  "export_name": "Role Assignment Report (Access Control; EPM Automate roleAssignmentReport)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/pappm/provisioning_rep_all.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "How produced: EPM web UI - open Access Control, click Role Assignment Report, optionally filter by Users or Roles, then click 'Export to CSV' (only the currently displayed report is exported); headlessly with EPM Automate 'roleAssignmentReport REPORT_NAME.CSV' followed by the downloadFile command; the older provisionReport command (format=classic|simplified, userType=serviceUsers|IDAdmins) is deprecated but produces an equivalent report.",
+    "Multi-value behavior: the CSV uses one row per role assignment, so no multi-value cells; the simplified report matches the Access Control Role Assignment Report, while the classic format additionally lists the granular roles subsumed into the application roles and granular roles assigned directly or through groups; inherited roles with inheritance details are shown in a single row for each user in the on-screen report.",
+    "Scope options: userType=serviceUsers (default, all functional users) or IDAdmins (only users assigned the Identity Domain Administrator role); deactivated users are never included because EPM Cloud treats them as having no application roles.",
+    "Confidence partial: the documentation does not enumerate the CSV header list; 'User Login' and 'Roles' are quoted from the Role Assignment Report documentation (the report is sorted by User Login values and lists granular roles under Roles).",
+    "is_entitlement=true on Roles: its values ARE the user's access - application roles (e.g. Service Administrator, Power User) and granular roles (e.g. Approvals - Assign Ownership); is_privileged=true because the Service Administrator application role, the EPM super-user role required for administration, appears in this column.",
+    "Heritage: the on-premises Shared Services Console provisioning report (Oracle Hyperion EPM System 11.2 documentation) with its 'Show Effective Roles' option (directly assigned vs inherited) and Export to CSV button is the ancestor of this cloud report; for the cloud report, direct-vs-inherited detail is documented only as on-screen inheritance details, not as CSV columns.",
+    "Configurability caveat: generating the report refreshes the user and role information in Access Control; the CSV export from the UI reflects the applied filter, so run it unfiltered (or use EPM Automate) to capture the full population."
+  ],
+  "sources": [
+    "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/pappm/provisioning_rep_all.html",
+    "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/cepma/epm_auto_role_assignment_report.html",
+    "https://docs.oracle.com/en/cloud/saas/enterprise-performance-management-common/cepma/epm_auto_provision_report.html",
+    "https://docs.oracle.com/en/cloud/saas/account-reconcile-cloud/adarc/admin_security_arcs_role_assign_report.html",
+    "https://docs.oracle.com/en/applications/enterprise-performance-management/11.2/epmsa/provrep.html"
+  ],
+  "columns": [
+    {
+      "name": "User Login",
+      "description": "Login of the user whose role assignments the report lists; the report is sorted by User Login values and this is the unique user identifier in the file.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Roles",
+      "description": "Application role (e.g. Service Administrator, Power User) and granular role (e.g. Approvals - Assign Ownership) assigned to the user, one row per role assignment; classic format also lists granular roles subsumed into application roles.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

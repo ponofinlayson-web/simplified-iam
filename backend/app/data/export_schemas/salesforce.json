@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "code": "salesforce",
+  "vendor": "Salesforce",
+  "product": "Sales Cloud / CRM (standard profiles)",
+  "export_name": "SOQL Export (Data Loader / Workbench) — User and PermissionSetAssignment",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://developer.salesforce.com/docs/platform/dataloader/guide/export-data.html",
+  "reviewed_at": "2027-01-02",
+  "confidence": "partial",
+  "notes": [
+    "Produced by running a SOQL query in Data Loader (Export), Workbench 'Export' (Bulk CSV), or Developer Console Query Editor; official docs and help articles (e.g. article 000387344) show selecting fields such as Id, Username and clicking Finish to write the results to a CSV file.",
+    "CSV header row = the SOQL SELECT list verbatim: plain API field names (e.g. Username, IsActive) and dotted relationship paths (e.g. Profile.Name, Assignee.Username) are written as-is as column headers.",
+    "User access comes from TWO companion exports: a User query (one row per user) and a PermissionSetAssignment query (one row per user-permission-set assignment, joined via Assignee.Username); there is no single multi-value column, entitlements are one-per-row.",
+    "is_entitlement=true on Profile.Name and PermissionSet.Name because those objects ARE the user's access in Salesforce; is_privileged=true because profiles/permission sets bundle permissions and include administrative ones by nature (e.g. System Administrator profile, Modify All Data).",
+    "Column list is administrator-chosen (SOQL SELECT), so no doc fixes it; field names below are standard User/PermissionSetAssignment API names from the official Object Reference. The developer.salesforce.com docs app could not be machine-rendered (JS/consent-gated), so full verbatim field-table verification was not possible — confidence lowered to partial.",
+    "Salesforce Setup has no supported single-click 'Export Users' CSV for access review; Data Loader export is the canonical path."
+  ],
+  "sources": [
+    "https://developer.salesforce.com/docs/platform/dataloader/guide/export-data.html",
+    "https://developer.salesforce.com/docs/atlas.en-us.object_reference/object_reference/sforce_api_objects_user.htm",
+    "https://developer.salesforce.com/docs/atlas.en-us.object_reference/object_reference/sforce_api_objects_permissionsetassignment.htm",
+    "https://help.salesforce.com/s/articleView?id=000387344&language=en_US&type=1",
+    "https://help.salesforce.com/s/articleView?id=000387240&language=en_US&type=1"
+  ],
+  "columns": [
+    {
+      "name": "Id",
+      "description": "In the User export: the 18-character immutable Salesforce record Id of the user (native unique identifier).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Username",
+      "description": "In the User export: the user's login username, typically in email format (e.g. jane@acme.com), unique per org.",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email",
+      "description": "In the User export: the user's email address.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "FirstName",
+      "description": "In the User export: the user's first name.",
+      "attribute": "first_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "LastName",
+      "description": "In the User export: the user's last name.",
+      "attribute": "last_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "IsActive",
+      "description": "In the User export: boolean flag that is true when the user license is enabled/active.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Profile.Name",
+      "description": "In the User export (relationship via ProfileId): name of the profile assigned to the user, which bundles the user's baseline permissions — the user's primary entitlement.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Id (PermissionSetAssignment)",
+      "description": "In the companion PermissionSetAssignment export: record Id of the assignment row (one row per user-permission-set grant); kept attribute-null because it identifies the grant, not the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "AssigneeId",
+      "description": "In the PermissionSetAssignment export: Lookup Id of the user (assignee) receiving the permission set.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Assignee.Username",
+      "description": "In the PermissionSetAssignment export: username of the assignee, used to join assignment rows back to the User export.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "PermissionSetId",
+      "description": "In the PermissionSetAssignment export: Lookup Id of the assigned permission set (or profile-linked permission set).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "PermissionSet.Name",
+      "description": "In the PermissionSetAssignment export: API/developer name of the assigned permission set — an explicit user entitlement (often privileged).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "PermissionSet.ProfileId",
+      "description": "In the PermissionSetAssignment export: profile Id when the assigned permission set is a profile's generated permission set (used to separate profile-derived from direct grants).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "code": "oracle-oci",
+  "vendor": "Oracle Cloud Infrastructure (OCI IAM)",
+  "product": "Cloud Infrastructure (OCI) IAM",
+  "export_name": "OCI IAM Users + Group Memberships via REST API (no file export)",
+  "format": "api_only",
+  "delimiter": ",",
+  "docs_url": "https://docs.oracle.com/en-us/iaas/api/#/en/identity/20160918/User/ListUsers",
+  "reviewed_at": "2027-01-02",
+  "confidence": "inferred",
+  "notes": [
+    "How produced: the classic OCI Console Identity > Users page has no list-export/CSV action, so ingestion uses the OCI IAM REST API: GET /20160918/users (ListUsers, paginated, compartment = tenancy OCID).",
+    "Groups are the entitlement: memberships are not part of the User object; call GET /20160918/users/{userId}/groups (ListUserGroupMemberships), which returns UserGroupMembership objects (id, compartmentId, groupId, userId, timeCreated, lifecycleState, inactiveStatus), then join groupId to GET /20160918/groups for group names. The canonical 'groups' column below is assembled by the ingestion product from that join, not returned by a single API call.",
+    "Attribute mapping: id (OCID) is the immutable unique identifier (native_id); name is the console login (account_name); lifecycleState (CREATING/ACTIVE/INACTIVE/DELETING/DELETED) drives is_active; the classic IAM User model has no displayName/firstName/lastName fields, so those attributes stay unmapped.",
+    "Field list verified verbatim against the generated SDK model documentation for API version 20160918 (User model constructor/@ConstructorProperties order), which mirrors the ListUsers response payload.",
+    "is_entitlement=true only on the canonical 'groups' column; is_privileged=true on it because tenancy-level administrators hold their access via the 'Administrators' group appearing in that column.",
+    "Alternative for identity-domains tenancies: the Domains console 'Export users' action produces a CSV, but only for profile attributes (User Name, Work Email, Home Email, Primary Email Type, Honorific Prefix, First Name, Middle Name, Last Name, Honorific Suffix, Password) - no access/entitlement data; bulk UserExport/UserImport CSV templates exist (Users.csv) but app-role entitlements require the separate AppRole export.",
+    "Console policies (GET /20160918/policies, attached to compartments) define what groups may do; they are not part of a user export, so user access in OCI = group membership + policy evaluation.",
+    "Configurability caveat: ListUsers returns users of the classic/default IAM scope; users living in non-default identity domains must instead be fetched via the Identity Domains SCIM API (/admin/v1/Users)."
+  ],
+  "sources": [
+    "https://docs.oracle.com/en-us/iaas/api/#/en/identity/20160918/User/ListUsers",
+    "https://docs.oracle.com/en-us/iaas/tools/java/latest/com/oracle/bmc/identity/model/User.html",
+    "https://docs.oracle.com/en-us/iaas/tools/java/latest/com/oracle/bmc/identity/model/UserGroupMembership.html",
+    "https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingusers.htm",
+    "https://docs.oracle.com/iaas/Content/Identity/datatransfer/export-users.htm",
+    "https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/BulkImportExport.htm"
+  ],
+  "columns": [
+    {
+      "name": "id",
+      "description": "The OCID of the user; immutable unique identifier.",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "compartmentId",
+      "description": "The OCID of the tenancy containing the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "name",
+      "description": "The login name assigned to the user during creation, unique across the tenancy.",
+      "attribute": "account_name",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "description",
+      "description": "Non-unique, changeable description you assign to the user (full name or nickname).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "email",
+      "description": "The email address you assign to the user, used for password recovery.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "emailVerified",
+      "description": "Whether the email address has been validated.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "dbUserName",
+      "description": "DB username of the DB credential for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "identityProviderId",
+      "description": "The OCID of the identity provider this federated user belongs to.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "externalIdentifier",
+      "description": "Identifier of the user in the identity provider.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "timeCreated",
+      "description": "Date and time the user was created, in RFC3339 format.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "lifecycleState",
+      "description": "The user's current state (CREATING, ACTIVE, INACTIVE, DELETING, DELETED); values are not quoted verbatim in this file, only the field name.",
+      "attribute": "is_active",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "inactiveStatus",
+      "description": "Detailed status code returned only if lifecycleState is INACTIVE.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "freeformTags",
+      "description": "Free-form tag key/value map applied to the user resource.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "definedTags",
+      "description": "Defined tags map applied to the user resource.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "capabilities",
+      "description": "UserCapabilities object listing the credential types the user may use (API keys, auth tokens, console password, etc.).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "isMfaActivated",
+      "description": "Flag indicating whether MFA has been activated for the user.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "lastSuccessfulLoginTime",
+      "description": "Date and time of the user's most recent successful login, in RFC3339 format.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "previousSuccessfulLoginTime",
+      "description": "Date and time of the user's previous successful login, in RFC3339 format.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "groups",
+      "description": "Canonical enrichment column assembled by ingestion from GET /users/{userId}/groups joined to GET /groups; group names ARE the user's OCI access (entitlement).",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    }
+  ]
+}

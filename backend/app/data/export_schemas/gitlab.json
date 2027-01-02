@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "code": "gitlab",
+  "vendor": "GitLab",
+  "product": "Groups and projects",
+  "export_name": "User permissions CSV export (Admin > Instance overview > Users > Export permissions as CSV)",
+  "format": "csv",
+  "delimiter": ",",
+  "docs_url": "https://docs.gitlab.com/administration/admin_area/",
+  "reviewed_at": "2027-01-02",
+  "confidence": "verified",
+  "notes": [
+    "Produced in the admin UI (instance administrators, GitLab Self-Managed/Dedicated only, Premium/Ultimate): Admin area > Instance overview > Users > 'Export permissions as CSV' button in the upper right; the export covers all active users and is limited to the first 100,000 rows.",
+    "Grain: one row per membership, so a user repeats for each group/project they belong to; includes bot users and service accounts; excludes memberships with the Minimal Access role and users without any membership; user count can differ from billable users.",
+    "Entitlement/privileged flags: 'Access level' carries the GitLab role in each group/project (Project permissions and Group permissions per docs) - it is the user's actual access and is privileged because the role value space includes Owner/Maintainer. 'Path' locates the membership (container path) and 'Type' distinguishes regular users from bot users/service accounts, but neither carries access itself.",
+    "The group-level 'Export members as CSV' (docs.gitlab.com/user/group/manage/#export-members-as-csv; Manage > Members > Export as CSV; Premium/Ultimate; result emailed as an attachment; lists direct and inherited members) does NOT document its CSV column headers - it only mentions 'Max Role' and 'Source' concepts for Minimal Access members - so its columns are not listed here to avoid inventing headers. Column names 'Member/Granted access/Source' from older UI versions are not in current docs.",
+    "Configurability caveats: none documented for either export; no user-id column exists in the documented permission export, so Username (the canonical unique GitLab handle) is used as the identifier."
+  ],
+  "sources": [
+    "https://docs.gitlab.com/administration/admin_area/",
+    "https://docs.gitlab.com/user/group/manage/",
+    "https://docs.gitlab.com/user/project/members/"
+  ],
+  "columns": [
+    {
+      "name": "Username",
+      "description": "User's unique GitLab username (repeats once per membership row).",
+      "attribute": "native_id",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Email",
+      "description": "User's email address.",
+      "attribute": "email",
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Type",
+      "description": "Membership/user type - the export includes bot users and service accounts in addition to regular users.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Path",
+      "description": "Path of the group or project in which the user holds direct membership.",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    },
+    {
+      "name": "Access level",
+      "description": "The user's access level (role) in the group/project per Project permissions and Group permissions.",
+      "attribute": null,
+      "is_entitlement": true,
+      "is_privileged": true
+    },
+    {
+      "name": "Date of last activity",
+      "description": "Date of the user's last activity (populated per Users API activity list).",
+      "attribute": null,
+      "is_entitlement": false,
+      "is_privileged": false
+    }
+  ]
+}
