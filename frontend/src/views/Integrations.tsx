@@ -1000,9 +1000,9 @@ function ConfigTab() {
                 ))}
                 <tr className="border-t border-slate-200 font-medium dark:border-slate-700">
                   <td className="py-1">Total {report.dry_run ? '(dry run)' : ''}</td>
-                  <td className="py-1">{report.totals.created}</td>
-                  <td className="py-1">{report.totals.updated}</td>
-                  <td className="py-1">{report.totals.skipped}</td>
+                  <td className="py-1">{report.created}</td>
+                  <td className="py-1">{report.updated}</td>
+                  <td className="py-1">{report.skipped}</td>
                 </tr>
               </tbody>
             </table>

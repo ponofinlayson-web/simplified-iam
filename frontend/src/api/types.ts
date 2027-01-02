@@ -2503,7 +2503,9 @@ export interface ConfigImportReport {
   dry_run: boolean;
   overwrite: boolean;
   sections: Record<string, ConfigTransferSection>;
-  totals: ConfigTransferSection;
+  created: number;
+  updated: number;
+  skipped: number;
 }
 
 export interface LaunchLink {
